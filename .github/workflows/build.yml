@@ -402,7 +402,9 @@ jobs:
         run: |
           loader=$(find /c/VulkanSDK -path '*runtime/x64/vulkan-1.dll' | head -1)
           test -n "$loader" || { echo "no vulkan-1.dll under C:/VulkanSDK"; find /c/VulkanSDK | head -50; exit 1; }
-          echo "$(cygpath -w "$(dirname "$loader")")" >> "$GITHUB_PATH"
+          # Next to the player: Windows looks in System32 before PATH, and the runner's own
+          # loader there is older than VK_DRIVER_FILES.
+          cp "$loader" build/bin/
           t=$(cygpath -u "$RUNNER_TEMP")
           archive=mesa3d-${MESA_VERSION}-release-msvc.7z
           curl -fsSL --retry 5 --retry-all-errors -o "$t/$archive" \
@@ -412,6 +414,7 @@ jobs:
           icd=$(find "$t/mesa" -name lvp_icd.x86_64.json | grep -v -i x86/ | head -1)
           test -n "$icd" || { echo "no lvp_icd.x86_64.json in the archive"; exit 1; }
           echo "VK_DRIVER_FILES=$(cygpath -w "$icd")" >> "$GITHUB_ENV"
+          echo "VK_ICD_FILENAMES=$(cygpath -w "$icd")" >> "$GITHUB_ENV"   # what older loaders read
           echo "lavapipe: $icd"
       # Step 3 of P1: the report must name the software driver before any test runs.
       - name: Graphics report on lavapipe
