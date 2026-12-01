@@ -207,6 +207,9 @@ endif()
 set(UNZIP_FOUND FALSE CACHE INTERNAL "Use Assimp bundled minizip" FORCE)
 set(ASSIMP_INSTALL OFF CACHE BOOL "" FORCE)
 set(ASSIMP_WARNINGS_AS_ERRORS OFF CACHE BOOL "" FORCE)
+# assimp would put its own ccache in front of every compile in the build (a global launch
+# rule); CI sets the compiler launcher itself (ccache, or sccache on Windows).
+set(ASSIMP_BUILD_USE_CCACHE OFF CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(assimp
     GIT_REPOSITORY https://github.com/assimp/assimp.git
