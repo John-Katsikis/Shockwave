@@ -45,7 +45,7 @@ if(BUILD_TESTING)
         -DMP_SCENE=${CMAKE_CURRENT_SOURCE_DIR}/Scenes/arena-mp.swscene
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/ArenaCLI
         -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ArenaCheck.cmake)
-    set_tests_properties(arena_cli PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 60 LABELS integration)
+    set_tests_properties(arena_cli PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 60 LABELS integration)
     # Multiplayer settings, manifest and schema on a copy of Arena (Tests/NetworkCheck.cmake).
     add_test(NAME network_cli COMMAND ${CMAKE_COMMAND}
         -DPLAYER=$<TARGET_FILE:player>
@@ -54,7 +54,7 @@ if(BUILD_TESTING)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/NetworkCLI
         -DSTEAMWORKS=${SHOCKWAVE_STEAMWORKS}
         -P ${CMAKE_SOURCE_DIR}/Tests/NetworkCheck.cmake)
-    set_tests_properties(network_cli PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 120 LABELS integration)
+    set_tests_properties(network_cli PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 120 LABELS integration)
     # The release contract (S00): --check, --release-info and --release-schema on a copy of
     # Arena, with and without Config/Release.swrelease (Tests/ReleaseCheck.cmake).
     add_test(NAME release_cli COMMAND ${CMAKE_COMMAND}
@@ -63,7 +63,7 @@ if(BUILD_TESTING)
         -DSCHEMA=${CMAKE_SOURCE_DIR}/docs/ReleaseSchema.md
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/ReleaseCLI
         -P ${CMAKE_SOURCE_DIR}/Tests/ReleaseCheck.cmake)
-    set_tests_properties(release_cli PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+    set_tests_properties(release_cli PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                          TIMEOUT 120 LABELS integration)
     # Batch 9 gate: a Steam game's package (AppID 480, developer files, the runtime, offline
     # fallback) moved and run from elsewhere (Tests/SteamPackageCheck.cmake).
@@ -76,7 +76,7 @@ if(BUILD_TESTING)
             -DSTEAM_RUNTIME=$<IF:$<PLATFORM_ID:Darwin>,libsteam_api.dylib,libsteam_api.so>
             -P ${CMAKE_SOURCE_DIR}/Tests/SteamPackageCheck.cmake)
         set_tests_properties(package_steam PROPERTIES
-            ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS gpu)
+            ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS gpu)
     endif()
 
 endif()

@@ -311,6 +311,10 @@ if(SHOCKWAVE_SANITIZE)
     cmake_language(DEFER CALL shockwave_sanitizer_exemptions)
 endif()
 add_subdirectory(Source)
+# The SDL video driver tests that open a window run with. offscreen needs no display, but
+# its Vulkan surface needs VK_EXT_headless_surface, which lavapipe on Windows lacks; the
+# windows-gpu CI job sets "windows" (its runner has a desktop session).
+set(SHOCKWAVE_TEST_VIDEO_DRIVER "offscreen" CACHE STRING "SDL_VIDEO_DRIVER for tests that open a window")
 # Game folders to build: each has a CMakeLists.txt calling shockwave_game_module(<id>).
 # SHOCKWAVE_GAMES is the whole list (it stays in the cache, so a build folder keeps it);
 # SHOCKWAVE_EXTRA_GAMES adds folders to it. Relative folders are read from the engine

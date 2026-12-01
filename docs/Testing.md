@@ -82,7 +82,10 @@ test there when CI must never lose it.
   rather than making it serial.
 - **windows-gpu**: the `gpu` tests on Windows, on Mesa's lavapipe (`pal1000/mesa-dist-win`,
   a pinned version checked by its sha256) and the LunarG Vulkan runtime. The graphics report
-  must name the software driver first. Advisory until it has been green on master three runs
+  must name the software driver first. The runner runs elevated, so the driver is registered
+  in the registry (the Vulkan loader ignores `VK_DRIVER_FILES` in elevated processes), and the
+  tests open real windows (`-DSHOCKWAVE_TEST_VIDEO_DRIVER=windows`): this lavapipe has no
+  `VK_EXT_headless_surface` for SDL's offscreen driver. Advisory until it has been green on master three runs
   in a row; then the tests decide the job and the old advisory GPU step in **windows** goes.
 - **windows-modular**: Windows with `SHOCKWAVE_MODULAR` on (engine modules as DLLs that
   export every function, `WINDOWS_EXPORT_ALL_SYMBOLS`), every test that needs no GPU,

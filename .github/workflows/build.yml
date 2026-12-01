@@ -385,10 +385,13 @@ jobs:
           variant: sccache
           max-size: 2G
           install: "no"
+      # Tests open real windows here: lavapipe on Windows has no VK_EXT_headless_surface,
+      # which SDL's offscreen driver needs.
       - name: Configure
         run: >
           cmake -B build -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+          -DSHOCKWAVE_TEST_VIDEO_DRIVER=windows
       - name: Build
         run: cmake --build build --config Release --parallel
       # The Vulkan loader (vulkan-1.dll): hosted runners have no GPU driver, so no loader.
