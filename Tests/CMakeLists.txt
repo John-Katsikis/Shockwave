@@ -383,6 +383,9 @@ endif()
 add_test(NAME spatial_audio_fallback COMMAND spatial_audio_test simple)
 set_tests_properties(spatial_audio_fallback PROPERTIES ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SHOCKWAVE_PHONON=none" TIMEOUT 60 LABELS unit)
 find_program(SHOCKWAVE_XVFB_RUN xvfb-run)
+# Each test that starts Xvfb looks for a free display from its own number (-a -n): two
+# xvfb-run -a started at once can take the same display, and one's exit then closes the
+# other's (seen in parallel CI runs as audio_cli_check exiting 5).
 if(SHOCKWAVE_XVFB_RUN AND TARGET game_sample)
     add_test(NAME audio_cli_check COMMAND ${CMAKE_COMMAND}
         -DPLAYER=$<TARGET_FILE:player>
@@ -815,7 +818,7 @@ if(TARGET game_sample)
     # It plays a few frames, so like the other headless play tests it needs Xvfb.
     find_program(SHOCKWAVE_XVFB_RUN xvfb-run)
     if(SHOCKWAVE_XVFB_RUN)
-        add_test(NAME graphics_report_null COMMAND ${SHOCKWAVE_XVFB_RUN} -a $<TARGET_FILE:player>
+        add_test(NAME graphics_report_null COMMAND ${SHOCKWAVE_XVFB_RUN} -a -n 130 $<TARGET_FILE:player>
             --project ${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics/Graphics.swproject --no-user-graphics --renderer null
             --graphics-report)
         set_tests_properties(graphics_report_null PROPERTIES ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
