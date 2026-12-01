@@ -413,8 +413,12 @@ jobs:
           7z x -y -o"$(cygpath -w "$t/mesa")" "$(cygpath -w "$t/$archive")" > /dev/null
           icd=$(find "$t/mesa" -name lvp_icd.x86_64.json | grep -v -i x86/ | head -1)
           test -n "$icd" || { echo "no lvp_icd.x86_64.json in the archive"; exit 1; }
-          echo "VK_DRIVER_FILES=$(cygpath -w "$icd")" >> "$GITHUB_ENV"
-          echo "VK_ICD_FILENAMES=$(cygpath -w "$icd")" >> "$GITHUB_ENV"   # what older loaders read
+          # The runner runs elevated, and the Vulkan loader ignores VK_DRIVER_FILES and
+          # VK_ICD_FILENAMES in elevated processes, so register the driver the way an
+          # installed one is: a value under Khronos\Vulkan\Drivers named by its manifest.
+          MSYS2_ARG_CONV_EXCL='*' reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' \
+            /v "$(cygpath -w "$icd")" /t REG_DWORD /d 0 /f
+          echo "VK_DRIVER_FILES=$(cygpath -w "$icd")" >> "$GITHUB_ENV"   # for unelevated runs
           echo "lavapipe: $icd"
       # Step 3 of P1: the report must name the software driver before any test runs.
       - name: Graphics report on lavapipe
