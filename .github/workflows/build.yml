@@ -208,10 +208,17 @@ jobs:
           "$PACKAGE/ShockwaveSample" --frames 5 --renderer null --user-dir "$RUNNER_TEMP/sample-user"
       - name: Packaged libraries load from the package
         run: |
+          # What each file loads: otool -L minus its own name (a dylib's install id, which only
+          # says where it was built) and the "(architecture ...)" headers.
           bad=0
           while IFS= read -r -d '' file; do
-            if otool -L "$file" | tail -n +2 | grep -E "$PWD/build|/opt/homebrew|/usr/local/(lib|opt|Cellar)"; then
-              echo "  ^ in $file"
+            otool -h "$file" > /dev/null 2>&1 || continue   # not a Mach-O file
+            id=$(otool -D "$file" | tail -n +2 | head -1)
+            deps=$(otool -L "$file" | grep -v ':$' | awk '{print $1}' | grep -vxF "${id:-//none//}" || true)
+            outside=$(echo "$deps" | grep -E "^($PWD/build/|/opt/homebrew/|/usr/local/)" | grep -v "^$PACKAGE/" || true)
+            if [ -n "$outside" ]; then
+              echo "${file#$PACKAGE/} loads from outside the package:"
+              echo "$outside" | sed 's/^/    /'
               bad=1
             fi
           done < <(find "$PACKAGE/Binaries" -type f \( -name '*.dylib' -o -perm -u+x \) -print0)
