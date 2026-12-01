@@ -415,7 +415,10 @@ jobs:
           echo "lavapipe: $icd"
       # Step 3 of P1: the report must name the software driver before any test runs.
       - name: Graphics report on lavapipe
+        env:
+          VK_LOADER_DEBUG: error,warn,driver   # which loader and drivers it found, if any
         run: |
+          where vulkan-1.dll || true
           build/bin/player.exe --project Tests/fixtures/graphics/Graphics.swproject --no-user-graphics \
             --scene Tests/fixtures/graphics/Scenes/motion.swscene --size 320x180 --graphics-report \
             | tee "$RUNNER_TEMP/report.txt"
