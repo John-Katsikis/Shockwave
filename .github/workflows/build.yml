@@ -40,20 +40,23 @@ jobs:
         with:
           path: build/_deps
           key: ${{ runner.os }}-fetchcontent-${{ hashFiles('**/CMakeLists.txt', 'cmake/**/*.cmake') }}
+      # Compiler cache (T1c): a change to a few files rebuilds only those.
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ github.job }}
+          max-size: 2G
       - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: cmake --build build -j
-      # All of them here, the GPU ones too (Mesa's software Vulkan), four at a time (T1a). A
-      # gpu test counts as two processors, so two of those run at once; timing tests run alone.
+      # Every test but the GPU ones, four at a time (T1a); linux-gpu runs those (T1c).
+      # Timing tests run alone.
       - name: Test
         run: >
           cmake -DBUILD=build -DNAME="Linux tests" -DEXCLUDE_LABELS=gpu -DEXPECT=110 -DPARALLEL=4
-          -DREQUIRE_FILE=Tests/RequiredTests.txt -DPLATFORM=linux
-          -P cmake/CTestGate.cmake
-      - name: GPU tests
-        run: >
-          cmake -DBUILD=build -DNAME="Linux GPU tests" -DLABELS=gpu -DEXPECT=29 -DPARALLEL=4
           -DREQUIRE_FILE=Tests/RequiredTests.txt -DPLATFORM=linux
           -P cmake/CTestGate.cmake
       - name: Check the sample, the shipping demo and Arena, unchanged
@@ -86,6 +89,50 @@ jobs:
             build/Tests/InstalledGame/verify.json
           if-no-files-found: warn
 
+  # The GPU tests on Mesa's software Vulkan (lavapipe), in a job of their own so they run
+  # beside the others (T1c). A gpu test counts as two processors, so two run at once.
+  linux-gpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      SDL_AUDIO_DRIVER: dummy
+      CMAKE_GENERATOR: Ninja
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build git pkg-config \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
+            libxi-dev libxtst-dev libxss-dev libxkbcommon-dev libwayland-dev \
+            wayland-protocols libdecor-0-dev libdrm-dev libgbm-dev libegl1-mesa-dev \
+            libgl1-mesa-dev libgles2-mesa-dev libdbus-1-dev libibus-1.0-dev \
+            libusb-1.0-0-dev liburing-dev libvulkan1 mesa-vulkan-drivers \
+            glslang-tools xvfb xauth clang-format
+      - name: Cache FetchContent dependencies
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: ${{ runner.os }}-fetchcontent-${{ hashFiles('**/CMakeLists.txt', 'cmake/**/*.cmake') }}
+      # Compiler cache (T1c): a change to a few files rebuilds only those.
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ github.job }}
+          max-size: 2G
+      - name: Configure
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - name: Build
+        run: cmake --build build -j
+      - name: GPU tests
+        run: >
+          cmake -DBUILD=build -DNAME="Linux GPU tests" -DLABELS=gpu -DEXPECT=29 -DPARALLEL=4
+          -DREQUIRE_FILE=Tests/RequiredTests.txt -DPLATFORM=linux
+          -P cmake/CTestGate.cmake
+
   # macOS (Apple silicon) and Windows: build everything and run the tests that need no
   # GPU; installed_game_flow packages, installs and updates the shipping demo there. Hosted
   # runners may have no usable Vulkan driver, so the GPU tests and the sample check after
@@ -107,8 +154,16 @@ jobs:
         with:
           path: build/_deps
           key: ${{ runner.os }}-fetchcontent-${{ hashFiles('**/CMakeLists.txt', 'cmake/**/*.cmake') }}
+      # Compiler cache (T1c): a change to a few files rebuilds only those.
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ github.job }}
+          max-size: 2G
       - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: cmake --build build -j
       - name: Test
@@ -137,6 +192,8 @@ jobs:
     timeout-minutes: 75
     env:
       SDL_AUDIO_DRIVER: dummy
+      # Ninja, not Visual Studio's generator, which ignores compiler launchers (T1c).
+      CMAKE_GENERATOR: Ninja
     # Git's bash, not PowerShell: PowerShell splits "-DREQUIRE_FILE=Tests/RequiredTests.txt"
     # at the dot.
     defaults:
@@ -144,13 +201,23 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+      # The MSVC compiler and tools on PATH, for Ninja.
+      - uses: ilammy/msvc-dev-cmd@v1
       - name: Cache FetchContent dependencies
         uses: actions/cache@v4
         with:
           path: build/_deps
           key: ${{ runner.os }}-fetchcontent-${{ hashFiles('**/CMakeLists.txt', 'cmake/**/*.cmake') }}
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ github.job }}
+          variant: sccache
+          max-size: 2G
       - name: Configure
-        run: cmake -B build
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
       - name: Build
         run: cmake --build build --config Release --parallel
       - name: Test

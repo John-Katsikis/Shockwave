@@ -65,11 +65,12 @@ test there when CI must never lose it.
 
 `.github/workflows/build.yml` runs on every push and pull request:
 
-- **build** (Linux): every test, the GPU ones too on Mesa's software Vulkan, in two steps
-  (Test, then GPU tests), four at a time; the sample, the shipping demo and Arena pass
-  `--check` and stay unchanged; every generated reference (scene, input, circuit nodes,
-  graphics, lighting, materials, post-processing, levels, preferences, release, network)
-  regenerates byte for byte.
+- **build** (Linux): every test that needs no GPU, four at a time; the sample, the shipping
+  demo and Arena pass `--check` and stay unchanged; every generated reference (scene, input,
+  circuit nodes, graphics, lighting, materials, post-processing, levels, preferences,
+  release, network) regenerates byte for byte.
+- **linux-gpu**: the same build, then the `gpu` tests on Mesa's software Vulkan. A job of
+  its own so they run beside the rest.
 - **macos** and **windows**: every test that needs no GPU (and on macOS no stopwatch). The
   GPU tests run afterwards as advisory: they report but don't decide the job, since hosted
   runners may have no usable Vulkan.
@@ -79,6 +80,9 @@ test there when CI must never lose it.
   threads per test; `timing` tests are `RUN_SERIAL`. Every test writes to its own folder
   (`-DTEMP=` is unique): a test that fails only in parallel shares one, so give it its own
   rather than making it serial.
+- Every job keeps a compiler cache between runs (`hendrikmuhs/ccache-action`: ccache on
+  Linux and macOS, sccache on Windows, which builds with Ninja inside the MSVC environment),
+  so a change to a few files rebuilds only those. Each job has its own cache.
 - On all three, `installed_game_flow` packages Reactor Run, installs it the hard way, plays,
   updates it from 1.0.0 to 1.1.0, goes back, and reinstalls it. Each job keeps the install
   records as an artifact (`install-records-<os>`). They're CI-only evidence: played on the
