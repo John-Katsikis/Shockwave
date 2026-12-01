@@ -240,3 +240,110 @@ jobs:
         run: |
           ctest --test-dir build -C Release --output-on-failure -L gpu
           build/bin/player.exe --check Games/Sample/Sample.swproject
+
+  # Windows GPU tests that count (P1): Mesa's lavapipe, a software Vulkan driver, so a
+  # rendering failure on Windows shows in a check of its own. Advisory for now: the tests
+  # step turns required after three green runs on master in a row.
+  windows-gpu:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      SDL_AUDIO_DRIVER: dummy
+      CMAKE_GENERATOR: Ninja
+      MESA_VERSION: "26.3.1"
+      MESA_SHA256: 64e84cf13d67dd354640bf443ed0445e6a83afd06a5729f0750b3744d633b3f1
+      VULKAN_VERSION: "1.4.328.1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Cache FetchContent dependencies
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: ${{ runner.os }}-fetchcontent-${{ hashFiles('**/CMakeLists.txt', 'cmake/**/*.cmake') }}
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ github.job }}
+          variant: sccache
+          max-size: 2G
+      - name: Configure
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      # The Vulkan loader (vulkan-1.dll): hosted runners have no GPU driver, so no loader.
+      - name: Install the Vulkan runtime
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          vulkan_version: ${{ env.VULKAN_VERSION }}
+          install_runtime_only: true
+          cache: true
+      - name: Install lavapipe (pal1000/mesa-dist-win, pinned)
+        run: |
+          loader=$(find /c/VulkanSDK -path '*runtime/x64/vulkan-1.dll' | head -1)
+          test -n "$loader" || { echo "no vulkan-1.dll under C:/VulkanSDK"; find /c/VulkanSDK | head -50; exit 1; }
+          echo "$(cygpath -w "$(dirname "$loader")")" >> "$GITHUB_PATH"
+          archive=mesa3d-${MESA_VERSION}-release-msvc.7z
+          curl -fsSL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/pal1000/mesa-dist-win/releases/download/${MESA_VERSION}/$archive"
+          echo "${MESA_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -
+          7z x -y -o"$RUNNER_TEMP/mesa" "$RUNNER_TEMP/$archive" > /dev/null
+          icd=$(find "$RUNNER_TEMP/mesa" -name lvp_icd.x86_64.json | grep -v -i x86/ | head -1)
+          test -n "$icd" || { echo "no lvp_icd.x86_64.json in the archive"; exit 1; }
+          echo "VK_DRIVER_FILES=$(cygpath -w "$icd")" >> "$GITHUB_ENV"
+          echo "lavapipe: $icd"
+      # Step 3 of P1: the report must name the software driver before any test runs.
+      - name: Graphics report on lavapipe
+        run: |
+          build/bin/player.exe --project Tests/fixtures/graphics/Graphics.swproject --no-user-graphics \
+            --scene Tests/fixtures/graphics/Scenes/motion.swscene --size 320x180 --graphics-report \
+            | tee "$RUNNER_TEMP/report.txt"
+          grep -Ei '^device: .*(llvmpipe|lavapipe)' "$RUNNER_TEMP/report.txt" \
+            || { echo "the graphics report doesn't name the software driver"; exit 1; }
+      - name: GPU tests (advisory until three green runs on master)
+        continue-on-error: true
+        run: ctest --test-dir build -C Release --output-on-failure -L gpu -j2
+
+  # Windows with SHOCKWAVE_MODULAR on (P2): engine modules as DLLs, renderers and game code
+  # as reloadable plugins, as on Linux. The windows job keeps the default (off) until this
+  # one has been green on master three times in a row.
+  windows-modular:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    env:
+      SDL_AUDIO_DRIVER: dummy
+      CMAKE_GENERATOR: Ninja
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Cache FetchContent dependencies
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: ${{ runner.os }}-modular-fetchcontent-${{ hashFiles('**/CMakeLists.txt', 'cmake/**/*.cmake') }}
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ github.job }}
+          variant: sccache
+          max-size: 2G
+      - name: Configure
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DSHOCKWAVE_MODULAR=ON
+          -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: >
+          cmake -DBUILD=build -DCONFIG=Release -DNAME="Windows modular tests" -DEXCLUDE_LABELS=gpu -DEXPECT=64
+          -DPARALLEL=4 -DREQUIRE="hot_reload;installed_game_flow"
+          -DREQUIRE_FILE=Tests/RequiredTests.txt -DPLATFORM=windows
+          -P cmake/CTestGate.cmake

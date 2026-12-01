@@ -38,6 +38,12 @@ function(shockwave_module name)
     set(target Shockwave${name})
     if(SHOCKWAVE_MODULAR AND NOT ARG_STATIC)
         add_library(${target} SHARED ${private_sources} ${public_headers} ${ARG_SOURCES})
+        if(WIN32)
+            # Windows exports nothing from a DLL unless asked (P2): every function and class
+            # member, without marking headers. Global variables and static data members are
+            # not covered; they need inline constexpr, a function-local static, or SW_<MODULE>_API.
+            set_target_properties(${target} PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+        endif()
     else()
         add_library(${target} STATIC ${private_sources} ${public_headers} ${ARG_SOURCES})
     endif()
