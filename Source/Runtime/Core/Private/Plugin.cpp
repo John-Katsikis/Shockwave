@@ -58,8 +58,14 @@ fs::file_time_type modifiedTime(const fs::path& path) {
 
 void* openLibrary(const fs::path& path, std::string& error) {
 #if defined(_WIN32)
+    // A file that isn't a valid library (a half-written build, say) would otherwise pop up
+    // a "Bad Image" message box and block until someone clicks it; fail with an error instead.
+    DWORD previousMode = 0;
+    SetThreadErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX, &previousMode);
     void* library = LoadLibraryW(path.wstring().c_str());
-    if (!library) error = "LoadLibrary failed (error " + std::to_string(GetLastError()) + ")";
+    const DWORD loadError = library ? 0 : GetLastError();
+    SetThreadErrorMode(previousMode, nullptr);
+    if (!library) error = "LoadLibrary failed (error " + std::to_string(loadError) + ")";
 #else
     // RTLD_LOCAL keeps the plugin's own symbols out of the global namespace, so a reloaded
     // copy never resolves to the old one; engine symbols still come from the executable.
