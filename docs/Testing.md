@@ -80,6 +80,20 @@ test there when CI must never lose it.
   threads per test; `timing` tests are `RUN_SERIAL`. Every test writes to its own folder
   (`-DTEMP=` is unique): a test that fails only in parallel shares one, so give it its own
   rather than making it serial.
+- **windows-gpu**: the `gpu` tests on Windows, on Mesa's lavapipe (`pal1000/mesa-dist-win`,
+  a pinned version checked by its sha256) and the LunarG Vulkan runtime. The graphics report
+  must name the software driver first. Advisory until it has been green on master three runs
+  in a row; then the tests decide the job and the old advisory GPU step in **windows** goes.
+- **windows-modular**: Windows with `SHOCKWAVE_MODULAR` on (engine modules as DLLs that
+  export every function, `WINDOWS_EXPORT_ALL_SYMBOLS`), every test that needs no GPU,
+  `hot_reload` included. Windows' default stays off until this job has been green on master
+  three times in a row.
+- **macos** also packages the Sample as a folder, starts it for five frames on the null
+  renderer, and fails if the player or any `.dylib` in it loads a library from the build
+  folder or Homebrew (`otool -L`). No `.app`, signing or notarisation yet.
+- Linux, macOS and Windows each keep a CPU-only performance record of the shipping demo's
+  tour on the null renderer (`perf-record-<os>`, machine `ci-<os>`). It is for reading
+  trends by hand: never compared against a limit, and never GPU timings.
 - Every job keeps a compiler cache between runs (`hendrikmuhs/ccache-action`: ccache on
   Linux and macOS, sccache on Windows, which builds with Ninja inside the MSVC environment),
   so a change to a few files rebuilds only those. Each job has its own cache.

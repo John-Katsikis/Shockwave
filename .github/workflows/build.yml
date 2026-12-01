@@ -88,6 +88,25 @@ jobs:
             build/Tests/InstalledGame/**/Release/Installs/*.swinstall
             build/Tests/InstalledGame/verify.json
           if-no-files-found: warn
+      # A small CPU-only performance record per platform (P4): the shipping demo's tour on the
+      # null renderer, kept for reading trends by hand. Never compared against a limit; no GPU
+      # timings (software drivers don't predict real hardware).
+      - name: Performance record (advisory)
+        if: always()
+        continue-on-error: true
+        env:
+          SDL_VIDEO_DRIVER: offscreen
+        run: >
+          build/bin/player --project Games/ShippingDemo --renderer null --user-dir build/perf-user
+          --perf-run Games/ShippingDemo/Tests/perf/tour.json --perf-record ci-linux --output build/perf-records
+      - name: Keep the performance record
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-record-linux
+          path: build/perf-records/*.swperf
+          if-no-files-found: warn
 
   # The GPU tests on Mesa's software Vulkan (lavapipe), in a job of their own so they run
   # beside the others (T1c). A gpu test counts as two processors, so two run at once.
@@ -172,6 +191,31 @@ jobs:
           -DREQUIRE="installed_game_flow;package_release"
           -DREQUIRE_FILE=Tests/RequiredTests.txt -DPLATFORM=macos
           -P cmake/CTestGate.cmake
+      # A packaged macOS build starts (P3): the Sample packaged as a folder (no .app, signing
+      # or notarisation yet: those need an Apple developer account), launched on the null
+      # renderer, and every library it loads is inside the package or the system's.
+      - name: Package the Sample
+        run: |
+          build/bin/player --package --project Games/Sample/Sample.swproject --no-build --no-archive \
+            --output build/package-macos | tee build/package-macos.log
+          package=$(sed -n 's/^package //p' build/package-macos.log | tail -1)
+          test -d "$package" || { echo "no package folder in the output"; exit 1; }
+          echo "PACKAGE=$package" >> "$GITHUB_ENV"
+      - name: Launch the packaged Sample
+        env:
+          SDL_VIDEO_DRIVER: offscreen
+        run: |
+          "$PACKAGE/ShockwaveSample" --frames 5 --renderer null --user-dir "$RUNNER_TEMP/sample-user"
+      - name: Packaged libraries load from the package
+        run: |
+          bad=0
+          while IFS= read -r -d '' file; do
+            if otool -L "$file" | tail -n +2 | grep -E "$PWD/build|/opt/homebrew|/usr/local/(lib|opt|Cellar)"; then
+              echo "  ^ in $file"
+              bad=1
+            fi
+          done < <(find "$PACKAGE/Binaries" -type f \( -name '*.dylib' -o -perm -u+x \) -print0)
+          test $bad -eq 0 || { echo "the package loads libraries from outside itself"; exit 1; }
       - name: Keep the install records (CI-only evidence)
         if: always()
         uses: actions/upload-artifact@v4
@@ -187,6 +231,25 @@ jobs:
           ctest --test-dir build --output-on-failure -L "gpu|timing"
           build/bin/player --check Games/Sample/Sample.swproject
 
+      # A small CPU-only performance record per platform (P4): the shipping demo's tour on the
+      # null renderer, kept for reading trends by hand. Never compared against a limit; no GPU
+      # timings (software drivers don't predict real hardware).
+      - name: Performance record (advisory)
+        if: always()
+        continue-on-error: true
+        env:
+          SDL_VIDEO_DRIVER: offscreen
+        run: >
+          build/bin/player --project Games/ShippingDemo --renderer null --user-dir build/perf-user
+          --perf-run Games/ShippingDemo/Tests/perf/tour.json --perf-record ci-macos --output build/perf-records
+      - name: Keep the performance record
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-record-macos
+          path: build/perf-records/*.swperf
+          if-no-files-found: warn
   windows:
     runs-on: windows-latest
     timeout-minutes: 75
@@ -241,6 +304,25 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure -L gpu
           build/bin/player.exe --check Games/Sample/Sample.swproject
 
+      # A small CPU-only performance record per platform (P4): the shipping demo's tour on the
+      # null renderer, kept for reading trends by hand. Never compared against a limit; no GPU
+      # timings (software drivers don't predict real hardware).
+      - name: Performance record (advisory)
+        if: always()
+        continue-on-error: true
+        env:
+          SDL_VIDEO_DRIVER: offscreen
+        run: >
+          build/bin/player.exe --project Games/ShippingDemo --renderer null --user-dir build/perf-user
+          --perf-run Games/ShippingDemo/Tests/perf/tour.json --perf-record ci-windows --output build/perf-records
+      - name: Keep the performance record
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-record-windows
+          path: build/perf-records/*.swperf
+          if-no-files-found: warn
   # Windows GPU tests that count (P1): Mesa's lavapipe, a software Vulkan driver, so a
   # rendering failure on Windows shows in a check of its own. Advisory for now: the tests
   # step turns required after three green runs on master in a row.
