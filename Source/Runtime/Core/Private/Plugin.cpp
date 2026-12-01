@@ -93,7 +93,8 @@ void closeLibrary(void* library) {
 
 // A private copy of the library to load. The loader keeps the file it loaded mapped, so
 // a linker overwriting it in place would crash the program; with a copy, the build is
-// free to replace the original at any time.
+// free to replace the original at any time. Copies live in a per-process temp folder and
+// each one is removed when its Plugin is.
 fs::path privateCopy(const fs::path& path, std::string& error) {
     static std::atomic<uint32_t> counter{0};
 #if defined(_WIN32)
