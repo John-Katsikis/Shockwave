@@ -65,13 +65,20 @@ test there when CI must never lose it.
 
 `.github/workflows/build.yml` runs on every push and pull request:
 
-- **build** (Linux): every test, the GPU ones too on Mesa's software Vulkan; the sample, the
-  shipping demo and Arena pass `--check` and stay unchanged; every generated reference
-  (scene, input, circuit nodes, graphics, lighting, materials, post-processing, levels,
-  preferences, release, network) regenerates byte for byte.
+- **build** (Linux): every test, the GPU ones too on Mesa's software Vulkan, in two steps
+  (Test, then GPU tests), four at a time; the sample, the shipping demo and Arena pass
+  `--check` and stay unchanged; every generated reference (scene, input, circuit nodes,
+  graphics, lighting, materials, post-processing, levels, preferences, release, network)
+  regenerates byte for byte.
 - **macos** and **windows**: every test that needs no GPU (and on macOS no stopwatch). The
   GPU tests run afterwards as advisory: they report but don't decide the job, since hosted
   runners may have no usable Vulkan.
+- Tests run in parallel (`-DPARALLEL`: 4 on Linux and Windows, 3 on macOS). A `gpu` test
+  counts as two processors unless it sets its own `PROCESSORS` (the root `CMakeLists.txt`
+  does it when the folder's tests are checked), because the software driver runs several
+  threads per test; `timing` tests are `RUN_SERIAL`. Every test writes to its own folder
+  (`-DTEMP=` is unique): a test that fails only in parallel shares one, so give it its own
+  rather than making it serial.
 - On all three, `installed_game_flow` packages Reactor Run, installs it the hard way, plays,
   updates it from 1.0.0 to 1.1.0, goes back, and reinstalls it. Each job keeps the install
   records as an artifact (`install-records-<os>`). They're CI-only evidence: played on the

@@ -28,6 +28,9 @@ endif()
 # Every test of Shockwave's own has a timeout and a label CI selects by (docs/Testing.md):
 # each folder with tests ends by calling this (deferred), and configuring stops when one
 # is missing. SHOCKWAVE_TEST_TIMEOUT_SCALE multiplies every timeout for slow builds.
+# A gpu test counts as two processors (unless it sets its own PROCESSORS or runs serially):
+# the software Vulkan driver CI uses runs several threads per test, so ctest -jN starts
+# fewer of them at once (T1a, docs/Testing.md#ci).
 set(SHOCKWAVE_TEST_LABELS unit integration gpu timing installed online_mock online_real)
 set(SHOCKWAVE_TEST_TIMEOUT_SCALE 1 CACHE STRING "Multiply every test's timeout (a whole number; sanitizer builds)")
 function(shockwave_check_tests)
@@ -45,6 +48,13 @@ function(shockwave_check_tests)
         endif()
         if(NOT labels)
             list(APPEND problems "${test} has no LABELS (one of: ${allowed})")
+        endif()
+        if("gpu" IN_LIST labels)
+            get_test_property(${test} PROCESSORS processors)
+            get_test_property(${test} RUN_SERIAL serial)
+            if(NOT processors AND NOT serial)
+                set_tests_properties(${test} PROPERTIES PROCESSORS 2)
+            endif()
         endif()
         foreach(label IN LISTS labels)
             if(NOT label IN_LIST SHOCKWAVE_TEST_LABELS)
