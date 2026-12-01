@@ -271,12 +271,23 @@ jobs:
         with:
           path: build/_deps
           key: ${{ runner.os }}-fetchcontent-${{ hashFiles('**/CMakeLists.txt', 'cmake/**/*.cmake') }}
+      # sccache pinned and fetched with retries: the action's own download sometimes gets an
+      # error page from GitHub instead of the archive.
+      - name: Install sccache
+        run: |
+          v=v0.17.0
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/sccache.tar.gz" \
+            "https://github.com/mozilla/sccache/releases/download/$v/sccache-$v-x86_64-pc-windows-msvc.tar.gz"
+          mkdir -p "$RUNNER_TEMP/sccache"
+          tar xzf "$RUNNER_TEMP/sccache.tar.gz" -C "$RUNNER_TEMP/sccache" --strip-components=1
+          cygpath -w "$RUNNER_TEMP/sccache" >> "$GITHUB_PATH"
       - name: Compiler cache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: ${{ github.job }}
           variant: sccache
           max-size: 2G
+          install: "no"
       - name: Configure
         run: >
           cmake -B build -DCMAKE_BUILD_TYPE=Release
@@ -346,12 +357,23 @@ jobs:
         with:
           path: build/_deps
           key: ${{ runner.os }}-fetchcontent-${{ hashFiles('**/CMakeLists.txt', 'cmake/**/*.cmake') }}
+      # sccache pinned and fetched with retries: the action's own download sometimes gets an
+      # error page from GitHub instead of the archive.
+      - name: Install sccache
+        run: |
+          v=v0.17.0
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/sccache.tar.gz" \
+            "https://github.com/mozilla/sccache/releases/download/$v/sccache-$v-x86_64-pc-windows-msvc.tar.gz"
+          mkdir -p "$RUNNER_TEMP/sccache"
+          tar xzf "$RUNNER_TEMP/sccache.tar.gz" -C "$RUNNER_TEMP/sccache" --strip-components=1
+          cygpath -w "$RUNNER_TEMP/sccache" >> "$GITHUB_PATH"
       - name: Compiler cache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: ${{ github.job }}
           variant: sccache
           max-size: 2G
+          install: "no"
       - name: Configure
         run: >
           cmake -B build -DCMAKE_BUILD_TYPE=Release
@@ -411,12 +433,23 @@ jobs:
         with:
           path: build/_deps
           key: ${{ runner.os }}-modular-fetchcontent-${{ hashFiles('**/CMakeLists.txt', 'cmake/**/*.cmake') }}
+      # sccache pinned and fetched with retries: the action's own download sometimes gets an
+      # error page from GitHub instead of the archive.
+      - name: Install sccache
+        run: |
+          v=v0.17.0
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/sccache.tar.gz" \
+            "https://github.com/mozilla/sccache/releases/download/$v/sccache-$v-x86_64-pc-windows-msvc.tar.gz"
+          mkdir -p "$RUNNER_TEMP/sccache"
+          tar xzf "$RUNNER_TEMP/sccache.tar.gz" -C "$RUNNER_TEMP/sccache" --strip-components=1
+          cygpath -w "$RUNNER_TEMP/sccache" >> "$GITHUB_PATH"
       - name: Compiler cache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: ${{ github.job }}
           variant: sccache
           max-size: 2G
+          install: "no"
       - name: Configure
         run: >
           cmake -B build -DCMAKE_BUILD_TYPE=Release -DSHOCKWAVE_MODULAR=ON
