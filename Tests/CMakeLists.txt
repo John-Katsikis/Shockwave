@@ -652,6 +652,9 @@ if(TARGET game_sample)
         -P ${CMAKE_CURRENT_SOURCE_DIR}/MaterialInfoCheck.cmake)
     set_tests_properties(graphics_materials_info PROPERTIES
                          ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 120 LABELS integration)
+    # The fixture checks, split by section (T1b): every scene, the report, FXAA and off paths;
+    # material bindings and quality; prepass and ambient occlusion; baking and reflection
+    # probes (one copy of the fixture); decals. Shared helpers: GraphicsHelpers.cmake.
     add_test(NAME graphics_fixtures_render COMMAND ${CMAKE_COMMAND}
         -DPLAYER=$<TARGET_FILE:player>
         -DFIXTURE=${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics
@@ -660,6 +663,34 @@ if(TARGET game_sample)
     # Every fixture scene: about 860 s alone on llvmpipe with the screen-effects scenes.
     set_tests_properties(graphics_fixtures_render PROPERTIES
                          ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 1800 LABELS gpu)
+    add_test(NAME graphics_materials_render COMMAND ${CMAKE_COMMAND}
+        -DPLAYER=$<TARGET_FILE:player>
+        -DFIXTURE=${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics
+        -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsMaterials
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsMaterialsCheck.cmake)
+    set_tests_properties(graphics_materials_render PROPERTIES
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS gpu)
+    add_test(NAME graphics_occlusion_render COMMAND ${CMAKE_COMMAND}
+        -DPLAYER=$<TARGET_FILE:player>
+        -DFIXTURE=${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics
+        -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsOcclusion
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsOcclusionCheck.cmake)
+    set_tests_properties(graphics_occlusion_render PROPERTIES
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS gpu)
+    add_test(NAME graphics_bake_render COMMAND ${CMAKE_COMMAND}
+        -DPLAYER=$<TARGET_FILE:player>
+        -DFIXTURE=${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics
+        -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsBake
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsBakeCheck.cmake)
+    set_tests_properties(graphics_bake_render PROPERTIES
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
+    add_test(NAME graphics_decals_render COMMAND ${CMAKE_COMMAND}
+        -DPLAYER=$<TARGET_FILE:player>
+        -DFIXTURE=${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics
+        -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsDecals
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsDecalsCheck.cmake)
+    set_tests_properties(graphics_decals_render PROPERTIES
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS gpu)
     # Pipeline warm-up and the fallback tier's pictures (S10 part 2).
     set(release_tier_demo "")
     if(TARGET game_shippingdemo)

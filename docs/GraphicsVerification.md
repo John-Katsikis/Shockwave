@@ -70,7 +70,11 @@ driver (llvmpipe), or set `SDL_VIDEO_DRIVER=offscreen`.
 |---|---|---|
 | `render_graph` | no | barriers for mip chains, compute to fragment/vertex/indirect, reads in several stages, read-only depth, history ping-pong; contradictory uses in one pass are refused |
 | `graphics_fixtures` | no | every fixture scene passes `--check` |
-| `graphics_fixtures_render` | yes | every scene renders (not black); two `--fixed-step` runs are identical; frame 10 and 40 differ; `--graphics-report` has memory and settings, and every draw has a stable instance key; FXAA brings thin-geometry closer to a 2x supersampled image, touches under 10% of pixels and keeps the brightness; `anti_aliasing none` matches the default; bloom and FXAA off leave no pass and no memory, each bloom tier has both; `materials` matches `materials-expected` in the unlit, normals and lit views; `material-instances` matches `materials` exactly in all three; `material_quality low` changes `material-layers` (the detail goes) but under 10% of it; `texture_quality low` shrinks material textures, settles, and changes the image; ambient occlusion (below) |
+| `graphics_fixtures_render` | yes | every scene renders (not black); two `--fixed-step` runs are identical; frame 10 and 40 differ; `--graphics-report` has memory and settings, and every draw has a stable instance key; FXAA brings thin-geometry closer to a 2x supersampled image, touches under 10% of pixels and keeps the brightness; `anti_aliasing none` matches the default; bloom and FXAA off leave no pass and no memory, each bloom tier has both |
+| `graphics_materials_render` | yes | `materials` matches `materials-expected` in the unlit, normals and lit views; `material-instances` matches `materials` exactly in all three; `material_quality low` changes `material-layers` (the detail goes) but under 10% of it; `texture_quality low` shrinks material textures, settles, and changes the image |
+| `graphics_occlusion_render` | yes | the surface prepass and ambient occlusion (below) |
+| `graphics_bake_render` | yes | baked lighting and reflection captures, in a copy of the fixtures (below) |
+| `graphics_decals_render` | yes | decals (below) |
 | `graphics` | no | every settings key round-trips; `taa` is accepted, an unknown anti-aliasing and out-of-range `bloom_scale` are refused; presets set FXAA and bloom and keep bloom strength; only the Low preset sets `material_quality low`; hand-tuned settings read as Custom; `status()` |
 | `graphics_cli` | no | `--graphics-set`, `--anti-aliasing`, refused values with file and line, `--graphics-info --json` |
 | `graphics_materials_info` | no | `--material-info` on materials.glb: KHR_texture_transform values as authored, UV sets (including KHR's own `texCoord`), colour spaces, wrap and filter modes; a missing UV1 warns on import and fails `--check`; `--texture-info` sizes and bytes per quality; `--material-info` on `.swmaterial` files: the parent chain, inherited and overridden values, slots, features and what low quality drops; a missing parent, a loop and a typo each fail with the right kind of problem; `--material-schema` |
@@ -88,6 +92,13 @@ driver (llvmpipe), or set `SDL_VIDEO_DRIVER=offscreen`.
 | `effects` | no | now also the support report: the upstream distortion ring found by node, lit and distortion batches, the `soft_distance` override and 0 turning it off, the near fade, back-to-front order between effects, and `sorting whole` against `parts` |
 | `graphics_particles_render` | yes | soft particles fade every blend mode at the floor (under 30% of the hard edge's change) and the near puff toward the camera; heat haze bends the wall behind it, leaves the post in front of it exactly unchanged and doesn't bleed its red beside it; scene lighting tints smoke by the red and blue lamps, simple doesn't; the report's particles block, and off settings with no background copy and less memory |
 | `network_session` | no | includes the fixed-step clock: one tick a frame whatever the real time |
+
+The checks below that say `graphics_fixtures_render` were written when it was one test. Since
+T1b it is five, each run on its own so CI can run them side by side: the fixture scenes,
+FXAA and the off paths stay in `graphics_fixtures_render`, and materials, occlusion, baked
+lighting with reflections, and decals moved to the four tests in the table. Their shared
+helpers (`image_diff`, `region_luma`, `expect_same`, `region_red_excess`) are in
+`Tests/GraphicsHelpers.cmake`.
 
 ## Baseline (G00)
 

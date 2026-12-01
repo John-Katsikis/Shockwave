@@ -53,7 +53,7 @@ jobs:
           -P cmake/CTestGate.cmake
       - name: GPU tests
         run: >
-          cmake -DBUILD=build -DNAME="Linux GPU tests" -DLABELS=gpu -DEXPECT=25 -DPARALLEL=4
+          cmake -DBUILD=build -DNAME="Linux GPU tests" -DLABELS=gpu -DEXPECT=29 -DPARALLEL=4
           -DREQUIRE_FILE=Tests/RequiredTests.txt -DPLATFORM=linux
           -P cmake/CTestGate.cmake
       - name: Check the sample, the shipping demo and Arena, unchanged
