@@ -1,6 +1,11 @@
 # Packages the sample through the real CLI and checks the result stands on its own:
 # the files players need are there (textures compressed), developer files aren't, and
 # the packaged player passes its own --check. No build (ctest runs inside the build) and no archive.
+# The test's own SDL_VIDEO_DRIVER (SHOCKWAVE_TEST_VIDEO_DRIVER), offscreen by default.
+set(video "$ENV{SDL_VIDEO_DRIVER}")
+if(NOT video)
+    set(video offscreen)
+endif()
 file(REMOVE_RECURSE "${TEMP}")
 execute_process(COMMAND "${PLAYER}" --package --project "${PROJECT}" --no-build --no-archive --output "${TEMP}"
     RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE errors)
@@ -45,7 +50,7 @@ if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
     endif()
 endif()
 # Started from elsewhere, the packaged player still finds its own project.
-execute_process(COMMAND "${CMAKE_COMMAND}" -E env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy
+execute_process(COMMAND "${CMAKE_COMMAND}" -E env SDL_VIDEO_DRIVER=${video} SDL_AUDIO_DRIVER=dummy
         "${package}/Binaries/ShockwaveSample" --check --user-dir "${TEMP}/user"
     WORKING_DIRECTORY "${TEMP}" RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE errors)
 if(NOT result EQUAL 0 OR NOT output MATCHES "0 problems")

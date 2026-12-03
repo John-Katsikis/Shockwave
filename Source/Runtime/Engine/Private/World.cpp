@@ -1,6 +1,9 @@
 #include <Engine/World.h>
 
 #include <atomic>
+#include <mutex>
+#include <string>
+#include <unordered_map>
 
 namespace shockwave {
 
@@ -8,6 +11,15 @@ namespace detail {
 uint32_t nextComponentId() {
     static std::atomic<uint32_t> next{0};
     return next.fetch_add(1, std::memory_order_relaxed);
+}
+
+uint32_t componentIdFor(const char* typeName) {
+    static std::mutex mutex;
+    static std::unordered_map<std::string, uint32_t> ids;
+    std::lock_guard lock(mutex);
+    const auto [it, added] = ids.try_emplace(typeName, 0);
+    if (added) it->second = nextComponentId();
+    return it->second;
 }
 }   // namespace detail
 

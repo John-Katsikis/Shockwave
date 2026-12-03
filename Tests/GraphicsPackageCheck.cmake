@@ -6,6 +6,11 @@
 # lit particles, decals, glass, skin and the 6v6 combat scene. Playing must write nothing
 # into the package: no bake, compression or cache on a player's first launch. A material
 # graph (W4) draws from the shader the package ships, with glslangValidator switched off.
+# The test's own SDL_VIDEO_DRIVER (SHOCKWAVE_TEST_VIDEO_DRIVER), offscreen by default.
+set(video "$ENV{SDL_VIDEO_DRIVER}")
+if(NOT video)
+    set(video offscreen)
+endif()
 cmake_policy(SET CMP0054 NEW)
 file(REMOVE_RECURSE "${TEMP}")
 file(MAKE_DIRECTORY "${TEMP}/images")
@@ -53,10 +58,10 @@ endforeach()
 foreach(scene room-doorway-baked reflection-rooms material-layers postprocess-chart particles-lit decal-wall
         shading-glass shading-skin combat-6v6 graph-lava)
     set(common --no-user-graphics --size 320x180 --frames 8 --fixed-step --graphics-preset high)
-    run("${scene} from the project" "${CMAKE_COMMAND}" -E env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy
+    run("${scene} from the project" "${CMAKE_COMMAND}" -E env SDL_VIDEO_DRIVER=${video} SDL_AUDIO_DRIVER=dummy
         "${PLAYER}" --project "${PROJECT}/Graphics.swproject" --scene "${PROJECT}/Scenes/${scene}.swscene" ${common}
         --screenshot "${TEMP}/images/${scene}-project.png")
-    run("${scene} from the package" "${CMAKE_COMMAND}" -E env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy
+    run("${scene} from the package" "${CMAKE_COMMAND}" -E env SDL_VIDEO_DRIVER=${video} SDL_AUDIO_DRIVER=dummy
         SHOCKWAVE_GLSLANG=none
         "${package}/Binaries/Graphicsfixtures" --scene "${package}/Game/Scenes/${scene}.swscene" ${common}
         --user-dir "${TEMP}/user"

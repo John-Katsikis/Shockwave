@@ -65,13 +65,41 @@ test there when CI must never lose it.
 
 `.github/workflows/build.yml` runs on every push and pull request:
 
-- **build** (Linux): every test, the GPU ones too on Mesa's software Vulkan; the sample, the
-  shipping demo and Arena pass `--check` and stay unchanged; every generated reference
-  (scene, input, circuit nodes, graphics, lighting, materials, post-processing, levels,
-  preferences, release, network) regenerates byte for byte.
+- **build** (Linux): every test that needs no GPU, four at a time; the sample, the shipping
+  demo and Arena pass `--check` and stay unchanged; every generated reference (scene, input,
+  circuit nodes, graphics, lighting, materials, post-processing, levels, preferences,
+  release, network) regenerates byte for byte.
+- **linux-gpu**: the same build, then the `gpu` tests on Mesa's software Vulkan. A job of
+  its own so they run beside the rest.
 - **macos** and **windows**: every test that needs no GPU (and on macOS no stopwatch). The
   GPU tests run afterwards as advisory: they report but don't decide the job, since hosted
   runners may have no usable Vulkan.
+- Tests run in parallel (`-DPARALLEL`: 4 on Linux and Windows, 3 on macOS). A `gpu` test
+  counts as two processors unless it sets its own `PROCESSORS` (the root `CMakeLists.txt`
+  does it when the folder's tests are checked), because the software driver runs several
+  threads per test; `timing` tests are `RUN_SERIAL`. Every test writes to its own folder
+  (`-DTEMP=` is unique): a test that fails only in parallel shares one, so give it its own
+  rather than making it serial.
+- **windows-gpu**: the `gpu` tests on Windows, on Mesa's lavapipe (`pal1000/mesa-dist-win`,
+  a pinned version checked by its sha256) and the LunarG Vulkan runtime. The graphics report
+  must name the software driver first. The runner runs elevated, so the driver is registered
+  in the registry (the Vulkan loader ignores `VK_DRIVER_FILES` in elevated processes), and the
+  tests open real windows (`-DSHOCKWAVE_TEST_VIDEO_DRIVER=windows`): this lavapipe has no
+  `VK_EXT_headless_surface` for SDL's offscreen driver. Advisory until it has been green on master three runs
+  in a row; then the tests decide the job and the old advisory GPU step in **windows** goes.
+- **windows-modular**: Windows with `SHOCKWAVE_MODULAR` on (engine modules as DLLs that
+  export every function, `WINDOWS_EXPORT_ALL_SYMBOLS`), every test that needs no GPU,
+  `hot_reload` included. Windows' default stays off until this job has been green on master
+  three times in a row.
+- **macos** also packages the Sample as a folder, starts it for five frames on the null
+  renderer, and fails if the player or any `.dylib` in it loads a library from the build
+  folder or Homebrew (`otool -L`). No `.app`, signing or notarisation yet.
+- Linux, macOS and Windows each keep a CPU-only performance record of the shipping demo's
+  tour on the null renderer (`perf-record-<os>`, machine `ci-<os>`). It is for reading
+  trends by hand: never compared against a limit, and never GPU timings.
+- Every job keeps a compiler cache between runs (`hendrikmuhs/ccache-action`: ccache on
+  Linux and macOS, sccache on Windows, which builds with Ninja inside the MSVC environment),
+  so a change to a few files rebuilds only those. Each job has its own cache.
 - On all three, `installed_game_flow` packages Reactor Run, installs it the hard way, plays,
   updates it from 1.0.0 to 1.1.0, goes back, and reinstalls it. Each job keeps the install
   records as an artifact (`install-records-<os>`). They're CI-only evidence: played on the

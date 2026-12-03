@@ -31,7 +31,7 @@ if(BUILD_TESTING)
         -DPACKAGE=${DEMO_PACKAGE}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/DemoFlowCheck.cmake)
     set_tests_properties(shipping_demo_flow PROPERTIES
-        ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS integration)
+        ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS integration)
 endif()
 
 if(BUILD_TESTING)
@@ -45,5 +45,5 @@ if(BUILD_TESTING)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/DemoAuthoring
         -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/DemoAuthoringCheck.cmake)
     set_tests_properties(shipping_demo_authoring PROPERTIES
-        ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
+        ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
 endif()

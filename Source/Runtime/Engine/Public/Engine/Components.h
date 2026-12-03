@@ -384,6 +384,10 @@ struct ComponentInfo {
     std::string name;
     std::string category;   // groups the editor's Add Component menu ("Rendering", say)
     uint32_t id = 0;
+    // Set by the registry, unique to each registration. Unloading game code removes the
+    // registrations it made by this, since a reloaded copy can register the same name under
+    // the same id (ids are looked up by type name on Windows).
+    uint64_t registration = 0;
     std::vector<Field> fields;
     std::function<bool(const World&, Entity)> has;
     std::function<void*(World&, Entity)> get;   // nullptr if missing
@@ -395,9 +399,9 @@ struct ComponentInfo {
 
 namespace detail {
 void addComponentInfo(ComponentInfo info);
-// Unregisters a component, if it's still registered under that id: game code that's
-// unloaded removes its types, unless a reloaded copy has registered them again.
-void removeComponentInfo(std::string_view name, uint32_t id);
+// Unregisters a component, if that registration is still the current one: game code
+// that's unloaded removes its types, unless a reloaded copy has registered them again.
+void removeComponentInfo(std::string_view name, uint64_t registration);
 }   // namespace detail
 
 // Registers (or re-registers) T. Do it at startup on the main thread; the built-in

@@ -41,6 +41,13 @@ add_library(imgui ${imgui_type}
     ${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp
 )
 target_include_directories(imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/misc/cpp)
+if(SHOCKWAVE_MODULAR AND WIN32)
+    # A Windows DLL exports nothing unless asked (P2): every function, as for engine
+    # modules. The one global others read, the current context GImGui, goes through its
+    # getter outside the DLL (imgui_internal.h declares it only when it isn't a macro).
+    set_target_properties(imgui PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+    target_compile_definitions(imgui INTERFACE "GImGui=ImGui::GetCurrentContext()")
+endif()
 
 add_library(imguizmo STATIC ${imguizmo_SOURCE_DIR}/src/ImGuizmo.cpp)
 target_include_directories(imguizmo SYSTEM PUBLIC ${imguizmo_SOURCE_DIR}/src)

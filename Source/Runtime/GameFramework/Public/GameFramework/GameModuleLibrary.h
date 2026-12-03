@@ -47,9 +47,13 @@ public:
 private:
     GameModuleLibrary() = default;
     static std::unique_ptr<GameModuleLibrary> registerTypes(std::unique_ptr<Plugin> plugin);
+    // Runs the module's registerTypes and records the registrations it made.
+    void registerOwnTypes();
+    friend bool
+    reloadGameModule(std::unique_ptr<GameModuleLibrary>&, std::span<World* const>, const Assets&, std::string&);
 
     std::unique_ptr<Plugin> m_plugin;
-    std::vector<std::pair<std::string, uint32_t>> m_components;   // name, component id
+    std::vector<std::pair<std::string, uint64_t>> m_components;   // name, registration
 };
 
 // Replaces `current` with a fresh load of the same module from disk. The worlds' components

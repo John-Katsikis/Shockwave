@@ -85,12 +85,17 @@ int main(int argc, char** argv) {
 #if defined(_WIN32)
             std::vector<wchar_t> name(args[i].begin(), args[i].end());
             name.push_back(0);
-            wchar_t value[4096];
-            const DWORD n = GetEnvironmentVariableW(name.data(), value, 4096);
-            if (n == 0 && GetLastError() == ERROR_ENVVAR_NOT_FOUND)
+            // Sized from the variable: PATH in a Visual Studio developer shell is longer than any
+            // fixed buffer, and a call with too small a buffer fills nothing.
+            SetLastError(0);
+            const DWORD size = GetEnvironmentVariableW(name.data(), nullptr, 0);
+            if (size == 0 && GetLastError() == ERROR_ENVVAR_NOT_FOUND) {
                 std::printf("%s unset\n", args[i].c_str());
-            else
-                std::printf("%s=%s\n", args[i].c_str(), narrow(std::wstring(value, n).c_str()).c_str());
+            } else {
+                std::vector<wchar_t> value(size + 1, 0);
+                const DWORD n = size ? GetEnvironmentVariableW(name.data(), value.data(), size + 1) : 0;
+                std::printf("%s=%s\n", args[i].c_str(), narrow(std::wstring(value.data(), n).c_str()).c_str());
+            }
 #else
             const char* value = std::getenv(args[i].c_str());
             if (value)

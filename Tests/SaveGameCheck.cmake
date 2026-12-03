@@ -4,7 +4,7 @@ set(slot "ctest-save-check")
 get_filename_component(root "${PROJECT}" DIRECTORY)
 set(file "${root}/Saved/SaveGames/${slot}.swsave")
 function(run expected message)
-    execute_process(COMMAND "${XVFB}" -a "${PLAYER}" "${PROJECT}" --renderer null ${ARGN}
+    execute_process(COMMAND "${XVFB}" -a -n 120 "${PLAYER}" "${PROJECT}" --renderer null ${ARGN}
         RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE errors)
     if(NOT result EQUAL expected)
         file(REMOVE "${file}" "${file}.bak")

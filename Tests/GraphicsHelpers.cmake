@@ -1,0 +1,35 @@
+# Helpers shared by the graphics fixture checks (GraphicsFixturesCheck.cmake and the files
+# split from it in T1b). They read PLAYER and TEMP from the including script.
+function(image_diff a b out_var)
+    execute_process(COMMAND "${PLAYER}" --image-diff "${TEMP}/${a}.png" "${TEMP}/${b}.png" --tolerance 255
+        --json "${TEMP}/diff.json" RESULT_VARIABLE result OUTPUT_QUIET)
+    file(READ "${TEMP}/diff.json" json)
+    set(${out_var} "${json}" PARENT_SCOPE)
+endfunction()
+function(region_luma image region out_var)
+    execute_process(COMMAND "${PLAYER}" --image-stats "${TEMP}/${image}.png" --region ${region}
+        RESULT_VARIABLE result OUTPUT_VARIABLE stats)
+    string(REGEX MATCH "\"mean_luma\": ([0-9.]+)" _ "${stats}")
+    if(NOT result EQUAL 0 OR "${CMAKE_MATCH_1}" STREQUAL "")
+        message(FATAL_ERROR "--image-stats ${image} --region ${region} failed: ${stats}")
+    endif()
+    set(${out_var} ${CMAKE_MATCH_1} PARENT_SCOPE)
+endfunction()
+function(expect_same a b what)
+    image_diff(${a} ${b} json)
+    string(JSON rmse GET "${json}" rmse)
+    if(NOT rmse EQUAL 0)
+        message(FATAL_ERROR "${what} (rmse ${rmse})")
+    endif()
+endfunction()
+# Red minus green, in whole 0..255 steps, over a region.
+function(region_red_excess image region out_var)
+    execute_process(COMMAND "${PLAYER}" --image-stats "${TEMP}/${image}.png" --region ${region}
+        RESULT_VARIABLE result OUTPUT_VARIABLE stats)
+    string(REGEX MATCH "\"mean_rgb\": \\[([0-9]+)[.0-9]*, ([0-9]+)" _ "${stats}")
+    if(NOT result EQUAL 0 OR "${CMAKE_MATCH_2}" STREQUAL "")
+        message(FATAL_ERROR "--image-stats ${image} --region ${region} failed: ${stats}")
+    endif()
+    math(EXPR excess "${CMAKE_MATCH_1} - ${CMAKE_MATCH_2}")
+    set(${out_var} ${excess} PARENT_SCOPE)
+endfunction()

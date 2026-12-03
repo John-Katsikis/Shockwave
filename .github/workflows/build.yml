@@ -40,14 +40,23 @@ jobs:
         with:
           path: build/_deps
           key: ${{ runner.os }}-fetchcontent-${{ hashFiles('**/CMakeLists.txt', 'cmake/**/*.cmake') }}
+      # Compiler cache (T1c): a change to a few files rebuilds only those.
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ github.job }}
+          max-size: 2G
       - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: cmake --build build -j
-      # All of them here, the GPU ones too (Mesa's software Vulkan).
+      # Every test but the GPU ones, four at a time (T1a); linux-gpu runs those (T1c).
+      # Timing tests run alone.
       - name: Test
         run: >
-          cmake -DBUILD=build -DNAME="Linux tests" -DEXPECT=128
+          cmake -DBUILD=build -DNAME="Linux tests" -DEXCLUDE_LABELS=gpu -DEXPECT=110 -DPARALLEL=4
           -DREQUIRE_FILE=Tests/RequiredTests.txt -DPLATFORM=linux
           -P cmake/CTestGate.cmake
       - name: Check the sample, the shipping demo and Arena, unchanged
@@ -79,6 +88,69 @@ jobs:
             build/Tests/InstalledGame/**/Release/Installs/*.swinstall
             build/Tests/InstalledGame/verify.json
           if-no-files-found: warn
+      # A small CPU-only performance record per platform (P4): the shipping demo's tour on the
+      # null renderer, kept for reading trends by hand. Never compared against a limit; no GPU
+      # timings (software drivers don't predict real hardware).
+      - name: Performance record (advisory)
+        if: always()
+        continue-on-error: true
+        env:
+          SDL_VIDEO_DRIVER: offscreen
+        run: >
+          build/bin/player --project Games/ShippingDemo --renderer null --user-dir build/perf-user
+          --perf-run Games/ShippingDemo/Tests/perf/tour.json --perf-record ci-linux --output build/perf-records
+      - name: Keep the performance record
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-record-linux
+          path: build/perf-records/*.swperf
+          if-no-files-found: warn
+
+  # The GPU tests on Mesa's software Vulkan (lavapipe), in a job of their own so they run
+  # beside the others (T1c). A gpu test counts as two processors, so two run at once.
+  linux-gpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      SDL_AUDIO_DRIVER: dummy
+      CMAKE_GENERATOR: Ninja
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build git pkg-config \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
+            libxi-dev libxtst-dev libxss-dev libxkbcommon-dev libwayland-dev \
+            wayland-protocols libdecor-0-dev libdrm-dev libgbm-dev libegl1-mesa-dev \
+            libgl1-mesa-dev libgles2-mesa-dev libdbus-1-dev libibus-1.0-dev \
+            libusb-1.0-0-dev liburing-dev libvulkan1 mesa-vulkan-drivers \
+            glslang-tools xvfb xauth clang-format
+      - name: Cache FetchContent dependencies
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: ${{ runner.os }}-fetchcontent-${{ hashFiles('**/CMakeLists.txt', 'cmake/**/*.cmake') }}
+      # Compiler cache (T1c): a change to a few files rebuilds only those.
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ github.job }}
+          max-size: 2G
+      - name: Configure
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - name: Build
+        run: cmake --build build -j
+      - name: GPU tests
+        run: >
+          cmake -DBUILD=build -DNAME="Linux GPU tests" -DLABELS=gpu -DEXPECT=29 -DPARALLEL=4
+          -DREQUIRE_FILE=Tests/RequiredTests.txt -DPLATFORM=linux
+          -P cmake/CTestGate.cmake
 
   # macOS (Apple silicon) and Windows: build everything and run the tests that need no
   # GPU; installed_game_flow packages, installs and updates the shipping demo there. Hosted
@@ -101,16 +173,56 @@ jobs:
         with:
           path: build/_deps
           key: ${{ runner.os }}-fetchcontent-${{ hashFiles('**/CMakeLists.txt', 'cmake/**/*.cmake') }}
+      # Compiler cache (T1c): a change to a few files rebuilds only those.
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ github.job }}
+          max-size: 2G
       - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: cmake --build build -j
       - name: Test
         run: >
-          cmake -DBUILD=build -DNAME="macOS tests" -DEXCLUDE_LABELS="gpu|timing" -DEXPECT=93
+          cmake -DBUILD=build -DNAME="macOS tests" -DEXCLUDE_LABELS="gpu|timing" -DEXPECT=93 -DPARALLEL=3
           -DREQUIRE="installed_game_flow;package_release"
           -DREQUIRE_FILE=Tests/RequiredTests.txt -DPLATFORM=macos
           -P cmake/CTestGate.cmake
+      # A packaged macOS build starts (P3): the Sample packaged as a folder (no .app, signing
+      # or notarisation yet: those need an Apple developer account), launched on the null
+      # renderer, and every library it loads is inside the package or the system's.
+      - name: Package the Sample
+        run: |
+          build/bin/player --package --project Games/Sample/Sample.swproject --no-build --no-archive \
+            --output build/package-macos | tee build/package-macos.log
+          package=$(sed -n 's/^package //p' build/package-macos.log | tail -1)
+          test -d "$package" || { echo "no package folder in the output"; exit 1; }
+          echo "PACKAGE=$package" >> "$GITHUB_ENV"
+      - name: Launch the packaged Sample
+        env:
+          SDL_VIDEO_DRIVER: offscreen
+        run: |
+          "$PACKAGE/ShockwaveSample" --frames 5 --renderer null --user-dir "$RUNNER_TEMP/sample-user"
+      - name: Packaged libraries load from the package
+        run: |
+          # What each file loads: otool -L minus its own name (a dylib's install id, which only
+          # says where it was built) and the "(architecture ...)" headers.
+          bad=0
+          while IFS= read -r -d '' file; do
+            otool -h "$file" > /dev/null 2>&1 || continue   # not a Mach-O file
+            id=$(otool -D "$file" | tail -n +2 | head -1)
+            deps=$(otool -L "$file" | grep -v ':$' | awk '{print $1}' | grep -vxF "${id:-//none//}" || true)
+            outside=$(echo "$deps" | grep -E "^($PWD/build/|/opt/homebrew/|/usr/local/)" | grep -v "^$PACKAGE/" || true)
+            if [ -n "$outside" ]; then
+              echo "${file#$PACKAGE/} loads from outside the package:"
+              echo "$outside" | sed 's/^/    /'
+              bad=1
+            fi
+          done < <(find "$PACKAGE/Binaries" -type f \( -name '*.dylib' -o -perm -u+x \) -print0)
+          test $bad -eq 0 || { echo "the package loads libraries from outside itself"; exit 1; }
       - name: Keep the install records (CI-only evidence)
         if: always()
         uses: actions/upload-artifact@v4
@@ -126,11 +238,32 @@ jobs:
           ctest --test-dir build --output-on-failure -L "gpu|timing"
           build/bin/player --check Games/Sample/Sample.swproject
 
+      # A small CPU-only performance record per platform (P4): the shipping demo's tour on the
+      # null renderer, kept for reading trends by hand. Never compared against a limit; no GPU
+      # timings (software drivers don't predict real hardware).
+      - name: Performance record (advisory)
+        if: always()
+        continue-on-error: true
+        env:
+          SDL_VIDEO_DRIVER: offscreen
+        run: >
+          build/bin/player --project Games/ShippingDemo --renderer null --user-dir build/perf-user
+          --perf-run Games/ShippingDemo/Tests/perf/tour.json --perf-record ci-macos --output build/perf-records
+      - name: Keep the performance record
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-record-macos
+          path: build/perf-records/*.swperf
+          if-no-files-found: warn
   windows:
     runs-on: windows-latest
     timeout-minutes: 75
     env:
       SDL_AUDIO_DRIVER: dummy
+      # Ninja, not Visual Studio's generator, which ignores compiler launchers (T1c).
+      CMAKE_GENERATOR: Ninja
     # Git's bash, not PowerShell: PowerShell splits "-DREQUIRE_FILE=Tests/RequiredTests.txt"
     # at the dot.
     defaults:
@@ -138,18 +271,41 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+      # The MSVC compiler and tools on PATH, for Ninja.
+      - uses: ilammy/msvc-dev-cmd@v1
       - name: Cache FetchContent dependencies
         uses: actions/cache@v4
         with:
           path: build/_deps
           key: ${{ runner.os }}-fetchcontent-${{ hashFiles('**/CMakeLists.txt', 'cmake/**/*.cmake') }}
+      # sccache pinned and fetched with retries: the action's own download sometimes gets an
+      # error page from GitHub instead of the archive.
+      - name: Install sccache
+        run: |
+          v=v0.17.0
+          t=$(cygpath -u "$RUNNER_TEMP")   # GNU tar reads "D:..." as a remote host
+          curl -fsSL --retry 5 --retry-all-errors -o "$t/sccache.tar.gz" \
+            "https://github.com/mozilla/sccache/releases/download/$v/sccache-$v-x86_64-pc-windows-msvc.tar.gz"
+          mkdir -p "$t/sccache"
+          tar xzf "$t/sccache.tar.gz" -C "$t/sccache" --strip-components=1
+          "$t/sccache/sccache.exe" --version
+          cygpath -w "$t/sccache" >> "$GITHUB_PATH"
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ github.job }}
+          variant: sccache
+          max-size: 2G
+          install: "no"
       - name: Configure
-        run: cmake -B build
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
       - name: Build
         run: cmake --build build --config Release --parallel
       - name: Test
         run: >
-          cmake -DBUILD=build -DCONFIG=Release -DNAME="Windows tests" -DEXCLUDE_LABELS=gpu -DEXPECT=63
+          cmake -DBUILD=build -DCONFIG=Release -DNAME="Windows tests" -DEXCLUDE_LABELS=gpu -DEXPECT=63 -DPARALLEL=4
           -DREQUIRE="installed_game_flow"
           -DREQUIRE_FILE=Tests/RequiredTests.txt -DPLATFORM=windows
           -P cmake/CTestGate.cmake
@@ -167,3 +323,169 @@ jobs:
         run: |
           ctest --test-dir build -C Release --output-on-failure -L gpu
           build/bin/player.exe --check Games/Sample/Sample.swproject
+
+      # A small CPU-only performance record per platform (P4): the shipping demo's tour on the
+      # null renderer, kept for reading trends by hand. Never compared against a limit; no GPU
+      # timings (software drivers don't predict real hardware).
+      - name: Performance record (advisory)
+        if: always()
+        continue-on-error: true
+        env:
+          SDL_VIDEO_DRIVER: offscreen
+        run: >
+          build/bin/player.exe --project Games/ShippingDemo --renderer null --user-dir build/perf-user
+          --perf-run Games/ShippingDemo/Tests/perf/tour.json --perf-record ci-windows --output build/perf-records
+      - name: Keep the performance record
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-record-windows
+          path: build/perf-records/*.swperf
+          if-no-files-found: warn
+  # Windows GPU tests that count (P1): Mesa's lavapipe, a software Vulkan driver, so a
+  # rendering failure on Windows shows in a check of its own. Advisory for now: the tests
+  # step turns required after three green runs on master in a row.
+  windows-gpu:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      SDL_AUDIO_DRIVER: dummy
+      CMAKE_GENERATOR: Ninja
+      MESA_VERSION: "26.3.1"
+      MESA_SHA256: 64e84cf13d67dd354640bf443ed0445e6a83afd06a5729f0750b3744d633b3f1
+      VULKAN_VERSION: "1.4.328.1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Cache FetchContent dependencies
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: ${{ runner.os }}-fetchcontent-${{ hashFiles('**/CMakeLists.txt', 'cmake/**/*.cmake') }}
+      # sccache pinned and fetched with retries: the action's own download sometimes gets an
+      # error page from GitHub instead of the archive.
+      - name: Install sccache
+        run: |
+          v=v0.17.0
+          t=$(cygpath -u "$RUNNER_TEMP")   # GNU tar reads "D:..." as a remote host
+          curl -fsSL --retry 5 --retry-all-errors -o "$t/sccache.tar.gz" \
+            "https://github.com/mozilla/sccache/releases/download/$v/sccache-$v-x86_64-pc-windows-msvc.tar.gz"
+          mkdir -p "$t/sccache"
+          tar xzf "$t/sccache.tar.gz" -C "$t/sccache" --strip-components=1
+          "$t/sccache/sccache.exe" --version
+          cygpath -w "$t/sccache" >> "$GITHUB_PATH"
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ github.job }}
+          variant: sccache
+          max-size: 2G
+          install: "no"
+      # Tests open real windows here: lavapipe on Windows has no VK_EXT_headless_surface,
+      # which SDL's offscreen driver needs.
+      - name: Configure
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+          -DSHOCKWAVE_TEST_VIDEO_DRIVER=windows
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      # The Vulkan loader (vulkan-1.dll): hosted runners have no GPU driver, so no loader.
+      - name: Install the Vulkan runtime
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          vulkan_version: ${{ env.VULKAN_VERSION }}
+          install_runtime_only: true
+          cache: true
+      - name: Install lavapipe (pal1000/mesa-dist-win, pinned)
+        run: |
+          loader=$(find /c/VulkanSDK -path '*runtime/x64/vulkan-1.dll' | head -1)
+          test -n "$loader" || { echo "no vulkan-1.dll under C:/VulkanSDK"; find /c/VulkanSDK | head -50; exit 1; }
+          # Next to the player: Windows looks in System32 before PATH, and the runner's own
+          # loader there is older than VK_DRIVER_FILES.
+          cp "$loader" build/bin/
+          t=$(cygpath -u "$RUNNER_TEMP")
+          archive=mesa3d-${MESA_VERSION}-release-msvc.7z
+          curl -fsSL --retry 5 --retry-all-errors -o "$t/$archive" \
+            "https://github.com/pal1000/mesa-dist-win/releases/download/${MESA_VERSION}/$archive"
+          echo "${MESA_SHA256}  $t/$archive" | sha256sum -c -
+          7z x -y -o"$(cygpath -w "$t/mesa")" "$(cygpath -w "$t/$archive")" > /dev/null
+          icd=$(find "$t/mesa" -name lvp_icd.x86_64.json | grep -v -i x86/ | head -1)
+          test -n "$icd" || { echo "no lvp_icd.x86_64.json in the archive"; exit 1; }
+          # The runner runs elevated, and the Vulkan loader ignores VK_DRIVER_FILES and
+          # VK_ICD_FILENAMES in elevated processes, so register the driver the way an
+          # installed one is: a value under Khronos\Vulkan\Drivers named by its manifest.
+          MSYS2_ARG_CONV_EXCL='*' reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' \
+            /v "$(cygpath -w "$icd")" /t REG_DWORD /d 0 /f
+          echo "VK_DRIVER_FILES=$(cygpath -w "$icd")" >> "$GITHUB_ENV"   # for unelevated runs
+          echo "lavapipe: $icd"
+      # Step 3 of P1: the report must name the software driver before any test runs.
+      - name: Graphics report on lavapipe
+        env:
+          VK_LOADER_DEBUG: error,warn,driver   # which loader and drivers it found, if any
+        run: |
+          where vulkan-1.dll || true
+          build/bin/player.exe --project Tests/fixtures/graphics/Graphics.swproject --no-user-graphics \
+            --scene Tests/fixtures/graphics/Scenes/motion.swscene --size 320x180 --graphics-report \
+            | tee "$RUNNER_TEMP/report.txt"
+          grep -Ei '^device: .*(llvmpipe|lavapipe)' "$RUNNER_TEMP/report.txt" \
+            || { echo "the graphics report doesn't name the software driver"; exit 1; }
+      - name: GPU tests (advisory until three green runs on master)
+        continue-on-error: true
+        run: ctest --test-dir build -C Release --output-on-failure -L gpu -j2
+
+  # Windows with SHOCKWAVE_MODULAR on (P2): engine modules as DLLs, renderers and game code
+  # as reloadable plugins, as on Linux. The windows job keeps the default (off) until this
+  # one has been green on master three times in a row.
+  windows-modular:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    env:
+      SDL_AUDIO_DRIVER: dummy
+      CMAKE_GENERATOR: Ninja
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Cache FetchContent dependencies
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: ${{ runner.os }}-modular-fetchcontent-${{ hashFiles('**/CMakeLists.txt', 'cmake/**/*.cmake') }}
+      # sccache pinned and fetched with retries: the action's own download sometimes gets an
+      # error page from GitHub instead of the archive.
+      - name: Install sccache
+        run: |
+          v=v0.17.0
+          t=$(cygpath -u "$RUNNER_TEMP")   # GNU tar reads "D:..." as a remote host
+          curl -fsSL --retry 5 --retry-all-errors -o "$t/sccache.tar.gz" \
+            "https://github.com/mozilla/sccache/releases/download/$v/sccache-$v-x86_64-pc-windows-msvc.tar.gz"
+          mkdir -p "$t/sccache"
+          tar xzf "$t/sccache.tar.gz" -C "$t/sccache" --strip-components=1
+          "$t/sccache/sccache.exe" --version
+          cygpath -w "$t/sccache" >> "$GITHUB_PATH"
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ github.job }}
+          variant: sccache
+          max-size: 2G
+          install: "no"
+      - name: Configure
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DSHOCKWAVE_MODULAR=ON
+          -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: >
+          cmake -DBUILD=build -DCONFIG=Release -DNAME="Windows modular tests" -DEXCLUDE_LABELS=gpu -DEXPECT=64
+          -DPARALLEL=4 -DREQUIRE="hot_reload;installed_game_flow"
+          -DREQUIRE_FILE=Tests/RequiredTests.txt -DPLATFORM=windows
+          -P cmake/CTestGate.cmake

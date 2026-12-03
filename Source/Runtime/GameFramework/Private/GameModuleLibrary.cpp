@@ -14,15 +14,20 @@ namespace shockwave {
 std::unique_ptr<GameModuleLibrary> GameModuleLibrary::registerTypes(std::unique_ptr<Plugin> plugin) {
     auto library = std::unique_ptr<GameModuleLibrary>(new GameModuleLibrary());
     library->m_plugin = std::move(plugin);
-    // What the module registers shows up as entries that are new, or that it replaced.
-    std::vector<std::pair<std::string, uint32_t>> before;
-    for (const ComponentInfo& info : registeredComponents()) before.emplace_back(info.name, info.id);
-    if (const auto& registerFn = library->module().registerTypes) registerFn();
-    for (const ComponentInfo& info : registeredComponents()) {
-        const std::pair<std::string, uint32_t> entry{info.name, info.id};
-        if (std::find(before.begin(), before.end(), entry) == before.end()) library->m_components.push_back(entry);
-    }
+    library->registerOwnTypes();
     return library;
+}
+
+void GameModuleLibrary::registerOwnTypes() {
+    // What the module registers shows up as entries that are new, or that it replaced.
+    std::vector<std::pair<std::string, uint64_t>> before;
+    for (const ComponentInfo& info : registeredComponents()) before.emplace_back(info.name, info.registration);
+    if (const auto& registerFn = module().registerTypes) registerFn();
+    m_components.clear();
+    for (const ComponentInfo& info : registeredComponents()) {
+        const std::pair<std::string, uint64_t> entry{info.name, info.registration};
+        if (std::find(before.begin(), before.end(), entry) == before.end()) m_components.push_back(entry);
+    }
 }
 
 std::unique_ptr<GameModuleLibrary> GameModuleLibrary::load(std::string_view id, std::string& error) {
@@ -39,7 +44,7 @@ GameModuleLibrary::~GameModuleLibrary() {
     // Cached prefab worlds can own pools whose destructors live in this module.
     // Release them while the plugin is still mapped, including normal shutdown.
     prefabs().clear();
-    for (const auto& [name, id] : m_components) detail::removeComponentInfo(name, id);
+    for (const auto& [name, registration] : m_components) detail::removeComponentInfo(name, registration);
 }
 
 std::vector<std::string> GameModuleLibrary::componentNames() const {
@@ -76,7 +81,7 @@ bool reloadGameModule(
     if (next->id() != current->id()) {
         error = file.string() + " is now the module \"" + std::string(next->id()) + "\"";
         next.reset();   // takes its types with it, including ones it re-registered...
-        if (const auto& registerFn = current->module().registerTypes) registerFn();   // ...so put back the old ones
+        current->registerOwnTypes();   // ...so put back the old ones
         return false;
     }
     // The old module's components live in these worlds: clear them while its code is loaded.

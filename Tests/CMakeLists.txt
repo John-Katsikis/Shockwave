@@ -50,7 +50,7 @@ if(SHOCKWAVE_MODULAR AND NOT WIN32 AND TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsPackage
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsPackageCheck.cmake)
     set_tests_properties(graphics_package_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
 endif()
 
 # The release contract (S00, docs/Release.md): Config/Release.swrelease and its gates.
@@ -107,7 +107,7 @@ if(TARGET game_shippingdemo)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/TerrainFlow
         -P ${CMAKE_CURRENT_SOURCE_DIR}/TerrainFlowCheck.cmake)
     set_tests_properties(terrain_flow PROPERTIES
-        ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS integration)
+        ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS integration)
 endif()
 # Foliage in a real game (W2a, Tests/FoliageCheck.cmake): the meadow in Reactor Run's
 # training level through --check and its dependencies, and --check catching broken foliage.
@@ -119,7 +119,7 @@ if(TARGET game_shippingdemo)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/FoliageCheck
         -P ${CMAKE_CURRENT_SOURCE_DIR}/FoliageCheck.cmake)
     set_tests_properties(foliage_check PROPERTIES
-        ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS integration)
+        ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS integration)
 endif()
 # player --perf-run on Reactor Run (two laps of the tour, null renderer) and the gate
 # reading its records (Tests/PerformanceCheck.cmake). It proves the accounting, never the
@@ -311,10 +311,10 @@ target_link_libraries(asset_streaming_test PRIVATE Shockwave::GameFramework)
 shockwave_warnings(asset_streaming_test)
 shockwave_link_plugins(asset_streaming_test)
 add_test(NAME asset_streaming COMMAND asset_streaming_test null)
-set_tests_properties(asset_streaming PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+set_tests_properties(asset_streaming PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 120 LABELS unit)
 add_test(NAME asset_streaming_vulkan COMMAND asset_streaming_test vulkan)
-set_tests_properties(asset_streaming_vulkan PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+set_tests_properties(asset_streaming_vulkan PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 120 LABELS gpu)
 
 # Off really means off (S10): each optional effect turned on and off again mid-run gives back
@@ -324,7 +324,7 @@ target_link_libraries(effects_off_test PRIVATE Shockwave::Engine)
 shockwave_warnings(effects_off_test)
 shockwave_link_plugins(effects_off_test)
 add_test(NAME effects_off_vulkan COMMAND effects_off_test vulkan)
-set_tests_properties(effects_off_vulkan PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+set_tests_properties(effects_off_vulkan PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 180 LABELS gpu)
 
 # Circuits (visual scripting): format, compiler checks and circuits running without a window.
@@ -383,6 +383,9 @@ endif()
 add_test(NAME spatial_audio_fallback COMMAND spatial_audio_test simple)
 set_tests_properties(spatial_audio_fallback PROPERTIES ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SHOCKWAVE_PHONON=none" TIMEOUT 60 LABELS unit)
 find_program(SHOCKWAVE_XVFB_RUN xvfb-run)
+# Each test that starts Xvfb looks for a free display from its own number (-a -n): two
+# xvfb-run -a started at once can take the same display, and one's exit then closes the
+# other's (seen in parallel CI runs as audio_cli_check exiting 5).
 if(SHOCKWAVE_XVFB_RUN AND TARGET game_sample)
     add_test(NAME audio_cli_check COMMAND ${CMAKE_COMMAND}
         -DPLAYER=$<TARGET_FILE:player>
@@ -452,7 +455,7 @@ if(SHOCKWAVE_MODULAR)
     shockwave_warnings(renderer_swap_test)
     shockwave_link_plugins(renderer_swap_test)
     add_test(NAME renderer_swap COMMAND renderer_swap_test)
-    set_tests_properties(renderer_swap PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+    set_tests_properties(renderer_swap PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                          TIMEOUT 60 LABELS gpu)
 endif()
 
@@ -489,7 +492,7 @@ add_test(NAME circuits_cli COMMAND ${CMAKE_COMMAND}
     -DPROJECT=${CMAKE_SOURCE_DIR}/Games/Sample/Sample.swproject
     -DNODES=${CMAKE_SOURCE_DIR}/docs/CircuitNodes.md
     -P ${CMAKE_CURRENT_SOURCE_DIR}/CircuitCheck.cmake)
-set_tests_properties(circuits_cli PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 60
+set_tests_properties(circuits_cli PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 60
                      LABELS gpu)
 endif()
 
@@ -498,16 +501,16 @@ target_link_libraries(graphics_test PRIVATE Shockwave::Engine)
 shockwave_warnings(graphics_test)
 shockwave_link_plugins(graphics_test)
 add_test(NAME graphics COMMAND graphics_test)
-set_tests_properties(graphics PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 30 LABELS unit)
+set_tests_properties(graphics PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 30 LABELS unit)
 # Texture quality and material samplers (A01, G02): headless, then on Vulkan (gpu).
 add_executable(texture_quality_test TextureQualityTest.cpp)
 target_link_libraries(texture_quality_test PRIVATE Shockwave::Engine)
 shockwave_warnings(texture_quality_test)
 shockwave_link_plugins(texture_quality_test)
 add_test(NAME texture_quality COMMAND texture_quality_test null)
-set_tests_properties(texture_quality PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 30 LABELS unit)
+set_tests_properties(texture_quality PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 30 LABELS unit)
 add_test(NAME texture_quality_vulkan COMMAND texture_quality_test vulkan)
-set_tests_properties(texture_quality_vulkan PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+set_tests_properties(texture_quality_vulkan PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 60 LABELS gpu)
 # The screen-space coordinate contract (G03): screen UV, reconstruction from depth, and
 # octahedral normals.
@@ -620,7 +623,7 @@ target_link_libraries(material_test PRIVATE Shockwave::Engine)
 shockwave_warnings(material_test)
 shockwave_link_plugins(material_test)
 add_test(NAME materials COMMAND material_test)
-set_tests_properties(materials PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 30 LABELS unit)
+set_tests_properties(materials PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 30 LABELS unit)
 # Material graphs (W4): the .swmatgraph format, its checks and GLSL, .swmaterial's graph
 # records, and an AssetFolder compiling and loading one on the null renderer.
 add_executable(material_graph_test MaterialGraphTest.cpp)
@@ -628,14 +631,14 @@ target_link_libraries(material_graph_test PRIVATE Shockwave::Engine)
 shockwave_warnings(material_graph_test)
 shockwave_link_plugins(material_graph_test)
 add_test(NAME material_graph COMMAND material_graph_test)
-set_tests_properties(material_graph PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 120 LABELS unit)
+set_tests_properties(material_graph PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 120 LABELS unit)
 if(TARGET game_arena)
     add_test(NAME graphics_cli COMMAND ${CMAKE_COMMAND}
         -DPLAYER=$<TARGET_FILE:player>
         -DPROJECT=${CMAKE_SOURCE_DIR}/Games/Arena/Arena.swproject
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsCLI
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsCheck.cmake)
-    set_tests_properties(graphics_cli PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 60 LABELS integration)
+    set_tests_properties(graphics_cli PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 60 LABELS integration)
 endif()
 
 # The renderer's fixture project (Tests/fixtures/graphics, docs/GraphicsVerification.md):
@@ -643,7 +646,7 @@ endif()
 if(TARGET game_sample)
     add_test(NAME graphics_fixtures COMMAND player --project ${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics/Graphics.swproject
         --check)
-    set_tests_properties(graphics_fixtures PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+    set_tests_properties(graphics_fixtures PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                          TIMEOUT 120 LABELS integration)
     add_test(NAME graphics_materials_info COMMAND ${CMAKE_COMMAND}
         -DPLAYER=$<TARGET_FILE:player>
@@ -651,7 +654,10 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/MaterialInfo
         -P ${CMAKE_CURRENT_SOURCE_DIR}/MaterialInfoCheck.cmake)
     set_tests_properties(graphics_materials_info PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 120 LABELS integration)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 120 LABELS integration)
+    # The fixture checks, split by section (T1b): every scene, the report, FXAA and off paths;
+    # material bindings and quality; prepass and ambient occlusion; baking and reflection
+    # probes (one copy of the fixture); decals. Shared helpers: GraphicsHelpers.cmake.
     add_test(NAME graphics_fixtures_render COMMAND ${CMAKE_COMMAND}
         -DPLAYER=$<TARGET_FILE:player>
         -DFIXTURE=${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics
@@ -659,7 +665,35 @@ if(TARGET game_sample)
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsFixturesCheck.cmake)
     # Every fixture scene: about 860 s alone on llvmpipe with the screen-effects scenes.
     set_tests_properties(graphics_fixtures_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 1800 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 1800 LABELS gpu)
+    add_test(NAME graphics_materials_render COMMAND ${CMAKE_COMMAND}
+        -DPLAYER=$<TARGET_FILE:player>
+        -DFIXTURE=${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics
+        -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsMaterials
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsMaterialsCheck.cmake)
+    set_tests_properties(graphics_materials_render PROPERTIES
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS gpu)
+    add_test(NAME graphics_occlusion_render COMMAND ${CMAKE_COMMAND}
+        -DPLAYER=$<TARGET_FILE:player>
+        -DFIXTURE=${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics
+        -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsOcclusion
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsOcclusionCheck.cmake)
+    set_tests_properties(graphics_occlusion_render PROPERTIES
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS gpu)
+    add_test(NAME graphics_bake_render COMMAND ${CMAKE_COMMAND}
+        -DPLAYER=$<TARGET_FILE:player>
+        -DFIXTURE=${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics
+        -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsBake
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsBakeCheck.cmake)
+    set_tests_properties(graphics_bake_render PROPERTIES
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
+    add_test(NAME graphics_decals_render COMMAND ${CMAKE_COMMAND}
+        -DPLAYER=$<TARGET_FILE:player>
+        -DFIXTURE=${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics
+        -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsDecals
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsDecalsCheck.cmake)
+    set_tests_properties(graphics_decals_render PROPERTIES
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS gpu)
     # Pipeline warm-up and the fallback tier's pictures (S10 part 2).
     set(release_tier_demo "")
     if(TARGET game_shippingdemo)
@@ -671,7 +705,7 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsReleaseTier ${release_tier_demo}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsReleaseTierCheck.cmake)
     set_tests_properties(graphics_release_tier_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 420 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 420 LABELS gpu)
     # Motion vectors and TAA (G09, G10) on the fixtures: the debug views' values, TAA against
     # a supersampled image, determinism, and nothing temporal when it's off.
     add_test(NAME graphics_temporal_render COMMAND ${CMAKE_COMMAND}
@@ -680,7 +714,7 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsTemporal
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsTemporalCheck.cmake)
     set_tests_properties(graphics_temporal_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 420 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 420 LABELS gpu)
     # Screen effects (V1-V4): contact shadows, screen-space reflections, motion blur and depth
     # of field change only what they should, off is the old picture, runs repeat, and the report.
     add_test(NAME graphics_screen_effects_render COMMAND ${CMAKE_COMMAND}
@@ -689,7 +723,7 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsScreenEffects
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsScreenEffectsCheck.cmake)
     set_tests_properties(graphics_screen_effects_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
     # Terrain (W1a): deterministic, no cracks between chunks at different detail, the report.
     add_test(NAME graphics_terrain_render COMMAND ${CMAKE_COMMAND}
         -DPLAYER=$<TARGET_FILE:player>
@@ -697,7 +731,7 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsTerrain
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsTerrainCheck.cmake)
     set_tests_properties(graphics_terrain_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 420 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 420 LABELS gpu)
     # Foliage (W2a): 20,000 instances in under 200 calls, density 0 as no foliage, fixed-step
     # runs alike, still under TAA without wind; and a timing run of its CPU submission.
     add_test(NAME graphics_foliage_render COMMAND ${CMAKE_COMMAND}
@@ -706,7 +740,7 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsFoliage
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsFoliageCheck.cmake)
     set_tests_properties(graphics_foliage_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 420 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 420 LABELS gpu)
     add_test(NAME graphics_foliage_timing COMMAND ${CMAKE_COMMAND}
         -DPLAYER=$<TARGET_FILE:player>
         -DFIXTURE=${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics
@@ -714,7 +748,7 @@ if(TARGET game_sample)
         -DMODE=timing
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsFoliageCheck.cmake)
     set_tests_properties(graphics_foliage_timing PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS "gpu;timing" RUN_SERIAL TRUE)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS "gpu;timing" RUN_SERIAL TRUE)
     # Clustered lighting (G11): the same pixels as brute force (overflow, TAA, glass, past
     # cluster_far), the report on and off, auto by light count, and the cluster view.
     add_test(NAME graphics_clusters_render COMMAND ${CMAKE_COMMAND}
@@ -723,7 +757,7 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsClusters
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsClustersCheck.cmake)
     set_tests_properties(graphics_clusters_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 420 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 420 LABELS gpu)
     # Particles (A04): soft particles in every blend mode, distortion that leaves the
     # foreground alone, scene-lit smoke, and each setting off costing nothing.
     add_test(NAME graphics_particles_render COMMAND ${CMAKE_COMMAND}
@@ -732,7 +766,7 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsParticles
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsParticlesCheck.cmake)
     set_tests_properties(graphics_particles_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 420 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 420 LABELS gpu)
     # Colour grading, exposure and fog (A05, A06): each setting off matches the scene without
     # its volume exactly and costs nothing; fog thickens with distance and glows round lamps;
     # grading warms; auto exposure evens out a dark and a bright room.
@@ -742,7 +776,7 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsPostProcess
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsPostProcessCheck.cmake)
     set_tests_properties(graphics_postprocess_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
     # Character and specialized shading (A07-A09): clearcoat, glass, skin and hair cards, each
     # setting off matching its fallback exactly and costing nothing.
     add_test(NAME graphics_shading_render COMMAND ${CMAKE_COMMAND}
@@ -751,7 +785,7 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsShading
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsShadingCheck.cmake)
     set_tests_properties(graphics_shading_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
     # Material graphs (W4): a forwarding graph matches its standard material, off is exactly
     # the plain material, a glowing graph and its param, the report's counts.
     add_test(NAME graphics_material_graph_render COMMAND ${CMAKE_COMMAND}
@@ -760,7 +794,7 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsMaterialGraph
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsMaterialGraphCheck.cmake)
     set_tests_properties(graphics_material_graph_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
     # Batching, occlusion culling and indirect drawing (G12): the same pictures with each on
     # and off, and the report's counts.
     add_test(NAME graphics_drawing_render COMMAND ${CMAKE_COMMAND}
@@ -769,7 +803,7 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsDrawing
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsDrawingCheck.cmake)
     set_tests_properties(graphics_drawing_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 900 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 900 LABELS gpu)
     # And that it's faster where it should be: 200 point lights, scene pass GPU time.
     add_test(NAME graphics_clusters_timing COMMAND ${CMAKE_COMMAND}
         -DPLAYER=$<TARGET_FILE:player>
@@ -778,13 +812,13 @@ if(TARGET game_sample)
         -DTIMING=ON
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsClustersCheck.cmake)
     set_tests_properties(graphics_clusters_timing PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy" TIMEOUT 300
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 300
                          LABELS "gpu;timing" RUN_SERIAL TRUE)
     # The same report without a GPU: the null renderer says what it can't do, and why.
     # It plays a few frames, so like the other headless play tests it needs Xvfb.
     find_program(SHOCKWAVE_XVFB_RUN xvfb-run)
     if(SHOCKWAVE_XVFB_RUN)
-        add_test(NAME graphics_report_null COMMAND ${SHOCKWAVE_XVFB_RUN} -a $<TARGET_FILE:player>
+        add_test(NAME graphics_report_null COMMAND ${SHOCKWAVE_XVFB_RUN} -a -n 130 $<TARGET_FILE:player>
             --project ${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics/Graphics.swproject --no-user-graphics --renderer null
             --graphics-report)
         set_tests_properties(graphics_report_null PROPERTIES ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
@@ -883,7 +917,7 @@ if(UNIX)
             -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/DiagnosticsCLI
             -P ${CMAKE_CURRENT_SOURCE_DIR}/DiagnosticsCheck.cmake)
         set_tests_properties(diagnostics_cli PROPERTIES TIMEOUT 180 LABELS integration
-            ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=offscreen")
+            ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER}")
     endif()
 endif()
 
@@ -955,7 +989,7 @@ add_test(NAME level_check_cli COMMAND ${CMAKE_COMMAND}
     -DSCHEMA=${CMAKE_SOURCE_DIR}/docs/LevelSchema.md
     -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/LevelCLI
     -P ${CMAKE_CURRENT_SOURCE_DIR}/LevelCheck.cmake)
-set_tests_properties(level_check_cli PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+set_tests_properties(level_check_cli PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 120 LABELS integration)
 endif()
 # --flow-test (S05, Tests/FlowCheck.cmake): the menu -> A -> B -> restart -> menu milestone
@@ -967,7 +1001,7 @@ add_test(NAME game_flow_cli COMMAND ${CMAKE_COMMAND}
     -DSCENARIOS=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/flow
     -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/FlowCLI
     -P ${CMAKE_CURRENT_SOURCE_DIR}/FlowCheck.cmake)
-set_tests_properties(game_flow_cli PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+set_tests_properties(game_flow_cli PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 300 LABELS integration)
 # The milestone again on the GPU: the shell's screens drawn over each level.
 add_test(NAME game_flow_vulkan COMMAND ${CMAKE_COMMAND}
@@ -977,7 +1011,7 @@ add_test(NAME game_flow_vulkan COMMAND ${CMAKE_COMMAND}
     -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/FlowVulkan
     -DRENDERER=vulkan
     -P ${CMAKE_CURRENT_SOURCE_DIR}/FlowCheck.cmake)
-set_tests_properties(game_flow_vulkan PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+set_tests_properties(game_flow_vulkan PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 300 LABELS gpu)
 endif()
 # Recovering from failures (S12, Tests/RecoveryCheck.cmake): a lost GPU device (injected),
@@ -994,7 +1028,7 @@ add_test(NAME failure_recovery COMMAND ${CMAKE_COMMAND}
     -DSCENARIOS=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/flow
     -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/RecoveryCLI
     -P ${CMAKE_CURRENT_SOURCE_DIR}/RecoveryCheck.cmake)
-set_tests_properties(failure_recovery PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+set_tests_properties(failure_recovery PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 300 LABELS integration)
 endif()
 # Asset dependencies and residency on the command line (S04, Tests/AssetDependencyCheck.cmake):
@@ -1007,7 +1041,7 @@ add_test(NAME asset_dependencies_cli COMMAND ${CMAKE_COMMAND}
     -DMODELS=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/models
     -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/AssetDependencyCLI
     -P ${CMAKE_CURRENT_SOURCE_DIR}/AssetDependencyCheck.cmake)
-set_tests_properties(asset_dependencies_cli PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+set_tests_properties(asset_dependencies_cli PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 180 LABELS integration)
 endif()
 # Editor Play on runtime levels (S03): 100 Play/travel/Stop cycles keep the authored scene,
@@ -1018,7 +1052,7 @@ add_test(NAME level_lifetime_editor COMMAND ${CMAKE_COMMAND}
     -DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/levels
     -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/LevelCycles
     -P ${CMAKE_CURRENT_SOURCE_DIR}/LevelCyclesCheck.cmake)
-set_tests_properties(level_lifetime_editor PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+set_tests_properties(level_lifetime_editor PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 300 LABELS gpu)
 endif()
 # Foliage painting in the editor (W2b, Tests/FoliagePaintCheck.cmake): one stroke, undo,
@@ -1030,7 +1064,7 @@ add_test(NAME foliage_paint_editor COMMAND ${CMAKE_COMMAND}
     -DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/graphics
     -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/FoliagePaint
     -P ${CMAKE_CURRENT_SOURCE_DIR}/FoliagePaintCheck.cmake)
-set_tests_properties(foliage_paint_editor PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+set_tests_properties(foliage_paint_editor PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 300 LABELS gpu)
 endif()
 # The Material graph window (W4b, Tests/MaterialGraphEditorCheck.cmake): add a node, compile
@@ -1042,7 +1076,7 @@ add_test(NAME material_graph_editor COMMAND ${CMAKE_COMMAND}
     -DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/graphics
     -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/MaterialGraphEditor
     -P ${CMAKE_CURRENT_SOURCE_DIR}/MaterialGraphEditorCheck.cmake)
-set_tests_properties(material_graph_editor PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+set_tests_properties(material_graph_editor PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 300 LABELS gpu)
 endif()
 # The editor's Player Settings previews (S08): the game's text in French at 1.5x, from the
@@ -1053,7 +1087,7 @@ add_test(NAME editor_player_settings COMMAND ${CMAKE_COMMAND}
     -DPROJECT=${CMAKE_SOURCE_DIR}/Games/ShippingDemo
     -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/EditorPlayerSettings
     -P ${CMAKE_CURRENT_SOURCE_DIR}/EditorPlayerSettingsCheck.cmake)
-set_tests_properties(editor_player_settings PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+set_tests_properties(editor_player_settings PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 300 LABELS gpu)
 # Build > Package game with Release ticked (S09 part 2): the window's own release package.
 if(SHOCKWAVE_MODULAR AND NOT WIN32)
@@ -1062,7 +1096,7 @@ add_test(NAME editor_package_release COMMAND ${CMAKE_COMMAND}
     -DPROJECT=${CMAKE_SOURCE_DIR}/Games/ShippingDemo
     -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/EditorPackageRelease
     -P ${CMAKE_CURRENT_SOURCE_DIR}/EditorPackageReleaseCheck.cmake)
-set_tests_properties(editor_package_release PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+set_tests_properties(editor_package_release PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 300 LABELS gpu)
 endif()
 endif()

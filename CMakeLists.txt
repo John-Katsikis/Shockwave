@@ -28,6 +28,9 @@ endif()
 # Every test of Shockwave's own has a timeout and a label CI selects by (docs/Testing.md):
 # each folder with tests ends by calling this (deferred), and configuring stops when one
 # is missing. SHOCKWAVE_TEST_TIMEOUT_SCALE multiplies every timeout for slow builds.
+# A gpu test counts as two processors (unless it sets its own PROCESSORS or runs serially):
+# the software Vulkan driver CI uses runs several threads per test, so ctest -jN starts
+# fewer of them at once (T1a, docs/Testing.md#ci).
 set(SHOCKWAVE_TEST_LABELS unit integration gpu timing installed online_mock online_real)
 set(SHOCKWAVE_TEST_TIMEOUT_SCALE 1 CACHE STRING "Multiply every test's timeout (a whole number; sanitizer builds)")
 function(shockwave_check_tests)
@@ -45,6 +48,13 @@ function(shockwave_check_tests)
         endif()
         if(NOT labels)
             list(APPEND problems "${test} has no LABELS (one of: ${allowed})")
+        endif()
+        if("gpu" IN_LIST labels)
+            get_test_property(${test} PROCESSORS processors)
+            get_test_property(${test} RUN_SERIAL serial)
+            if(NOT processors AND NOT serial)
+                set_tests_properties(${test} PROPERTIES PROCESSORS 2)
+            endif()
         endif()
         foreach(label IN LISTS labels)
             if(NOT label IN_LIST SHOCKWAVE_TEST_LABELS)
@@ -197,6 +207,12 @@ endif()
 set(UNZIP_FOUND FALSE CACHE INTERNAL "Use Assimp bundled minizip" FORCE)
 set(ASSIMP_INSTALL OFF CACHE BOOL "" FORCE)
 set(ASSIMP_WARNINGS_AS_ERRORS OFF CACHE BOOL "" FORCE)
+# assimp would put its own ccache in front of every compile in the build (a global launch
+# rule); CI sets the compiler launcher itself (ccache, or sccache on Windows).
+set(ASSIMP_BUILD_USE_CCACHE OFF CACHE BOOL "" FORCE)
+# Nor PDBs for assimp's Release objects (its /Zi): the engine ships none of its own, and
+# sccache can't cache a compile that writes a shared PDB.
+set(ASSIMP_INSTALL_PDB OFF CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(assimp
     GIT_REPOSITORY https://github.com/assimp/assimp.git
@@ -295,6 +311,10 @@ if(SHOCKWAVE_SANITIZE)
     cmake_language(DEFER CALL shockwave_sanitizer_exemptions)
 endif()
 add_subdirectory(Source)
+# The SDL video driver tests that open a window run with. offscreen needs no display, but
+# its Vulkan surface needs VK_EXT_headless_surface, which lavapipe on Windows lacks; the
+# windows-gpu CI job sets "windows" (its runner has a desktop session).
+set(SHOCKWAVE_TEST_VIDEO_DRIVER "offscreen" CACHE STRING "SDL_VIDEO_DRIVER for tests that open a window")
 # Game folders to build: each has a CMakeLists.txt calling shockwave_game_module(<id>).
 # SHOCKWAVE_GAMES is the whole list (it stays in the cache, so a build folder keeps it);
 # SHOCKWAVE_EXTRA_GAMES adds folders to it. Relative folders are read from the engine

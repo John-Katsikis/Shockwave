@@ -58,8 +58,14 @@ fs::file_time_type modifiedTime(const fs::path& path) {
 
 void* openLibrary(const fs::path& path, std::string& error) {
 #if defined(_WIN32)
+    // A file that isn't a valid library (a half-written build, say) would otherwise pop up
+    // a "Bad Image" message box and block until someone clicks it; fail with an error instead.
+    DWORD previousMode = 0;
+    SetThreadErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX, &previousMode);
     void* library = LoadLibraryW(path.wstring().c_str());
-    if (!library) error = "LoadLibrary failed (error " + std::to_string(GetLastError()) + ")";
+    const DWORD loadError = library ? 0 : GetLastError();
+    SetThreadErrorMode(previousMode, nullptr);
+    if (!library) error = "LoadLibrary failed (error " + std::to_string(loadError) + ")";
 #else
     // RTLD_LOCAL keeps the plugin's own symbols out of the global namespace, so a reloaded
     // copy never resolves to the old one; engine symbols still come from the executable.
@@ -87,7 +93,8 @@ void closeLibrary(void* library) {
 
 // A private copy of the library to load. The loader keeps the file it loaded mapped, so
 // a linker overwriting it in place would crash the program; with a copy, the build is
-// free to replace the original at any time.
+// free to replace the original at any time. Copies live in a per-process temp folder and
+// each one is removed when its Plugin is.
 fs::path privateCopy(const fs::path& path, std::string& error) {
     static std::atomic<uint32_t> counter{0};
 #if defined(_WIN32)

@@ -333,6 +333,8 @@ void registerBuiltins() {
 namespace detail {
 void addComponentInfo(ComponentInfo info) {
     registerBuiltins();   // built-ins always come first
+    static uint64_t nextRegistration = 0;
+    info.registration = ++nextRegistration;
     for (ComponentInfo& existing : registry()) {
         if (existing.name == info.name) {
             existing = std::move(info);
@@ -342,8 +344,9 @@ void addComponentInfo(ComponentInfo info) {
     registry().push_back(std::move(info));
 }
 
-void removeComponentInfo(std::string_view name, uint32_t id) {
-    std::erase_if(registry(), [&](const ComponentInfo& info) { return info.name == name && info.id == id; });
+void removeComponentInfo(std::string_view name, uint64_t registration) {
+    std::erase_if(
+        registry(), [&](const ComponentInfo& info) { return info.name == name && info.registration == registration; });
 }
 }   // namespace detail
 

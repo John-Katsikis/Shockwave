@@ -11,6 +11,7 @@
 #include <span>
 #include <tuple>
 #include <type_traits>
+#include <typeinfo>
 #include <vector>
 
 namespace shockwave {
@@ -30,13 +31,23 @@ inline constexpr Entity kNullEntity{};
 
 namespace detail {
 uint32_t nextComponentId();
-}
+// The id for a type's name, the same in every module (P2): a Windows DLL keeps its own copy
+// of componentId's static, so each copy looks its id up by name.
+uint32_t componentIdFor(const char* typeName);
+}   // namespace detail
 
 // A small dense id per component type, assigned on first use. Not stable between runs:
 // scene files refer to components by their registered name instead.
 template <class T>
 uint32_t componentId() {
-    static const uint32_t id = detail::nextComponentId();
+#if defined(_MSC_VER)
+    // raw_name, not name: it tells types in different anonymous namespaces apart.
+    static const uint32_t id = detail::componentIdFor(typeid(T).raw_name());
+#elif defined(_WIN32)
+    static const uint32_t id = detail::componentIdFor(typeid(T).name());
+#else
+    static const uint32_t id = detail::nextComponentId();   // one copy across shared libraries
+#endif
     return id;
 }
 
