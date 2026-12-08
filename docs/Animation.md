@@ -130,6 +130,7 @@ AnimationGraph's `enabled` is on).
 |---|---|
 | `graph` | Content path of the `.swanim`. Empty: the Animator plays as before. |
 | `enabled` | Off: the Animator plays as before. |
+| `apply_root_motion` | With a `root_motion` line in the graph, the game tick moves the entity by the root's movement. |
 
 `Games/Sample/Scenes/animation_graph.swscene` drives the fox from a `speed` parameter.
 Select the fox, turn on Preview in the Inspector's AnimationGraph section and drag
@@ -224,6 +225,40 @@ layer Aim additive weight 1
 - Masks and layers must be declared before they're used. The Sample fox's graph has a
   `Look` layer on the head: drag `head_look` to try it.
 
+### Events and root motion
+
+```text
+event "Run" 0.21 footstep_left        # clip name, seconds into the clip, event name
+event "Run" 0.62 footstep_right
+event "RifleFire" 0.03 muzzle_flash
+
+root_motion "root"       # the joint whose movement drives the entity
+```
+
+- An event fires when its clip's time passes it going forward, including across a loop
+  (events at 0.9 s and 0.1 s in a 1 s clip both fire when time goes from 0.85 to 0.15).
+  In a blend state only the clip with the larger weight fires. Clips in any layer fire,
+  except layers at weight 0. Nothing fires while the editor shows a still pose. At most
+  256 events.
+- `game.animation().events(e)` lists the events of the last update in order; read them
+  in GameMode::frame (one frame late, which is fine for a footstep sound). Circuits get
+  **Animation.OnEvent** (outputs `entity`, `name`): an entity circuit hears its own
+  entity's events, the game circuit every entity's.
+- With `root_motion`, the base layer's clips drive the entity instead of moving the mesh
+  away from it: the joint's horizontal movement and turn about +Y are taken out of the
+  pose (its height stays) and added up. They're read from the model's keys, so ten loops
+  of a 2 m walk add up to 20 m to well under a millimetre.
+- `game.animation().consumeRootMotion(e, translation, yaw)` hands over the movement since
+  the last call, in world space. Or tick AnimationGraph's **apply_root_motion** and the
+  game tick does it before navigation and physics: a CharacterController gets it as its
+  desired velocity (horizontal part), anything else has its Transform moved. Both turn
+  the entity by the yaw.
+- Animation runs per rendered frame and the game per fixed tick: motion piles up each
+  frame and is spent each tick, so nothing is lost or counted twice.
+- `apply_root_motion` on an entity with a NetworkObject is an error in `player --check`:
+  predicted movement must come from input commands only.
+- No `event` lines and no `root_motion` line: none of this runs.
+
 ### How a graph plays
 
 - When a transition fires, the pose of that moment is frozen and faded out over the
@@ -244,6 +279,8 @@ game.animation().setFloat(hero, "speed", glm::length(velocity));
 game.animation().setBool(hero, "grounded", grounded);
 if (jumped) game.animation().trigger(hero, "jump");
 if (game.animation().state(hero) == "Fall") ...
+for (const AnimationEvent& event : game.animation().events(hero))
+    if (event.name == "footstep_left") playFootstep(hero);
 ```
 
 Set parameters on the main thread (GameMode::frame or fixedUpdate); the next update uses
@@ -276,11 +313,15 @@ For every AnimationGraph, and every `.swanim` in Content by itself, it also repo
 - a clip name the model doesn't have, listing the ones it does;
 - a mask joint the model doesn't have, listing some it does;
 - an additive state whose `reference` clip the model doesn't have;
+- an event on a clip the model doesn't have, or past the clip's end (a warning);
+- a `root_motion` joint the model doesn't have;
+- `apply_root_motion` with a NetworkObject (an error), or without a `root_motion` line (a
+  warning);
 - a layer with no states (a parse error, with the line);
 - a state no transition reaches, or a `once` state no transition leaves (warnings).
 
 To see one graph's parameters, states, transitions, masks (with how many joints each
-covers) and layers, and its problems:
+covers), layers, events and root motion joint, and its problems:
 
 ```sh
 ./build/bin/player --project Games/Sample/Sample.swproject --animations --graph Content/Animation/fox.swanim [--json out.json]
@@ -323,8 +364,8 @@ The editor's Stats window shows the same numbers under Animation.
 - Up to 1024 nodes per model, and 65535 joints per skinned mesh.
 - Morph targets (blend shapes, often used for faces) aren't played yet. The model loads
   and `player --check` warns at import.
-- No root motion: a clip that walks forward in the file moves the mesh, not the entity's
-  Transform. Move the entity from game code.
+- Root motion needs an animation graph with a `root_motion` line. A plain Animator's clip
+  that walks forward moves the mesh, not the entity.
 - No IK yet. An Animator plays one clip at a time, with a cross-fade between two when it
   changes; each layer of an animation graph blends up to two clips in a state, plus the
   pose it's fading out of.

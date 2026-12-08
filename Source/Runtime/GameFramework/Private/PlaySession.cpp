@@ -1,11 +1,14 @@
 #include <GameFramework/PlaySession.h>
 
+#include <Animation/AnimationGraph.h>
 #include <Animation/AnimationWorld.h>
 #include <Audio/Audio.h>
 #include <Circuits/CircuitWorld.h>
 #include <Core/Log.h>
 #include <Effects/EffectsWorld.h>
 #include <Engine/Engine.h>
+#include <Engine/Hierarchy.h>
+#include <Engine/PhysicsComponents.h>
 #include <Engine/Systems.h>
 #include <GameFramework/SaveGame.h>
 #include <GameUI/UIWorld.h>
@@ -91,6 +94,33 @@ PlaySession::~PlaySession() {
 PhysicsWorld* PlaySession::physics() const { return m_subsystems.find<PhysicsWorld>(); }
 
 namespace {
+// Root motion (docs/Animation.md): each AnimationGraph with apply_root_motion hands the
+// root's movement since the last tick to its CharacterController as the desired velocity
+// (horizontal part), or else moves its Transform. Once per fixed tick, before navigation
+// and physics. Animation accumulates per rendered frame; consuming per tick keeps the two
+// consistent. A tick with no frame since the last keeps the previous velocity.
+void applyRootMotion(World& world, AnimationWorld& animation, double dt) {
+    std::vector<Entity> movers;
+    world.each<const AnimationGraph>([&](Entity e, const AnimationGraph& graph) {
+        if (graph.enabled && graph.applyRootMotion) movers.push_back(e);
+    });
+    for (const Entity e : movers) {
+        glm::vec3 translation;
+        float yaw = 0;
+        if (!animation.consumeRootMotion(e, translation, yaw)) continue;
+        Transform* transform = world.get<Transform>(e);
+        if (transform && yaw != 0.0f)
+            transform->rotation = glm::normalize(glm::angleAxis(yaw, glm::vec3(0, 1, 0)) * transform->rotation);
+        if (CharacterController* controller = world.get<CharacterController>(e)) {
+            controller->desiredVelocity = glm::vec3(translation.x, 0.0f, translation.z) / float(dt);
+        } else if (transform) {
+            if (const Parent* parent = world.get<Parent>(e); parent && world.alive(parent->entity))
+                translation = glm::mat3(glm::inverse(worldMatrix(world, parent->entity))) * translation;
+            transform->position += translation;
+        }
+    }
+}
+
 // Circuits ask through the session's game.flow(), so their requests carry its epoch.
 class SessionTravel final : public CircuitTravel {
 public:
@@ -279,6 +309,7 @@ void PlaySession::update(double dt) {
     applyLoadedSave();
     storePreviousTransforms(m_context.world, m_context.jobs);
     m_schedule.run(m_context.world, m_context.jobs, dt);
+    if (animation()) applyRootMotion(m_context.world, *animation(), dt);
     navigation()->step(dt);   // agents steer first, so physics moves their characters
     network()->prepareStep();   // which characters move as clients predict them
     physics()->step(dt);
@@ -300,9 +331,22 @@ void PlaySession::frame(double dt) {
         m_mode->frame(m_context, dt);
         circuits()->frame(dt);
         animation()->update(dt);   // after game code, so a clip it picks shows this frame
+        dispatchAnimationEvents();
         audio()->synchronize();
     }
     if (active() && m_context.engine) applyVolumes();
+}
+
+// Animation.OnEvent for the events the update just crossed. Only graphs have events.
+void PlaySession::dispatchAnimationEvents() {
+    CircuitWorld* circuits = this->circuits();
+    AnimationWorld* animation = this->animation();
+    if (!circuits || !animation) return;
+    std::vector<std::pair<Entity, std::string>> crossed;
+    m_context.world.each<const AnimationGraph>([&](Entity e, const AnimationGraph&) {
+        for (const AnimationEvent& event : animation->events(e)) crossed.emplace_back(e, event.name);
+    });
+    for (const auto& [e, name] : crossed) circuits->animationEvent(e, name);
 }
 
 // The player's volumes (docs/Preferences.md): master, then each category on top.

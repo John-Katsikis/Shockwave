@@ -1,6 +1,6 @@
-// Animation graphs without a GPU (AN1, AN2): the .swanim grammar and its line numbers, 1D
+// Animation graphs without a GPU (AN1 to AN3): the .swanim grammar and its line numbers, 1D
 // blends that keep clips in phase, transitions and cross-fades, triggers, determinism, the
-// off switch, and layers with masks and additive clips. Uses the Sample's Fox.glb (clips Survey, Walk, Run).
+// off switch, layers with masks and additive clips, events and root motion. Uses the Sample's Fox.glb (clips Survey, Walk, Run).
 #include <Animation/Animation.h>
 #include <Animation/AnimationGraph.h>
 #include <Animation/AnimationWorld.h>
@@ -18,6 +18,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <sstream>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -435,6 +436,143 @@ layer Delta additive weight add
                     "layered poses are bit-identical across runs");
         }
         std::cout << "layers: ok\n";
+
+        // ---- 8. Events and root motion (AN3) ----
+        {
+            ModelData foxData;
+            std::string loadError;
+            check(loadModel(fox, foxData, loadError), "loads");
+            const float d = findAnimation(foxData, "Survey")->duration;
+            std::ostringstream text;
+            text << "swanim 1\nmodel models/Fox.glb\nstate Idle clip \"Survey\" loop\nstart Idle\n"
+                 << "event \"Survey\" " << 0.9f * d << " late\n"
+                 << "event \"Survey\" " << 0.1f * d << " early\n";
+            std::ofstream(content / "Animation/events.swanim") << text.str();
+            check(
+                errorLine("swanim 1\nevent \"Survey\" -1 x\nstate A clip \"Survey\" loop\nstart A\n") == 2,
+                "a negative event time: line 2");
+            {
+                AnimationGraphData graph;
+                Diagnostic error;
+                check(
+                    parseAnimationGraph(
+                        text.str() + "event \"Dance\" 0 x\nroot_motion \"nope\"\n", "e.swanim", graph, error),
+                    "parses: " + error.text());
+                const auto problems = validateAnimationGraph(graph, foxData);
+                bool clip = false, joint = false;
+                for (const auto& p : problems) {
+                    clip = clip || p.message.find("\"Dance\"") != std::string::npos;
+                    joint = joint || (p.message.find("root_motion") != std::string::npos &&
+                                      p.message.find("b_Hip_01") != std::string::npos);
+                }
+                check(clip && joint, "an event on a missing clip and a missing root_motion joint are reported");
+            }
+            Rig rig(fox, content);
+            const Entity e = rig.add("Animation/events.swanim", true, false);
+            auto names = [&] {
+                std::string list;
+                for (const AnimationEvent& event : rig.animation->events(e))
+                    list += (list.empty() ? "" : ",") + event.name;
+                return list;
+            };
+            rig.animation->update(0.0);
+            check(names().empty(), "no events at dt 0");
+            rig.animation->update(0.85 * d);
+            check(names() == "early", "going 0 -> 0.85 crosses early: " + names());
+            rig.animation->update(0.3 * d);
+            check(names() == "late,early", "a loop wrap 0.85 -> 0.15 fires both, in order: " + names());
+            rig.animation->update(0.0);
+            check(names().empty(), "the list clears each update, and dt 0 fires nothing");
+            int early = 0, late = 0;
+            for (int i = 0; i < 300; ++i) {   // three more loops in small steps
+                rig.animation->update(3.0 * d / 300.0);
+                for (const AnimationEvent& event : rig.animation->events(e))
+                    (event.name == "early" ? early : late) += 1;
+            }
+            check(
+                early == 3 && late == 3,
+                "each event fires once per loop: " + std::to_string(early) + ", " + std::to_string(late));
+        }
+        {
+            // A three-node model whose root walks 2 m forward per 1 s loop.
+            auto walker = std::make_shared<ModelAsset>();
+            ModelData& data = walker->data;
+            data.nodes.resize(3);
+            data.nodes[0].name = "scene";
+            data.nodes[1].name = "hips";
+            data.nodes[1].parent = 0;
+            data.nodes[1].local = glm::translate(glm::mat4(1.0f), {0, 1, 0});
+            data.nodes[1].world = data.nodes[1].local;
+            data.nodes[2].name = "spine";
+            data.nodes[2].parent = 1;
+            data.nodes[2].local = glm::translate(glm::mat4(1.0f), {0, 0.5f, 0});
+            data.nodes[2].world = data.nodes[1].world * data.nodes[2].local;
+            ModelAnimation walk;
+            walk.name = "Walk";
+            walk.duration = 1.0f;
+            ModelChannel channel;
+            channel.node = 1;
+            channel.positions = {{0.0f, {0, 1, 0}}, {1.0f, {0, 1, 2}}};
+            channel.rotations = {{0.0f, glm::quat(1, 0, 0, 0)}};
+            channel.scales = {{0.0f, glm::vec3(1)}};
+            walk.channels.push_back(channel);
+            data.animations.push_back(walk);
+            std::ofstream(content / "Animation/walker.swanim")
+                << "swanim 1\nmodel models/Walker.glb\nroot_motion \"hips\"\nstate Walk clip \"Walk\" loop\nstart "
+                   "Walk\n";
+
+            Rig rig(fox, content);
+            const ModelHandle model = rig.assets.addModel("models/Walker.glb", walker);
+            const Entity e = rig.world.create();
+            rig.world.add<Transform>(e);
+            rig.world.add<ModelRenderer>(e, {model});
+            rig.world.add<AnimationGraph>(e, {"Animation/walker.swanim", true, true});
+            rig.animation->update(0.0);
+            glm::vec3 total(0.0f), step;
+            float yaw = 0, turned = 0;
+            rig.animation->consumeRootMotion(e, step, yaw);
+            check(!rig.animation->consumeRootMotion(e, step, yaw), "nothing to consume without an update");
+            float drift = 0;
+            for (int i = 0; i < 600; ++i) {   // ten loops
+                rig.animation->update(1.0 / 60.0);
+                check(rig.animation->consumeRootMotion(e, step, yaw), "root motion after an update");
+                total += step;
+                turned += yaw;
+                // In the root's own (local) space: ozz stores even an identity rotation at
+                // 16 bits, so model space is off by ~4e-5 through the parent anyway.
+                const ModelPose& pose = *rig.world.get<ModelPose>(e);
+                const glm::mat4 hips = glm::inverse(pose.nodes[0]) * pose.nodes[1];
+                drift = std::max({drift, std::abs(hips[3].x), std::abs(hips[3].z)});
+                check(std::abs(hips[3].y - 1.0f) <= 1e-3f, "the root keeps its height");
+            }
+            check(
+                std::abs(total.z - 20.0f) <= 1e-3f && std::abs(total.x) <= 1e-3f && std::abs(total.y) <= 1e-3f,
+                "ten 2 m loops move 20 m (moved " + std::to_string(total.z) + ")");
+            check(std::abs(turned) <= 1e-5f, "no turn");
+            check(drift <= 1e-5f, "the root stays over the entity in ModelPose (drift " + std::to_string(drift) + ")");
+
+            // Rotated and scaled entity: the motion turns with it.
+            rig.world.get<Transform>(e)->rotation = glm::angleAxis(glm::radians(90.0f), glm::vec3(0, 1, 0));
+            rig.world.get<Transform>(e)->scale = glm::vec3(2.0f);
+            rig.animation->update(0.25);
+            check(rig.animation->consumeRootMotion(e, step, yaw), "consumes");
+            check(
+                std::abs(step.x - 1.0f) <= 1e-3f && std::abs(step.z) <= 1e-3f,
+                "a quarter loop at 90 degrees and scale 2 is 1 m along +x");
+
+            // NetworkObject with apply_root_motion is an error (a stand-in component here).
+            struct FakeNetworkObject {};
+            registerComponent<FakeNetworkObject>("NetworkObject", {});
+            bool flagged = false;
+            for (const auto& p : validateAnimationGraphComponent(rig.world, e, rig.assets))
+                flagged = flagged || (!p.warning && p.message.find("NetworkObject") != std::string::npos);
+            check(!flagged, "no NetworkObject, no error");
+            rig.world.add<FakeNetworkObject>(e);
+            for (const auto& p : validateAnimationGraphComponent(rig.world, e, rig.assets))
+                flagged = flagged || (!p.warning && p.message.find("NetworkObject") != std::string::npos);
+            check(flagged, "apply_root_motion with a NetworkObject is an error");
+        }
+        std::cout << "events and root motion: ok\n";
 
         // ---- 6. Off: an Animator-only pose, exactly ----
         {

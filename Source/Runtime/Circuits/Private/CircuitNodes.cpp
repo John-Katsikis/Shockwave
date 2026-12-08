@@ -62,6 +62,7 @@ const char* circuitEventName(CircuitEvent event) {
     case CircuitEvent::Disconnected: return "Disconnected";
     case CircuitEvent::GameEvent: return "GameEvent";
     case CircuitEvent::TravelFinished: return "TravelFinished";
+    case CircuitEvent::AnimationEvent: return "AnimationEvent";
     }
     return "?";
 }
@@ -177,6 +178,11 @@ void addBuiltins(std::map<std::string, std::shared_ptr<const NodeDesc>>& nodes) 
     list.push_back(event(
         "Event.TriggerExit", CircuitEvent::TriggerExit,
         "Entity circuits: something stopped touching this entity's sensor.", {pin("other", E)}));
+    list.push_back(event(
+        "Animation.OnEvent", CircuitEvent::AnimationEvent,
+        "An animation graph's clip passed one of its event lines (a footstep, say). Entity circuits hear "
+        "their own entity's; the game circuit hears every entity's.",
+        {pin("entity", E), pin("name", S)}));
     list.push_back(event(
         "Event.BeforeSave", CircuitEvent::BeforeSave,
         "The game circuit: a save game is about to be written. Its variables are saved right after.", {}));

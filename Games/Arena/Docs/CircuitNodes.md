@@ -8,6 +8,18 @@ Besides these, every circuit variable has two nodes: `Get.<variable>` (output `v
 
 "Changes" says what a node may do. Presentation nodes are safe in every circuit; authority nodes change gameplay and only run where the circuit has authority (the host, or offline); network requests ask the host, which still decides. A circuit whose `Circuit` component runs it as LocalOwner may use presentation nodes and network requests, one run as Presentation only presentation nodes.
 
+## Animation
+
+### Animation.OnEvent
+
+An animation graph's clip passed one of its event lines (a footstep, say). Entity circuits hear their own entity's; the game circuit hears every entity's.
+
+- Event: AnimationEvent (entity and game circuits)
+- Changes: authority
+- Exec out: `then`
+- Out `entity` Entity
+- Out `name` String
+
 ## Audio
 
 ### Audio.PlaySound
@@ -105,6 +117,15 @@ Every field of the entity's AnimationGraph; found is false when it has none.
 - Out `found` Bool
 - Out `graph` String
 - Out `enabled` Bool
+- Out `apply_root_motion` Bool
+
+### Component.AnimationGraph.Get.apply_root_motion
+
+The entity's AnimationGraph apply_root_motion.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `apply_root_motion` Bool
 
 ### Component.AnimationGraph.Get.enabled
 
@@ -149,6 +170,17 @@ Sets the fields given (connected or written) of the entity's AnimationGraph; the
 - In `target` Entity, default self
 - In `graph` String
 - In `enabled` Bool
+- In `apply_root_motion` Bool
+
+### Component.AnimationGraph.Set.apply_root_motion
+
+Sets the entity's AnimationGraph apply_root_motion.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `apply_root_motion` Bool, required
 
 ### Component.AnimationGraph.Set.enabled
 

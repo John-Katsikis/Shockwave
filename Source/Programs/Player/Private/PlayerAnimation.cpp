@@ -137,6 +137,10 @@ int Player::describeAnimationGraph() {
         std::snprintf(value, sizeof value, "%g", static_cast<double>(layer.weight));
         return std::string(value);
     };
+    if (!graph.rootMotion.empty()) std::printf("  root_motion \"%s\"\n", graph.rootMotion.c_str());
+    for (const auto& event : graph.events)
+        std::printf(
+            "  event %s on \"%s\" at %g s\n", event.name.c_str(), event.clip.c_str(), static_cast<double>(event.time));
     for (const auto& layer : graph.layers) {
         std::printf(
             "  layer %s: %s, mask %s, weight %s\n", layer.name.c_str(), layer.additive ? "additive" : "override",
@@ -218,6 +222,14 @@ int Player::describeAnimationGraph() {
                 transitionsJson(layer.states, layer.transitions);
                 out << "}";
             }
+            out << "]";
+        }
+        if (!graph.rootMotion.empty()) out << ",\n  \"root_motion\": " << json(graph.rootMotion);
+        if (!graph.events.empty()) {
+            out << ",\n  \"events\": [";
+            for (size_t i = 0; i < graph.events.size(); ++i)
+                out << (i ? ", " : "") << "{\"name\": " << json(graph.events[i].name)
+                    << ", \"clip\": " << json(graph.events[i].clip) << ", \"time\": " << graph.events[i].time << "}";
             out << "]";
         }
         out << ",\n  \"problems\": [";

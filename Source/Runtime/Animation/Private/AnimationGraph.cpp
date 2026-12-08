@@ -230,6 +230,24 @@ bool parseAnimationGraph(
                 return fail(lineNumber, type, "a parameter is float, bool or trigger, not \"" + type + "\"");
             }
             graph.params.push_back(std::move(param));
+        } else if (word == "event") {
+            AnimationEvent event;
+            event.line = lineNumber;
+            if (words.size() != 4 || !number(words[2], event.time) || words[1].empty())
+                return fail(lineNumber, word, "expected: event \"<clip>\" <seconds> <name>");
+            if (event.time < 0) return fail(lineNumber, words[2], "an event's time is 0 or more seconds into the clip");
+            if (!validName(words[3]))
+                return fail(lineNumber, words[3], "an event name is letters, digits and _ (and not \"any\")");
+            if (graph.events.size() >= kMaxGraphEvents) return fail(lineNumber, word, "a graph has at most 256 events");
+            event.clip = words[1];
+            event.name = words[3];
+            graph.events.push_back(std::move(event));
+        } else if (word == "root_motion") {
+            if (!graph.rootMotion.empty()) return fail(lineNumber, word, "root_motion is given twice");
+            if (words.size() != 2 || words[1].empty())
+                return fail(lineNumber, word, "expected: root_motion \"<joint>\"");
+            graph.rootMotion = words[1];
+            graph.rootMotionLine = lineNumber;
         } else if (word == "mask") {
             auto usage = [&] {
                 return fail(
@@ -549,27 +567,50 @@ std::vector<AnimationProblem> validateAnimationGraph(const AnimationGraphData& g
     };
     checkStates(graph.states, graph.start, graph.transitions);
     for (const GraphLayer& layer : graph.layers) checkStates(layer.states, layer.start, layer.transitions);
+    auto hasNode = [&](const std::string& name) {
+        for (const ModelNode& node : model.nodes)
+            if (node.name == name) return true;
+        return false;
+    };
+    // A few joint names, for messages.
+    auto someJoints = [&] {
+        std::string some;
+        size_t shownCount = 0;
+        for (const ModelNode& node : model.nodes) {
+            if (node.name.empty()) continue;
+            if (shownCount == 8) {
+                some += ", ...";
+                break;
+            }
+            some += (some.empty() ? "" : ", ") + node.name;
+            ++shownCount;
+        }
+        return some.empty() ? std::string("(none)") : some;
+    };
+    for (const AnimationEvent& event : graph.events) {
+        const ModelAnimation* animation = findAnimation(model, event.clip);
+        if (!animation)
+            problems.push_back(
+                {"line " + std::to_string(event.line) + ": event " + event.name + " is on clip \"" + event.clip +
+                 "\", which the model doesn't have; it has: " + clipList(model)});
+        else if (event.time > animation->duration)
+            problems.push_back(
+                {"line " + std::to_string(event.line) + ": event " + event.name + " at " + std::to_string(event.time) +
+                     " s is past the end of \"" + event.clip + "\" (" + std::to_string(animation->duration) +
+                     " s), so it never fires",
+                 true});
+    }
+    if (!graph.rootMotion.empty() && !hasNode(graph.rootMotion))
+        problems.push_back(
+            {"line " + std::to_string(graph.rootMotionLine) + ": root_motion names joint \"" + graph.rootMotion +
+             "\", which the model doesn't have; it has: " + someJoints()});
     // Mask joints the model lacks, listing a few it has.
     for (const GraphMask& mask : graph.masks)
-        for (const GraphMaskEntry& entry : mask.entries) {
-            bool found = false;
-            for (const ModelNode& node : model.nodes) found = found || node.name == entry.joint;
-            if (found) continue;
-            std::string some;
-            size_t shownCount = 0;
-            for (const ModelNode& node : model.nodes) {
-                if (node.name.empty()) continue;
-                if (shownCount == 8) {
-                    some += ", ...";
-                    break;
-                }
-                some += (some.empty() ? "" : ", ") + node.name;
-                ++shownCount;
-            }
-            problems.push_back(
-                {"line " + std::to_string(entry.line) + ": mask " + mask.name + " names joint \"" + entry.joint +
-                 "\", which the model doesn't have; it has: " + (some.empty() ? std::string("(none)") : some)});
-        }
+        for (const GraphMaskEntry& entry : mask.entries)
+            if (!hasNode(entry.joint))
+                problems.push_back(
+                    {"line " + std::to_string(entry.line) + ": mask " + mask.name + " names joint \"" + entry.joint +
+                     "\", which the model doesn't have; it has: " + someJoints()});
     return problems;
 }
 
@@ -648,6 +689,17 @@ std::vector<AnimationProblem> validateAnimationGraphComponent(const World& world
         problems.push_back(
             {component->graph + " is written for model " + graph->model + ", but this entity's ModelRenderer shows " +
              name});
+    if (component->applyRootMotion) {
+        const ComponentInfo* network = findComponent("NetworkObject");
+        if (network && network->has(world, e))
+            problems.push_back(
+                {"apply_root_motion is on, but the entity has a NetworkObject: predicted movement must come from "
+                 "input commands only, so drive it from game code instead"});
+        if (graph->rootMotion.empty())
+            problems.push_back(
+                {"apply_root_motion is on, but " + component->graph + " has no root_motion line, so nothing moves",
+                 true});
+    }
     for (AnimationProblem& problem : validateAnimationGraph(*graph, asset->data)) {
         problem.message = component->graph + " " + problem.message;
         problems.push_back(std::move(problem));

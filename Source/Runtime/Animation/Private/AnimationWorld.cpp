@@ -57,6 +57,10 @@ struct State {
     std::unique_ptr<animation::GraphInstance> graph;
     bool graphActive = false;
     std::string graphError;   // why the AnimationGraph's file didn't load
+    std::vector<AnimationEvent> events;   // crossed in the last update
+    glm::vec3 rootTranslation{0.0f};   // root motion not yet consumed, model space
+    float rootYaw = 0;
+    bool rootFresh = false;   // an update ran since the last consumeRootMotion
 };
 
 const Animator& defaultAnimator() {
@@ -238,6 +242,8 @@ void AnimationWorld::update(double dt) {
         if (!world.has<ModelPose>(e)) world.add<ModelPose>(e);
         m->work.push_back(&m->stateFor(e));
     }
+    for (auto& s : m->states)
+        if (s) s->events.clear();
     // On every core: advance, sample, blend and pose each Animator.
     const float step = std::isfinite(dt) ? static_cast<float>(dt) : 0.0f;
     m->jobs.parallelFor(m->work.size(), 4, [&](size_t begin, size_t end) {
@@ -271,6 +277,16 @@ void AnimationWorld::Impl::animate(State& s, const Animator* animator, ModelPose
         s.locals.resize(size_t(skeleton.num_soa_joints()));
         animation::evaluateGraph(*s.graph, dt, s.locals);
         result = &s.locals;
+        const animation::GraphInstance& g = *s.graph;
+        for (const int i : g.fired) s.events.push_back(g.graph->events[size_t(i)]);
+        if (g.rootJoint >= 0 && dt > 0) {
+            // Into model space through the root's parent, as the model places it at rest.
+            const int parent = model.nodes[size_t(g.rootJoint)].parent;
+            const glm::mat3 toModel = parent >= 0 ? glm::mat3(model.nodes[size_t(parent)].world) : glm::mat3(1.0f);
+            s.rootTranslation += toModel * g.rootDelta.t;
+            s.rootYaw += g.rootDelta.yaw;
+            s.rootFresh = true;
+        }
     } else {
         result = playAnimator(s, animator ? *animator : defaultAnimator(), dt);
     }
@@ -471,6 +487,23 @@ std::string AnimationWorld::state(Entity e) const {
 float AnimationWorld::stateTime(Entity e) const {
     const State* s = m->find(e);
     return s && s->graphActive ? s->graph->layers[0].stateTime : 0.0f;
+}
+
+std::span<const AnimationEvent> AnimationWorld::events(Entity e) const {
+    const State* s = m->find(e);
+    if (!s) return {};
+    return s->events;
+}
+
+bool AnimationWorld::consumeRootMotion(Entity e, glm::vec3& translation, float& yawRadians) {
+    State* s = m->find(e);
+    if (!s || !s->rootFresh || !m->world.alive(e)) return false;
+    translation = glm::mat3(worldMatrix(m->world, e)) * s->rootTranslation;
+    yawRadians = s->rootYaw;
+    s->rootTranslation = glm::vec3(0.0f);
+    s->rootYaw = 0;
+    s->rootFresh = false;
+    return true;
 }
 
 std::string AnimationWorld::layerState(Entity e, size_t layer) const {

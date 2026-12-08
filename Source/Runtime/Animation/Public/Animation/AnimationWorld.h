@@ -24,6 +24,7 @@
 #include <glm/glm.hpp>
 
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -94,6 +95,13 @@ public:
     float param(Entity e, std::string_view name) const;   // its value; bools and triggers 0 or 1
     std::string state(Entity e) const;   // the current state's name; empty without a graph
     float stateTime(Entity e) const;   // seconds in the current state
+    // Events (event lines in the graph) the entity's clips crossed in the last update, in
+    // order. Cleared at the start of each update; none while the editor shows a still pose.
+    std::span<const AnimationEvent> events(Entity e) const;
+    // Root motion (a root_motion line): the root's movement since the last call, in world
+    // space (by the entity's Transform), and its turn about +Y in radians; then clears it.
+    // False, leaving both alone, when no update has run since the last call.
+    bool consumeRootMotion(Entity e, glm::vec3& translation, float& yawRadians);
     // Layers, 0 being the base and 1.. the graph's layers in file order: the current state's
     // name (empty when there's no such layer) and the weight in use (0..1).
     std::string layerState(Entity e, size_t layer) const;

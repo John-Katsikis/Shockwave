@@ -125,6 +125,7 @@ public:
 
 private:
     void applyVolumes();   // the engine's master and category volumes to the mixer
+    void dispatchAnimationEvents();   // Animation.OnEvent after the frame's animation update
     void tearDown();
     void applyLoadedSave();
     void applySave(SaveRestore restore);

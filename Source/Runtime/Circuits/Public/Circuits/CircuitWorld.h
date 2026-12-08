@@ -63,6 +63,9 @@ public:
         int32_t ticket, bool succeeded, const std::string& level, const std::string& from, const std::string& code,
         const std::string& message);
     void frame(double dt);   // input actions, then Frame; picks up edited circuits
+    // Animation.OnEvent: in e's own circuit and the game circuit. The host calls it after
+    // the frame's animation update, once per event.
+    void animationEvent(Entity e, const std::string& name);
     // Game circuit values for save games: BeforeSave runs, then they're written with set.
     void beforeSave(const std::function<void(const std::string& key, const std::string& value)>& set);
     // After a save game replaced the world: variables come back from the entities'

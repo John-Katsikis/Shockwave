@@ -31,6 +31,9 @@ struct ModelData;
 struct AnimationGraph {
     std::string graph;   // Content path of a .swanim; empty: the Animator plays as before
     bool enabled = true;   // off: the Animator plays as before
+    // With a root_motion line in the graph: the game tick moves the entity by the root's
+    // movement (its CharacterController's desired velocity, or else its Transform).
+    bool applyRootMotion = false;
 };
 
 enum class GraphParamType { Float, Bool, Trigger };
@@ -83,6 +86,7 @@ inline constexpr size_t kMaxGraphStates = 64;
 inline constexpr size_t kMaxGraphTransitions = 256;
 inline constexpr size_t kMaxGraphConditions = 4;
 inline constexpr size_t kMaxGraphLayers = 4;   // besides the base layer
+inline constexpr size_t kMaxGraphEvents = 256;
 
 // A set of joints with weights, for a layer that moves only part of the body (AN2).
 struct GraphMaskEntry {
@@ -120,6 +124,9 @@ struct AnimationGraphData {
     std::vector<GraphTransition> transitions;
     std::vector<GraphMask> masks;
     std::vector<GraphLayer> layers;   // over the base layer, in file order
+    std::vector<AnimationEvent> events;   // in file order
+    std::string rootMotion;   // the joint whose movement drives the entity; empty: none
+    int rootMotionLine = 0;
 
     int param(std::string_view name) const;
     int state(std::string_view name) const;   // a base layer state

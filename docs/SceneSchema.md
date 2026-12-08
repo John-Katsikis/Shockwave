@@ -91,6 +91,7 @@ end
 |---|---|---|
 | `graph` | quoted text | `""` |
 | `enabled` | 1 or 0 (true/false also accepted) | `1` |
+| `apply_root_motion` | 1 or 0 (true/false also accepted) | `0` |
 
 ### Audio
 

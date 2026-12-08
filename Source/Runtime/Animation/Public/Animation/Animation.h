@@ -29,6 +29,16 @@ struct Animator {
     float time = 0.0f;
     float blendTime = 0.2f;   // seconds to cross-fade from the previous clip when clip changes
 };
+// A named moment in a clip (a footstep, a muzzle flash), from an animation graph's
+// `event "<clip>" <seconds> <name>` lines: AnimationWorld::events lists the ones crossed in
+// the last update.
+struct AnimationEvent {
+    std::string name;
+    std::string clip;
+    float time = 0;   // seconds into the clip
+    int line = 0;   // in the .swanim
+};
+
 // Registers Animator for scenes, the Inspector and player --schema. The hosts call it at
 // startup, like registerAudioComponents.
 void registerAnimationComponents();

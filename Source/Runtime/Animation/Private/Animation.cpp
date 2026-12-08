@@ -19,7 +19,9 @@ void registerAnimationComponents() {
          field("blend_time", &Animator::blendTime, .01f, 0, 10)},
         "Animation");
     registerComponent<AnimationGraph>(
-        "AnimationGraph", {field("graph", &AnimationGraph::graph), field("enabled", &AnimationGraph::enabled)},
+        "AnimationGraph",
+        {field("graph", &AnimationGraph::graph), field("enabled", &AnimationGraph::enabled),
+         field("apply_root_motion", &AnimationGraph::applyRootMotion)},
         "Animation");
     registerAssetPathField("AnimationGraph", "graph", AssetKind::Other);
 }
