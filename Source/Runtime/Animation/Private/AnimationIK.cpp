@@ -103,10 +103,9 @@ glm::vec3 position(const Models& models, int joint) { return glm::vec3(toGlm(mod
 // Bends start-mid-end so end reaches target (model space). The bend axis comes from the
 // chain's current bend (else its rest pose, else model x); the pole from where the middle
 // joint sits off the start-end line (else model +z).
-void twoBone(
+bool twoBonePass(
     const ozz::animation::Skeleton& skeleton, const ModelData& model, Locals& locals, Models& models, int start,
     int mid, int end, const glm::vec3& target, float weight) {
-    if (weight <= 0) return;
     const glm::vec3 a = position(models, start), b = position(models, mid), c = position(models, end);
     // ozz bends the chain the way cross(mid_axis... ) allows: (end - mid) x (mid - start) keeps
     // the current bend's side.
@@ -137,10 +136,27 @@ void twoBone(
     job.end_joint = &models[size_t(end)];
     job.start_joint_correction = &startCorrection;
     job.mid_joint_correction = &midCorrection;
-    if (!job.Run()) return;
+    if (!job.Run()) return false;
     correct(locals, start, startCorrection);
     correct(locals, mid, midCorrection);
     recompute(skeleton, locals, models, start);
+    return true;
+}
+
+// One ozz solve can land a little off when the chain starts straight (its bend axis is then a
+// guess) or with single-precision maths on some CPUs (1.8 mm on Apple silicon): a fully
+// weighted solve that misses by more than 1/10000 of the chain gets up to two more passes, each
+// starting from the bend the last one made.
+void twoBone(
+    const ozz::animation::Skeleton& skeleton, const ModelData& model, Locals& locals, Models& models, int start,
+    int mid, int end, const glm::vec3& target, float weight) {
+    if (weight <= 0) return;
+    const float chain = glm::length(position(models, mid) - position(models, start)) +
+                        glm::length(position(models, end) - position(models, mid));
+    for (int pass = 0; pass < 3; ++pass) {
+        if (!twoBonePass(skeleton, model, locals, models, start, mid, end, target, weight)) return;
+        if (weight < 1 || glm::length(position(models, end) - target) <= chain * 1e-4f) return;
+    }
 }
 
 }   // namespace

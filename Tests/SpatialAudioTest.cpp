@@ -17,6 +17,7 @@
 #include <iostream>
 #include <memory>
 #include <stdexcept>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -177,7 +178,9 @@ void checks(Assets& assets) {
             .occlusionRadius = .25f,
             .transmission = .3f});
     scene.add<AudioListener>(e);
-    const auto path = fs::temp_directory_path() / "shockwave-spatial-audio.swscene";
+    // Unique per run: spatial_audio and spatial_audio_fallback run this at the same time.
+    const auto path =
+        fs::temp_directory_path() / ("shockwave-spatial-audio-" + std::to_string(std::random_device{}()) + ".swscene");
     std::string error;
     check(saveScene(scene, assets, path.string(), error), "save spatial scene: " + error);
     World loaded;
