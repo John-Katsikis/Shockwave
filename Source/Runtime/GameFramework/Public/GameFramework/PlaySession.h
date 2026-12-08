@@ -122,6 +122,9 @@ public:
     // Before start: false mixes into AudioWorld::mixer().render() instead of a device,
     // for offline tools such as player --audio-mix.
     void setAudioDevice(bool open) { m_audioDevice = open; }
+    // Assets for a session without an Engine (tools and tests), so models animate and
+    // collide. Set before start(); ignored when there is an Engine.
+    void setAssets(const Assets* assets) { m_assets = assets; }
 
 private:
     void applyVolumes();   // the engine's master and category volumes to the mixer
@@ -146,6 +149,7 @@ private:
     State m_state = State::Editing;
     uint64_t m_ticks = 0;
     bool m_audioDevice = true;
+    const Assets* m_assets = nullptr;
     net::NetworkStart m_networkStart;
     net::IOnlineServices* m_services = nullptr;
     SessionWorldPolicy m_worldPolicy = SessionWorldPolicy::RestoreAuthoredSnapshot;

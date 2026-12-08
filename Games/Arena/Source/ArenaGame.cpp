@@ -329,7 +329,7 @@ private:
         hooks.shot =
             [this,
              &game](Entity shooter, glm::vec3 origin, glm::vec3 end, Entity victim, float damage, uint32_t inputTick) {
-                m_view.shot(game, origin, end, shooter == localPawn(game));
+                m_view.shot(game, origin, end, shooter == localPawn(game), shooter);
                 net::NetworkWorld& network = game.network();
                 if (!network.online()) return;
                 const auto* id = network.identity(shooter);
@@ -449,7 +449,7 @@ private:
         const glm::vec3 origin = m_sim->eye(pawn), direction = aimDirection(commandYaw(c), commandPitch(c));
         glm::vec3 end = origin + direction * 60.0f;
         if (const auto hit = game.physics().raycast(origin, direction, 60, pawn)) end = hit->point;
-        m_view.shot(game, origin, end, true);
+        m_view.shot(game, origin, end, true, pawn);
     }
 
     // ---- What the host tells a client ----
@@ -471,7 +471,9 @@ private:
                 const auto seen = m_shots.confirmed(key, window);
                 if (seen == net::PresentationDedup::Seen::Duplicate) break;
                 if (seen == net::PresentationDedup::Seen::New)
-                    m_view.shot(game, {p[4].f[0], p[4].f[1], p[4].f[2]}, {p[5].f[0], p[5].f[1], p[5].f[2]}, mine);
+                    m_view.shot(
+                        game, {p[4].f[0], p[4].f[1], p[4].f[2]}, {p[5].f[0], p[5].f[1], p[5].f[2]}, mine,
+                        network.entity(key.shooter));
                 if (mine && p[6].u != 0 && p[7].u > 0) m_view.hit();
                 break;
             }

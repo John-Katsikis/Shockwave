@@ -3,17 +3,23 @@
 // in-process LoopbackHub. Checks six a side and one local camera per process, a match
 // played from autoplay input commands, every client ending on the host's state, and a
 // cheating client (its transport lets the test inject messages) that can't change damage,
-// team, ownership, the round or its own speed. Then the offline input path: ammo, cadence
+// team, ownership, the round or its own speed. Animated bodies (AN6) follow a walking
+// fighter on the other machine without sending anything new. Then the offline input path: ammo, cadence
 // and button presses don't depend on the frame rate.
 #include "ArenaGame.h"
 #include "ArenaNetwork.h"
 #include "ArenaSimulation.h"
 
+#include <Animation/AnimationGraph.h>
+#include <Animation/AnimationWorld.h>
+#include <Assets/Assets.h>
+#include <Assets/Model.h>
 #include <Engine/Components.h>
 #include <Engine/PhysicsComponents.h>
 #include <Engine/Prefab.h>
 #include <Engine/SceneFile.h>
 #include <Engine/SimulationClock.h>
+#include <GameFramework/CharacterAnimation.h>
 #include <GameFramework/GameModule.h>
 #include <GameFramework/InputSampler.h>
 #include <GameFramework/NetworkPump.h>
@@ -32,6 +38,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <string>
@@ -843,6 +850,145 @@ void missingInput(const World& scene) {
     client.session->stop();
 }
 
+// ---- Animated bodies (AN6) -----------------------------------------------------------------
+
+// One run: the client walks its pawn for a second, then stops. With graphs, the host
+// gives that pawn a stand-in animated body (the Sample's fox) whose graph Arena's
+// presentation drives from what the host already has. Returns the traffic.
+struct BodyRun {
+    int moveFrame = -1, idleFrame = -1;   // frames after walking started / stopped
+    uint64_t hostMessages = 0, hostSnapshotBytes = 0, clientBytes = 0, clientMessages = 0, delivered = 0;
+};
+
+BodyRun animatedBodyRun(const World& scene, const fs::path& game, bool graphs) {
+    BodyRun result;
+    const fs::path content = fs::temp_directory_path() / "shockwave-arena-bodies";
+    fs::create_directories(content);
+    std::ofstream(content / "fighter.swanim") << "swanim 1\nmodel models/Fox.glb\nparam speed float 0\n"
+                                                 "state Idle clip \"Survey\" loop\nstate Move clip \"Walk\" loop\n"
+                                                 "start Idle\ntransition Idle Move when speed > 0.5 blend 0.1\n"
+                                                 "transition Move Idle when speed < 0.5 blend 0.1\n";
+    Assets bodies;
+    bodies.setContentRoot(content);
+    auto fox = std::make_shared<ModelAsset>();
+    std::string error;
+    check(loadModel(game / "../Sample/Content/models/Fox.glb", fox->data, error), "Fox.glb loads: " + error);
+    const ModelHandle model = bodies.addModel("models/Fox.glb", fox);
+
+    net::LoopbackHub hub;
+    JobSystem jobs(2);
+    Machine host(hub, 100, jobs, scene, false), client(hub, 200, jobs, scene, true);
+    host.session->setAssets(&bodies);
+    client.session->setAssets(&bodies);
+    Loop loop{hub, {&host, &client}};
+    host.go(NetworkRole::Authority);
+    client.go(NetworkRole::Client);
+    check(
+        loop.until([&] { return client.net().state() == NetworkState::Active && client.pawns() == 2; }, 300),
+        "bodies: joined");
+    net::ProfileValue yes;
+    yes.fields[0].u = 1;
+    check(host.net().submitCommand(kReadyToPlay, 0, yes).ok(), "bodies: host ready");
+    check(client.net().submitCommand(kReadyToPlay, 0, yes).ok(), "bodies: client ready");
+    loop.until([&] { return host.rules().phase == ArenaRules::Playing; }, 120);
+    const Entity pawn = host.pawn(2);
+    if (graphs) {
+        host.world.add<ModelRenderer>(pawn, {model});
+        host.world.add<AnimationGraph>(pawn, {"fighter.swanim", true});
+    }
+    auto& transport = *client.cheat->transport;
+    transport.filter = [](std::span<const uint8_t> bytes) {
+        net::MessageHeader h;
+        return !(net::decodeHeader(bytes, h) && h.kind == net::MessageKind::Inputs);
+    };
+    loop.run(70);   // past respawn protection
+    auto state = [&] { return host.session->animation()->state(pawn); };
+    if (graphs) check(state() == "Idle", "bodies: a standing fighter is Idle (" + state() + ")");
+    for (int frame = 0; frame < 60; ++frame) {
+        net::Inputs walk;
+        walk.commands[0].targetTick = host.net().tick() + 3;
+        walk.commands[0].incarnation = host.net().identity(pawn)->incarnation;
+        walk.commands[0].moveZ = -127;
+        transport.inject(walk);
+        loop.frame();
+        if (graphs && result.moveFrame < 0 && state() == "Move") result.moveFrame = frame;
+    }
+    for (int frame = 0; frame < 60; ++frame) {
+        loop.frame();
+        if (graphs && result.idleFrame < 0 && state() == "Idle") result.idleFrame = frame;
+    }
+    result.hostMessages = host.net().stats().messagesSent;
+    result.hostSnapshotBytes = host.net().stats().snapshotBytesSent;
+    result.clientMessages = client.net().stats().messagesSent;
+    result.clientBytes = client.net().stats().bytesReceived;
+    result.delivered = hub.stats().delivered;
+    host.session->stop();
+    client.session->stop();
+    std::error_code ec;
+    fs::remove_all(content, ec);
+    return result;
+}
+
+// driveCharacterGraph's conventions: velocity in the character's own space, pitch in degrees.
+void characterParameters(const fs::path& game) {
+    const fs::path content = fs::temp_directory_path() / "shockwave-arena-parameters";
+    fs::create_directories(content);
+    std::ofstream(content / "c.swanim") << "swanim 1\nparam speed float 0\nparam move_x float 0\nparam move_z float 0\n"
+                                           "param aim_pitch float 0\nparam alive bool true\nparam fire trigger\n"
+                                           "state Idle clip \"Survey\" loop\nstart Idle\n";
+    Assets assets;
+    assets.setContentRoot(content);
+    auto fox = std::make_shared<ModelAsset>();
+    std::string error;
+    check(loadModel(game / "../Sample/Content/models/Fox.glb", fox->data, error), "Fox.glb loads: " + error);
+    const ModelHandle model = assets.addModel("models/Fox.glb", fox);
+    World world;
+    JobSystem jobs(1);
+    AnimationWorld animation(world, &assets, jobs);
+    const Entity e = world.create();
+    world.add<Transform>(e);
+    world.add<ModelRenderer>(e, {model});
+    world.add<AnimationGraph>(e, {"c.swanim", true});
+    animation.update(0.0);
+    CharacterAnimationInput in;
+    in.yaw = glm::radians(90.0f);   // facing -X
+    in.pitch = 0.5f;
+    in.velocity = {-2.0f, 0.3f, 1.0f};   // 2 m/s forward, 1 m/s to the left (+Z is its left)
+    in.alive = false;
+    in.firing = true;
+    driveCharacterGraph(animation, e, in);
+    check(std::abs(animation.param(e, "move_z") - 2.0f) < 1e-4f, "move_z is forward speed");
+    check(std::abs(animation.param(e, "move_x") + 1.0f) < 1e-4f, "move_x is rightward speed");
+    check(std::abs(animation.param(e, "speed") - std::sqrt(5.0f)) < 1e-4f, "speed is horizontal");
+    check(std::abs(animation.param(e, "aim_pitch") - glm::degrees(0.5f)) < 1e-3f, "aim_pitch is in degrees");
+    check(animation.param(e, "alive") == 0 && animation.param(e, "fire") == 1, "bools and triggers");
+    std::error_code ec;
+    fs::remove_all(content, ec);
+}
+
+void animatedBodies(const World& scene, const fs::path& game) {
+    characterParameters(game);
+    const BodyRun plain = animatedBodyRun(scene, game, false);
+    const BodyRun animated = animatedBodyRun(scene, game, true);
+    std::printf(
+        "bodies: Move after %d frames, Idle %d frames after stopping; %llu packets either way\n", animated.moveFrame,
+        animated.idleFrame, static_cast<unsigned long long>(animated.delivered));
+    check(
+        animated.moveFrame >= 0 && animated.moveFrame <= 30,
+        "bodies: a walking fighter's graph is in Move within 0.5 s (frame " + std::to_string(animated.moveFrame) + ")");
+    check(
+        animated.idleFrame >= 0 && animated.idleFrame <= 30,
+        "bodies: and back to Idle within 0.5 s of stopping (frame " + std::to_string(animated.idleFrame) + ")");
+    check(
+        animated.hostMessages == plain.hostMessages && animated.hostSnapshotBytes == plain.hostSnapshotBytes &&
+            animated.clientMessages == plain.clientMessages && animated.clientBytes == plain.clientBytes &&
+            animated.delivered == plain.delivered,
+        "bodies: graphs send nothing new (host " + std::to_string(plain.hostMessages) + "/" +
+            std::to_string(animated.hostMessages) + " messages, " + std::to_string(plain.hostSnapshotBytes) + "/" +
+            std::to_string(animated.hostSnapshotBytes) + " snapshot bytes; " + std::to_string(plain.delivered) + "/" +
+            std::to_string(animated.delivered) + " packets)");
+}
+
 // ---- Frame rate --------------------------------------------------------------------------------
 
 // The offline rules with the local sampler, at one frame rate: fire held for five seconds,
@@ -989,6 +1135,7 @@ int main(int argc, char** argv) {
         } else {
             twelvePlayers(scene);
             missingInput(scene);
+            animatedBodies(scene, game);
         }
         if (soakName.empty()) frameRateIndependence();
     } catch (const std::exception& e) {

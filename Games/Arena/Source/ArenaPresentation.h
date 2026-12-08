@@ -9,6 +9,8 @@
 
 #include <array>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 namespace arena {
 
@@ -28,8 +30,11 @@ public:
     // Once per fixed tick: tracers, hit marker and damage flash fade.
     void tick(shockwave::GameContext& game, float dt, bool finished);
 
-    // A shot to draw (and hear): local is the player's own.
-    void shot(shockwave::GameContext& game, glm::vec3 origin, glm::vec3 end, bool local);
+    // A shot to draw (and hear): local is the player's own. shooter, when known, plays
+    // its fire animation.
+    void shot(
+        shockwave::GameContext& game, glm::vec3 origin, glm::vec3 end, bool local,
+        shockwave::Entity shooter = shockwave::kNullEntity);
     void hit() { m_hit = 0.12f; }   // the host confirmed it
     void hurt() { m_hurt = 0.2f; }
     void kick() { m_recoil = 1; }
@@ -37,7 +42,9 @@ public:
 
     // Once per rendered frame. pawn is the local player's (null: the camera stays).
     // Network bodies: everyone else's shows while alive, in their team's colour; the
-    // local player's own body is hidden (first person).
+    // local player's own body is hidden (first person). Fighters with an AnimationGraph
+    // are animated from what this machine already has (driveCharacterGraph): the drawn
+    // movement, the replicated aim and the shots it shows.
     void frame(
         shockwave::GameContext& game, double frameDt, shockwave::Entity pawn, float yaw, float pitch, bool active,
         const ArenaHud& hud);
@@ -45,7 +52,17 @@ public:
     void showBodies(shockwave::World& world, shockwave::Entity localPawn, bool fromState);
 
 private:
+    void animateBodies(shockwave::GameContext& game, double frameDt);
+
     shockwave::Entity m_camera, m_gun, m_flash;
+    // Per fighter (by entity index): where it was drawn last frame, and whether it was reloading.
+    struct Seen {
+        shockwave::Entity entity;
+        glm::vec3 feet{0};
+        bool reloading = false;
+    };
+    std::unordered_map<uint32_t, Seen> m_seen;
+    std::vector<shockwave::Entity> m_fired;   // shooters shown since the last frame
     std::array<shockwave::Entity, 24> m_tracers{};
     std::array<float, 24> m_traceLife{};
     size_t m_nextTracer = 0;

@@ -180,8 +180,9 @@ void PlaySession::start() {
             m_subsystems.add<Graphics>();
         else if (m_context.engine->guiEnabled() && m_settingsPolicy == SessionSettingsPolicy::RestoreOnStop)
             m_graphicsSnapshot = m_context.graphics().requested();
-        m_subsystems.add<PhysicsWorld>(world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : nullptr);
-        m_subsystems.add<AudioWorld>(world, m_context.engine ? &m_context.engine->assets() : nullptr, m_audioDevice);
+        m_subsystems.add<PhysicsWorld>(
+            world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : m_assets);
+        m_subsystems.add<AudioWorld>(world, m_context.engine ? &m_context.engine->assets() : m_assets, m_audioDevice);
         // Occlusion rays hit the physics world's colliders. Looked up per ray: loading a save
         // replaces the physics world.
         audio()->setRaycast(
@@ -193,14 +194,15 @@ void PlaySession::start() {
         if (m_context.engine) applyVolumes();
         // Finds or bakes the navigation mesh, when the scene has NavAgents or NavMeshSettings.
         m_subsystems.add<NavigationWorld>(
-            world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : nullptr);
+            world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : m_assets);
         audio()->synchronize();
         m_subsystems.add<EffectsWorld>(world, Effects::forEngine(m_context.engine));
         m_subsystems.add<UIWorld>(world, GameUI::forEngine(m_context.engine));
         m_subsystems.add<AnimationWorld>(
-            world, m_context.engine ? &m_context.engine->assets() : nullptr, m_context.jobs);
+            world, m_context.engine ? &m_context.engine->assets() : m_assets, m_context.jobs);
         SaveGames& saves = m_subsystems.add<SaveGames>(
-            world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : nullptr, m_saveFolder, m_saveScene);
+            world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : m_assets, m_saveFolder,
+            m_saveScene);
         saves.setIdentity(m_saveIdentity);
         saves.setCampaign(m_context.campaignState);
         if (m_context.flowHost)
@@ -235,7 +237,7 @@ void PlaySession::start() {
         host.audio = audio();
         host.ui = ui();
         host.physics = physics();
-        host.assets = m_context.engine ? &m_context.engine->assets() : nullptr;
+        host.assets = m_context.engine ? &m_context.engine->assets() : m_assets;
         host.network = &network;
         if (m_context.flowHost) {
             m_circuitTravel = std::make_unique<SessionTravel>(m_context);
@@ -424,7 +426,8 @@ void PlaySession::applySave(SaveRestore restore) {
     SaveGames* saves = this->saves();
     saves->apply(std::move(restore));
     World& world = m_context.world;
-    m_subsystems.replace<PhysicsWorld>(world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : nullptr);
+    m_subsystems.replace<PhysicsWorld>(
+        world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : m_assets);
     physics()->synchronize();
     circuits()->setPhysics(physics());
     audio()->synchronize();

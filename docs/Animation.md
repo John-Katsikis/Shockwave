@@ -287,6 +287,33 @@ Set parameters on the main thread (GameMode::frame or fixedUpdate); the next upd
 them. Each call returns false when the entity has no playing graph or the graph has no
 such parameter of that type.
 
+### Characters in network games
+
+Poses never go over the network. Each machine works out a character's graph parameters
+from what it already has, so animation costs no bandwidth:
+
+```cpp
+#include <GameFramework/CharacterAnimation.h>
+
+CharacterAnimationInput in;
+in.velocity = (feet - lastFeet) / frameDt;   // from where the body is drawn
+in.yaw = fighter.yaw;  in.pitch = fighter.pitch;   // the replicated aim
+in.firing = shotShownThisFrame;
+in.alive = fighter.health > 0;
+driveCharacterGraph(game.animation(), pawn, in);
+```
+
+`driveCharacterGraph` sets whichever of these the graph declares: `speed` (horizontal,
+m/s), `move_x` and `move_z` (velocity in the character's own space: right and forward),
+`aim_pitch` (degrees), `grounded`, `alive`, and the triggers `fire` and `reload`. Yaw 0
+faces −Z.
+
+Arena does this for every fighter that has an AnimationGraph, each frame, from the drawn
+position, the replicated aim and the shots it shows. The local player's own body is
+hidden (first person). Lag compensation still uses capsules. Arena's fighters don't have
+an animated body yet: removing the AnimationGraph from a fighter prefab returns it to the
+plain look.
+
 ## Check animations for mistakes
 
 `player --check` checks every Animator in every scene:
