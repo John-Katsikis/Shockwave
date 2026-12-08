@@ -87,6 +87,89 @@ Queue a named command for a target. accepted means queued, not completed.
 
 ## Component
 
+### Component.AnimationGraph.Add
+
+Gives the entity a AnimationGraph with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AnimationGraph.Get
+
+Every field of the entity's AnimationGraph; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `graph` String
+- Out `enabled` Bool
+
+### Component.AnimationGraph.Get.enabled
+
+The entity's AnimationGraph enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.AnimationGraph.Get.graph
+
+The entity's AnimationGraph graph.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `graph` String
+
+### Component.AnimationGraph.Has
+
+The entity has a AnimationGraph.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.AnimationGraph.Remove
+
+Takes the AnimationGraph off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AnimationGraph.Set
+
+Sets the fields given (connected or written) of the entity's AnimationGraph; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `graph` String
+- In `enabled` Bool
+
+### Component.AnimationGraph.Set.enabled
+
+Sets the entity's AnimationGraph enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.AnimationGraph.Set.graph
+
+Sets the entity's AnimationGraph graph.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `graph` String, required
+
 ### Component.Animator.Add
 
 Gives the entity a Animator with default values, if it has none.

@@ -1,6 +1,9 @@
 #include <Animation/AnimationWorld.h>
 
+#include "GraphPlayer.h"
 #include "Rig.h"
+
+#include <Animation/AnimationGraph.h>
 
 #include <Assets/Assets.h>
 #include <Core/Jobs.h>
@@ -49,7 +52,17 @@ struct State {
     bool finished = false;
     ozz::vector<ozz::math::SoaTransform> locals, previousLocals, blended;
     ozz::vector<ozz::math::Float4x4> models;
+    // An AnimationGraph's player, when the entity has one that's on and loaded; it then
+    // poses the model instead of the Animator.
+    std::unique_ptr<animation::GraphInstance> graph;
+    bool graphActive = false;
+    std::string graphError;   // why the AnimationGraph's file didn't load
 };
+
+const Animator& defaultAnimator() {
+    static const Animator animator;
+    return animator;
+}
 
 int clipIndex(const ModelData& model, const std::string& name) {
     if (name.empty()) return model.animations.empty() ? -1 : 0;
@@ -126,8 +139,50 @@ struct AnimationWorld::Impl {
         return *slot;
     }
 
-    void animate(State& s, const Animator& animator, ModelPose& pose, float dt);
+    // Binds or rebinds the entity's graph player to its AnimationGraph's file. Main thread.
+    void syncGraph(State& s);
+    // Finds the state of an entity with a playing graph, setting it up if need be.
+    animation::GraphInstance* graphFor(Entity e);
+    void animate(State& s, const Animator* animator, ModelPose& pose, float dt);
+    const ozz::vector<ozz::math::SoaTransform>* playAnimator(State& s, const Animator& animator, float dt);
 };
+
+void AnimationWorld::Impl::syncGraph(State& s) {
+    s.graphActive = false;
+    const AnimationGraph* component = world.get<AnimationGraph>(s.entity);
+    if (!component || !component->enabled || component->graph.empty() || !assets || !s.rig || !s.rig->skeleton) {
+        s.graph.reset();
+        return;
+    }
+    auto graph = loadAnimationGraph(assets->contentRoot() / component->graph, &s.graphError);
+    if (!graph) {
+        s.graph.reset();
+        return;
+    }
+    if (!s.graph || s.graph->graph != graph || s.graph->rig != s.rig) {
+        if (!s.graph) s.graph = std::make_unique<animation::GraphInstance>();
+        animation::bindGraph(*s.graph, graph, s.rig, s.model);
+    }
+    s.graphActive = true;
+}
+
+animation::GraphInstance* AnimationWorld::Impl::graphFor(Entity e) {
+    if (!assets || !world.alive(e) || !world.has<AnimationGraph>(e)) return nullptr;
+    const ModelRenderer* renderer = world.get<ModelRenderer>(e);
+    if (!renderer) return nullptr;
+    auto asset = assets->model(renderer->model);
+    State& s = stateFor(e);
+    if (s.model != asset) {
+        const Entity entity = s.entity;
+        s = State{};
+        s.entity = entity;
+        s.model = asset;
+        s.rig = animation::rigFor(asset);
+    }
+    if (!asset) return nullptr;
+    syncGraph(s);
+    return s.graphActive ? s.graph.get() : nullptr;
+}
 
 AnimationWorld::AnimationWorld(World& world, const Assets* assets, JobSystem& jobs)
     : m(std::make_unique<Impl>(world, assets, jobs)) {}
@@ -145,7 +200,7 @@ void AnimationWorld::update(double dt) {
     // happen here, before the parallel part.
     std::vector<Entity> animated;
     if (m->assets) {
-        world.each<const Animator, const ModelRenderer>([&](Entity e, const Animator&, const ModelRenderer& renderer) {
+        auto take = [&](Entity e, const ModelRenderer& renderer) {
             auto asset = m->assets->model(renderer.model);
             State& s = m->stateFor(e);
             if (s.model != asset) {
@@ -156,8 +211,16 @@ void AnimationWorld::update(double dt) {
                 s.rig = animation::rigFor(asset);
             }
             if (!asset || !s.rig || !s.rig->skeleton) return;
+            m->syncGraph(s);
             animated.push_back(e);
-        });
+        };
+        world.each<const Animator, const ModelRenderer>(
+            [&](Entity e, const Animator&, const ModelRenderer& renderer) { take(e, renderer); });
+        // An enabled AnimationGraph animates without an Animator too.
+        world.each<const AnimationGraph, const ModelRenderer>(
+            [&](Entity e, const AnimationGraph& graph, const ModelRenderer& renderer) {
+                if (!world.has<Animator>(e) && graph.enabled && !graph.graph.empty()) take(e, renderer);
+            });
     }
     // Poses of entities that stopped animating go, so they show their rest pose again.
     if (const Pool<ModelPose>* poses = world.pool<ModelPose>()) {
@@ -180,20 +243,54 @@ void AnimationWorld::update(double dt) {
     m->jobs.parallelFor(m->work.size(), 4, [&](size_t begin, size_t end) {
         for (size_t i = begin; i < end; ++i) {
             State& s = *m->work[i];
-            m->animate(s, *world.get<Animator>(s.entity), *world.get<ModelPose>(s.entity), step);
+            m->animate(s, world.get<Animator>(s.entity), *world.get<ModelPose>(s.entity), step);
         }
     });
     for (const State* s : m->work) {
         ++stats.animators;
         stats.joints += static_cast<uint32_t>(s->model->data.nodes.size());
-        if (s->fade < 1) ++stats.blending;
+        if (s->graphActive) {
+            ++stats.graphs;
+            if (s->graph->fade < 1) ++stats.blending;
+            stats.sampled += s->graph->sampled;
+        } else {
+            if (s->fade < 1) ++stats.blending;
+            stats.sampled += s->fade < 1 ? 2 : 1;
+        }
     }
     stats.rigs = animation::rigCount();
     stats.updateMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
     m->stats = stats;
 }
 
-void AnimationWorld::Impl::animate(State& s, const Animator& animator, ModelPose& pose, float dt) {
+void AnimationWorld::Impl::animate(State& s, const Animator* animator, ModelPose& pose, float dt) {
+    const ModelData& model = s.model->data;
+    const auto& skeleton = *s.rig->skeleton;
+    const ozz::vector<ozz::math::SoaTransform>* result = nullptr;
+    if (s.graphActive) {
+        s.locals.resize(size_t(skeleton.num_soa_joints()));
+        animation::evaluateGraph(*s.graph, dt, s.locals);
+        result = &s.locals;
+    } else {
+        result = playAnimator(s, animator ? *animator : defaultAnimator(), dt);
+    }
+    s.models.resize(size_t(skeleton.num_joints()));
+    ozz::animation::LocalToModelJob toModel;
+    toModel.skeleton = &skeleton;
+    toModel.input = ozz::make_span(*result);
+    toModel.output = ozz::make_span(s.models);
+    pose.model = s.model;
+    pose.nodes.resize(s.models.size());
+    if (!toModel.Run()) {
+        for (size_t i = 0; i < pose.nodes.size(); ++i) pose.nodes[i] = model.nodes[i].world;
+        return;
+    }
+    for (size_t i = 0; i < s.models.size(); ++i)
+        for (int c = 0; c < 4; ++c) ozz::math::StorePtrU(s.models[i].cols[c], &pose.nodes[i][c][0]);
+}
+
+const ozz::vector<ozz::math::SoaTransform>*
+AnimationWorld::Impl::playAnimator(State& s, const Animator& animator, float dt) {
     const ModelData& model = s.model->data;
     const bool editing = dt == 0.0f;   // the editor's still view: no fades, show time as set
     if (!s.started) {
@@ -253,19 +350,7 @@ void AnimationWorld::Impl::animate(State& s, const Animator& animator, ModelPose
         blend.output = ozz::make_span(s.blended);
         if (blend.Run()) result = &s.blended;
     }
-    s.models.resize(size_t(skeleton.num_joints()));
-    ozz::animation::LocalToModelJob toModel;
-    toModel.skeleton = &skeleton;
-    toModel.input = ozz::make_span(*result);
-    toModel.output = ozz::make_span(s.models);
-    pose.model = s.model;
-    pose.nodes.resize(s.models.size());
-    if (!toModel.Run()) {
-        for (size_t i = 0; i < pose.nodes.size(); ++i) pose.nodes[i] = model.nodes[i].world;
-        return;
-    }
-    for (size_t i = 0; i < s.models.size(); ++i)
-        for (int c = 0; c < 4; ++c) ozz::math::StorePtrU(s.models[i].cols[c], &pose.nodes[i][c][0]);
+    return result;
 }
 
 // ---- Game code ----
@@ -334,6 +419,68 @@ bool AnimationWorld::jointTransform(Entity entity, std::string_view joint, glm::
         return true;
     }
     return false;
+}
+
+// ---- Graphs ----
+
+namespace {
+int paramOf(const animation::GraphInstance* graph, std::string_view name, GraphParamType type) {
+    if (!graph) return -1;
+    const int i = graph->graph->param(name);
+    return i >= 0 && graph->graph->params[size_t(i)].type == type ? i : -1;
+}
+}   // namespace
+
+bool AnimationWorld::setFloat(Entity e, std::string_view param, float value) {
+    auto* graph = m->graphFor(e);
+    const int i = paramOf(graph, param, GraphParamType::Float);
+    if (i < 0 || !std::isfinite(value)) return false;
+    graph->values[size_t(i)] = value;
+    return true;
+}
+
+bool AnimationWorld::setBool(Entity e, std::string_view param, bool value) {
+    auto* graph = m->graphFor(e);
+    const int i = paramOf(graph, param, GraphParamType::Bool);
+    if (i < 0) return false;
+    graph->values[size_t(i)] = value ? 1.0f : 0.0f;
+    return true;
+}
+
+bool AnimationWorld::trigger(Entity e, std::string_view param) {
+    auto* graph = m->graphFor(e);
+    const int i = paramOf(graph, param, GraphParamType::Trigger);
+    if (i < 0) return false;
+    graph->values[size_t(i)] = 1.0f;
+    return true;
+}
+
+float AnimationWorld::param(Entity e, std::string_view name) const {
+    const State* s = m->find(e);
+    if (!s || !s->graphActive) return 0.0f;
+    const int i = s->graph->graph->param(name);
+    return i >= 0 ? s->graph->values[size_t(i)] : 0.0f;
+}
+
+std::string AnimationWorld::state(Entity e) const {
+    const State* s = m->find(e);
+    if (!s || !s->graphActive) return {};
+    return s->graph->graph->states[size_t(s->graph->state)].name;
+}
+
+float AnimationWorld::stateTime(Entity e) const {
+    const State* s = m->find(e);
+    return s && s->graphActive ? s->graph->stateTime : 0.0f;
+}
+
+std::shared_ptr<const AnimationGraphData> AnimationWorld::graph(Entity e) const {
+    const State* s = m->find(e);
+    return s && s->graphActive ? s->graph->graph : nullptr;
+}
+
+std::string AnimationWorld::graphError(Entity e) const {
+    const State* s = m->find(e);
+    return s && !s->graphActive ? s->graphError : std::string{};
 }
 
 AnimationStats AnimationWorld::stats() const { return m->stats; }

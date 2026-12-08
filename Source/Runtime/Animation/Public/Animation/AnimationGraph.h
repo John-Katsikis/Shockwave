@@ -1,0 +1,113 @@
+#pragma once
+
+// Animation graphs: a .swanim text file of parameters, states and transitions. Game code
+// sets the parameters (speed, grounded, jump...) through game.animation() and the graph
+// picks and blends the clips. An entity plays one with the AnimationGraph component next
+// to its ModelRenderer. Format and rules: docs/Animation.md, "Animation graphs".
+//
+//     swanim 1
+//     model models/Fox.glb
+//     param speed float 0
+//     state Idle clip "Survey" loop
+//     state Move blend speed
+//       point 0 "Survey"
+//       point 1.6 "Walk"
+//     start Idle
+//     transition Idle Move when speed > 0.1 blend 0.2
+
+#include <Animation/Animation.h>
+#include <Projects/Diagnostic.h>
+
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace shockwave {
+
+struct ModelData;
+
+// Plays a .swanim graph on this entity's model instead of the Animator's single clip.
+struct AnimationGraph {
+    std::string graph;   // Content path of a .swanim; empty: the Animator plays as before
+    bool enabled = true;   // off: the Animator plays as before
+};
+
+enum class GraphParamType { Float, Bool, Trigger };
+
+struct GraphParam {
+    std::string name;
+    GraphParamType type = GraphParamType::Float;
+    float defaultFloat = 0;
+    bool defaultBool = false;
+    int line = 0;
+};
+
+enum class GraphOp { True, False, Greater, Less, GreaterEqual, LessEqual };
+
+struct GraphCondition {
+    int param = -1;   // index into AnimationGraphData::params
+    GraphOp op = GraphOp::True;
+    float value = 0;   // for the comparisons
+};
+
+struct GraphBlendPoint {
+    float value = 0;
+    std::string clip;
+};
+
+struct GraphState {
+    std::string name;
+    std::string clip;   // a clip state's clip; empty for a blend state
+    bool loop = true;
+    float speed = 1;
+    int blendParam = -1;   // a blend state's float parameter; -1 for a clip state
+    std::vector<GraphBlendPoint> points;   // two to eight, values strictly increasing
+    int line = 0;
+};
+
+struct GraphTransition {
+    int from = -1;   // a state index, or -1 for "any"
+    int to = -1;
+    bool atEnd = false;   // fires when a "once" clip reaches its end, instead of conditions
+    std::vector<GraphCondition> conditions;   // all must hold (at most four)
+    float blend = 0;   // seconds
+    int line = 0;
+};
+
+inline constexpr size_t kMaxGraphParams = 32;
+inline constexpr size_t kMaxGraphStates = 64;
+inline constexpr size_t kMaxGraphTransitions = 256;
+inline constexpr size_t kMaxGraphConditions = 4;
+
+struct AnimationGraphData {
+    std::string model;   // the model it was written for; checked against the ModelRenderer's
+    int modelLine = 0;
+    std::vector<GraphParam> params;
+    std::vector<GraphState> states;
+    int start = -1;
+    std::vector<GraphTransition> transitions;
+
+    int param(std::string_view name) const;
+    int state(std::string_view name) const;
+};
+
+// Reads a .swanim. False with error set (code "AnimationGraphSyntax", the line, the word)
+// on anything it doesn't understand. `shown` is the name used in messages.
+bool parseAnimationGraph(const std::string& text, const std::string& shown, AnimationGraphData& out, Diagnostic& error);
+bool readAnimationGraph(
+    const std::filesystem::path& path, const std::string& shown, AnimationGraphData& out, Diagnostic& error);
+// What doesn't fit the model: clips it doesn't have (listing the ones it has), states no
+// transition reaches and "once" states with no way out (warnings).
+std::vector<AnimationProblem> validateAnimationGraph(const AnimationGraphData& graph, const ModelData& model);
+
+// The graph at path, read once and shared, read again when the file changes (checked at
+// most every half second). Null with error set when it's missing or doesn't parse.
+// Thread-safe.
+std::shared_ptr<const AnimationGraphData> loadAnimationGraph(const std::filesystem::path& path, std::string* error);
+
+// What's wrong with the AnimationGraph on e: no ModelRenderer, a missing or broken file, a
+// model other than the one the file names, and validateAnimationGraph's findings.
+std::vector<AnimationProblem> validateAnimationGraphComponent(const World& world, Entity e, const Assets& assets);
+
+}   // namespace shockwave

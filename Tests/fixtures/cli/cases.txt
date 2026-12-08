@@ -17,6 +17,7 @@ missing--update-from: --update-from
 missing--inject-device-lost: --inject-device-lost
 missing--symbolize: --symbolize
 missing--symbols: --symbols
+missing--graph: --graph
 missing--log-file: --log-file
 missing--target: --target
 missing--cook-info: --cook-info
@@ -212,6 +213,8 @@ run-preferences: --preferences --project {SOURCE}/Games/ShippingDemo --renderer 
 run-asset-dependencies: --asset-dependencies --project {SOURCE}/Games/ShippingDemo --renderer null
 run-circuit-dump: --circuit {SOURCE}/Games/ShippingDemo/Content/Circuits/TrainingExit.swcircuit --dump --project {SOURCE}/Games/ShippingDemo --renderer null
 run-animations: --animations models/Fox.glb --project {SOURCE}/Games/Sample --renderer null
+run-animation-graph: --animations --graph Content/Animation/fox.swanim --project {SOURCE}/Games/Sample --renderer null
+run-animation-graph-missing: --animations --graph Animation/none.swanim --project {SOURCE}/Games/Sample --renderer null
 run-network-manifest: --network-manifest --output {TEMP}/m.swnetmanifest --project {SOURCE}/Games/Arena --renderer null
 run-saves: --saves --user-dir {TEMP}/user --project {SOURCE}/Games/ShippingDemo --renderer null
 run-user-paths: --user-paths --user-dir {TEMP}/user --project {SOURCE}/Games/ShippingDemo --renderer null

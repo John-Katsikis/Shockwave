@@ -485,6 +485,11 @@ target_link_libraries(animation_test PRIVATE Shockwave::Animation)
 shockwave_warnings(animation_test)
 add_test(NAME animation COMMAND animation_test ${CMAKE_SOURCE_DIR})
 set_tests_properties(animation PROPERTIES TIMEOUT 120 LABELS unit)
+add_executable(animation_graph_test AnimationGraphTest.cpp)
+target_link_libraries(animation_graph_test PRIVATE Shockwave::Animation)
+shockwave_warnings(animation_graph_test)
+add_test(NAME animation_graph COMMAND animation_graph_test ${CMAKE_SOURCE_DIR})
+set_tests_properties(animation_graph PROPERTIES TIMEOUT 120 LABELS unit)
 
 if(TARGET game_sample)
 add_test(NAME circuits_cli COMMAND ${CMAKE_COMMAND}

@@ -85,6 +85,13 @@ end
 | `time` | number; range 0 to 3600 | `0` |
 | `blend_time` | number; range 0 to 10 | `0.2` |
 
+#### AnimationGraph
+
+| Field | Value | Default |
+|---|---|---|
+| `graph` | quoted text | `""` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
 ### Audio
 
 #### AudioSource

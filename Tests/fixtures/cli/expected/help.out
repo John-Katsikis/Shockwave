@@ -96,6 +96,8 @@ player --load slot|file.swsave      start Play from a save game (add --screensho
 player --check file.swsave          check a save game; --check alone checks them all
 player --input-schema file.md       write the input bindings reference (- for stdout)
 player --animations [model...]      list models' skeletons and animation clips
+player --animations --graph <file.swanim> [--json out]
+                                    describe an animation graph and check it against its model
 player --audio-volume 0..1          master playback volume (default 1)
 player --audio-hrtf on|off          headphone (HRTF) or speaker spatial audio
 player --audio-mix out.wav [--seconds N] [--scene file]

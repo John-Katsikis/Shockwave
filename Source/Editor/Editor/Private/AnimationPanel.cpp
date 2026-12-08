@@ -5,6 +5,7 @@
 #include "Editor.h"
 
 #include <Animation/Animation.h>
+#include <Animation/AnimationGraph.h>
 #include <Animation/AnimationWorld.h>
 #include <Engine/Hierarchy.h>
 #include <Engine/Pose.h>
@@ -112,6 +113,64 @@ void Editor::drawAnimatorNotes(Entity e) {
         "%zu nodes, %zu skinned mesh%s (up to %zu joints each), %zu clips", asset->data.nodes.size(), skinned,
         skinned == 1 ? "" : "es", bones, clips.size());
     ImGui::PopStyleColor();
+}
+
+// Under an AnimationGraph (AN1): its problems, its states with the current one lit, and a
+// control per parameter. Parameters go to the AnimationWorld that's posing the viewport:
+// the game's during Play, otherwise the editor's (with Preview on, the graph plays).
+void Editor::drawAnimationGraphNotes(Entity e) {
+    for (const auto& problem : shockwave::validateAnimationGraphComponent(m_world, e, engine().assets())) {
+        const auto& theme = gui::currentTheme();
+        ImGui::PushStyleColor(ImGuiCol_Text, gui::semanticColor(problem.warning ? theme.warning : theme.error));
+        ImGui::TextWrapped("%s", problem.message.c_str());
+        ImGui::PopStyleColor();
+    }
+    shockwave::AnimationWorld* animation = playing() ? session()->animation() : m_animation.get();
+    if (!animation) return;
+    const auto graph = animation->graph(e);
+    if (!graph) {
+        const auto* component = m_world.get<shockwave::AnimationGraph>(e);
+        if (component && component->enabled && !component->graph.empty())
+            ImGui::TextDisabled("Not playing yet: it starts with the next frame.");
+        return;
+    }
+    const std::string current = animation->state(e);
+    ImGui::SeparatorText("States");
+    for (const auto& state : graph->states) {
+        const bool lit = state.name == current;
+        if (lit) ImGui::PushStyleColor(ImGuiCol_Text, gui::semanticColor(gui::currentTheme().accent));
+        ImGui::Text(
+            "%s %s  %s", lit ? ">" : " ", state.name.c_str(),
+            state.blendParam >= 0 ? ("blend on " + graph->params[size_t(state.blendParam)].name).c_str()
+                                  : ("\"" + state.clip + "\"" + (state.loop ? " loop" : " once")).c_str());
+        if (lit) ImGui::PopStyleColor();
+    }
+    if (!graph->params.empty()) {
+        ImGui::SeparatorText("Parameters");
+        if (!playing() && !m_previewAnimation) ImGui::TextDisabled("Turn Preview on to see parameters move the graph.");
+        if (gui::beginPropertyGrid("graph_params")) {
+            for (const auto& param : graph->params) {
+                ImGui::PushID(param.name.c_str());
+                gui::propertyLabel(param.name.c_str());
+                ImGui::SetNextItemWidth(-FLT_MIN);
+                if (param.type == shockwave::GraphParamType::Float) {
+                    float value = animation->param(e, param.name);
+                    if (ImGui::DragFloat("##value", &value, 0.01f)) animation->setFloat(e, param.name, value);
+                } else if (param.type == shockwave::GraphParamType::Bool) {
+                    bool value = animation->param(e, param.name) != 0;
+                    if (ImGui::Checkbox("##value", &value)) animation->setBool(e, param.name, value);
+                } else if (gui::button("Fire")) {
+                    animation->trigger(e, param.name);
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndTable();
+        }
+    }
+    if (!playing()) {
+        if (gui::button(m_previewAnimation ? "Stop preview" : "Preview")) m_previewAnimation = !m_previewAnimation;
+        ImGui::SetItemTooltip("Play the graph in the viewport without starting the game");
+    }
 }
 
 // Lines from each joint to its parent, for the selected animated models.

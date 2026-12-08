@@ -115,6 +115,93 @@ if (game.animation().jointTransform(hero, "hand_r", hand))
 Joint names are the node names in the model file. Turn on View > Skeletons in the editor
 to see the joints of the selected model.
 
+## Animation graphs
+
+One clip at a time is fine for a crate that spins or a fox that walks. A character that
+idles, walks, runs and jumps needs an animation graph: a `.swanim` file in Content that
+lists parameters, states and the transitions between them. Game code sets the
+parameters; the graph picks and blends the clips.
+
+Give the entity with the ModelRenderer an **AnimationGraph** component and pick the file.
+An Animator isn't needed (if there is one, the graph replaces its clip while
+AnimationGraph's `enabled` is on).
+
+| Field | Meaning |
+|---|---|
+| `graph` | Content path of the `.swanim`. Empty: the Animator plays as before. |
+| `enabled` | Off: the Animator plays as before. |
+
+`Games/Sample/Scenes/animation_graph.swscene` drives the fox from a `speed` parameter.
+Select the fox, turn on Preview in the Inspector's AnimationGraph section and drag
+`speed`: the current state is lit, and the fox walks, runs and stops with cross-fades.
+
+### The .swanim format
+
+It's strict and line-based, like the other Shockwave formats: an unknown word is an
+error with the file and line. `#` starts a comment.
+
+```text
+swanim 1
+model models/Soldier.glb          # checked against the entity's ModelRenderer
+
+param speed float 0               # float, bool or trigger, then the default
+param grounded bool true
+param jump trigger                # true for one evaluation, then cleared
+
+state Idle clip "Idle" loop
+state Move blend speed            # a 1D blend on the float parameter speed
+  point 0 "Idle"
+  point 1.6 "Walk"
+  point 5.5 "Run"
+state Jump clip "Jump" once
+state Fall clip "Fall" loop
+
+start Idle
+
+transition Idle Move when speed > 0.1 blend 0.2
+transition Move Idle when speed < 0.1 blend 0.25
+transition any Jump when jump blend 0.08
+transition Jump Fall at_end blend 0.15
+transition Fall Idle when grounded blend 0.12
+```
+
+- `param <name> float <default>`, `param <name> bool true|false` or `param <name> trigger`.
+  At most 32.
+- `state <Name> clip "<clip>" loop|once [speed <number>]`.
+- `state <Name> blend <float param>`, followed by two to eight indented
+  `point <value> "<clip>"` lines with values strictly increasing.
+- `start <State>`: exactly one.
+- `transition <From|any> <To> when <condition> blend <seconds>`, or
+  `transition <From> <To> at_end blend <seconds>` (a `once` clip reached its end).
+- A condition is `<bool or trigger>`, `not <bool>`, or `<float> <op> <number>` with `>`,
+  `<`, `>=` or `<=`. Join up to four with `and`. There's no `or`: write two transitions.
+- Transitions are tried in file order and the first that holds wins. `any` transitions
+  are tried before the current state's own. A transition to the current state is ignored.
+- At most 64 states and 256 transitions. The file is read again when it changes.
+
+### How a graph plays
+
+- When a transition fires, the pose of that moment is frozen and faded out over the
+  transition's `blend` seconds while the new state plays. Every trigger is cleared.
+- A blend state picks the two points around its parameter and blends their clips. The
+  clips advance by one shared phase, so a walk and a run of different lengths stay in
+  step. That only looks right if both clips start on the same foot.
+- A `once` clip holds its last frame until a transition leaves it.
+- In the editor without Preview, a graph shows its start state at time 0.
+
+### From game code
+
+```cpp
+game.animation().setFloat(hero, "speed", glm::length(velocity));
+game.animation().setBool(hero, "grounded", grounded);
+if (jumped) game.animation().trigger(hero, "jump");
+if (game.animation().state(hero) == "Fall") ...
+```
+
+Set parameters on the main thread (GameMode::frame or fixedUpdate); the next update uses
+them. Each call returns false when the entity has no playing graph or the graph has no
+such parameter of that type.
+
 ## Check animations for mistakes
 
 `player --check` checks every Animator in every scene:
@@ -133,6 +220,19 @@ It reports, with the scene and entity:
 
 A `time` past the end of the clip is printed as a warning and doesn't fail the check. The
 Inspector shows the same problems under the Animator.
+
+For every AnimationGraph, and every `.swanim` in Content by itself, it also reports:
+
+- a missing file, or one that doesn't parse (with the line);
+- a graph whose `model` isn't the entity's ModelRenderer model;
+- a clip name the model doesn't have, listing the ones it does;
+- a state no transition reaches, or a `once` state no transition leaves (warnings).
+
+To see one graph's parameters, states and transitions, and its problems:
+
+```sh
+./build/bin/player --project Games/Sample/Sample.swproject --animations --graph Content/Animation/fox.swanim [--json out.json]
+```
 
 ## See it from the command line
 
@@ -173,8 +273,9 @@ The editor's Stats window shows the same numbers under Animation.
   and `player --check` warns at import.
 - No root motion: a clip that walks forward in the file moves the mesh, not the entity's
   Transform. Move the entity from game code.
-- No animation graphs, layers per body part, IK or additive clips yet. One clip plays at
-  a time, with a cross-fade between two when it changes.
+- No layers per body part, IK or additive clips yet. An Animator plays one clip at a
+  time, with a cross-fade between two when it changes; an animation graph blends up to
+  two clips in a state, plus the pose it's fading out of.
 - Picking in the editor and the outline use the model's rest pose, not the current one.
 
 ## How it works

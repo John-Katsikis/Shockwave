@@ -111,6 +111,8 @@ void printHelp() {
         "player --check file.swsave          check a save game; --check alone checks them all\n"
         "player --input-schema file.md       write the input bindings reference (- for stdout)\n"
         "player --animations [model...]      list models' skeletons and animation clips\n"
+        "player --animations --graph <file.swanim> [--json out]\n"
+        "                                    describe an animation graph and check it against its model\n"
         "player --audio-volume 0..1          master playback volume (default 1)\n"
         "player --audio-hrtf on|off          headphone (HRTF) or speaker spatial audio\n"
         "player --audio-mix out.wav [--seconds N] [--scene file]\n"

@@ -1,8 +1,10 @@
 #include <Animation/Animation.h>
+#include <Animation/AnimationGraph.h>
 
 #include "Rig.h"
 
 #include <Assets/Assets.h>
+#include <Engine/AssetReferences.h>
 #include <Engine/Components.h>
 
 #include <cmath>
@@ -16,6 +18,10 @@ void registerAnimationComponents() {
          field("speed", &Animator::speed, .01f, -10, 10), field("time", &Animator::time, .01f, 0, 3600),
          field("blend_time", &Animator::blendTime, .01f, 0, 10)},
         "Animation");
+    registerComponent<AnimationGraph>(
+        "AnimationGraph", {field("graph", &AnimationGraph::graph), field("enabled", &AnimationGraph::enabled)},
+        "Animation");
+    registerAssetPathField("AnimationGraph", "graph", AssetKind::Other);
 }
 
 std::vector<AnimationClipInfo> animationClips(const Assets& assets, std::string_view model) {

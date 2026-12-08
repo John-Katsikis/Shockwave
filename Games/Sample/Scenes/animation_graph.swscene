@@ -1,0 +1,54 @@
+# Shockwave scene
+shockwave_scene 2
+
+# An animation graph (AN1): one fox whose AnimationGraph picks and blends Survey, Walk and
+# Run from a speed parameter. Select the fox, turn Preview on in its AnimationGraph
+# section and drag speed: it walks, then runs, cross-fading between states.
+# player --animations --graph Content/Animation/fox.swanim describes the graph.
+
+entity "Environment"
+  Environment
+    sky_color 0.5 0.6 0.75 1
+    ground_color 0.22 0.19 0.15 1
+    ambient_intensity 0.45
+    shadow_distance 30
+end
+
+entity "Ground"
+  Transform
+    scale 40 1 40
+  MeshRenderer
+    mesh floor
+    texture grid
+    tint 0.75 0.8 0.7 1
+end
+
+entity "Main Camera"
+  Transform
+    position 0 1.1 4.2
+    rotation -9 0 0
+  Camera
+    fov 50
+    near_plane 0.05
+    primary 1
+end
+
+entity "Sun"
+  Transform
+    position 0 10 0
+    rotation -45 30 0
+  Light
+    type Directional
+    color 1 0.92 0.8 1
+    intensity 3
+end
+
+entity "Fox"
+  Transform
+    rotation 0 90 0
+    scale 0.012 0.012 0.012
+  ModelRenderer
+    model models/Fox.glb
+  AnimationGraph
+    graph Animation/fox.swanim
+end

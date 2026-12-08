@@ -31,12 +31,15 @@
 namespace shockwave {
 
 class JobSystem;
+struct AnimationGraphData;
 
 // Per-frame cost and size, for the Stats window and tools.
 struct AnimationStats {
     uint32_t animators = 0;   // Animators posed last update
     uint32_t joints = 0;   // joints (model nodes) posed
-    uint32_t blending = 0;   // Animators mid cross-fade
+    uint32_t blending = 0;   // Animators and graphs mid cross-fade
+    uint32_t graphs = 0;   // entities posed by an AnimationGraph
+    uint32_t sampled = 0;   // clips sampled last update
     uint32_t rigs = 0;   // models with a skeleton built for animation
     float updateMs = 0;   // the last update, sampling on all cores included
 };
@@ -79,6 +82,21 @@ public:
     // Where a joint (any node of the model, by name) is in the world this frame. For
     // holding a sword in a hand, or a camera on a head. False if there's no such joint.
     bool jointTransform(Entity entity, std::string_view joint, glm::mat4& world) const;
+
+    // ---- Animation graphs (AnimationGraph.h) ----
+    // Set a parameter of the entity's graph. Write them from the main thread, before the
+    // frame's update (GameMode::frame, fixedUpdate). A trigger is true for the next
+    // evaluation only. False when the entity has no playing graph, or the graph has no such
+    // parameter of that type.
+    bool setFloat(Entity e, std::string_view param, float value);
+    bool setBool(Entity e, std::string_view param, bool value);
+    bool trigger(Entity e, std::string_view param);
+    float param(Entity e, std::string_view name) const;   // its value; bools and triggers 0 or 1
+    std::string state(Entity e) const;   // the current state's name; empty without a graph
+    float stateTime(Entity e) const;   // seconds in the current state
+    // The graph the entity plays (null without one), and why its file didn't load.
+    std::shared_ptr<const AnimationGraphData> graph(Entity e) const;
+    std::string graphError(Entity e) const;
 
     AnimationStats stats() const;
 

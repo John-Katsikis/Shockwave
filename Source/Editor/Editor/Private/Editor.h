@@ -296,6 +296,7 @@ private:
     void addAnimatorIfAnimated(shockwave::Entity e);   // a placed model with clips plays them
     void drawModelAnimationNotes(shockwave::Entity e);
     void drawAnimatorNotes(shockwave::Entity e);
+    void drawAnimationGraphNotes(shockwave::Entity e);
     void drawSkeletons(const ImVec2& pos, const ImVec2& size);
     void drawAnimationStats();
     // Adds an entity showing the document; writes a starter document first if it's missing.
