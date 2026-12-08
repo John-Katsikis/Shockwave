@@ -1,7 +1,8 @@
 // Inverse kinematics without a GPU or physics (AN4): HandIK reaches a target to 1 mm and
 // points straight at one out of reach; FootIK leaves a pose alone on a flat floor at the
 // rest height and stands the feet on a step up and a step down; LookAt turns the head
-// within max_angle and not beyond; and switched off, all three leave the pose exactly.
+// within max_angle and not beyond; switched off, all three leave the pose exactly; and a
+// game's own pose stage can run after the IK, or replace it with the IK turned off.
 // The models are built here through ModelData, so no file is needed.
 #include <Animation/Animation.h>
 #include <Animation/AnimationWorld.h>
@@ -13,6 +14,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <iostream>
@@ -208,6 +210,87 @@ int main() {
                 "past max_angle the head stays as animated");
         }
         std::cout << "look: ok\n";
+
+        // ---- 4. Pose stages: a game's own stage, ordering, and turning the built-in IK off ----
+        {
+            Scene scene(buildModel(
+                {{"root", -1, {0, 0, 0}},
+                 {"shoulder", 0, {0, 2, 0}},
+                 {"elbow", 1, {0, -1, 0}},
+                 {"hand", 2, {0, -1, 0}}}));
+            const Entity arm = scene.add(), plain = scene.add();
+            const glm::vec3 target(0.5f, 0.6f, 0.5f);
+            scene.world.add<HandIK>(arm, {"hand", "elbow", "shoulder", scene.marker(target)});
+            const auto stages = scene.animation->poseStages();
+            check(stages.size() == 1 && stages[0].name == "ik" && stages[0].builtIn, "the built-in IK is a stage");
+            check(!scene.animation->removePoseStage("ik"), "the built-in IK can't be removed");
+            check(!scene.animation->addPoseStage("ik", [](AnimationPoseContext&) { return false; }), "...or replaced");
+
+            // A stage that declines leaves every pose exactly as it was.
+            scene.animation->update(1.0 / 60.0);
+            const ModelPose before = *scene.world.get<ModelPose>(plain);
+            std::atomic<int> calls{0};
+            check(
+                scene.animation->addPoseStage(
+                    "idle",
+                    [&](AnimationPoseContext&) {
+                        ++calls;
+                        return false;
+                    }),
+                "a stage is added");
+            scene.animation->update(1.0 / 60.0);
+            check(calls >= 2, "a stage runs for every animated entity");
+            check(
+                difference(*scene.world.get<ModelPose>(plain), before) == 0.0f,
+                "a stage that declines changes nothing");
+            check(scene.animation->removePoseStage("idle") && !scene.animation->removePoseStage("idle"), "removed");
+
+            // A "learned" stage that bends the elbow 90 degrees about z, in place of the IK.
+            check(scene.animation->setPoseStageEnabled("ik", false), "the built-in IK turns off");
+            check(
+                scene.animation->addPoseStage(
+                    "neural",
+                    [](AnimationPoseContext& pose) {
+                        if (!pose.world.has<HandIK>(pose.entity)) return false;
+                        check(pose.locals.size() == 4 && pose.modelSpace.size() == 4, "one local per joint");
+                        check(std::abs(pose.modelSpace[3][3].y) < 1e-4f, "model space is given as posed");
+                        pose.locals[2].rotation =
+                            glm::angleAxis(glm::radians(90.0f), glm::vec3(0, 0, 1)) * pose.locals[2].rotation;
+                        return true;
+                    }),
+                "a replacement stage is added");
+            scene.animation->update(1.0 / 60.0);
+            const glm::vec3 hand = at(scene.world, arm, 3);
+            check(
+                glm::length(hand - glm::vec3(1, 1, 0)) < 1e-3f, "the stage's pose is the final one (hand at " +
+                                                                    std::to_string(hand.x) + ", " +
+                                                                    std::to_string(hand.y) + ")");
+            check(scene.animation->ikTargets(arm).empty(), "with ik off it reaches for nothing");
+            check(difference(*scene.world.get<ModelPose>(plain), before) == 0.0f, "others are left alone");
+
+            // Back on, and after the IK: the stage sees the IK's pose and has the last word.
+            scene.animation->setPoseStageEnabled("ik", true);
+            glm::vec3 seen(0.0f);
+            check(
+                scene.animation->addPoseStage(
+                    "after",
+                    [&](AnimationPoseContext& pose) {
+                        if (pose.world.has<HandIK>(pose.entity)) seen = glm::vec3(pose.modelSpace[3][3]);
+                        return false;
+                    },
+                    10),
+                "a later stage is added");
+            scene.animation->setPoseStageEnabled("neural", false);
+            const auto order = scene.animation->poseStages();
+            check(
+                order.size() == 3 && order[0].name == "ik" && order[1].name == "neural" && order[2].name == "after" &&
+                    !order[1].enabled,
+                "stages run lowest order first, then as added");
+            scene.animation->update(1.0 / 60.0);
+            check(glm::length(seen - target) < 1e-3f, "a stage after ik sees the IK's pose");
+            check(glm::length(at(scene.world, arm, 3) - target) < 1e-3f, "and the IK reaches again");
+        }
+        std::cout << "pose stages: ok\n";
 
         std::cout << "animation IK checks passed\n";
         return 0;

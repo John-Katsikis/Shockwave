@@ -63,8 +63,75 @@ struct State {
     float rootYaw = 0;
     bool rootFresh = false;   // an update ran since the last consumeRootMotion
     animation::IKState ik;
-    ozz::vector<ozz::math::SoaTransform> ikLocals;   // the pose IK bends
+    ozz::vector<ozz::math::SoaTransform> ikLocals;   // the pose IK and pose stages change
+    std::vector<JointPose> stageLocals;   // ikLocals for pose stages, one per joint
+    std::vector<glm::mat4> stageModels;
 };
+
+// A pose stage (AnimationWorld.h). The built-in IK has no function.
+struct PoseStage {
+    std::string name;
+    int order = 0;
+    AnimationPoseStage run;
+    bool enabled = true;
+    bool builtIn() const { return !run; }
+};
+constexpr std::string_view kIKStage = "ik";
+
+// SoA locals to one JointPose per joint, and back (lanes past the last joint are kept).
+void toJoints(const ozz::vector<ozz::math::SoaTransform>& soa, std::vector<JointPose>& joints) {
+    for (size_t j = 0; j < joints.size(); ++j) {
+        const ozz::math::SoaTransform& t = soa[j / 4];
+        float v[10][4];
+        ozz::math::StorePtrU(t.translation.x, v[0]);
+        ozz::math::StorePtrU(t.translation.y, v[1]);
+        ozz::math::StorePtrU(t.translation.z, v[2]);
+        ozz::math::StorePtrU(t.rotation.x, v[3]);
+        ozz::math::StorePtrU(t.rotation.y, v[4]);
+        ozz::math::StorePtrU(t.rotation.z, v[5]);
+        ozz::math::StorePtrU(t.rotation.w, v[6]);
+        ozz::math::StorePtrU(t.scale.x, v[7]);
+        ozz::math::StorePtrU(t.scale.y, v[8]);
+        ozz::math::StorePtrU(t.scale.z, v[9]);
+        const size_t l = j % 4;
+        joints[j].translation = {v[0][l], v[1][l], v[2][l]};
+        joints[j].rotation = glm::quat(v[6][l], v[3][l], v[4][l], v[5][l]);
+        joints[j].scale = {v[7][l], v[8][l], v[9][l]};
+    }
+}
+void fromJoints(const std::vector<JointPose>& joints, ozz::vector<ozz::math::SoaTransform>& soa) {
+    for (size_t base = 0; base < joints.size(); base += 4) {
+        ozz::math::SoaTransform& t = soa[base / 4];
+        float v[10][4];
+        ozz::math::StorePtrU(t.translation.x, v[0]);
+        ozz::math::StorePtrU(t.translation.y, v[1]);
+        ozz::math::StorePtrU(t.translation.z, v[2]);
+        ozz::math::StorePtrU(t.rotation.x, v[3]);
+        ozz::math::StorePtrU(t.rotation.y, v[4]);
+        ozz::math::StorePtrU(t.rotation.z, v[5]);
+        ozz::math::StorePtrU(t.rotation.w, v[6]);
+        ozz::math::StorePtrU(t.scale.x, v[7]);
+        ozz::math::StorePtrU(t.scale.y, v[8]);
+        ozz::math::StorePtrU(t.scale.z, v[9]);
+        for (size_t l = 0; l < 4 && base + l < joints.size(); ++l) {
+            const JointPose& p = joints[base + l];
+            const glm::quat q = glm::normalize(p.rotation);
+            const float values[10] = {p.translation.x, p.translation.y, p.translation.z, q.x, q.y, q.z, q.w,
+                                      p.scale.x,       p.scale.y,       p.scale.z};
+            for (int c = 0; c < 10; ++c) v[c][l] = values[c];
+        }
+        t.translation.x = ozz::math::simd_float4::LoadPtrU(v[0]);
+        t.translation.y = ozz::math::simd_float4::LoadPtrU(v[1]);
+        t.translation.z = ozz::math::simd_float4::LoadPtrU(v[2]);
+        t.rotation.x = ozz::math::simd_float4::LoadPtrU(v[3]);
+        t.rotation.y = ozz::math::simd_float4::LoadPtrU(v[4]);
+        t.rotation.z = ozz::math::simd_float4::LoadPtrU(v[5]);
+        t.rotation.w = ozz::math::simd_float4::LoadPtrU(v[6]);
+        t.scale.x = ozz::math::simd_float4::LoadPtrU(v[7]);
+        t.scale.y = ozz::math::simd_float4::LoadPtrU(v[8]);
+        t.scale.z = ozz::math::simd_float4::LoadPtrU(v[9]);
+    }
+}
 
 const Animator& defaultAnimator() {
     static const Animator animator;
@@ -127,6 +194,7 @@ struct AnimationWorld::Impl {
     JobSystem& jobs;
     std::vector<std::unique_ptr<State>> states;   // by entity index
     AnimationRaycast raycast;   // FootIK's rays; empty outside Play
+    std::vector<PoseStage> stages{PoseStage{std::string(kIKStage), 0, {}}};   // in the order they run
     std::vector<State*> work;   // this update's
     AnimationStats stats;
 
@@ -152,6 +220,12 @@ struct AnimationWorld::Impl {
     // Finds the state of an entity with a playing graph, setting it up if need be.
     animation::GraphInstance* graphFor(Entity e);
     void animate(State& s, const Animator* animator, ModelPose& pose, float dt);
+    void runStages(State& s, const ozz::vector<ozz::math::SoaTransform>& blended, float dt);
+    PoseStage* stage(std::string_view name) {
+        for (PoseStage& p : stages)
+            if (p.name == name) return &p;
+        return nullptr;
+    }
     const ozz::vector<ozz::math::SoaTransform>* playAnimator(State& s, const Animator& animator, float dt);
 };
 
@@ -305,14 +379,51 @@ void AnimationWorld::Impl::animate(State& s, const Animator* animator, ModelPose
         for (size_t i = 0; i < pose.nodes.size(); ++i) pose.nodes[i] = model.nodes[i].world;
         return;
     }
-    if (animation::hasIK(world, s.entity)) {
-        if (result != &s.ikLocals) s.ikLocals = *result;
-        animation::applyIK(world, s.entity, model, skeleton, raycast, dt, s.ikLocals, s.models, s.ik);
-    } else {
-        s.ik.targets.clear();
-    }
+    runStages(s, *result, dt);
     for (size_t i = 0; i < s.models.size(); ++i)
         for (int c = 0; c < 4; ++c) ozz::math::StorePtrU(s.models[i].cols[c], &pose.nodes[i][c][0]);
+}
+
+// The pose stages, in order, on the blended pose; s.models is already its model space.
+void AnimationWorld::Impl::runStages(State& s, const ozz::vector<ozz::math::SoaTransform>& blended, float dt) {
+    const ModelData& model = s.model->data;
+    const auto& skeleton = *s.rig->skeleton;
+    const size_t joints = s.models.size();
+    bool owned = &blended == &s.ikLocals;   // s.ikLocals holds the pose so far
+    bool jointsCurrent = false;   // s.stageLocals matches it
+    bool ikRan = false;
+    for (const PoseStage& stage : stages) {
+        if (!stage.enabled) continue;
+        if (stage.builtIn()) {
+            if (!animation::hasIK(world, s.entity)) continue;
+            if (!owned) s.ikLocals = blended;
+            owned = true;
+            animation::applyIK(world, s.entity, model, skeleton, raycast, dt, s.ikLocals, s.models, s.ik);
+            jointsCurrent = false;
+            ikRan = true;
+            continue;
+        }
+        if (!jointsCurrent) {
+            s.stageLocals.resize(joints);
+            toJoints(owned ? s.ikLocals : blended, s.stageLocals);
+            jointsCurrent = true;
+        }
+        s.stageModels.resize(joints);
+        for (size_t i = 0; i < joints; ++i)
+            for (int c = 0; c < 4; ++c) ozz::math::StorePtrU(s.models[i].cols[c], &s.stageModels[i][c][0]);
+        AnimationPoseContext context{
+            world, s.entity, model, dt, s.stageLocals, s.stageModels, raycast ? &raycast : nullptr};
+        if (!stage.run(context)) continue;
+        if (!owned) s.ikLocals = blended;
+        owned = true;
+        fromJoints(s.stageLocals, s.ikLocals);
+        ozz::animation::LocalToModelJob toModel;
+        toModel.skeleton = &skeleton;
+        toModel.input = ozz::make_span(s.ikLocals);
+        toModel.output = ozz::make_span(s.models);
+        toModel.Run();
+    }
+    if (!ikRan) s.ik.targets.clear();
 }
 
 const ozz::vector<ozz::math::SoaTransform>*
@@ -500,6 +611,39 @@ float AnimationWorld::stateTime(Entity e) const {
 }
 
 void AnimationWorld::setRaycast(AnimationRaycast raycast) { m->raycast = std::move(raycast); }
+
+bool AnimationWorld::addPoseStage(std::string name, AnimationPoseStage stage, int order) {
+    if (name.empty() || !stage) return false;
+    if (PoseStage* existing = m->stage(name)) {
+        if (existing->builtIn()) return false;
+        std::erase_if(m->stages, [&](const PoseStage& p) { return p.name == name; });
+    }
+    // After every stage of the same or a lower order: equal orders run in the order added.
+    const auto at =
+        std::find_if(m->stages.begin(), m->stages.end(), [&](const PoseStage& p) { return p.order > order; });
+    m->stages.insert(at, PoseStage{std::move(name), order, std::move(stage)});
+    return true;
+}
+
+bool AnimationWorld::removePoseStage(std::string_view name) {
+    const PoseStage* stage = m->stage(name);
+    if (!stage || stage->builtIn()) return false;
+    std::erase_if(m->stages, [&](const PoseStage& p) { return p.name == name; });
+    return true;
+}
+
+bool AnimationWorld::setPoseStageEnabled(std::string_view name, bool enabled) {
+    PoseStage* stage = m->stage(name);
+    if (!stage) return false;
+    stage->enabled = enabled;
+    return true;
+}
+
+std::vector<AnimationPoseStageInfo> AnimationWorld::poseStages() const {
+    std::vector<AnimationPoseStageInfo> out;
+    for (const PoseStage& p : m->stages) out.push_back({p.name, p.order, p.enabled, p.builtIn()});
+    return out;
+}
 
 std::vector<glm::vec3> AnimationWorld::ikTargets(Entity e) const {
     const State* s = m->find(e);

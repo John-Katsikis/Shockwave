@@ -340,6 +340,37 @@ its own so each can be switched off. Joint names are the model's node names.
   `player --animations --scene <file.swscene>` lists a scene's IK components and their
   problems.
 
+### Your own pose stages
+
+The IK is one *pose stage*: a step that changes a character's pose after the clips and
+layers are blended and before the pose is final. A game can add its own, such as a
+learned (neural) pose model or a different solver, and turn the built-in IK off to use
+its own instead:
+
+```cpp
+auto& animation = game.animation();   // in GameMode::beginPlay
+animation.setPoseStageEnabled("ik", false);   // the built-in FootIK/HandIK/LookAt, off
+animation.addPoseStage("neural", [&](AnimationPoseContext& pose) {
+    if (!pose.world.has<MyBrain>(pose.entity)) return false;   // not ours: left exactly
+    // pose.locals: each joint relative to its parent (translation, rotation, scale), by
+    // model node index. pose.modelSpace: each joint in model space, read-only.
+    pose.locals[spine].rotation = predict(pose);
+    return true;   // the locals changed
+});
+```
+
+- Stages run lowest `order` first (the third argument, 0 by default; `"ik"` is at 0),
+  then in the order they were added. Give a stage order 10 to run after the IK.
+- A stage runs on job workers, for many characters at once: it must be safe to call from
+  several threads, and may read the World but not change it.
+- `pose.dt` is the frame time (0 in the editor's still view) and `pose.raycast` the Play
+  session's rays (null outside Play).
+- `removePoseStage` and `setPoseStageEnabled` take a stage away or switch it off;
+  `poseStages()` lists them in the order they run. The built-in IK can be switched off but
+  not removed. Change stages from the main thread, outside `update`.
+- Poses never go over the network: every peer runs the same stages on its own copy.
+- With no stages of your own, nothing changes and nothing extra is spent.
+
 ## Check animations for mistakes
 
 `player --check` checks every Animator in every scene:
@@ -438,7 +469,8 @@ For people curious about the internals:
   rig is shared by every entity using that model and rebuilt when the model reloads.
 - **Playing** (`AnimationWorld.cpp`): once per frame, each Animator's clip is sampled,
   cross-faded with the previous clip if one is fading out, and turned into a matrix per
-  node. The result goes in a `ModelPose` component (Engine/Pose.h), which is never saved.
+  node, then the pose stages run (the IK, then any a game added). The result goes in a
+  `ModelPose` component (Engine/Pose.h), which is never saved.
 - **Drawing** (`renderWorld` in `Systems.cpp`): a skinned mesh is drawn with
   `Renderer::drawSkinnedMesh` and one matrix per joint. Other meshes in an animated model
   follow their node's animated matrix.
