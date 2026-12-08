@@ -23,6 +23,7 @@
 
 #include <glm/glm.hpp>
 
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -33,6 +34,12 @@ namespace shockwave {
 
 class JobSystem;
 struct AnimationGraphData;
+
+// A ray into the game's world for FootIK: true with the hit point and normal. Installed by
+// the Play session from physics; may be called from job workers between physics steps.
+using AnimationRaycast = std::function<bool(
+    const glm::vec3& origin, const glm::vec3& direction, float maxDistance, Entity ignore, glm::vec3& point,
+    glm::vec3& normal)>;
 
 // Per-frame cost and size, for the Stats window and tools.
 struct AnimationStats {
@@ -102,6 +109,10 @@ public:
     // space (by the entity's Transform), and its turn about +Y in radians; then clears it.
     // False, leaving both alone, when no update has run since the last call.
     bool consumeRootMotion(Entity e, glm::vec3& translation, float& yawRadians);
+    // FootIK's rays (main thread, before Play's first frame). Without one, FootIK does nothing.
+    void setRaycast(AnimationRaycast raycast);
+    // Where e's IK reached for in the last update, in world space: feet, hand, look target.
+    std::vector<glm::vec3> ikTargets(Entity e) const;
     // Layers, 0 being the base and 1.. the graph's layers in file order: the current state's
     // name (empty when there's no such layer) and the weight in use (0..1).
     std::string layerState(Entity e, size_t layer) const;

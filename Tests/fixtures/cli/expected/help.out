@@ -98,6 +98,8 @@ player --input-schema file.md       write the input bindings reference (- for st
 player --animations [model...]      list models' skeletons and animation clips
 player --animations --graph <file.swanim> [--json out]
                                     describe an animation graph and check it against its model
+player --animations --scene <file.swscene>
+                                    list the scene's FootIK, HandIK and LookAt and check them
 player --audio-volume 0..1          master playback volume (default 1)
 player --audio-hrtf on|off          headphone (HRTF) or speaker spatial audio
 player --audio-mix out.wav [--seconds N] [--scene file]

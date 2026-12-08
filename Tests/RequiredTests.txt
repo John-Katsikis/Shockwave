@@ -49,6 +49,8 @@ game_ui
 navigation
 effects
 animation
+animation_graph
+animation_ik
 graphics
 graphics_cli
 optimisation

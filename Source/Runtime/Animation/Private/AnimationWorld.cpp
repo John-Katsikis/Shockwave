@@ -1,5 +1,6 @@
 #include <Animation/AnimationWorld.h>
 
+#include "AnimationIK.h"
 #include "GraphPlayer.h"
 #include "Rig.h"
 
@@ -61,6 +62,8 @@ struct State {
     glm::vec3 rootTranslation{0.0f};   // root motion not yet consumed, model space
     float rootYaw = 0;
     bool rootFresh = false;   // an update ran since the last consumeRootMotion
+    animation::IKState ik;
+    ozz::vector<ozz::math::SoaTransform> ikLocals;   // the pose IK bends
 };
 
 const Animator& defaultAnimator() {
@@ -123,6 +126,7 @@ struct AnimationWorld::Impl {
     const Assets* assets;
     JobSystem& jobs;
     std::vector<std::unique_ptr<State>> states;   // by entity index
+    AnimationRaycast raycast;   // FootIK's rays; empty outside Play
     std::vector<State*> work;   // this update's
     AnimationStats stats;
 
@@ -300,6 +304,12 @@ void AnimationWorld::Impl::animate(State& s, const Animator* animator, ModelPose
     if (!toModel.Run()) {
         for (size_t i = 0; i < pose.nodes.size(); ++i) pose.nodes[i] = model.nodes[i].world;
         return;
+    }
+    if (animation::hasIK(world, s.entity)) {
+        if (result != &s.ikLocals) s.ikLocals = *result;
+        animation::applyIK(world, s.entity, model, skeleton, raycast, dt, s.ikLocals, s.models, s.ik);
+    } else {
+        s.ik.targets.clear();
     }
     for (size_t i = 0; i < s.models.size(); ++i)
         for (int c = 0; c < 4; ++c) ozz::math::StorePtrU(s.models[i].cols[c], &pose.nodes[i][c][0]);
@@ -487,6 +497,13 @@ std::string AnimationWorld::state(Entity e) const {
 float AnimationWorld::stateTime(Entity e) const {
     const State* s = m->find(e);
     return s && s->graphActive ? s->graph->layers[0].stateTime : 0.0f;
+}
+
+void AnimationWorld::setRaycast(AnimationRaycast raycast) { m->raycast = std::move(raycast); }
+
+std::vector<glm::vec3> AnimationWorld::ikTargets(Entity e) const {
+    const State* s = m->find(e);
+    return s ? s->ik.targets : std::vector<glm::vec3>{};
 }
 
 std::span<const AnimationEvent> AnimationWorld::events(Entity e) const {

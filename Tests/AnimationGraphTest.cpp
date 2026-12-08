@@ -61,7 +61,7 @@ Local decompose(const glm::mat4& m) {
     Local l;
     l.t = glm::vec3(m[3]);
     l.s = {glm::length(glm::vec3(m[0])), glm::length(glm::vec3(m[1])), glm::length(glm::vec3(m[2]))};
-    const glm::mat3 rotation(glm::vec3(m[0]) / l.s.x, glm::vec3(m[1]) / l.s.y, glm::vec3(m[2]) / l.s.z);
+    const glm::mat3 rotation{glm::vec3(m[0]) / l.s.x, glm::vec3(m[1]) / l.s.y, glm::vec3(m[2]) / l.s.z};
     l.r = glm::normalize(glm::quat_cast(rotation));
     return l;
 }

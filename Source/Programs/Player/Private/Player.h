@@ -476,6 +476,7 @@ private:
     int listAnimations();
     void checkAnimators(shockwave::World& world, const std::string& scene, std::vector<std::string>& problems);
     void checkAnimationGraphFiles(std::vector<std::string>& problems);
+    int listSceneIK();
     int describeAnimationGraph();
     // --check for game UI: a scene's UIDocuments, then every .rml in Content.
     void checkUIDocuments(

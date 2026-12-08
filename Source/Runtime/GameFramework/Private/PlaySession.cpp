@@ -200,6 +200,17 @@ void PlaySession::start() {
         m_subsystems.add<UIWorld>(world, GameUI::forEngine(m_context.engine));
         m_subsystems.add<AnimationWorld>(
             world, m_context.engine ? &m_context.engine->assets() : m_assets, m_context.jobs);
+        // FootIK's ground rays, the same way. Physics queries may run on workers between
+        // steps, which is when animation updates.
+        animation()->setRaycast([this](
+                                    const glm::vec3& origin, const glm::vec3& direction, float distance, Entity ignore,
+                                    glm::vec3& point, glm::vec3& normal) {
+            const auto hit = physics()->raycast(origin, direction, distance, ignore);
+            if (!hit) return false;
+            point = hit->point;
+            normal = hit->normal;
+            return true;
+        });
         SaveGames& saves = m_subsystems.add<SaveGames>(
             world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : m_assets, m_saveFolder,
             m_saveScene);

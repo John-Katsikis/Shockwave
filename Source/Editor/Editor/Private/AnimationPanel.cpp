@@ -199,6 +199,38 @@ void Editor::drawAnimationGraphNotes(Entity e) {
     }
 }
 
+// Under FootIK, HandIK or LookAt (AN4): their problems, and the targets toggle.
+void Editor::drawIKNotes(Entity e) {
+    for (const auto& problem : shockwave::validateIK(m_world, e, engine().assets())) {
+        const auto& theme = gui::currentTheme();
+        ImGui::PushStyleColor(ImGuiCol_Text, gui::semanticColor(problem.warning ? theme.warning : theme.error));
+        ImGui::TextWrapped("%s", problem.message.c_str());
+        ImGui::PopStyleColor();
+    }
+    if (m_world.has<shockwave::FootIK>(e) && !playing())
+        ImGui::TextDisabled("FootIK needs the game's physics: it works during Play.");
+    if (gui::button(m_showIKTargets ? "Hide IK targets" : "Show IK targets")) m_showIKTargets = !m_showIKTargets;
+    ImGui::SetItemTooltip("Draw where the selected models' IK reaches for");
+}
+
+// A ring at each place the selected models' IK reached for in the last update.
+void Editor::drawIKTargets(const ImVec2& pos, const ImVec2& size) {
+    if (!m_showIKTargets) return;
+    const shockwave::AnimationWorld* animation = playing() ? session()->animation() : m_animation.get();
+    if (!animation) return;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImU32 colour = ImGui::GetColorU32(gui::semanticColor(gui::currentTheme().accent));
+    for (Entity e : selection())
+        for (const glm::vec3& target : animation->ikTargets(e)) {
+            ImVec2 at;
+            if (worldToScreen(target, pos, size, at)) {
+                draw->AddCircle(at, 6.0f, colour, 0, 2.0f);
+                draw->AddLine({at.x - 9, at.y}, {at.x + 9, at.y}, colour);
+                draw->AddLine({at.x, at.y - 9}, {at.x, at.y + 9}, colour);
+            }
+        }
+}
+
 // Lines from each joint to its parent, for the selected animated models.
 void Editor::drawSkeletons(const ImVec2& pos, const ImVec2& size) {
     if (!m_showSkeletons) return;

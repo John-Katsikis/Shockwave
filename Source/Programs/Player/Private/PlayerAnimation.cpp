@@ -7,6 +7,7 @@
 #include <Animation/AnimationGraph.h>
 #include <Assets/Assets.h>
 #include <Engine/Components.h>
+#include <Engine/SceneFile.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -246,8 +247,61 @@ int Player::describeAnimationGraph() {
     return failed ? 1 : 0;
 }
 
+// --animations --scene x.swscene: each entity's FootIK, HandIK and LookAt, and their problems.
+int Player::listSceneIK() {
+    shockwave::World world;
+    std::string error;
+    std::vector<std::string> warnings;
+    shockwave::SceneFileHooks hooks;
+    hooks.readHeader = [](const std::string&, std::istream&) {};
+    if (!shockwave::loadScene(world, engine().assets(), m_tool.scene.string(), error, hooks, &warnings)) {
+        std::fprintf(stderr, "%s\n", error.c_str());
+        return 1;
+    }
+    const std::string shown = m_project.relative(m_tool.scene);
+    int listed = 0;
+    bool failed = false;
+    world.each<const shockwave::Transform>([&](shockwave::Entity e, const shockwave::Transform&) {
+        const auto* foot = world.get<shockwave::FootIK>(e);
+        const auto* hand = world.get<shockwave::HandIK>(e);
+        const auto* look = world.get<shockwave::LookAt>(e);
+        if (!foot && !hand && !look) return;
+        ++listed;
+        const auto* name = world.get<shockwave::Name>(e);
+        std::printf("%s: entity '%s'\n", shown.c_str(), name ? name->value.c_str() : "?");
+        auto onOff = [](bool on) { return on ? "" : " (off)"; };
+        if (foot)
+            std::printf(
+                "  FootIK%s: legs %s-%s-%s and %s-%s-%s, pelvis %s, rays %g m up %g m down, pelvis drop up to %g m\n",
+                onOff(foot->enabled), foot->leftHip.c_str(), foot->leftKnee.c_str(), foot->leftFoot.c_str(),
+                foot->rightHip.c_str(), foot->rightKnee.c_str(), foot->rightFoot.c_str(), foot->pelvis.c_str(),
+                static_cast<double>(foot->rayUp), static_cast<double>(foot->rayDown),
+                static_cast<double>(foot->maxPelvisDrop));
+        if (hand) {
+            const auto* target = world.alive(hand->target) ? world.get<shockwave::Name>(hand->target) : nullptr;
+            std::printf(
+                "  HandIK%s: %s-%s-%s to '%s', weight %g\n", onOff(hand->enabled), hand->shoulder.c_str(),
+                hand->elbow.c_str(), hand->hand.c_str(), target ? target->value.c_str() : "(none)",
+                static_cast<double>(hand->weight));
+        }
+        if (look)
+            std::printf(
+                "  LookAt%s: %s to (%g, %g, %g), weight %g, up to %g degrees\n", onOff(look->enabled),
+                look->head.c_str(), static_cast<double>(look->target.x), static_cast<double>(look->target.y),
+                static_cast<double>(look->target.z), static_cast<double>(look->weight),
+                static_cast<double>(look->maxAngle));
+        for (const auto& problem : shockwave::validateIK(world, e, engine().assets())) {
+            std::printf("  %s %s\n", problem.warning ? "warning" : "error", problem.message.c_str());
+            failed = failed || !problem.warning;
+        }
+    });
+    if (listed == 0) std::printf("%s: no FootIK, HandIK or LookAt\n", shown.c_str());
+    return failed ? 1 : 0;
+}
+
 int Player::listAnimations() {
     if (!m_tool.animationGraph.empty()) return describeAnimationGraph();
+    if (!m_tool.scene.empty()) return listSceneIK();
     const shockwave::Assets& assets = engine().assets();
     auto models = assets.models();
     std::sort(models.begin(), models.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
@@ -291,6 +345,16 @@ void Player::checkAnimators(shockwave::World& world, const std::string& scene, s
         const auto* name = world.get<shockwave::Name>(e);
         const std::string where = scene + ": entity '" + (name ? name->value : "?") + "': ";
         for (const auto& problem : shockwave::validateAnimator(world, e, engine().assets())) {
+            if (problem.warning)
+                std::printf("warning %s%s\n", where.c_str(), problem.message.c_str());
+            else
+                problems.push_back(where + problem.message);
+        }
+    });
+    world.each<const shockwave::Transform>([&](shockwave::Entity e, const shockwave::Transform&) {
+        const auto* name = world.get<shockwave::Name>(e);
+        const std::string where = scene + ": entity '" + (name ? name->value : "?") + "': ";
+        for (const auto& problem : shockwave::validateIK(world, e, engine().assets())) {
             if (problem.warning)
                 std::printf("warning %s%s\n", where.c_str(), problem.message.c_str());
             else

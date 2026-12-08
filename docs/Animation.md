@@ -314,6 +314,32 @@ hidden (first person). Lag compensation still uses capsules. Arena's fighters do
 an animated body yet: removing the AnimationGraph from a fighter prefab returns it to the
 plain look.
 
+## Inverse kinematics
+
+Three components bend the animated pose after the clips and layers are blended, each on
+its own so each can be switched off. Joint names are the model's node names.
+
+| Component | Fields | What it does |
+|---|---|---|
+| **FootIK** | `left_foot`, `left_knee`, `left_hip`, `right_foot`, `right_knee`, `right_hip`, `pelvis`, `ray_up` (0.5 m), `ray_down` (0.6 m), `max_pelvis_drop` (0.35 m), `smoothing` (12 per second), `enabled` | Keeps the feet on stairs and slopes. |
+| **HandIK** | `hand`, `elbow`, `shoulder`, `target` (an entity), `weight`, `enabled` | Puts a hand on the target entity, such as the off hand on a rifle's grip. |
+| **LookAt** | `head`, `target` (world point), `weight`, `max_angle` (70°), `enabled` | Turns the head toward a point. |
+
+- FootIK casts a ray down from above each foot into the game's physics. On a hit, the
+  foot's target is the ground plus the foot's height in the rest pose. The pelvis drops
+  for the lower foot (up to `max_pelvis_drop`), then each leg bends to its target.
+  Offsets ease in at `smoothing`. A character whose CharacterController isn't grounded
+  fades FootIK out over 0.15 s. It needs Play: the editor's preview has no physics, so
+  the feet stay as animated.
+- HandIK and FootIK keep each knee or elbow bending the way it already bends.
+- LookAt assumes the model faces +Z with +Y up, as glTF models do. It turns the head
+  fully up to 70% of `max_angle`, fades out toward `max_angle`, and stops beyond it.
+- In the editor, the Inspector shows each component's problems. **Show IK targets** (also
+  in the viewport's View menu) draws where the selected models reached for.
+- `player --check` reports joint names the model lacks and a HandIK without a target.
+  `player --animations --scene <file.swscene>` lists a scene's IK components and their
+  problems.
+
 ## Check animations for mistakes
 
 `player --check` checks every Animator in every scene:
@@ -393,9 +419,11 @@ The editor's Stats window shows the same numbers under Animation.
   and `player --check` warns at import.
 - Root motion needs an animation graph with a `root_motion` line. A plain Animator's clip
   that walks forward moves the mesh, not the entity.
-- No IK yet. An Animator plays one clip at a time, with a cross-fade between two when it
-  changes; each layer of an animation graph blends up to two clips in a state, plus the
-  pose it's fading out of.
+- An Animator plays one clip at a time, with a cross-fade between two when it changes;
+  each layer of an animation graph blends up to two clips in a state, plus the pose it's
+  fading out of.
+- LookAt turns the head alone, not the spine. IK has no per-bone joint limits beyond
+  keeping a knee or elbow bending its own way.
 - Picking in the editor and the outline use the model's rest pose, not the current one.
 
 ## How it works

@@ -298,6 +298,8 @@ private:
     void drawAnimatorNotes(shockwave::Entity e);
     void drawAnimationGraphNotes(shockwave::Entity e);
     void drawSkeletons(const ImVec2& pos, const ImVec2& size);
+    void drawIKNotes(shockwave::Entity e);   // FootIK, HandIK, LookAt problems and the targets toggle
+    void drawIKTargets(const ImVec2& pos, const ImVec2& size);
     void drawAnimationStats();
     // Adds an entity showing the document; writes a starter document first if it's missing.
     shockwave::Entity createUIDocument(const std::string& document);
@@ -671,6 +673,7 @@ private:
     std::unique_ptr<shockwave::AnimationWorld> m_animation;
     bool m_previewAnimation = false;   // play them in the viewport without starting the game
     bool m_showSkeletons = false;
+    bool m_showIKTargets = false;
     bool m_viewportActive = false;   // the viewport has the mouse or keyboard focus
     // Particle effects, the same way: before the session, whose EffectsWorld uses it.
     std::unique_ptr<shockwave::Effects> m_effects;

@@ -238,6 +238,10 @@ void Editor::drawComponentNotes(const ComponentInfo& info, Entity e) {
     if (info.id == shockwave::componentId<shockwave::PostProcessVolume>()) drawPostProcessVolumeNotes(e);
     if (info.id == shockwave::componentId<shockwave::Animator>()) drawAnimatorNotes(e);
     if (info.id == shockwave::componentId<shockwave::AnimationGraph>()) drawAnimationGraphNotes(e);
+    if (info.id == shockwave::componentId<shockwave::FootIK>() ||
+        info.id == shockwave::componentId<shockwave::HandIK>() ||
+        info.id == shockwave::componentId<shockwave::LookAt>())
+        drawIKNotes(e);
     if (info.id == shockwave::componentId<shockwave::net::NetworkObject>()) drawNetworkObjectNotes(e);
     if (info.id == shockwave::componentId<shockwave::Circuit>()) {
         const auto& circuit = *m_world.get<shockwave::Circuit>(e);

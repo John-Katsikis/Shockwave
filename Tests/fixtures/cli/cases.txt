@@ -215,6 +215,7 @@ run-circuit-dump: --circuit {SOURCE}/Games/ShippingDemo/Content/Circuits/Trainin
 run-animations: --animations models/Fox.glb --project {SOURCE}/Games/Sample --renderer null
 run-animation-graph: --animations --graph Content/Animation/fox.swanim --project {SOURCE}/Games/Sample --renderer null
 run-animation-graph-missing: --animations --graph Animation/none.swanim --project {SOURCE}/Games/Sample --renderer null
+run-animation-ik-scene: --animations --scene {SOURCE}/Games/Sample/Scenes/animation_graph.swscene --project {SOURCE}/Games/Sample --renderer null
 run-network-manifest: --network-manifest --output {TEMP}/m.swnetmanifest --project {SOURCE}/Games/Arena --renderer null
 run-saves: --saves --user-dir {TEMP}/user --project {SOURCE}/Games/ShippingDemo --renderer null
 run-user-paths: --user-paths --user-dir {TEMP}/user --project {SOURCE}/Games/ShippingDemo --renderer null
