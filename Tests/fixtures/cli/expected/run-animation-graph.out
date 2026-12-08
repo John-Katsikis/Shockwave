@@ -1,7 +1,8 @@
-Content/Animation/fox.swanim: 2 parameters, 3 states, 5 transitions
+Content/Animation/fox.swanim: 3 parameters, 3 states, 5 transitions
   model models/Fox.glb
   param speed float
   param alert trigger
+  param head_look float
   state Idle (start): clip "Survey" loop
   state Move: blend on speed: 0.8 "Walk" 4 "Run"
   state Look: clip "Survey" once
@@ -10,4 +11,7 @@ Content/Animation/fox.swanim: 2 parameters, 3 states, 5 transitions
   transition Idle -> Look when alert, blend 0.15 s
   transition Look -> Idle when at_end, blend 0.2 s
   transition Look -> Move when speed > 0.1, blend 0.2 s
+  mask Head: 2 joints
+  layer Look: override, mask Head, weight head_look
+    state Survey (start): clip "Survey" loop
 ok

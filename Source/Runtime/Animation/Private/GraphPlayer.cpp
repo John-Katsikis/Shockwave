@@ -1,5 +1,7 @@
-// Evaluating an animation graph: transitions, advancing, sampling clip and 1D blend
-// states, and the cross-fade from a frozen pose. See GraphPlayer.h and docs/Animation.md.
+// Evaluating an animation graph: per layer, transitions, advancing, sampling clip and 1D
+// blend states and the cross-fade from a frozen pose; then the layers mixed over the base
+// through their masks (override) or added to it (additive). See GraphPlayer.h and
+// docs/Animation.md.
 #include "GraphPlayer.h"
 
 #include <Assets/Model.h>
@@ -14,30 +16,32 @@ namespace shockwave::animation {
 namespace {
 
 using ozz::animation::SamplingJob;
+using Pose = ozz::vector<ozz::math::SoaTransform>;
 
-void restPose(const Rig& rig, ozz::vector<ozz::math::SoaTransform>& out) {
+// What a layer shows with nothing to sample: the rest pose, or for an additive layer no change.
+void neutralPose(const Rig& rig, bool additive, Pose& out) {
+    if (additive) {
+        out.assign(size_t(rig.skeleton->num_soa_joints()), ozz::math::SoaTransform::identity());
+        return;
+    }
     const auto rest = rig.skeleton->joint_rest_poses();
     out.assign(rest.begin(), rest.end());
 }
 
 void sampleClip(
-    const Rig& rig, int clipIndex, float time, float duration, SamplingJob::Context& context,
-    ozz::vector<ozz::math::SoaTransform>& out) {
-    const auto* clip =
-        clipIndex >= 0 && size_t(clipIndex) < rig.clips.size() ? rig.clips[size_t(clipIndex)].get() : nullptr;
-    if (!clip) return restPose(rig, out);
+    const Rig& rig, bool additive, const ozz::animation::Animation* clip, float time, float duration,
+    SamplingJob::Context& context, Pose& out) {
+    if (!clip) return neutralPose(rig, additive, out);
     if (context.max_tracks() < clip->num_tracks()) context.Resize(clip->num_tracks());
     SamplingJob job;
     job.animation = clip;
     job.context = &context;
     job.ratio = std::clamp(time / std::max(duration, 1e-3f), 0.0f, 1.0f);
     job.output = ozz::make_span(out);
-    if (!job.Run()) restPose(rig, out);
+    if (!job.Run()) neutralPose(rig, additive, out);
 }
 
-bool blendTwo(
-    const Rig& rig, const ozz::vector<ozz::math::SoaTransform>& first, float firstWeight,
-    const ozz::vector<ozz::math::SoaTransform>& second, float secondWeight, ozz::vector<ozz::math::SoaTransform>& out) {
+bool blendTwo(const Rig& rig, const Pose& first, float firstWeight, const Pose& second, float secondWeight, Pose& out) {
     ozz::animation::BlendingJob::Layer layers[2];
     layers[0].transform = ozz::make_span(first);
     layers[0].weight = firstWeight;
@@ -61,28 +65,78 @@ void blendPoints(const GraphState& state, float value, size_t& a, size_t& b, flo
     w = span > 0 ? std::clamp((value - points[a].value) / span, 0.0f, 1.0f) : 0.0f;
 }
 
-bool atEnd(const GraphInstance& instance) {
-    const GraphState& state = instance.graph->states[size_t(instance.state)];
+bool atEnd(const LayerInstance& layer) {
+    const GraphState& state = (*layer.states)[size_t(layer.state)];
     if (state.loop || state.blendParam >= 0) return false;
-    const float duration = instance.durations[size_t(instance.state)][0];
-    const float time = instance.stateTime * state.speed;
+    const float duration = layer.durations[size_t(layer.state)][0];
+    const float time = layer.stateTime * state.speed;
     return state.speed >= 0 ? time >= duration : time <= -duration;
 }
 
-void enter(GraphInstance& instance, int state, float blend) {
-    instance.outgoing = instance.current;   // a frozen pose to fade out of
-    instance.fadeDuration = blend;
-    instance.fade = blend > 0 ? 0.0f : 1.0f;
-    instance.state = state;
-    instance.stateTime = 0;
-    instance.phase = 0;
-    instance.fired = true;
+void enter(LayerInstance& layer, int state, float blend) {
+    layer.outgoing = layer.current;   // a frozen pose to fade out of
+    layer.fadeDuration = layer.skipped ? 0.0f : blend;   // a stale pose isn't worth fading from
+    layer.fade = layer.fadeDuration > 0 ? 0.0f : 1.0f;
+    layer.state = state;
+    layer.stateTime = 0;
+    layer.phase = 0;
+    layer.fired = true;
+}
+
+// Samples the layer's current state into layer.current (with its cross-fade).
+void sampleLayer(const GraphInstance& instance, LayerInstance& layer, float dt, bool still) {
+    const Rig& rig = *instance.rig;
+    const GraphState& state = (*layer.states)[size_t(layer.state)];
+    const auto& clips = layer.clips[size_t(layer.state)];
+    const auto& durations = layer.durations[size_t(layer.state)];
+    Pose& pose = layer.blended;   // the state's own pose; current gets it after the fade
+    if (state.blendParam < 0) {
+        float time = layer.stateTime * state.speed;
+        if (state.loop) {
+            time = std::fmod(time, durations[0]);
+            if (time < 0) time += durations[0];
+        } else {
+            time = std::clamp(time, 0.0f, durations[0]);
+        }
+        sampleClip(rig, layer.additive, clips[0], time, durations[0], *layer.contexts[0], pose);
+        layer.sampled = 1;
+    } else {
+        size_t a = 0, b = 1;
+        float w = 0;
+        blendPoints(state, instance.values[size_t(state.blendParam)], a, b, w);
+        if (!still) {
+            const float cycle = durations[a] + (durations[b] - durations[a]) * w;
+            layer.phase = std::fmod(layer.phase + dt / std::max(cycle, 1e-3f), 1.0f);
+            if (layer.phase < 0) layer.phase += 1.0f;
+        }
+        if (w <= 0.0f || w >= 1.0f) {
+            const size_t only = w >= 1.0f ? b : a;
+            sampleClip(
+                rig, layer.additive, clips[only], layer.phase * durations[only], durations[only], *layer.contexts[0],
+                pose);
+            layer.sampled = 1;
+        } else {
+            sampleClip(
+                rig, layer.additive, clips[a], layer.phase * durations[a], durations[a], *layer.contexts[0], layer.a);
+            sampleClip(
+                rig, layer.additive, clips[b], layer.phase * durations[b], durations[b], *layer.contexts[1], layer.b);
+            layer.sampled = 2;
+            if (!blendTwo(rig, layer.a, 1.0f - w, layer.b, w, pose)) pose = layer.a;
+        }
+    }
+    // Cross-fade from the frozen outgoing pose.
+    if (!still && layer.fade < 1.0f) {
+        layer.fade = std::min(1.0f, layer.fade + dt / std::max(layer.fadeDuration, 1e-4f));
+        if (layer.fade < 1.0f && blendTwo(rig, layer.outgoing, 1.0f - layer.fade, pose, layer.fade, layer.current))
+            return;   // current is what a transition now would fade out of
+    }
+    layer.current = pose;
 }
 
 }   // namespace
 
-bool graphConditionHolds(const GraphInstance& instance, const GraphTransition& transition) {
-    if (transition.atEnd) return transition.from == instance.state && atEnd(instance);
+bool graphConditionHolds(const GraphInstance& instance, const LayerInstance& layer, const GraphTransition& transition) {
+    if (transition.atEnd) return transition.from == layer.state && atEnd(layer);
     for (const GraphCondition& c : transition.conditions) {
         const float v = instance.values[size_t(c.param)];
         bool holds = false;
@@ -99,6 +153,15 @@ bool graphConditionHolds(const GraphInstance& instance, const GraphTransition& t
     return true;
 }
 
+float layerWeight(const GraphInstance& instance, size_t index) {
+    if (index == 0) return 1.0f;
+    if (index < instance.weightOverride.size() && instance.weightOverride[index] >= 0)
+        return std::min(instance.weightOverride[index], 1.0f);
+    const LayerInstance& layer = instance.layers[index];
+    const float w = layer.weightParam >= 0 ? instance.values[size_t(layer.weightParam)] : layer.weight;
+    return std::isfinite(w) ? std::clamp(w, 0.0f, 1.0f) : 0.0f;
+}
+
 void bindGraph(
     GraphInstance& instance, std::shared_ptr<const AnimationGraphData> graph, std::shared_ptr<const Rig> rig,
     std::shared_ptr<const ModelAsset> model) {
@@ -107,119 +170,190 @@ void bindGraph(
     instance.rig = std::move(rig);
     instance.model = std::move(model);
     const AnimationGraphData& g = *instance.graph;
+    const Rig& r = *instance.rig;
     const ModelData& data = instance.model->data;
+    const size_t soa = size_t(r.skeleton->num_soa_joints());
     auto index = [&](const std::string& name) {
         for (size_t i = 0; i < data.animations.size(); ++i)
             if (data.animations[i].name == name) return int(i);
         return -1;
     };
-    for (const GraphState& state : g.states) {
-        std::vector<int> clips;
-        std::vector<float> durations;
-        auto add = [&](const std::string& name) {
-            const int i = index(name);
-            clips.push_back(i);
-            durations.push_back(i >= 0 ? std::max(data.animations[size_t(i)].duration, 1e-3f) : 1.0f);
-        };
-        if (state.blendParam < 0)
-            add(state.clip);
-        else
-            for (const auto& point : state.points) add(point.clip);
-        instance.clips.push_back(std::move(clips));
-        instance.durations.push_back(std::move(durations));
+    auto bindLayer = [&](LayerInstance& layer) {
+        for (const GraphState& state : *layer.states) {
+            std::vector<const ozz::animation::Animation*> clips;
+            std::vector<float> durations;
+            auto add = [&](const std::string& name) {
+                const int i = index(name);
+                const ozz::animation::Animation* clip = nullptr;
+                if (i >= 0 && layer.additive) {
+                    const int reference = state.reference.empty() ? i : index(state.reference);
+                    auto additive = additiveClip(r, data, i, reference);
+                    clip = additive.get();
+                    if (additive) layer.keep.push_back(std::move(additive));
+                } else if (i >= 0 && size_t(i) < r.clips.size()) {
+                    clip = r.clips[size_t(i)].get();
+                }
+                clips.push_back(clip);
+                durations.push_back(i >= 0 ? std::max(data.animations[size_t(i)].duration, 1e-3f) : 1.0f);
+            };
+            if (state.blendParam < 0)
+                add(state.clip);
+            else
+                for (const auto& point : state.points) add(point.clip);
+            layer.clips.push_back(std::move(clips));
+            layer.durations.push_back(std::move(durations));
+        }
+        layer.state = std::max(layer.start, 0);
+        for (auto* buffer : {&layer.outgoing, &layer.current, &layer.a, &layer.b, &layer.blended}) buffer->resize(soa);
+        neutralPose(r, layer.additive, layer.current);
+        for (auto& context : layer.contexts) context = std::make_unique<SamplingJob::Context>();
+    };
+
+    instance.layers.resize(1 + g.layers.size());
+    LayerInstance& base = instance.layers[0];
+    base.states = &g.states;
+    base.transitions = &g.transitions;
+    base.start = g.start;
+    bindLayer(base);
+    for (size_t i = 0; i < g.layers.size(); ++i) {
+        const GraphLayer& source = g.layers[i];
+        LayerInstance& layer = instance.layers[i + 1];
+        layer.states = &source.states;
+        layer.transitions = &source.transitions;
+        layer.start = source.start;
+        layer.additive = source.additive;
+        layer.weightParam = source.weightParam;
+        layer.weight = source.weight;
+        if (source.mask >= 0) {
+            std::vector<float> weights = maskWeights(g.masks[size_t(source.mask)], data);
+            weights.resize(soa * 4, 0.0f);   // joint i is node i; SoA padding lanes get 0
+            layer.jointWeights.resize(soa);
+            for (size_t j = 0; j < soa; ++j) layer.jointWeights[j] = ozz::math::simd_float4::LoadPtrU(&weights[j * 4]);
+        }
+        bindLayer(layer);
     }
+    instance.weightOverride.assign(instance.layers.size(), -1.0f);
     for (const GraphParam& param : g.params)
         instance.values.push_back(
             param.type == GraphParamType::Float
                 ? param.defaultFloat
                 : (param.type == GraphParamType::Bool && param.defaultBool ? 1.0f : 0.0f));
-    instance.state = std::max(g.start, 0);
-    const size_t soa = size_t(instance.rig->skeleton->num_soa_joints());
-    for (auto* buffer : {&instance.outgoing, &instance.current, &instance.a, &instance.b, &instance.blended})
-        buffer->resize(soa);
-    restPose(*instance.rig, instance.current);
-    for (auto& context : instance.contexts) context = std::make_unique<SamplingJob::Context>();
+    instance.mixed.resize(soa);
+    instance.scratch.resize(soa);
 }
 
-void evaluateGraph(GraphInstance& instance, float dt, ozz::vector<ozz::math::SoaTransform>& out) {
+void evaluateGraph(GraphInstance& instance, float dt, Pose& out) {
     const AnimationGraphData& g = *instance.graph;
     const Rig& rig = *instance.rig;
-    instance.fired = false;
     instance.sampled = 0;
     const bool still = dt == 0.0f;
-    if (still) {   // the editor's view: the start state at time 0
-        instance.state = std::max(g.start, 0);
-        instance.stateTime = 0;
-        instance.phase = 0;
-        instance.fade = 1;
-    } else {
-        // 1. Transitions: "any" first, then the current state's own, each in file order.
+
+    // 1. Transitions in every layer ("any" first, then the current state's own, each in
+    //    file order), before triggers are cleared, so one trigger can move several layers.
+    for (LayerInstance& layer : instance.layers) {
+        layer.fired = false;
+        layer.sampled = 0;
+        if (still) {   // the editor's view: the start state at time 0
+            layer.state = std::max(layer.start, 0);
+            layer.stateTime = 0;
+            layer.phase = 0;
+            layer.fade = 1;
+            continue;
+        }
         const GraphTransition* chosen = nullptr;
         for (int pass = 0; pass < 2 && !chosen; ++pass)
-            for (const GraphTransition& t : g.transitions) {
+            for (const GraphTransition& t : *layer.transitions) {
                 if ((pass == 0) != (t.from < 0)) continue;
-                if (pass == 1 && t.from != instance.state) continue;
-                if (t.to == instance.state) continue;
-                if (graphConditionHolds(instance, t)) {
+                if (pass == 1 && t.from != layer.state) continue;
+                if (t.to == layer.state) continue;
+                if (graphConditionHolds(instance, layer, t)) {
                     chosen = &t;
                     break;
                 }
             }
-        if (chosen) enter(instance, chosen->to, chosen->blend);
+        if (chosen) enter(layer, chosen->to, chosen->blend);
+    }
+    if (!still)
         for (size_t i = 0; i < g.params.size(); ++i)   // triggers last one evaluation
             if (g.params[i].type == GraphParamType::Trigger) instance.values[i] = 0;
-        // 2. Advance.
-        instance.stateTime += dt;
+
+    // 2. Advance and sample each layer; a layer at weight 0 samples nothing.
+    for (size_t i = 0; i < instance.layers.size(); ++i) {
+        LayerInstance& layer = instance.layers[i];
+        if (!still) layer.stateTime += dt;
+        if (layerWeight(instance, i) <= 0.0f) {
+            layer.skipped = true;
+            continue;
+        }
+        if (layer.skipped) layer.fade = 1;   // coming back: no fade from a stale pose
+        layer.skipped = false;
+        sampleLayer(instance, layer, dt, still);
+        instance.sampled += layer.sampled;
     }
 
-    // 3. Sample the current state.
-    const GraphState& state = g.states[size_t(instance.state)];
-    const auto& clips = instance.clips[size_t(instance.state)];
-    const auto& durations = instance.durations[size_t(instance.state)];
-    ozz::vector<ozz::math::SoaTransform>& pose = instance.current;
-    if (state.blendParam < 0) {
-        float time = instance.stateTime * state.speed;
-        if (state.loop) {
-            time = std::fmod(time, durations[0]);
-            if (time < 0) time += durations[0];
+    // 3. Override layers over the base, in file order: per joint,
+    //    result = below * (1 - w * mask) + layer * (w * mask).
+    const Pose* result = &instance.layers[0].current;
+    for (size_t i = 1; i < instance.layers.size(); ++i) {
+        const LayerInstance& layer = instance.layers[i];
+        if (layer.additive || layer.skipped) continue;
+        const float w = layerWeight(instance, i);
+        Pose& target = result == &instance.mixed ? instance.scratch : instance.mixed;
+        bool ok = false;
+        if (layer.jointWeights.empty()) {
+            ok = blendTwo(rig, *result, 1.0f - w, layer.current, w, target);
         } else {
-            time = std::clamp(time, 0.0f, durations[0]);
+            const size_t soa = layer.jointWeights.size();
+            auto& below = instance.below;
+            auto& above = instance.above;
+            below.resize(soa);
+            above.resize(soa);
+            const ozz::math::SimdFloat4 weight = ozz::math::simd_float4::Load1(w);
+            const ozz::math::SimdFloat4 one = ozz::math::simd_float4::one();
+            for (size_t j = 0; j < soa; ++j) {
+                above[j] = layer.jointWeights[j] * weight;
+                below[j] = one - above[j];
+            }
+            ozz::animation::BlendingJob::Layer layers[2];
+            layers[0].transform = ozz::make_span(*result);
+            layers[0].weight = 1;
+            layers[0].joint_weights = ozz::make_span(below);
+            layers[1].transform = ozz::make_span(layer.current);
+            layers[1].weight = 1;
+            layers[1].joint_weights = ozz::make_span(above);
+            ozz::animation::BlendingJob job;
+            job.layers = layers;
+            job.rest_pose = rig.skeleton->joint_rest_poses();
+            job.output = ozz::make_span(target);
+            ok = job.Run();
         }
-        sampleClip(rig, clips[0], time, durations[0], *instance.contexts[0], pose);
-        instance.sampled = 1;
-    } else {
-        size_t a = 0, b = 1;
-        float w = 0;
-        blendPoints(state, instance.values[size_t(state.blendParam)], a, b, w);
-        if (!still) {
-            const float cycle = durations[a] + (durations[b] - durations[a]) * w;
-            instance.phase = std::fmod(instance.phase + dt / std::max(cycle, 1e-3f), 1.0f);
-            if (instance.phase < 0) instance.phase += 1.0f;
-        }
-        if (w <= 0.0f || w >= 1.0f) {
-            const size_t only = w >= 1.0f ? b : a;
-            sampleClip(
-                rig, clips[only], instance.phase * durations[only], durations[only], *instance.contexts[0], pose);
-            instance.sampled = 1;
-        } else {
-            sampleClip(rig, clips[a], instance.phase * durations[a], durations[a], *instance.contexts[0], instance.a);
-            sampleClip(rig, clips[b], instance.phase * durations[b], durations[b], *instance.contexts[1], instance.b);
-            instance.sampled = 2;
-            if (!blendTwo(rig, instance.a, 1.0f - w, instance.b, w, pose)) pose = instance.a;
-        }
+        if (ok) result = &target;
     }
 
-    // 5. Cross-fade from the frozen outgoing pose.
-    if (!still && instance.fade < 1.0f) {
-        instance.fade = std::min(1.0f, instance.fade + dt / std::max(instance.fadeDuration, 1e-4f));
-        if (instance.fade < 1.0f &&
-            blendTwo(rig, instance.outgoing, 1.0f - instance.fade, pose, instance.fade, instance.blended)) {
-            out = instance.blended;
-            instance.current = instance.blended;   // what a transition now would fade out of
-            return;
-        }
+    // 4. Additive layers on top, all in one job.
+    ozz::animation::BlendingJob::Layer additive[kMaxGraphLayers];
+    size_t additiveCount = 0;
+    for (size_t i = 1; i < instance.layers.size(); ++i) {
+        const LayerInstance& layer = instance.layers[i];
+        if (!layer.additive || layer.skipped || additiveCount == kMaxGraphLayers) continue;
+        additive[additiveCount].transform = ozz::make_span(layer.current);
+        additive[additiveCount].weight = layerWeight(instance, i);
+        if (!layer.jointWeights.empty()) additive[additiveCount].joint_weights = ozz::make_span(layer.jointWeights);
+        ++additiveCount;
     }
-    out = pose;
+    if (additiveCount > 0) {
+        ozz::animation::BlendingJob::Layer baseLayer;
+        baseLayer.transform = ozz::make_span(*result);
+        baseLayer.weight = 1;
+        Pose& target = result == &instance.mixed ? instance.scratch : instance.mixed;
+        ozz::animation::BlendingJob job;
+        job.layers = ozz::span<const ozz::animation::BlendingJob::Layer>(&baseLayer, 1);
+        job.additive_layers = ozz::span<const ozz::animation::BlendingJob::Layer>(additive, additiveCount);
+        job.rest_pose = rig.skeleton->joint_rest_poses();
+        job.output = ozz::make_span(target);
+        if (job.Run()) result = &target;
+    }
+    out = *result;
 }
 
 }   // namespace shockwave::animation

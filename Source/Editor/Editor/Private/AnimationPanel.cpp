@@ -145,6 +145,32 @@ void Editor::drawAnimationGraphNotes(Entity e) {
                                   : ("\"" + state.clip + "\"" + (state.loop ? " loop" : " once")).c_str());
         if (lit) ImGui::PopStyleColor();
     }
+    if (!graph->layers.empty()) {
+        ImGui::SeparatorText("Layers");
+        if (gui::beginPropertyGrid("graph_layers")) {
+            for (size_t i = 0; i < graph->layers.size(); ++i) {
+                const auto& layer = graph->layers[i];
+                ImGui::PushID(int(i));
+                gui::propertyLabel(layer.name.c_str());
+                std::string about = "> " + animation->layerState(e, i + 1);
+                if (layer.mask >= 0) about += "  mask " + graph->masks[size_t(layer.mask)].name;
+                if (layer.additive) about += "  additive";
+                ImGui::TextUnformatted(about.c_str());
+                ImGui::SetNextItemWidth(-FLT_MIN);
+                float weight = animation->layerWeight(e, i + 1);
+                if (ImGui::SliderFloat("##weight", &weight, 0.0f, 1.0f, "weight %.2f"))
+                    animation->setLayerWeight(e, i + 1, weight);
+                ImGui::SetItemTooltip(
+                    "%s", layer.weightParam >= 0
+                              ? ("Set by parameter " + graph->params[size_t(layer.weightParam)].name +
+                                 " until you drag this; not saved")
+                                    .c_str()
+                              : "Not saved: the file's weight comes back when the graph is played again");
+                ImGui::PopID();
+            }
+            ImGui::EndTable();
+        }
+    }
     if (!graph->params.empty()) {
         ImGui::SeparatorText("Parameters");
         if (!playing() && !m_previewAnimation) ImGui::TextDisabled("Turn Preview on to see parameters move the graph.");

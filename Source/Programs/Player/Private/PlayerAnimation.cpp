@@ -86,28 +86,63 @@ int Player::describeAnimationGraph() {
         problems.push_back(
             {"line " + std::to_string(graph.modelLine) + ": no model \"" + graph.model + "\" in Content"});
     }
+    const shockwave::ModelData* modelData = nullptr;
+    if (!graph.model.empty())
+        if (const auto asset = assets.model(assets.findModel(graph.model))) modelData = &asset->data;
     std::printf(
         "%s%s: %zu parameters, %zu states, %zu transitions\n", prefix.c_str(), path.c_str(), graph.params.size(),
         graph.states.size(), graph.transitions.size());
     if (!graph.model.empty()) std::printf("  model %s\n", graph.model.c_str());
     for (const auto& param : graph.params) std::printf("  param %s %s\n", param.name.c_str(), typeName(param.type));
-    for (size_t i = 0; i < graph.states.size(); ++i) {
-        const auto& state = graph.states[i];
-        std::printf("  state %s%s: ", state.name.c_str(), int(i) == graph.start ? " (start)" : "");
-        if (state.blendParam < 0) {
-            std::printf("clip \"%s\" %s\n", state.clip.c_str(), state.loop ? "loop" : "once");
-        } else {
-            std::printf("blend on %s:", graph.params[size_t(state.blendParam)].name.c_str());
-            for (const auto& point : state.points)
-                std::printf(" %g \"%s\"", static_cast<double>(point.value), point.clip.c_str());
+    auto printStates = [&](const std::vector<shockwave::GraphState>& states, int start,
+                           const std::vector<shockwave::GraphTransition>& transitions, const char* indent) {
+        for (size_t i = 0; i < states.size(); ++i) {
+            const auto& state = states[i];
+            std::printf("%sstate %s%s: ", indent, state.name.c_str(), int(i) == start ? " (start)" : "");
+            if (state.blendParam < 0) {
+                std::printf("clip \"%s\" %s", state.clip.c_str(), state.loop ? "loop" : "once");
+            } else {
+                std::printf("blend on %s:", graph.params[size_t(state.blendParam)].name.c_str());
+                for (const auto& point : state.points)
+                    std::printf(" %g \"%s\"", static_cast<double>(point.value), point.clip.c_str());
+            }
+            if (!state.reference.empty()) std::printf(", reference \"%s\"", state.reference.c_str());
             std::printf("\n");
         }
+        for (const auto& t : transitions)
+            std::printf(
+                "%stransition %s -> %s when %s, blend %g s\n", indent,
+                t.from < 0 ? "any" : states[size_t(t.from)].name.c_str(), states[size_t(t.to)].name.c_str(),
+                conditionText(graph, t).c_str(), static_cast<double>(t.blend));
+    };
+    printStates(graph.states, graph.start, graph.transitions, "  ");
+    // How many joints a mask covers (weight above 0), or -1 without the model.
+    auto maskJoints = [&](const shockwave::GraphMask& mask) {
+        if (!modelData) return -1;
+        int count = 0;
+        for (const float w : shockwave::maskWeights(mask, *modelData)) count += w > 0;
+        return count;
+    };
+    for (const auto& mask : graph.masks) {
+        const int joints = maskJoints(mask);
+        if (joints < 0)
+            std::printf(
+                "  mask %s: %zu lines (joints unknown without the model)\n", mask.name.c_str(), mask.entries.size());
+        else
+            std::printf("  mask %s: %d joints\n", mask.name.c_str(), joints);
     }
-    for (const auto& t : graph.transitions)
+    auto weightText = [&](const shockwave::GraphLayer& layer) {
+        if (layer.weightParam >= 0) return graph.params[size_t(layer.weightParam)].name;
+        char value[32];
+        std::snprintf(value, sizeof value, "%g", static_cast<double>(layer.weight));
+        return std::string(value);
+    };
+    for (const auto& layer : graph.layers) {
         std::printf(
-            "  transition %s -> %s when %s, blend %g s\n",
-            t.from < 0 ? "any" : graph.states[size_t(t.from)].name.c_str(), graph.states[size_t(t.to)].name.c_str(),
-            conditionText(graph, t).c_str(), static_cast<double>(t.blend));
+            "  layer %s: %s, mask %s, weight %s\n", layer.name.c_str(), layer.additive ? "additive" : "override",
+            layer.mask >= 0 ? graph.masks[size_t(layer.mask)].name.c_str() : "(whole body)", weightText(layer).c_str());
+        printStates(layer.states, layer.start, layer.transitions, "    ");
+    }
     bool failed = false;
     for (const auto& problem : problems) {
         std::printf(
@@ -123,29 +158,69 @@ int Player::describeAnimationGraph() {
         for (size_t i = 0; i < graph.params.size(); ++i)
             out << (i ? ", " : "") << "{\"name\": " << json(graph.params[i].name) << ", \"type\": \""
                 << typeName(graph.params[i].type) << "\"}";
-        out << "],\n  \"states\": [";
-        for (size_t i = 0; i < graph.states.size(); ++i) {
-            const auto& state = graph.states[i];
-            out << (i ? ", " : "") << "{\"name\": " << json(state.name)
-                << ", \"start\": " << (int(i) == graph.start ? "true" : "false");
-            if (state.blendParam < 0) {
-                out << ", \"clip\": " << json(state.clip) << ", \"loop\": " << (state.loop ? "true" : "false") << "}";
-            } else {
-                out << ", \"blend\": " << json(graph.params[size_t(state.blendParam)].name) << ", \"points\": [";
-                for (size_t k = 0; k < state.points.size(); ++k)
-                    out << (k ? ", " : "") << "{\"value\": " << state.points[k].value
-                        << ", \"clip\": " << json(state.points[k].clip) << "}";
-                out << "]}";
+        auto statesJson = [&](const std::vector<shockwave::GraphState>& states, int start) {
+            out << "[";
+            for (size_t i = 0; i < states.size(); ++i) {
+                const auto& state = states[i];
+                out << (i ? ", " : "") << "{\"name\": " << json(state.name)
+                    << ", \"start\": " << (int(i) == start ? "true" : "false");
+                if (!state.reference.empty()) out << ", \"reference\": " << json(state.reference);
+                if (state.blendParam < 0) {
+                    out << ", \"clip\": " << json(state.clip) << ", \"loop\": " << (state.loop ? "true" : "false")
+                        << "}";
+                } else {
+                    out << ", \"blend\": " << json(graph.params[size_t(state.blendParam)].name) << ", \"points\": [";
+                    for (size_t k = 0; k < state.points.size(); ++k)
+                        out << (k ? ", " : "") << "{\"value\": " << state.points[k].value
+                            << ", \"clip\": " << json(state.points[k].clip) << "}";
+                    out << "]}";
+                }
             }
+            out << "]";
+        };
+        auto transitionsJson = [&](const std::vector<shockwave::GraphState>& states,
+                                   const std::vector<shockwave::GraphTransition>& transitions) {
+            out << "[";
+            for (size_t i = 0; i < transitions.size(); ++i) {
+                const auto& t = transitions[i];
+                out << (i ? ", " : "") << "{\"from\": " << json(t.from < 0 ? "any" : states[size_t(t.from)].name)
+                    << ", \"to\": " << json(states[size_t(t.to)].name)
+                    << ", \"when\": " << json(conditionText(graph, t)) << ", \"blend\": " << t.blend << "}";
+            }
+            out << "]";
+        };
+        out << "],\n  \"states\": ";
+        statesJson(graph.states, graph.start);
+        out << ",\n  \"transitions\": ";
+        transitionsJson(graph.states, graph.transitions);
+        if (!graph.masks.empty()) {
+            out << ",\n  \"masks\": [";
+            for (size_t i = 0; i < graph.masks.size(); ++i) {
+                const int joints = maskJoints(graph.masks[i]);
+                out << (i ? ", " : "") << "{\"name\": " << json(graph.masks[i].name) << ", \"joints\": ";
+                if (joints < 0)
+                    out << "null}";
+                else
+                    out << joints << "}";
+            }
+            out << "]";
         }
-        out << "],\n  \"transitions\": [";
-        for (size_t i = 0; i < graph.transitions.size(); ++i) {
-            const auto& t = graph.transitions[i];
-            out << (i ? ", " : "") << "{\"from\": " << json(t.from < 0 ? "any" : graph.states[size_t(t.from)].name)
-                << ", \"to\": " << json(graph.states[size_t(t.to)].name)
-                << ", \"when\": " << json(conditionText(graph, t)) << ", \"blend\": " << t.blend << "}";
+        if (!graph.layers.empty()) {
+            out << ",\n  \"layers\": [";
+            for (size_t i = 0; i < graph.layers.size(); ++i) {
+                const auto& layer = graph.layers[i];
+                out << (i ? ", " : "") << "{\"name\": " << json(layer.name)
+                    << ", \"additive\": " << (layer.additive ? "true" : "false") << ", \"mask\": "
+                    << (layer.mask >= 0 ? json(graph.masks[size_t(layer.mask)].name) : std::string("null"))
+                    << ", \"weight\": " << json(weightText(layer)) << ", \"states\": ";
+                statesJson(layer.states, layer.start);
+                out << ", \"transitions\": ";
+                transitionsJson(layer.states, layer.transitions);
+                out << "}";
+            }
+            out << "]";
         }
-        out << "],\n  \"problems\": [";
+        out << ",\n  \"problems\": [";
         for (size_t i = 0; i < problems.size(); ++i)
             out << (i ? ", " : "") << "{\"message\": " << json(problems[i].message)
                 << ", \"warning\": " << (problems[i].warning ? "true" : "false") << "}";

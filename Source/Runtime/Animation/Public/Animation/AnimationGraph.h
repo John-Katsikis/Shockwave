@@ -63,6 +63,9 @@ struct GraphState {
     float speed = 1;
     int blendParam = -1;   // a blend state's float parameter; -1 for a clip state
     std::vector<GraphBlendPoint> points;   // two to eight, values strictly increasing
+    // In an additive layer: the clip whose first frame its clips are differences from.
+    // Empty: each clip's own first frame.
+    std::string reference;
     int line = 0;
 };
 
@@ -79,6 +82,34 @@ inline constexpr size_t kMaxGraphParams = 32;
 inline constexpr size_t kMaxGraphStates = 64;
 inline constexpr size_t kMaxGraphTransitions = 256;
 inline constexpr size_t kMaxGraphConditions = 4;
+inline constexpr size_t kMaxGraphLayers = 4;   // besides the base layer
+
+// A set of joints with weights, for a layer that moves only part of the body (AN2).
+struct GraphMaskEntry {
+    std::string joint;
+    float weight = 1;
+    bool descendants = true;   // "from": the joint and everything below it; "also": the joint alone
+    int line = 0;
+};
+struct GraphMask {
+    std::string name;
+    std::vector<GraphMaskEntry> entries;
+    int line = 0;
+};
+
+// A layer on top of the base: its own states and transitions, blended over the base
+// (override) or added to it (additive), through an optional mask.
+struct GraphLayer {
+    std::string name;
+    int mask = -1;   // index into masks; -1: the whole body
+    bool additive = false;
+    int weightParam = -1;   // a float parameter giving the weight; -1: `weight` below
+    float weight = 1;
+    std::vector<GraphState> states;
+    int start = -1;
+    std::vector<GraphTransition> transitions;
+    int line = 0;
+};
 
 struct AnimationGraphData {
     std::string model;   // the model it was written for; checked against the ModelRenderer's
@@ -87,9 +118,12 @@ struct AnimationGraphData {
     std::vector<GraphState> states;
     int start = -1;
     std::vector<GraphTransition> transitions;
+    std::vector<GraphMask> masks;
+    std::vector<GraphLayer> layers;   // over the base layer, in file order
 
     int param(std::string_view name) const;
-    int state(std::string_view name) const;
+    int state(std::string_view name) const;   // a base layer state
+    int mask(std::string_view name) const;
 };
 
 // Reads a .swanim. False with error set (code "AnimationGraphSyntax", the line, the word)
@@ -100,6 +134,11 @@ bool readAnimationGraph(
 // What doesn't fit the model: clips it doesn't have (listing the ones it has), states no
 // transition reaches and "once" states with no way out (warnings).
 std::vector<AnimationProblem> validateAnimationGraph(const AnimationGraphData& graph, const ModelData& model);
+
+// A mask's weight for each model node (= skeleton joint), in node order: lines apply in file
+// order, a "from" line to its joint and everything below it, an "also" line to its joint
+// alone, a later line replacing an earlier one's weight. Joints the model lacks are skipped.
+std::vector<float> maskWeights(const GraphMask& mask, const ModelData& model);
 
 // The graph at path, read once and shared, read again when the file changes (checked at
 // most every half second). Null with error set when it's missing or doesn't parse.

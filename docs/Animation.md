@@ -177,7 +177,52 @@ transition Fall Idle when grounded blend 0.12
   `<`, `>=` or `<=`. Join up to four with `and`. There's no `or`: write two transitions.
 - Transitions are tried in file order and the first that holds wins. `any` transitions
   are tried before the current state's own. A transition to the current state is ignored.
-- At most 64 states and 256 transitions. The file is read again when it changes.
+- At most 64 states and 256 transitions per layer. The file is read again when it changes.
+
+### Layers, masks and additive clips
+
+A layer plays its own states on top of the base, for part of the body or all of it:
+legs run on the base while the upper body aims and fires on a layer. Lines before the
+first `layer` line are the base layer; a layer's own `state`, `start` and `transition`
+lines go indented under it (and a blend state's `point` lines under that state).
+
+```text
+param upper_weight float 1
+param fire trigger
+param aim_pitch float 0          # degrees, set by the game each frame
+
+mask UpperBody from "spine_01"        # that joint and everything below it, weight 1
+mask UpperBody also "clavicle_l" 0.5   # one more joint alone, with its own weight
+
+layer Upper mask UpperBody weight upper_weight     # a float param 0..1, or a number
+  state Relaxed clip "RifleIdle" loop
+  state Firing clip "RifleFire" once
+  start Relaxed
+  transition Relaxed Firing when fire blend 0.05
+  transition Firing Relaxed at_end blend 0.1
+
+layer Aim additive weight 1
+  state Pitch blend aim_pitch
+    point -60 "AimDown"
+    point 0 "AimCenter"
+    point 60 "AimUp"
+  start Pitch
+```
+
+- `mask <Name> from "<joint>" [weight]` gives the joint and everything below it the
+  weight (1 if left out). `mask <Name> also "<joint>" <weight>` gives one joint alone a
+  weight. Later lines replace earlier ones. At most 16 masks of 64 lines each.
+- `layer <Name> [mask <Mask>] [additive] [weight <float param|number>]`. Without a mask
+  the layer covers the whole body; without a weight it's 1. At most four layers.
+- An **override** layer replaces the pose below it: each joint becomes
+  `below × (1 − weight × mask) + layer × (weight × mask)`. Layers apply in file order.
+- An **additive** layer adds its clips' movement on top. Each clip is turned into its
+  difference from a reference pose: its own first frame, or with
+  `state ... reference "<clip>"` at the end of the state line, that clip's first frame.
+  An aim offset is a blend state on an additive layer, as above.
+- A layer at weight 0 isn't sampled at all; its states still follow their transitions.
+- Masks and layers must be declared before they're used. The Sample fox's graph has a
+  `Look` layer on the head: drag `head_look` to try it.
 
 ### How a graph plays
 
@@ -188,6 +233,9 @@ transition Fall Idle when grounded blend 0.12
   step. That only looks right if both clips start on the same foot.
 - A `once` clip holds its last frame until a transition leaves it.
 - In the editor without Preview, a graph shows its start state at time 0.
+- The Inspector lists each layer with its current state and a weight slider. The slider
+  isn't saved; for a layer weighted by a parameter it overrides the parameter until the
+  graph is played again.
 
 ### From game code
 
@@ -226,9 +274,13 @@ For every AnimationGraph, and every `.swanim` in Content by itself, it also repo
 - a missing file, or one that doesn't parse (with the line);
 - a graph whose `model` isn't the entity's ModelRenderer model;
 - a clip name the model doesn't have, listing the ones it does;
+- a mask joint the model doesn't have, listing some it does;
+- an additive state whose `reference` clip the model doesn't have;
+- a layer with no states (a parse error, with the line);
 - a state no transition reaches, or a `once` state no transition leaves (warnings).
 
-To see one graph's parameters, states and transitions, and its problems:
+To see one graph's parameters, states, transitions, masks (with how many joints each
+covers) and layers, and its problems:
 
 ```sh
 ./build/bin/player --project Games/Sample/Sample.swproject --animations --graph Content/Animation/fox.swanim [--json out.json]
@@ -273,9 +325,9 @@ The editor's Stats window shows the same numbers under Animation.
   and `player --check` warns at import.
 - No root motion: a clip that walks forward in the file moves the mesh, not the entity's
   Transform. Move the entity from game code.
-- No layers per body part, IK or additive clips yet. An Animator plays one clip at a
-  time, with a cross-fade between two when it changes; an animation graph blends up to
-  two clips in a state, plus the pose it's fading out of.
+- No IK yet. An Animator plays one clip at a time, with a cross-fade between two when it
+  changes; each layer of an animation graph blends up to two clips in a state, plus the
+  pose it's fading out of.
 - Picking in the editor and the outline use the model's rest pose, not the current one.
 
 ## How it works

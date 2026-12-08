@@ -94,6 +94,13 @@ public:
     float param(Entity e, std::string_view name) const;   // its value; bools and triggers 0 or 1
     std::string state(Entity e) const;   // the current state's name; empty without a graph
     float stateTime(Entity e) const;   // seconds in the current state
+    // Layers, 0 being the base and 1.. the graph's layers in file order: the current state's
+    // name (empty when there's no such layer) and the weight in use (0..1).
+    std::string layerState(Entity e, size_t layer) const;
+    float layerWeight(Entity e, size_t layer) const;
+    // The editor's weight slider: plays the layer at this weight instead of the file's
+    // (negative: back to the file's). Not saved. False when there's no such layer.
+    bool setLayerWeight(Entity e, size_t layer, float weight);
     // The graph the entity plays (null without one), and why its file didn't load.
     std::shared_ptr<const AnimationGraphData> graph(Entity e) const;
     std::string graphError(Entity e) const;

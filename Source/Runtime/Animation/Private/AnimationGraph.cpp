@@ -90,6 +90,12 @@ int AnimationGraphData::state(std::string_view name) const {
     return -1;
 }
 
+int AnimationGraphData::mask(std::string_view name) const {
+    for (size_t i = 0; i < masks.size(); ++i)
+        if (masks[i].name == name) return int(i);
+    return -1;
+}
+
 bool parseAnimationGraph(
     const std::string& text, const std::string& shown, AnimationGraphData& out, Diagnostic& error) {
     AnimationGraphData graph;
@@ -108,16 +114,41 @@ bool parseAnimationGraph(
         GraphTransition transition;
         std::vector<std::vector<std::string>> conditions;
     };
-    std::vector<PendingTransition> pending;
-    std::string startName;
-    int startLine = 0;
+    // The base layer (section 0) and one per layer line, in file order.
+    struct Section {
+        std::string startName;
+        int startLine = 0;
+        std::vector<PendingTransition> pending;
+    };
+    std::vector<Section> sections(1);
+    auto statesOf = [&](size_t section) -> std::vector<GraphState>& {
+        return section == 0 ? graph.states : graph.layers[section - 1].states;
+    };
+    auto stateIn = [&](size_t section, const std::string& name) {
+        const auto& states = statesOf(section);
+        for (size_t i = 0; i < states.size(); ++i)
+            if (states[i].name == name) return int(i);
+        return -1;
+    };
+    auto where = [&](size_t section) {
+        return section == 0 ? std::string("the base layer") : "layer " + graph.layers[section - 1].name;
+    };
 
     std::istringstream in(text);
     std::string line;
     std::vector<std::string> words;
     int lineNumber = 0;
     bool header = false;
-    GraphState* blendState = nullptr;   // the blend state whose points may follow
+    int blendState = -1;   // the blend state (in the current section) whose points may follow
+    auto closeBlend = [&]() {
+        if (blendState >= 0) {
+            const GraphState& state = statesOf(sections.size() - 1)[size_t(blendState)];
+            if (state.points.size() < 2)
+                return fail(state.line, state.name, "a blend state needs two to eight point lines under it");
+        }
+        blendState = -1;
+        return true;
+    };
     while (std::getline(in, line)) {
         ++lineNumber;
         if (!splitLine(line, words)) return fail(lineNumber, "", "a quote isn't closed");
@@ -133,26 +164,37 @@ bool parseAnimationGraph(
             header = true;
             continue;
         }
+        const size_t section = sections.size() - 1;
+        const bool inLayer = section > 0;
         if (word == "point") {
-            if (!indented || !blendState)
+            if (!indented || blendState < 0)
                 return fail(lineNumber, word, "a point line goes indented under a \"state <Name> blend <param>\" line");
+            GraphState& state = statesOf(section)[size_t(blendState)];
             GraphBlendPoint point;
             if (words.size() != 3 || !number(words[1], point.value))
                 return fail(lineNumber, word, "expected: point <value> \"<clip>\"");
-            if (blendState->points.size() >= 8) return fail(lineNumber, word, "a blend state has at most eight points");
-            if (!blendState->points.empty() && point.value <= blendState->points.back().value)
+            if (state.points.size() >= 8) return fail(lineNumber, word, "a blend state has at most eight points");
+            if (!state.points.empty() && point.value <= state.points.back().value)
                 return fail(
                     lineNumber, word,
                     "point values must strictly increase (this one isn't above " +
-                        std::to_string(blendState->points.back().value) + ")");
+                        std::to_string(state.points.back().value) + ")");
             point.clip = words[2];
-            blendState->points.push_back(std::move(point));
+            state.points.push_back(std::move(point));
             continue;
         }
-        if (indented) return fail(lineNumber, word, "only point lines are indented, under a blend state");
-        if (blendState && blendState->points.size() < 2)
-            return fail(blendState->line, blendState->name, "a blend state needs two to eight point lines under it");
-        blendState = nullptr;
+        if (!closeBlend()) return false;
+        const bool layerLine = word == "state" || word == "start" || word == "transition";
+        if (indented && !(layerLine && inLayer))
+            return fail(
+                lineNumber, word,
+                inLayer ? "only a layer's state, start, transition and point lines are indented"
+                        : "only point lines are indented here, under a blend state (or a layer's lines, under a "
+                          "layer line)");
+        if (!indented && layerLine && inLayer)
+            return fail(
+                lineNumber, word,
+                "base layer lines go before the first layer line; indent this one to put it in " + where(section));
 
         if (word == "model") {
             if (!graph.model.empty()) return fail(lineNumber, word, "model is given twice");
@@ -188,7 +230,96 @@ bool parseAnimationGraph(
                 return fail(lineNumber, type, "a parameter is float, bool or trigger, not \"" + type + "\"");
             }
             graph.params.push_back(std::move(param));
+        } else if (word == "mask") {
+            auto usage = [&] {
+                return fail(
+                    lineNumber, word,
+                    "expected: mask <Name> from \"<joint>\" [weight], or mask <Name> also \"<joint>\" <weight>");
+            };
+            if (words.size() < 4 || words.size() > 5) return usage();
+            GraphMaskEntry entry;
+            entry.line = lineNumber;
+            entry.joint = words[3];
+            if (words[2] == "from")
+                entry.descendants = true;
+            else if (words[2] == "also") {
+                entry.descendants = false;
+                if (words.size() != 5) return usage();
+            } else
+                return usage();
+            if (words.size() == 5 && (!number(words[4], entry.weight) || entry.weight < 0 || entry.weight > 1))
+                return fail(lineNumber, words[4], "a mask weight is a number from 0 to 1");
+            if (entry.joint.empty()) return usage();
+            if (!validName(words[1]))
+                return fail(lineNumber, words[1], "a mask name is letters, digits and _ (and not \"any\")");
+            int index = graph.mask(words[1]);
+            if (index < 0) {
+                if (graph.masks.size() >= 16) return fail(lineNumber, words[1], "a graph has at most 16 masks");
+                GraphMask mask;
+                mask.name = words[1];
+                mask.line = lineNumber;
+                graph.masks.push_back(std::move(mask));
+                index = int(graph.masks.size() - 1);
+            }
+            GraphMask& mask = graph.masks[size_t(index)];
+            if (mask.entries.size() >= 64) return fail(lineNumber, mask.name, "a mask has at most 64 lines");
+            mask.entries.push_back(std::move(entry));
+        } else if (word == "layer") {
+            if (words.size() < 2)
+                return fail(
+                    lineNumber, word, "expected: layer <Name> [mask <Mask>] [additive] [weight <param|number>]");
+            if (graph.layers.size() >= kMaxGraphLayers)
+                return fail(lineNumber, words[1], "a graph has at most four layers besides the base");
+            GraphLayer layer;
+            layer.name = words[1];
+            layer.line = lineNumber;
+            if (!validName(layer.name))
+                return fail(lineNumber, layer.name, "a layer name is letters, digits and _ (and not \"any\")");
+            for (const GraphLayer& other : graph.layers)
+                if (other.name == layer.name)
+                    return fail(lineNumber, layer.name, "layer " + layer.name + " is given twice");
+            for (size_t i = 2; i < words.size(); ++i) {
+                if (words[i] == "additive") {
+                    layer.additive = true;
+                } else if (words[i] == "mask" && i + 1 < words.size()) {
+                    layer.mask = graph.mask(words[++i]);
+                    if (layer.mask < 0)
+                        return fail(
+                            lineNumber, words[i], "unknown mask " + words[i] + " (declare it with a mask line first)");
+                } else if (words[i] == "weight" && i + 1 < words.size()) {
+                    const std::string& weight = words[++i];
+                    if (number(weight, layer.weight)) {
+                        if (layer.weight < 0 || layer.weight > 1)
+                            return fail(lineNumber, weight, "a layer weight is a number from 0 to 1");
+                    } else {
+                        layer.weightParam = graph.param(weight);
+                        if (layer.weightParam < 0)
+                            return fail(
+                                lineNumber, weight,
+                                "unknown parameter " + weight +
+                                    " (declare it with a param line first, or give a "
+                                    "number from 0 to 1)");
+                        if (graph.params[size_t(layer.weightParam)].type != GraphParamType::Float)
+                            return fail(
+                                lineNumber, weight, "a layer weight needs a float parameter; " + weight + " isn't one");
+                    }
+                } else {
+                    return fail(
+                        lineNumber, words[i],
+                        "expected: layer <Name> [mask <Mask>] [additive] [weight <param|number>]");
+                }
+            }
+            graph.layers.push_back(std::move(layer));
+            sections.emplace_back();
         } else if (word == "state") {
+            // An optional `reference "<clip>"` at the end, for additive layers.
+            std::string reference;
+            if (words.size() >= 6 && words[words.size() - 2] == "reference") {
+                reference = words.back();
+                words.resize(words.size() - 2);
+                if (!inLayer || !graph.layers[section - 1].additive)
+                    return fail(lineNumber, "reference", "reference is only for states in an additive layer");
+            }
             if (words.size() < 4)
                 return fail(
                     lineNumber, word,
@@ -196,12 +327,13 @@ bool parseAnimationGraph(
             GraphState state;
             state.name = words[1];
             state.line = lineNumber;
+            state.reference = std::move(reference);
+            auto& states = statesOf(section);
             if (!validName(state.name))
                 return fail(lineNumber, state.name, "a state name is letters, digits and _ (and not \"any\")");
-            if (graph.state(state.name) >= 0)
-                return fail(lineNumber, state.name, "state " + state.name + " is given twice");
-            if (graph.states.size() >= kMaxGraphStates)
-                return fail(lineNumber, state.name, "a graph has at most 64 states");
+            if (stateIn(section, state.name) >= 0)
+                return fail(lineNumber, state.name, "state " + state.name + " is given twice in " + where(section));
+            if (states.size() >= kMaxGraphStates) return fail(lineNumber, state.name, "a layer has at most 64 states");
             if (words[2] == "clip") {
                 if (words.size() != 5 && words.size() != 7)
                     return fail(
@@ -226,16 +358,19 @@ bool parseAnimationGraph(
             } else {
                 return fail(lineNumber, words[2], "a state is \"clip\" or \"blend\", not \"" + words[2] + "\"");
             }
-            graph.states.push_back(std::move(state));
-            if (graph.states.back().blendParam >= 0) blendState = &graph.states.back();
+            states.push_back(std::move(state));
+            if (states.back().blendParam >= 0) blendState = int(states.size() - 1);
         } else if (word == "start") {
-            if (!startName.empty()) return fail(lineNumber, word, "start is given twice (a graph has exactly one)");
+            Section& current = sections.back();
+            if (!current.startName.empty())
+                return fail(lineNumber, word, "start is given twice in " + where(section) + " (each has exactly one)");
             if (words.size() != 2) return fail(lineNumber, word, "expected: start <State>");
-            startName = words[1];
-            startLine = lineNumber;
+            current.startName = words[1];
+            current.startLine = lineNumber;
         } else if (word == "transition") {
-            if (pending.size() >= kMaxGraphTransitions)
-                return fail(lineNumber, word, "a graph has at most 256 transitions");
+            Section& current = sections.back();
+            if (current.pending.size() >= kMaxGraphTransitions)
+                return fail(lineNumber, word, "a layer has at most 256 transitions");
             PendingTransition t;
             t.transition.line = lineNumber;
             auto usage = [&] {
@@ -275,64 +410,81 @@ bool parseAnimationGraph(
             if (i + 2 != words.size() || words[i] != "blend" || !number(words[i + 1], t.transition.blend) ||
                 t.transition.blend < 0)
                 return usage();
-            pending.push_back(std::move(t));
+            current.pending.push_back(std::move(t));
         } else {
             return fail(lineNumber, word, "unknown word \"" + word + "\"");
         }
     }
     if (!header) return fail(1, "", "the first line must be \"swanim 1\"");
-    if (blendState && blendState->points.size() < 2)
-        return fail(blendState->line, blendState->name, "a blend state needs two to eight point lines under it");
+    if (!closeBlend()) return false;
     if (graph.states.empty()) return fail(lineNumber, "", "a graph needs at least one state");
-    if (startName.empty()) return fail(lineNumber, "start", "missing \"start <State>\"");
-    graph.start = graph.state(startName);
-    if (graph.start < 0) return fail(startLine, startName, "unknown state " + startName);
-    for (PendingTransition& t : pending) {
-        const int at = t.transition.line;
-        if (t.from != "any") {
-            t.transition.from = graph.state(t.from);
-            if (t.transition.from < 0) return fail(at, t.from, "unknown state " + t.from);
-        }
-        t.transition.to = graph.state(t.to);
-        if (t.transition.to < 0) return fail(at, t.to, "unknown state " + t.to);
-        if (t.transition.atEnd && graph.states[size_t(t.transition.from)].loop)
-            return fail(at, "at_end", "at_end needs a \"once\" clip state; " + t.from + " loops or blends");
-        for (const auto& words : t.conditions) {
-            GraphCondition c;
-            const bool negated = words[0] == "not";
-            const size_t first = negated ? 1 : 0;
-            if (first >= words.size()) return fail(at, "not", "expected: not <bool parameter>");
-            c.param = graph.param(words[first]);
-            if (c.param < 0) return fail(at, words[first], "unknown parameter " + words[first]);
-            const GraphParamType type = graph.params[size_t(c.param)].type;
-            if (words.size() == first + 1) {
-                if (type == GraphParamType::Float)
-                    return fail(
-                        at, words[first],
-                        words[first] + " is a float: compare it, as in \"" + words[first] + " > 0.1\"");
-                if (negated && type == GraphParamType::Trigger)
-                    return fail(at, words[first], "not works on bool parameters, not triggers");
-                c.op = negated ? GraphOp::False : GraphOp::True;
-            } else if (!negated && words.size() == 3) {
-                if (type != GraphParamType::Float) return fail(at, words[0], "only float parameters are compared");
-                const std::string& op = words[1];
-                if (op == ">")
-                    c.op = GraphOp::Greater;
-                else if (op == "<")
-                    c.op = GraphOp::Less;
-                else if (op == ">=")
-                    c.op = GraphOp::GreaterEqual;
-                else if (op == "<=")
-                    c.op = GraphOp::LessEqual;
-                else
-                    return fail(at, op, "a comparison is >, <, >= or <=, not \"" + op + "\"");
-                if (!number(words[2], c.value)) return fail(at, words[2], "expected a number after " + op);
-            } else {
-                return fail(at, words[0], "a condition is <param>, not <param> or <param> <op> <number>");
+    for (size_t section = 0; section < sections.size(); ++section) {
+        Section& current = sections[section];
+        auto& states = statesOf(section);
+        const int sectionLine = section == 0 ? lineNumber : graph.layers[section - 1].line;
+        const std::string sectionName = section == 0 ? std::string("start") : graph.layers[section - 1].name;
+        if (states.empty()) return fail(sectionLine, sectionName, where(section) + " has no states");
+        if (current.startName.empty())
+            return fail(sectionLine, sectionName, "missing \"start <State>\" in " + where(section));
+        const int start = stateIn(section, current.startName);
+        if (start < 0)
+            return fail(
+                current.startLine, current.startName, "unknown state " + current.startName + " in " + where(section));
+        std::vector<GraphTransition> transitions;
+        for (PendingTransition& t : current.pending) {
+            const int at = t.transition.line;
+            if (t.from != "any") {
+                t.transition.from = stateIn(section, t.from);
+                if (t.transition.from < 0) return fail(at, t.from, "unknown state " + t.from + " in " + where(section));
             }
-            t.transition.conditions.push_back(c);
+            t.transition.to = stateIn(section, t.to);
+            if (t.transition.to < 0) return fail(at, t.to, "unknown state " + t.to + " in " + where(section));
+            if (t.transition.atEnd && states[size_t(t.transition.from)].loop)
+                return fail(at, "at_end", "at_end needs a \"once\" clip state; " + t.from + " loops or blends");
+            for (const auto& words : t.conditions) {
+                GraphCondition c;
+                const bool negated = words[0] == "not";
+                const size_t first = negated ? 1 : 0;
+                if (first >= words.size()) return fail(at, "not", "expected: not <bool parameter>");
+                c.param = graph.param(words[first]);
+                if (c.param < 0) return fail(at, words[first], "unknown parameter " + words[first]);
+                const GraphParamType type = graph.params[size_t(c.param)].type;
+                if (words.size() == first + 1) {
+                    if (type == GraphParamType::Float)
+                        return fail(
+                            at, words[first],
+                            words[first] + " is a float: compare it, as in \"" + words[first] + " > 0.1\"");
+                    if (negated && type == GraphParamType::Trigger)
+                        return fail(at, words[first], "not works on bool parameters, not triggers");
+                    c.op = negated ? GraphOp::False : GraphOp::True;
+                } else if (!negated && words.size() == 3) {
+                    if (type != GraphParamType::Float) return fail(at, words[0], "only float parameters are compared");
+                    const std::string& op = words[1];
+                    if (op == ">")
+                        c.op = GraphOp::Greater;
+                    else if (op == "<")
+                        c.op = GraphOp::Less;
+                    else if (op == ">=")
+                        c.op = GraphOp::GreaterEqual;
+                    else if (op == "<=")
+                        c.op = GraphOp::LessEqual;
+                    else
+                        return fail(at, op, "a comparison is >, <, >= or <=, not \"" + op + "\"");
+                    if (!number(words[2], c.value)) return fail(at, words[2], "expected a number after " + op);
+                } else {
+                    return fail(at, words[0], "a condition is <param>, not <param> or <param> <op> <number>");
+                }
+                t.transition.conditions.push_back(c);
+            }
+            transitions.push_back(std::move(t.transition));
         }
-        graph.transitions.push_back(std::move(t.transition));
+        if (section == 0) {
+            graph.start = start;
+            graph.transitions = std::move(transitions);
+        } else {
+            graph.layers[section - 1].start = start;
+            graph.layers[section - 1].transitions = std::move(transitions);
+        }
     }
     out = std::move(graph);
     return true;
@@ -360,35 +512,80 @@ std::vector<AnimationProblem> validateAnimationGraph(const AnimationGraphData& g
         problems.push_back(
             {"line " + std::to_string(line) + ": the model has no clip \"" + name + "\"; it has: " + clipList(model)});
     };
-    for (const GraphState& state : graph.states) {
-        if (state.blendParam < 0)
-            clip(state.clip, state.line);
-        else
-            for (const auto& point : state.points) clip(point.clip, state.line);
-    }
-    // States no transition reaches, and "once" states with no way out.
-    std::vector<uint8_t> reached(graph.states.size(), 0), leaves(graph.states.size(), 0);
-    if (graph.start >= 0) reached[size_t(graph.start)] = 1;
-    bool anyLeaves = false;
-    for (const GraphTransition& t : graph.transitions) {
-        if (t.to >= 0 && t.to != t.from) reached[size_t(t.to)] = 1;
-        if (t.from >= 0)
-            leaves[size_t(t.from)] = 1;
-        else
-            anyLeaves = true;
-    }
-    for (size_t i = 0; i < graph.states.size(); ++i) {
-        const GraphState& state = graph.states[i];
-        if (!reached[i])
+    // Clips; states no transition reaches; "once" states with no way out.
+    auto checkStates = [&](const std::vector<GraphState>& states, int start,
+                           const std::vector<GraphTransition>& transitions) {
+        for (const GraphState& state : states) {
+            if (state.blendParam < 0)
+                clip(state.clip, state.line);
+            else
+                for (const auto& point : state.points) clip(point.clip, state.line);
+            if (!state.reference.empty() && !findAnimation(model, state.reference))
+                problems.push_back(
+                    {"line " + std::to_string(state.line) + ": the reference clip \"" + state.reference +
+                     "\" isn't in the model; it has: " + clipList(model)});
+        }
+        std::vector<uint8_t> reached(states.size(), 0), leaves(states.size(), 0);
+        if (start >= 0) reached[size_t(start)] = 1;
+        bool anyLeaves = false;
+        for (const GraphTransition& t : transitions) {
+            if (t.to >= 0 && t.to != t.from) reached[size_t(t.to)] = 1;
+            if (t.from >= 0)
+                leaves[size_t(t.from)] = 1;
+            else
+                anyLeaves = true;
+        }
+        for (size_t i = 0; i < states.size(); ++i) {
+            const GraphState& state = states[i];
+            if (!reached[i])
+                problems.push_back(
+                    {"line " + std::to_string(state.line) + ": no transition reaches state " + state.name, true});
+            if (!state.loop && state.blendParam < 0 && !leaves[i] && !anyLeaves)
+                problems.push_back(
+                    {"line " + std::to_string(state.line) + ": state " + state.name +
+                         " plays once and no transition leaves it, so it holds its last frame for good",
+                     true});
+        }
+    };
+    checkStates(graph.states, graph.start, graph.transitions);
+    for (const GraphLayer& layer : graph.layers) checkStates(layer.states, layer.start, layer.transitions);
+    // Mask joints the model lacks, listing a few it has.
+    for (const GraphMask& mask : graph.masks)
+        for (const GraphMaskEntry& entry : mask.entries) {
+            bool found = false;
+            for (const ModelNode& node : model.nodes) found = found || node.name == entry.joint;
+            if (found) continue;
+            std::string some;
+            size_t shownCount = 0;
+            for (const ModelNode& node : model.nodes) {
+                if (node.name.empty()) continue;
+                if (shownCount == 8) {
+                    some += ", ...";
+                    break;
+                }
+                some += (some.empty() ? "" : ", ") + node.name;
+                ++shownCount;
+            }
             problems.push_back(
-                {"line " + std::to_string(state.line) + ": no transition reaches state " + state.name, true});
-        if (!state.loop && state.blendParam < 0 && !leaves[i] && !anyLeaves)
-            problems.push_back(
-                {"line " + std::to_string(state.line) + ": state " + state.name +
-                     " plays once and no transition leaves it, so it holds its last frame for good",
-                 true});
-    }
+                {"line " + std::to_string(entry.line) + ": mask " + mask.name + " names joint \"" + entry.joint +
+                 "\", which the model doesn't have; it has: " + (some.empty() ? std::string("(none)") : some)});
+        }
     return problems;
+}
+
+std::vector<float> maskWeights(const GraphMask& mask, const ModelData& model) {
+    std::vector<float> weights(model.nodes.size(), 0.0f);
+    std::vector<uint8_t> below(model.nodes.size(), 0);
+    for (const GraphMaskEntry& entry : mask.entries) {
+        for (size_t i = 0; i < model.nodes.size(); ++i) {
+            const int parent = model.nodes[i].parent;
+            const bool named = model.nodes[i].name == entry.joint;
+            // Nodes are parent-first, so a parent is marked before its children.
+            below[i] = named || (entry.descendants && parent >= 0 && size_t(parent) < i && below[size_t(parent)]);
+            if (below[i] && (named || entry.descendants)) weights[i] = entry.weight;
+        }
+    }
+    return weights;
 }
 
 std::shared_ptr<const AnimationGraphData> loadAnimationGraph(const std::filesystem::path& path, std::string* error) {

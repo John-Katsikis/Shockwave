@@ -1,6 +1,6 @@
-// Animation graphs without a GPU (AN1): the .swanim grammar and its line numbers, 1D
-// blends that keep clips in phase, transitions and cross-fades, triggers, determinism, and
-// the off switch. Uses the Sample's Fox.glb (clips Survey, Walk, Run).
+// Animation graphs without a GPU (AN1, AN2): the .swanim grammar and its line numbers, 1D
+// blends that keep clips in phase, transitions and cross-fades, triggers, determinism, the
+// off switch, and layers with masks and additive clips. Uses the Sample's Fox.glb (clips Survey, Walk, Run).
 #include <Animation/Animation.h>
 #include <Animation/AnimationGraph.h>
 #include <Animation/AnimationWorld.h>
@@ -261,6 +261,180 @@ start Move
                 check(std::memcmp(&first.nodes[i], &second.nodes[i], sizeof(glm::mat4)) == 0, "bit-identical poses");
         }
         std::cout << "determinism: ok\n";
+
+        // ---- 7. Layers, masks and additive clips (AN2) ----
+        check(
+            errorLine("swanim 1\nstate A clip \"Survey\" loop\nstart A\nlayer L\n") == 4,
+            "a layer with no states: line 4");
+        check(
+            errorLine("swanim 1\nstate A clip \"Survey\" loop\nstart A\nlayer L\n  state B clip \"Walk\" loop\n  start "
+                      "B\nstate C clip \"Run\" loop\n") == 7,
+            "a base layer line after a layer: line 7");
+        check(
+            errorLine("swanim 1\nstate A clip \"Survey\" loop\nstart A\nlayer L mask M\n") == 4,
+            "a layer naming an unknown mask: line 4");
+        check(
+            errorLine("swanim 1\nstate A clip \"Survey\" loop reference \"Walk\"\nstart A\n") == 2,
+            "reference outside an additive layer: line 2");
+        {
+            const char* text = R"(swanim 1
+mask M from "b_Nope"
+state A clip "Survey" loop
+start A
+layer Add additive mask M
+  state B clip "Walk" loop reference "Dance"
+  start B
+)";
+            AnimationGraphData graph;
+            Diagnostic error;
+            check(parseAnimationGraph(text, "bad.swanim", graph, error), "parses: " + error.text());
+            ModelData model;
+            check(loadModel(fox, model, error.message), "loads");
+            const auto problems = validateAnimationGraph(graph, model);
+            bool joint = false, reference = false;
+            for (const auto& p : problems) {
+                joint = joint || (p.message.find("b_Nope") != std::string::npos &&
+                                  p.message.find("b_Hip_01") != std::string::npos);
+                reference = reference || p.message.find("\"Dance\"") != std::string::npos;
+            }
+            check(joint, "a mask joint the model lacks lists joints it has");
+            check(reference, "a missing reference clip is reported");
+        }
+        const char* layered = R"(swanim 1
+param upper float 1
+param add float 0
+mask Upper from "b_Spine01_02"
+mask Upper also "b_Neck_04" 0.5
+state Base clip "Survey" loop
+start Base
+layer Top mask Upper weight upper
+  state Walking clip "Walk" loop
+  start Walking
+layer Delta additive weight add
+  state Same clip "Run" loop speed 0 reference "Run"
+  start Same
+)";
+        std::ofstream(content / "Animation/layers.swanim") << layered;
+        {
+            AnimationGraphData graph;
+            Diagnostic error;
+            check(parseAnimationGraph(layered, "layers.swanim", graph, error), "parses: " + error.text());
+            check(graph.layers.size() == 2 && graph.masks.size() == 1, "two layers and a mask");
+            ModelData model;
+            check(loadModel(fox, model, error.message), "loads");
+            check(validateAnimationGraph(graph, model).empty(), "the layered graph fits Fox.glb");
+            const auto weights = maskWeights(graph.masks[0], model);
+            int inside = 0;
+            for (float w : weights) inside += w > 0;
+            check(inside == 10, "Upper covers the spine, neck, head and arms (" + std::to_string(inside) + ")");
+        }
+        {
+            auto local = [](const ModelPose& pose, const ModelData& data, size_t i) {
+                const int parent = data.nodes[i].parent;
+                return parent < 0 ? pose.nodes[i] : glm::inverse(pose.nodes[size_t(parent)]) * pose.nodes[i];
+            };
+            auto mix = [](const glm::mat4& la, const glm::mat4& lb, float w) {
+                Local x = decompose(la), y = decompose(lb), m;
+                if (glm::dot(x.r, y.r) < 0) y.r = -y.r;
+                m.t = (1 - w) * x.t + w * y.t;
+                m.s = (1 - w) * x.s + w * y.s;
+                m.r = glm::normalize(glm::quat(
+                    (1 - w) * x.r.w + w * y.r.w, (1 - w) * x.r.x + w * y.r.x, (1 - w) * x.r.y + w * y.r.y,
+                    (1 - w) * x.r.z + w * y.r.z));
+                return compose(m);
+            };
+            auto node = [](const ModelData& data, const std::string& name) {
+                for (size_t i = 0; i < data.nodes.size(); ++i)
+                    if (data.nodes[i].name == name) return i;
+                throw std::runtime_error("Fox.glb has no " + name);
+            };
+            auto run = [&](float upper, float add, float layerSlider) {
+                Rig rig(fox, content);
+                const Entity e = rig.add("Animation/layers.swanim", true, false);
+                const Entity survey = rig.add("");
+                const Entity walk = rig.add("");
+                rig.world.get<Animator>(walk)->clip = "Walk";
+                rig.animation->update(0.0);
+                rig.animation->setFloat(e, "upper", upper);
+                rig.animation->setFloat(e, "add", add);
+                if (layerSlider >= 0) rig.animation->setLayerWeight(e, 1, layerSlider);
+                rig.animation->update(0.25);
+                struct Out {
+                    ModelPose graph, survey, walk;
+                    uint32_t sampled;
+                    std::string top;
+                    float topWeight;
+                };
+                return Out{*rig.world.get<ModelPose>(e),    *rig.world.get<ModelPose>(survey),
+                           *rig.world.get<ModelPose>(walk), rig.animation->stats().sampled - 2,
+                           rig.animation->layerState(e, 1),   // less the two Animators
+                           rig.animation->layerWeight(e, 1)};
+            };
+            ModelData data;
+            std::string loadError;
+            check(loadModel(fox, data, loadError), "loads");
+            const size_t leg = node(data, "b_LeftLeg01_015"), hand = node(data, "b_RightHand_08"),
+                         neck = node(data, "b_Neck_04"), spine = node(data, "b_Spine01_02");
+
+            const auto full = run(1, 0, -1);
+            check(full.top == "Walking" && full.topWeight == 1.0f, "layer Top plays Walking at weight 1");
+            check(full.sampled == 2, "base and Top sampled, Delta (weight 0) skipped: " + std::to_string(full.sampled));
+            check(
+                difference(full.graph.nodes[leg], full.survey.nodes[leg]) <= 1e-5f,
+                "a joint outside the mask is the base");
+            check(
+                difference(local(full.graph, data, hand), local(full.walk, data, hand)) <= 1e-4f,
+                "a joint inside the mask is the layer's at weight 1");
+            check(
+                difference(local(full.graph, data, spine), local(full.walk, data, spine)) <= 1e-4f,
+                "the mask's own joint is the layer's at weight 1");
+            check(
+                difference(
+                    local(full.graph, data, neck),
+                    mix(local(full.survey, data, neck), local(full.walk, data, neck), 0.5f)) <= 1e-4f,
+                "an \"also\" joint at 0.5 is a 50/50 blend");
+            check(difference(local(full.walk, data, hand), local(full.survey, data, hand)) > 1e-3f, "the clips differ");
+
+            const auto half = run(0.5f, 0, -1);
+            check(
+                difference(
+                    local(half.graph, data, hand),
+                    mix(local(half.survey, data, hand), local(half.walk, data, hand), 0.5f)) <= 1e-4f,
+                "a joint inside the mask at weight 0.5 is a 50/50 blend");
+
+            const auto none = run(0, 0, -1);
+            check(none.sampled == 1, "weight 0 layers sample nothing");
+            check(difference(none.graph, none.survey) <= 1e-5f, "with every layer at 0 the pose is the base's");
+
+            const auto added = run(0, 1, -1);
+            check(added.sampled == 2, "the additive layer samples at weight 1");
+            // Per joint, in the joint's own space: model space adds up float error over the
+            // chain (Fox.glb is in centimetres).
+            float most = 0;
+            for (size_t i = 0; i < data.nodes.size(); ++i)
+                most = std::max(most, difference(local(added.graph, data, i), local(added.survey, data, i)));
+            check(most <= 1e-4f, "an additive clip equal to its reference changes nothing");
+
+            const auto slider = run(1, 0, 0);
+            check(slider.sampled == 1 && slider.topWeight == 0.0f, "the editor's weight slider replaces the file's");
+
+            auto layeredRun = [&] {
+                Rig rig(fox, content);
+                const Entity e = rig.add("Animation/layers.swanim", true, false);
+                for (int i = 0; i < 60; ++i) {
+                    rig.animation->setFloat(e, "upper", float(i % 10) * 0.1f);
+                    rig.animation->setFloat(e, "add", float(i % 4) * 0.25f);
+                    rig.animation->update(1.0 / 60.0 + double(i % 3) * 0.001);
+                }
+                return *rig.world.get<ModelPose>(e);
+            };
+            const ModelPose first = layeredRun(), second = layeredRun();
+            for (size_t i = 0; i < first.nodes.size(); ++i)
+                check(
+                    std::memcmp(&first.nodes[i], &second.nodes[i], sizeof(glm::mat4)) == 0,
+                    "layered poses are bit-identical across runs");
+        }
+        std::cout << "layers: ok\n";
 
         // ---- 6. Off: an Animator-only pose, exactly ----
         {

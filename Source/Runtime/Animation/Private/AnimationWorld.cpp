@@ -251,7 +251,7 @@ void AnimationWorld::update(double dt) {
         stats.joints += static_cast<uint32_t>(s->model->data.nodes.size());
         if (s->graphActive) {
             ++stats.graphs;
-            if (s->graph->fade < 1) ++stats.blending;
+            if (s->graph->layers[0].fade < 1) ++stats.blending;
             stats.sampled += s->graph->sampled;
         } else {
             if (s->fade < 1) ++stats.blending;
@@ -465,12 +465,32 @@ float AnimationWorld::param(Entity e, std::string_view name) const {
 std::string AnimationWorld::state(Entity e) const {
     const State* s = m->find(e);
     if (!s || !s->graphActive) return {};
-    return s->graph->graph->states[size_t(s->graph->state)].name;
+    return s->graph->graph->states[size_t(s->graph->layers[0].state)].name;
 }
 
 float AnimationWorld::stateTime(Entity e) const {
     const State* s = m->find(e);
-    return s && s->graphActive ? s->graph->stateTime : 0.0f;
+    return s && s->graphActive ? s->graph->layers[0].stateTime : 0.0f;
+}
+
+std::string AnimationWorld::layerState(Entity e, size_t layer) const {
+    const State* s = m->find(e);
+    if (!s || !s->graphActive || layer >= s->graph->layers.size()) return {};
+    const auto& l = s->graph->layers[layer];
+    return (*l.states)[size_t(l.state)].name;
+}
+
+float AnimationWorld::layerWeight(Entity e, size_t layer) const {
+    const State* s = m->find(e);
+    if (!s || !s->graphActive || layer >= s->graph->layers.size()) return 0.0f;
+    return animation::layerWeight(*s->graph, layer);
+}
+
+bool AnimationWorld::setLayerWeight(Entity e, size_t layer, float weight) {
+    auto* graph = m->graphFor(e);
+    if (!graph || layer == 0 || layer >= graph->weightOverride.size() || std::isnan(weight)) return false;
+    graph->weightOverride[layer] = weight < 0 ? -1.0f : std::min(weight, 1.0f);
+    return true;
 }
 
 std::shared_ptr<const AnimationGraphData> AnimationWorld::graph(Entity e) const {
