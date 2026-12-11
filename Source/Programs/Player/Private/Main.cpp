@@ -719,6 +719,7 @@ int main(int argc, char** argv) {
                                                                            : project.renderer;
         config.pipelineCache = !noPipelineCache;
         config.pipelineWarmup = project.pipelineWarmup && !noPipelineWarmup;
+        config.cosmeticBodies = uint32_t(state.cosmeticBodies >= 0 ? state.cosmeticBodies : project.cosmeticBodies);
         if (tool.userPaths) {
             config.pipelineCacheFolder = (tool.userPaths->cache() / "pipeline-cache").string() + "/";
             config.guiSettingsFile = (tool.userPaths->config() / "imgui.ini").string();

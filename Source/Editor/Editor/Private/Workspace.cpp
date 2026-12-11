@@ -663,6 +663,12 @@ void Editor::drawStatsWindow() {
             "%u bodies, %u active, %u characters", physics->bodyCount(), physics->activeBodyCount(),
             physics->characterCount());
         ImGui::TextDisabled("%zu contacts this tick", physics->contacts().size());
+        if (const shockwave::CosmeticPhysics* cosmetic = physics->cosmetic()) {
+            const shockwave::CosmeticStats c = cosmetic->stats();
+            ImGui::Text("Cosmetic: %u of %u bodies, %u awake, %u joints", c.bodies, c.budget, c.awake, c.joints);
+        } else {
+            ImGui::TextDisabled("Cosmetic physics off (cosmetic_bodies 0)");
+        }
         for (const auto& problem : physics->diagnostics()) {
             ImGui::TextColored(
                 gui::semanticColor(gui::currentTheme().error), "%s: %s", displayName(problem.entity).c_str(),
@@ -671,6 +677,21 @@ void Editor::drawStatsWindow() {
     } else {
         ImGui::TextDisabled("Starts with Play; runs after gameplay each tick.");
     }
+    // The project's cosmetic_bodies (PX1): presentation physics' budget, from the next Play.
+    ImGui::SetNextItemWidth(110);
+    int cosmeticBodies = m_project.cosmeticBodies;
+    if (ImGui::InputInt("Cosmetic bodies", &cosmeticBodies, 64, 256) &&
+        std::clamp(cosmeticBodies, 0, 4096) != m_project.cosmeticBodies) {
+        m_project.cosmeticBodies = std::clamp(cosmeticBodies, 0, 4096);
+        std::string error;
+        if (shockwave::saveProject(m_project, error))
+            log("cosmetic_bodies " + std::to_string(m_project.cosmeticBodies) + " saved to the project");
+        else
+            log("Couldn't save the project: " + error);
+    }
+    ImGui::SetItemTooltip("The project's cosmetic_bodies: the most debris and ragdoll bodies at once, 0 to 4096. 0 "
+                          "turns presentation physics off. Applies from the next Play (player --cosmetic-bodies "
+                          "overrides it).");
     ImGui::End();
 }
 

@@ -51,6 +51,7 @@ effects
 animation
 animation_graph
 animation_ik
+cosmetic_physics
 graphics
 graphics_cli
 optimisation

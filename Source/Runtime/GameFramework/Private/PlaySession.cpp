@@ -92,6 +92,11 @@ PlaySession::~PlaySession() {
 }
 
 PhysicsWorld* PlaySession::physics() const { return m_subsystems.find<PhysicsWorld>(); }
+PhysicsConfig PlaySession::physicsConfig() const {
+    PhysicsConfig config;
+    config.cosmeticBodies = m_context.engine ? m_context.engine->cosmeticBodies() : m_cosmeticBodies;
+    return config;
+}
 
 namespace {
 // Root motion (docs/Animation.md): each AnimationGraph with apply_root_motion hands the
@@ -181,7 +186,7 @@ void PlaySession::start() {
         else if (m_context.engine->guiEnabled() && m_settingsPolicy == SessionSettingsPolicy::RestoreOnStop)
             m_graphicsSnapshot = m_context.graphics().requested();
         m_subsystems.add<PhysicsWorld>(
-            world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : m_assets);
+            world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : m_assets, physicsConfig());
         m_subsystems.add<AudioWorld>(world, m_context.engine ? &m_context.engine->assets() : m_assets, m_audioDevice);
         // Occlusion rays hit the physics world's colliders. Looked up per ray: loading a save
         // replaces the physics world.
@@ -438,7 +443,7 @@ void PlaySession::applySave(SaveRestore restore) {
     saves->apply(std::move(restore));
     World& world = m_context.world;
     m_subsystems.replace<PhysicsWorld>(
-        world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : m_assets);
+        world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : m_assets, physicsConfig());
     physics()->synchronize();
     circuits()->setPhysics(physics());
     audio()->synchronize();

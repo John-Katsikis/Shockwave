@@ -37,6 +37,11 @@ void addGraphicsFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--cosmetic-bodies"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.cosmeticBodies = int(wholeNumber(a.next(), 4096, "--cosmetic-bodies"));
+        return {};
+    });
+
     add(flags, {"--graphics"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
         s.graphicsFile = a.next();
         return {};

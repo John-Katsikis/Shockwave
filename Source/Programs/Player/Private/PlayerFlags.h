@@ -37,6 +37,7 @@ struct ParseState {
     bool audioVolumeSet = false;
     bool noPipelineCache = false, clearPipelineCache = false;
     bool noPipelineWarmup = false;   // --no-pipeline-warmup
+    int cosmeticBodies = -1;   // --cosmetic-bodies N (PX1); -1: the project's cosmetic_bodies
     std::string graphicsPresetArg;   // --graphics-preset low|medium|high|ultra|fallback
     float renderScaleOverride = -1;
     std::vector<std::pair<std::string, std::string>> graphicsSets;   // --graphics-set key=value, --anti-aliasing
