@@ -227,6 +227,7 @@ struct AnimationWorld::Impl {
         if (e.index >= states.size()) states.resize(size_t(e.index) + 1);
         auto& slot = states[e.index];
         if (!slot || slot->entity != e) {
+            if (slot) releaseRagdoll(*slot);   // a destroyed entity's bodies, its index reused
             slot = std::make_unique<State>();
             slot->entity = e;
         }

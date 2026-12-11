@@ -93,6 +93,7 @@ struct CosmeticPhysics::Impl {
         const JPH::Shape* shape = nullptr;
         JPH::Vec3 position;
         JPH::Quat rotation;
+        float friction = 0, restitution = 0;
         bool seen = false;
     };
 
@@ -280,11 +281,17 @@ struct CosmeticPhysics::Impl {
             settings.mRestitution = restitution;
             const JPH::BodyID body = bi.CreateAndAddBody(settings, JPH::EActivation::DontActivate);
             if (body.IsInvalid()) return;
-            it = mirrors.emplace(key, Mirror{body, s, position, rotation}).first;
+            it = mirrors.emplace(key, Mirror{body, s, position, rotation, friction, restitution}).first;
         } else if (!(it->second.position == position) || !(it->second.rotation == rotation)) {
             bi.SetPositionAndRotation(it->second.body, position, rotation, JPH::EActivation::Activate);
             it->second.position = position;
             it->second.rotation = rotation;
+        }
+        if (it->second.friction != friction || it->second.restitution != restitution) {
+            bi.SetFriction(it->second.body, friction);
+            bi.SetRestitution(it->second.body, restitution);
+            it->second.friction = friction;
+            it->second.restitution = restitution;
         }
         it->second.seen = true;
     }
