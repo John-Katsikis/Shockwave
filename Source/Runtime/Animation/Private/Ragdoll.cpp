@@ -52,6 +52,7 @@ bool parseRagdoll(const std::string& text, const std::string& shown, RagdollData
         }
         if (key == "model") {
             std::string extra;
+            if (!out.model.empty()) return fail(error, shown, number, "model is given twice");
             if (!(row >> out.model) || (row >> extra))
                 return fail(error, shown, number, "expected: model <path of the model> (one word, no spaces)");
             continue;

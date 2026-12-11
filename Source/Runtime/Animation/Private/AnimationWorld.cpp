@@ -734,7 +734,10 @@ void AnimationWorld::setRaycast(AnimationRaycast raycast) { m->raycast = std::mo
 void AnimationWorld::setRagdollPhysics(RagdollPhysics* physics) {
     if (physics == m->ragdollPhysics) return;
     for (auto& s : m->states)
-        if (s) m->releaseRagdoll(*s);
+        if (s) {
+            m->releaseRagdoll(*s);
+            s->ragdollFailed = false;   // the new physics may take what the old one refused
+        }
     m->ragdollPhysics = physics;
 }
 

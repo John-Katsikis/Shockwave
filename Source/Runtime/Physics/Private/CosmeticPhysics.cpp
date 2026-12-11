@@ -316,12 +316,16 @@ struct CosmeticPhysics::Impl {
     }
 };
 
+struct CosmeticMirrorAccess {
+    static CosmeticPhysics::Impl& of(CosmeticPhysics& cosmetic) { return *cosmetic.m; }
+};
+
 void cosmeticMirrorStatic(
     CosmeticPhysics& cosmetic, uint64_t key, const JPH::Shape* shape, JPH::Vec3 position, JPH::Quat rotation,
     float friction, float restitution) {
-    cosmetic.impl().mirror(key, shape, position, rotation, friction, restitution);
+    CosmeticMirrorAccess::of(cosmetic).mirror(key, shape, position, rotation, friction, restitution);
 }
-void cosmeticEndMirror(CosmeticPhysics& cosmetic) { cosmetic.impl().endMirror(); }
+void cosmeticEndMirror(CosmeticPhysics& cosmetic) { CosmeticMirrorAccess::of(cosmetic).endMirror(); }
 
 CosmeticPhysics::CosmeticPhysics(uint32_t budget) {
     if (budget == 0 || budget > kMaxBudget) throw std::invalid_argument("Cosmetic body budget must be 1..4096");

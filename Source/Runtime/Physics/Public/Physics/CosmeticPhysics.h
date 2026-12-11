@@ -129,9 +129,9 @@ public:
     uint32_t budget() const;
 
     struct Impl;
-    Impl& impl() { return *m; }   // PhysicsWorld's static mirror (Private/CosmeticPhysicsMirror.h)
 
 private:
+    friend struct CosmeticMirrorAccess;   // PhysicsWorld's static mirror (Private/CosmeticPhysicsMirror.h)
     std::unique_ptr<Impl> m;
 };
 

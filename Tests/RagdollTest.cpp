@@ -168,6 +168,9 @@ int main() {
             check(
                 failingLine("swragdoll 1\nmodel models/My Soldier.glb\nbody a sphere 0.1\n") == 2,
                 "a model path with a space fails instead of being cut short");
+            check(
+                failingLine("swragdoll 1\nmodel a.glb\nmodel b.glb\nbody a sphere 0.1\n") == 3,
+                "a second model line fails");
         }
         std::cout << "format: ok\n";
 
