@@ -513,23 +513,23 @@ void AnimationWorld::Impl::updateRagdolls(const std::vector<Entity>& animated) {
             if (!s.ragdoll && !s.ragdollFailed && ragdollPhysics && assets && !s.poseNow.empty()) {
                 std::string error;
                 auto data = loadRagdoll(assets->contentRoot() / component->ragdoll, &error);
-                // Only a ragdoll that can start takes a running one's place.
-                const bool usable = data && validateRagdoll(*data, s.model->data).empty();
-                if (usable && running >= kMaxActiveRagdolls) {   // the oldest stops, holding where it lies
-                    State* oldest = nullptr;
-                    for (auto& slot : states)
-                        if (slot && slot->ragdoll && (!oldest || slot->ragdoll->order < oldest->ragdoll->order))
-                            oldest = slot.get();
-                    if (oldest) {
-                        releaseRagdoll(*oldest);
-                        oldest->ragdollFailed = true;   // not started again until active goes off and on
-                        --running;
-                    }
-                }
                 auto run = std::make_unique<animation::RagdollRun>();
                 if (data && animation::activateRagdoll(
                                 *run, *ragdollPhysics, data, s.model->data, s.poseNow, s.posePrevious, s.worldNow,
                                 s.worldPrevious, s.lastDt, 0x80000000u | e.index)) {
+                    // Only a ragdoll that started takes a running one's place: the oldest
+                    // stops, holding where it lies.
+                    if (running >= kMaxActiveRagdolls) {
+                        State* oldest = nullptr;
+                        for (auto& slot : states)
+                            if (slot && slot->ragdoll && (!oldest || slot->ragdoll->order < oldest->ragdoll->order))
+                                oldest = slot.get();
+                        if (oldest) {
+                            releaseRagdoll(*oldest);
+                            oldest->ragdollFailed = true;   // not started again until active goes off and on
+                            --running;
+                        }
+                    }
                     run->order = ++ragdollOrder;
                     s.ragdoll = std::move(run);
                     ++running;

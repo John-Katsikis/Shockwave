@@ -300,10 +300,10 @@ struct PhysicsWorld::Impl {
         : world(w), assets(a), jobs(workers), listener(*this) {
         if (!config.maxBodies || !config.maxBodyPairs || !config.maxContactConstraints)
             throw std::invalid_argument("Physics capacity must be positive");
+        if (config.cosmeticBodies > 4096) throw std::invalid_argument("Cosmetic body budget must be 0..4096");
         system.Init(
             config.maxBodies, 0, config.maxBodyPairs, config.maxContactConstraints, layers, broadFilter, pairFilter);
         system.SetContactListener(&listener);
-        if (config.cosmeticBodies > 4096) throw std::invalid_argument("Cosmetic body budget must be 0..4096");
         if (config.cosmeticBodies) cosmetic = std::make_unique<CosmeticPhysics>(config.cosmeticBodies);
     }
     ~Impl() {

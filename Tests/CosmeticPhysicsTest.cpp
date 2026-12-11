@@ -233,6 +233,32 @@ int main() {
         }
         std::cout << "joints and motors: ok\n";
 
+        // ---- 8. A hinge motor reaches its target, whichever sign the quaternion has ----
+        {
+            World world;   // free fall: nothing but the motor turns the hinge
+            PhysicsWorld physics(world, jobs);
+            physics.synchronize();
+            CosmeticPhysics& c = *physics.cosmetic();
+            CosmeticBody top = cosmeticBox({0, 3, 0}, 0.1f, 0);
+            top.mass = 5;
+            top.group = 9;
+            CosmeticBody arm = cosmeticBox({0, 2.7f, 0}, 0.1f, 0);
+            arm.group = 9;
+            const CosmeticId a = c.add(top), b = c.add(arm);
+            const CosmeticJointId hinge = c.addHinge(a, b, {0, 2.85f, 0}, {0, 0, 1}, -90, 90);
+            check(hinge != 0, "a hinge is made");
+            const glm::quat target = glm::angleAxis(0.5f, glm::vec3(1, 0, 0));   // joint frame: x is the hinge
+            check(c.setJointTarget(hinge, -target, 500), "a hinge target given as -q is accepted");
+            for (int i = 0; i < 180; ++i) physics.step(1.0 / 60);
+            glm::quat reached;
+            check(c.jointRotation(hinge, reached), "the hinge's rotation reads back");
+            const float angle = 2.0f * std::atan2(reached.x, reached.w);
+            check(
+                std::abs(angle - 0.5f) < 0.05f,
+                "the hinge turns to 0.5 rad, not a turn away (" + std::to_string(angle) + " rad)");
+        }
+        std::cout << "hinge motor: ok\n";
+
         std::cout << "cosmetic physics checks passed\n";
         return 0;
     } catch (const std::exception& e) {

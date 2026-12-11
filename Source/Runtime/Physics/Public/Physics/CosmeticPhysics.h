@@ -19,9 +19,11 @@
 //     box.shape.halfExtents = {0.2f, 0.2f, 0.2f};
 //     box.position = hit.point;
 //     box.linearVelocity = direction * 4.0f;
-//     CosmeticId id = physics.cosmetic()->add(box);    // 0 when it couldn't be added
-//     glm::vec3 p; glm::quat q;
-//     if (physics.cosmetic()->pose(id, p, q)) ...       // false once it has gone
+//     if (CosmeticPhysics* cosmetic = physics.cosmetic()) {   // null when switched off
+//         CosmeticId id = cosmetic->add(box);              // 0 when it couldn't be added
+//         glm::vec3 p; glm::quat q;
+//         if (cosmetic->pose(id, p, q)) ...                // false once it has gone
+//     }
 //
 // Threading: main thread only, between steps.
 

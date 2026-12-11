@@ -428,7 +428,8 @@ bool CosmeticPhysics::jointAlive(CosmeticJointId joint) const { return m->joints
 bool CosmeticPhysics::setJointTarget(CosmeticJointId id, const glm::quat& relativeRotation, float strength) {
     Impl::Joint* joint = m->findJoint(id);
     if (!joint || !finite(relativeRotation) || !std::isfinite(strength) || strength < 0) return false;
-    const glm::quat target = glm::normalize(relativeRotation);
+    glm::quat target = glm::normalize(relativeRotation);
+    if (target.w < 0) target = -target;   // q and -q are one rotation: keep the angle within +-pi
     if (joint->hinge) {
         auto* hinge = static_cast<JPH::HingeConstraint*>(joint->constraint.GetPtr());
         hinge->GetMotorSettings().mSpringSettings = JPH::SpringSettings(JPH::ESpringMode::FrequencyAndDamping, 10, 1);
