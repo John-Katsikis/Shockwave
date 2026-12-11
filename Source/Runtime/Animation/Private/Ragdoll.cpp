@@ -50,7 +50,9 @@ bool parseRagdoll(const std::string& text, const std::string& shown, RagdollData
             continue;
         }
         if (key == "model") {
-            if (!(row >> out.model)) return fail(error, shown, number, "model needs a path");
+            std::string extra;
+            if (!(row >> out.model) || (row >> extra))
+                return fail(error, shown, number, "expected: model <path of the model> (one word, no spaces)");
             continue;
         }
         if (key != "body") return fail(error, shown, number, "unknown line \"" + key + "\"; expected model or body");

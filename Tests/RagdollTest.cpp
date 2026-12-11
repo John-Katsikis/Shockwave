@@ -68,12 +68,6 @@ body thigh_l capsule 0.07 0.15 mass 6 parent pelvis swing 50 twist 15
 body calf_l capsule 0.05 0.15 mass 4 parent thigh_l hinge 0 130
 )";
 
-bool parses(const std::string& text, int line = 0) {
-    RagdollData data;
-    Diagnostic error;
-    const bool ok = parseRagdoll(text, "test.swragdoll", data, error);
-    return ok || (line != 0 && error.line == line ? false : false);
-}
 int failingLine(const std::string& text) {
     RagdollData data;
     Diagnostic error;
@@ -171,7 +165,9 @@ int main() {
             check(failingLine("swragdoll 1\nbody a sphere 0.1\nbody a sphere 0.2\n") == 3, "a joint twice fails");
             check(failingLine("swragdoll 1\nbody a capsule 0.1\n") == 2, "a capsule without its half height fails");
             check(failingLine("swragdoll 1\nbody a sphere 0.1 swing 10\n") == 2, "swing without a parent fails");
-            (void)parses;
+            check(
+                failingLine("swragdoll 1\nmodel models/My Soldier.glb\nbody a sphere 0.1\n") == 2,
+                "a model path with a space fails instead of being cut short");
         }
         std::cout << "format: ok\n";
 

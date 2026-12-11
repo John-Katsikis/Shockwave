@@ -14,7 +14,10 @@ glm::quat rotationOf(const glm::mat4& m) {
     const glm::vec3 x(m[0]), y(m[1]), z(m[2]);
     const float lx = glm::length(x), ly = glm::length(y), lz = glm::length(z);
     if (lx < 1e-8f || ly < 1e-8f || lz < 1e-8f) return glm::quat(1, 0, 0, 0);
-    return glm::normalize(glm::quat_cast(glm::mat3(x / lx, y / ly, z / lz)));
+    // A mirrored joint (negative scale): take the reflection as a negative x scale, so the
+    // rest is a proper rotation.
+    const float flip = glm::dot(glm::cross(x, y), z) < 0 ? -1.0f : 1.0f;
+    return glm::normalize(glm::quat_cast(glm::mat3(flip * x / lx, y / ly, z / lz)));
 }
 
 glm::mat4 compose(const JointPose& p) {
@@ -26,7 +29,8 @@ glm::mat4 compose(const JointPose& p) {
 JointPose decompose(const glm::mat4& m, const JointPose& fallback) {
     const glm::vec3 scale(glm::length(glm::vec3(m[0])), glm::length(glm::vec3(m[1])), glm::length(glm::vec3(m[2])));
     if (!(scale.x > 1e-8f) || !(scale.y > 1e-8f) || !(scale.z > 1e-8f)) return fallback;
-    return {glm::vec3(m[3]), rotationOf(m), scale};
+    const bool mirrored = glm::dot(glm::cross(glm::vec3(m[0]), glm::vec3(m[1])), glm::vec3(m[2])) < 0;
+    return {glm::vec3(m[3]), rotationOf(m), mirrored ? scale * glm::vec3(-1, 1, 1) : scale};
 }
 
 int firstChild(const ModelData& model, int node) {

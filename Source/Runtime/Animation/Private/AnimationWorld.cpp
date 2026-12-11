@@ -513,7 +513,9 @@ void AnimationWorld::Impl::updateRagdolls(const std::vector<Entity>& animated) {
             if (!s.ragdoll && !s.ragdollFailed && ragdollPhysics && assets && !s.poseNow.empty()) {
                 std::string error;
                 auto data = loadRagdoll(assets->contentRoot() / component->ragdoll, &error);
-                if (running >= kMaxActiveRagdolls) {   // the oldest stops, holding where it lies
+                // Only a ragdoll that can start takes a running one's place.
+                const bool usable = data && validateRagdoll(*data, s.model->data).empty();
+                if (usable && running >= kMaxActiveRagdolls) {   // the oldest stops, holding where it lies
                     State* oldest = nullptr;
                     for (auto& slot : states)
                         if (slot && slot->ragdoll && (!oldest || slot->ragdoll->order < oldest->ragdoll->order))
