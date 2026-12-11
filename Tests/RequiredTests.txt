@@ -52,6 +52,7 @@ animation
 animation_graph
 animation_ik
 cosmetic_physics
+ragdoll
 graphics
 graphics_cli
 optimisation

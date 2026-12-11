@@ -21,6 +21,7 @@
 #include <GameFramework/SaveGame.h>
 #include <Multiplayer/NetworkWorld.h>
 #include <Physics/Physics.h>
+#include <Animation/Ragdoll.h>
 
 #include <filesystem>
 #include <memory>
@@ -138,6 +139,9 @@ private:
     void applySave(SaveRestore restore);
 
     GameInstance& m_instance;
+    // Ragdolls on the cosmetic physics (AN5); declared before the subsystems so it outlives
+    // the AnimationWorld that points at it.
+    std::unique_ptr<RagdollPhysics> m_ragdollPhysics;
     SubsystemCollection m_subsystems;
     GameContext m_context;
     std::unique_ptr<GameMode> m_mode;

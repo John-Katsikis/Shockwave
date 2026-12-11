@@ -1,10 +1,12 @@
 #include <Animation/AnimationWorld.h>
 
 #include "AnimationIK.h"
+#include "AnimationRagdoll.h"
 #include "GraphPlayer.h"
 #include "Rig.h"
 
 #include <Animation/AnimationGraph.h>
+#include <Animation/Ragdoll.h>
 
 #include <Assets/Assets.h>
 #include <Core/Jobs.h>
@@ -66,17 +68,29 @@ struct State {
     ozz::vector<ozz::math::SoaTransform> ikLocals;   // the pose IK and pose stages change
     std::vector<JointPose> stageLocals;   // ikLocals for pose stages, one per joint
     std::vector<glm::mat4> stageModels;
+    // Ragdoll (AN5)
+    bool hasRagdoll = false;   // an enabled Ragdoll component
+    bool holding = false;   // its active is on: the animation holds still
+    bool ragdollFailed = false;   // the physics refused it; tried again once active goes off and on
+    std::unique_ptr<animation::RagdollRun> ragdoll;   // its bodies, while they run
+    std::vector<glm::mat4> poseNow, posePrevious;   // final model-space poses of the last two frames
+    glm::mat4 worldNow{1.0f}, worldPrevious{1.0f};   // where the entity was for them
+    float lastDt = 0;
+    ozz::vector<ozz::math::SoaTransform> heldLocals;   // the last final pose, held while active
 };
 
 // A pose stage (AnimationWorld.h). The built-in IK has no function.
 struct PoseStage {
+    enum class BuiltIn { None, IK, Ragdoll };
     std::string name;
     int order = 0;
     AnimationPoseStage run;
     bool enabled = true;
-    bool builtIn() const { return !run; }
+    BuiltIn builtin = BuiltIn::None;
+    bool builtIn() const { return builtin != BuiltIn::None; }
 };
-constexpr std::string_view kIKStage = "ik";
+constexpr std::string_view kIKStage = "ik", kRagdollStage = "ragdoll";
+constexpr size_t kMaxActiveRagdolls = 16;
 
 // SoA locals to one JointPose per joint, and back (lanes past the last joint are kept).
 void toJoints(const ozz::vector<ozz::math::SoaTransform>& soa, std::vector<JointPose>& joints) {
@@ -194,7 +208,11 @@ struct AnimationWorld::Impl {
     JobSystem& jobs;
     std::vector<std::unique_ptr<State>> states;   // by entity index
     AnimationRaycast raycast;   // FootIK's rays; empty outside Play
-    std::vector<PoseStage> stages{PoseStage{std::string(kIKStage), 0, {}}};   // in the order they run
+    std::vector<PoseStage> stages{
+        PoseStage{std::string(kIKStage), 0, {}, true, PoseStage::BuiltIn::IK},
+        PoseStage{std::string(kRagdollStage), 100, {}, true, PoseStage::BuiltIn::Ragdoll}};   // in the order they run
+    RagdollPhysics* ragdollPhysics = nullptr;   // null outside Play
+    uint64_t ragdollOrder = 0;
     std::vector<State*> work;   // this update's
     AnimationStats stats;
 
@@ -220,7 +238,15 @@ struct AnimationWorld::Impl {
     // Finds the state of an entity with a playing graph, setting it up if need be.
     animation::GraphInstance* graphFor(Entity e);
     void animate(State& s, const Animator* animator, ModelPose& pose, float dt);
-    void runStages(State& s, const ozz::vector<ozz::math::SoaTransform>& blended, float dt);
+    // Returns the final locals.
+    const ozz::vector<ozz::math::SoaTransform>*
+    runStages(State& s, const ozz::vector<ozz::math::SoaTransform>& blended, float dt);
+    // Main thread: starts, reads and ends ragdolls before the parallel part of update().
+    void updateRagdolls(const std::vector<Entity>& animated);
+    void releaseRagdoll(State& s) {
+        if (s.ragdoll) animation::releaseRagdoll(*s.ragdoll, ragdollPhysics);
+        s.ragdoll.reset();
+    }
     PoseStage* stage(std::string_view name) {
         for (PoseStage& p : stages)
             if (p.name == name) return &p;
@@ -256,6 +282,7 @@ animation::GraphInstance* AnimationWorld::Impl::graphFor(Entity e) {
     State& s = stateFor(e);
     if (s.model != asset) {
         const Entity entity = s.entity;
+        releaseRagdoll(s);
         s = State{};
         s.entity = entity;
         s.model = asset;
@@ -270,7 +297,11 @@ AnimationWorld::AnimationWorld(World& world, const Assets* assets, JobSystem& jo
     : m(std::make_unique<Impl>(world, assets, jobs)) {}
 AnimationWorld::~AnimationWorld() = default;
 
-void AnimationWorld::restart() { m->states.clear(); }
+void AnimationWorld::restart() {
+    for (auto& s : m->states)
+        if (s) m->releaseRagdoll(*s);
+    m->states.clear();
+}
 
 void AnimationWorld::update(double dt) {
     SW_PROFILE_SCOPE("Animation");
@@ -287,6 +318,7 @@ void AnimationWorld::update(double dt) {
             State& s = m->stateFor(e);
             if (s.model != asset) {
                 const Entity entity = s.entity;
+                m->releaseRagdoll(s);
                 s = State{};
                 s.entity = entity;
                 s.model = asset;
@@ -322,6 +354,7 @@ void AnimationWorld::update(double dt) {
     }
     for (auto& s : m->states)
         if (s) s->events.clear();
+    m->updateRagdolls(animated);
     // On every core: advance, sample, blend and pose each Animator.
     const float step = std::isfinite(dt) ? static_cast<float>(dt) : 0.0f;
     m->jobs.parallelFor(m->work.size(), 4, [&](size_t begin, size_t end) {
@@ -332,6 +365,7 @@ void AnimationWorld::update(double dt) {
     });
     for (const State* s : m->work) {
         ++stats.animators;
+        if (s->ragdoll) ++stats.ragdolls;
         stats.joints += static_cast<uint32_t>(s->model->data.nodes.size());
         if (s->graphActive) {
             ++stats.graphs;
@@ -351,7 +385,10 @@ void AnimationWorld::Impl::animate(State& s, const Animator* animator, ModelPose
     const ModelData& model = s.model->data;
     const auto& skeleton = *s.rig->skeleton;
     const ozz::vector<ozz::math::SoaTransform>* result = nullptr;
-    if (s.graphActive) {
+    s.lastDt = dt;
+    if (s.holding && !s.heldLocals.empty()) {
+        result = &s.heldLocals;   // a ragdoll (or a held pose) instead of the animation
+    } else if (s.graphActive) {
         s.locals.resize(size_t(skeleton.num_soa_joints()));
         animation::evaluateGraph(*s.graph, dt, s.locals);
         result = &s.locals;
@@ -379,41 +416,27 @@ void AnimationWorld::Impl::animate(State& s, const Animator* animator, ModelPose
         for (size_t i = 0; i < pose.nodes.size(); ++i) pose.nodes[i] = model.nodes[i].world;
         return;
     }
-    runStages(s, *result, dt);
+    const ozz::vector<ozz::math::SoaTransform>* final = runStages(s, *result, dt);
     for (size_t i = 0; i < s.models.size(); ++i)
         for (int c = 0; c < 4; ++c) ozz::math::StorePtrU(s.models[i].cols[c], &pose.nodes[i][c][0]);
+    if (s.hasRagdoll) {   // what a ragdoll starts from, and holds
+        if (final != &s.heldLocals) s.heldLocals = *final;
+        s.posePrevious.swap(s.poseNow);
+        s.poseNow = pose.nodes;
+    }
 }
 
 // The pose stages, in order, on the blended pose; s.models is already its model space.
-void AnimationWorld::Impl::runStages(State& s, const ozz::vector<ozz::math::SoaTransform>& blended, float dt) {
+const ozz::vector<ozz::math::SoaTransform>*
+AnimationWorld::Impl::runStages(State& s, const ozz::vector<ozz::math::SoaTransform>& blended, float dt) {
     const ModelData& model = s.model->data;
     const auto& skeleton = *s.rig->skeleton;
     const size_t joints = s.models.size();
     bool owned = &blended == &s.ikLocals;   // s.ikLocals holds the pose so far
     bool jointsCurrent = false;   // s.stageLocals matches it
     bool ikRan = false;
-    for (const PoseStage& stage : stages) {
-        if (!stage.enabled) continue;
-        if (stage.builtIn()) {
-            if (!animation::hasIK(world, s.entity)) continue;
-            if (!owned) s.ikLocals = blended;
-            owned = true;
-            animation::applyIK(world, s.entity, model, skeleton, raycast, dt, s.ikLocals, s.models, s.ik);
-            jointsCurrent = false;
-            ikRan = true;
-            continue;
-        }
-        if (!jointsCurrent) {
-            s.stageLocals.resize(joints);
-            toJoints(owned ? s.ikLocals : blended, s.stageLocals);
-            jointsCurrent = true;
-        }
-        s.stageModels.resize(joints);
-        for (size_t i = 0; i < joints; ++i)
-            for (int c = 0; c < 4; ++c) ozz::math::StorePtrU(s.models[i].cols[c], &s.stageModels[i][c][0]);
-        AnimationPoseContext context{
-            world, s.entity, model, dt, s.stageLocals, s.stageModels, raycast ? &raycast : nullptr};
-        if (!stage.run(context)) continue;
+    // Writes stageLocals back as the pose and recomputes model space.
+    auto commit = [&] {
         if (!owned) s.ikLocals = blended;
         owned = true;
         fromJoints(s.stageLocals, s.ikLocals);
@@ -422,8 +445,101 @@ void AnimationWorld::Impl::runStages(State& s, const ozz::vector<ozz::math::SoaT
         toModel.input = ozz::make_span(s.ikLocals);
         toModel.output = ozz::make_span(s.models);
         toModel.Run();
+    };
+    auto joints_ = [&] {
+        if (jointsCurrent) return;
+        s.stageLocals.resize(joints);
+        toJoints(owned ? s.ikLocals : blended, s.stageLocals);
+        jointsCurrent = true;
+    };
+    for (const PoseStage& stage : stages) {
+        if (!stage.enabled) continue;
+        if (stage.builtin == PoseStage::BuiltIn::Ragdoll) {
+            if (!s.ragdoll) continue;
+            joints_();
+            if (animation::applyRagdoll(*s.ragdoll, model, s.stageLocals)) commit();
+            continue;
+        }
+        if (stage.builtin == PoseStage::BuiltIn::IK) {
+            if (s.holding || !animation::hasIK(world, s.entity)) continue;   // no IK on a ragdoll
+            if (!owned) s.ikLocals = blended;
+            owned = true;
+            animation::applyIK(world, s.entity, model, skeleton, raycast, dt, s.ikLocals, s.models, s.ik);
+            jointsCurrent = false;
+            ikRan = true;
+            continue;
+        }
+        joints_();
+        s.stageModels.resize(joints);
+        for (size_t i = 0; i < joints; ++i)
+            for (int c = 0; c < 4; ++c) ozz::math::StorePtrU(s.models[i].cols[c], &s.stageModels[i][c][0]);
+        AnimationPoseContext context{
+            world, s.entity, model, dt, s.stageLocals, s.stageModels, raycast ? &raycast : nullptr};
+        if (!stage.run(context)) continue;
+        commit();
     }
     if (!ikRan) s.ik.targets.clear();
+    return owned ? &s.ikLocals : &blended;
+}
+
+void AnimationWorld::Impl::updateRagdolls(const std::vector<Entity>& animated) {
+    std::vector<uint8_t> live;
+    for (Entity e : animated) {
+        if (e.index >= live.size()) live.resize(size_t(e.index) + 1, 0);
+        live[e.index] = 1;
+    }
+    // Ragdolls of entities that went, or stopped animating.
+    for (auto& slot : states)
+        if (slot && slot->ragdoll &&
+            (!world.alive(slot->entity) || slot->entity.index >= live.size() || !live[slot->entity.index]))
+            releaseRagdoll(*slot);
+    size_t running = 0;
+    for (auto& slot : states) running += slot && slot->ragdoll ? 1 : 0;
+    for (Entity e : animated) {
+        State& s = stateFor(e);
+        const Ragdoll* component = world.get<Ragdoll>(e);
+        s.hasRagdoll = component && component->enabled;
+        const glm::mat4 now = worldMatrix(world, e);
+        const bool wanted = s.hasRagdoll && component->active;
+        if (!wanted) {
+            if (s.ragdoll) {
+                releaseRagdoll(s);
+                --running;
+            }
+            s.holding = false;
+            s.ragdollFailed = false;
+        } else {
+            s.holding = true;
+            if (!s.ragdoll && !s.ragdollFailed && ragdollPhysics && assets && !s.poseNow.empty()) {
+                std::string error;
+                auto data = loadRagdoll(assets->contentRoot() / component->ragdoll, &error);
+                if (running >= kMaxActiveRagdolls) {   // the oldest stops, holding where it lies
+                    State* oldest = nullptr;
+                    for (auto& slot : states)
+                        if (slot && slot->ragdoll && (!oldest || slot->ragdoll->order < oldest->ragdoll->order))
+                            oldest = slot.get();
+                    if (oldest) {
+                        releaseRagdoll(*oldest);
+                        oldest->ragdollFailed = true;   // not started again until active goes off and on
+                        --running;
+                    }
+                }
+                auto run = std::make_unique<animation::RagdollRun>();
+                if (data && animation::activateRagdoll(
+                                *run, *ragdollPhysics, data, s.model->data, s.poseNow, s.posePrevious, s.worldNow,
+                                s.worldPrevious, s.lastDt, 0x80000000u | e.index)) {
+                    run->order = ++ragdollOrder;
+                    s.ragdoll = std::move(run);
+                    ++running;
+                } else {
+                    s.ragdollFailed = true;
+                }
+            }
+            if (s.ragdoll && ragdollPhysics) animation::readRagdoll(*s.ragdoll, *ragdollPhysics, now);
+        }
+        s.worldPrevious = s.worldNow;
+        s.worldNow = now;
+    }
 }
 
 const ozz::vector<ozz::math::SoaTransform>*
@@ -612,6 +728,40 @@ float AnimationWorld::stateTime(Entity e) const {
 
 void AnimationWorld::setRaycast(AnimationRaycast raycast) { m->raycast = std::move(raycast); }
 
+void AnimationWorld::setRagdollPhysics(RagdollPhysics* physics) {
+    if (physics == m->ragdollPhysics) return;
+    for (auto& s : m->states)
+        if (s) m->releaseRagdoll(*s);
+    m->ragdollPhysics = physics;
+}
+
+void AnimationWorld::forgetRagdolls() {
+    for (auto& s : m->states)
+        if (s && s->ragdoll) {
+            animation::releaseRagdoll(*s->ragdoll, nullptr);
+            s->ragdoll.reset();
+            s->ragdollFailed = false;
+        }
+}
+
+bool AnimationWorld::addRagdollImpulse(Entity e, std::string_view joint, const glm::vec3& impulse) {
+    State* s = m->find(e);
+    if (!s || !s->ragdoll || !m->ragdollPhysics) return false;
+    for (const RagdollBodyHandle& body : s->ragdoll->bodies)
+        if (body.joint == joint) {
+            glm::vec3 position;
+            glm::quat rotation;
+            return m->ragdollPhysics->pose(body.body, position, rotation) &&
+                   m->ragdollPhysics->addImpulse(body.body, impulse, position);
+        }
+    return false;
+}
+
+std::vector<RagdollBodyHandle> AnimationWorld::ragdollBodies(Entity e) const {
+    const State* s = m->find(e);
+    return s && s->ragdoll ? s->ragdoll->bodies : std::vector<RagdollBodyHandle>{};
+}
+
 bool AnimationWorld::addPoseStage(std::string name, AnimationPoseStage stage, int order) {
     if (name.empty() || !stage) return false;
     if (PoseStage* existing = m->stage(name)) {
@@ -621,7 +771,7 @@ bool AnimationWorld::addPoseStage(std::string name, AnimationPoseStage stage, in
     // After every stage of the same or a lower order: equal orders run in the order added.
     const auto at =
         std::find_if(m->stages.begin(), m->stages.end(), [&](const PoseStage& p) { return p.order > order; });
-    m->stages.insert(at, PoseStage{std::move(name), order, std::move(stage)});
+    m->stages.insert(at, PoseStage{std::move(name), order, std::move(stage), true, PoseStage::BuiltIn::None});
     return true;
 }
 

@@ -365,6 +365,12 @@ shockwave_warnings(cosmetic_physics_test)
 add_test(NAME cosmetic_physics COMMAND cosmetic_physics_test)
 set_tests_properties(cosmetic_physics PROPERTIES TIMEOUT 60 LABELS unit)
 
+add_executable(ragdoll_test RagdollTest.cpp)
+target_link_libraries(ragdoll_test PRIVATE Shockwave::GameFramework)
+shockwave_warnings(ragdoll_test)
+add_test(NAME ragdoll COMMAND ragdoll_test)
+set_tests_properties(ragdoll PROPERTIES TIMEOUT 60 LABELS unit)
+
 add_executable(input_test InputTest.cpp)
 target_link_libraries(input_test PRIVATE Shockwave::Input)
 shockwave_warnings(input_test)

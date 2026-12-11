@@ -1,3 +1,4 @@
+#include <GameFramework/CosmeticRagdollPhysics.h>
 #include <GameFramework/PlaySession.h>
 
 #include <Animation/AnimationGraph.h>
@@ -216,6 +217,13 @@ void PlaySession::start() {
             normal = hit->normal;
             return true;
         });
+        // Ragdolls on the cosmetic physics, looked up per call for the same reason.
+        if (!m_ragdollPhysics)
+            m_ragdollPhysics = std::make_unique<CosmeticRagdollPhysics>([this]() -> CosmeticPhysics* {
+                PhysicsWorld* world = physics();
+                return world ? world->cosmetic() : nullptr;
+            });
+        animation()->setRagdollPhysics(m_ragdollPhysics.get());
         SaveGames& saves = m_subsystems.add<SaveGames>(
             world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : m_assets, m_saveFolder,
             m_saveScene);
@@ -444,6 +452,7 @@ void PlaySession::applySave(SaveRestore restore) {
     World& world = m_context.world;
     m_subsystems.replace<PhysicsWorld>(
         world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : m_assets, physicsConfig());
+    if (AnimationWorld* animation = this->animation()) animation->forgetRagdolls();   // their bodies went with it
     physics()->synchronize();
     circuits()->setPhysics(physics());
     audio()->synchronize();

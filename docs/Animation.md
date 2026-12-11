@@ -359,8 +359,9 @@ animation.addPoseStage("neural", [&](AnimationPoseContext& pose) {
 });
 ```
 
-- Stages run lowest `order` first (the third argument, 0 by default; `"ik"` is at 0),
-  then in the order they were added. Give a stage order 10 to run after the IK.
+- Stages run lowest `order` first (the third argument, 0 by default; `"ik"` is at 0 and
+  `"ragdoll"` at 100), then in the order they were added. Give a stage order 10 to run
+  after the IK and before a ragdoll takes over.
 - A stage runs on job workers, for many characters at once: it must be safe to call from
   several threads, and may read the World but not change it.
 - `pose.dt` is the frame time (0 in the editor's still view) and `pose.raycast` the Play
@@ -370,6 +371,68 @@ animation.addPoseStage("neural", [&](AnimationPoseContext& pose) {
   not removed. Change stages from the main thread, outside `update`.
 - Poses never go over the network: every peer runs the same stages on its own copy.
 - With no stages of your own, nothing changes and nothing extra is spent.
+
+## Ragdolls
+
+A **Ragdoll** component lets a character go limp and fall as physics bodies, for a death
+or a big hit. It names a `.swragdoll` file in Content:
+
+```text
+swragdoll 1
+model models/Soldier.glb
+body pelvis capsule 0.12 0.10 mass 12
+body spine_02 capsule 0.14 0.12 mass 16 parent pelvis swing 25 twist 20
+body head sphere 0.11 mass 5 parent spine_02 swing 40 twist 30
+body thigh_l capsule 0.07 0.20 mass 8 parent pelvis swing 60 twist 20
+body calf_l capsule 0.06 0.19 mass 4 parent thigh_l hinge 0 130
+```
+
+- One `body` line per joint (the model's node name): a shape (`capsule radius
+  half_height`, `sphere radius` or `box hx hy hz`, metres) and a `mass` in kg (1 by
+  default). A capsule lies along the bone, from the joint to its first child.
+- `parent` names a body on an earlier line. The joint between them is a cone (`swing`,
+  degrees, and `twist` about the bone, 0..180) or a knee or elbow (`hinge min max`,
+  degrees). A body with a parent and neither is a cone with the defaults.
+- Joints without a body (fingers, say) keep their last animated pose under their parent.
+
+| Field | Default | What it does |
+|---|---|---|
+| `ragdoll` | | The `.swragdoll` file. |
+| `active` | off | On: the bodies take over the listed joints. Off: the animation comes back. |
+| `enabled` | on | Off: the component does nothing, active or not. |
+
+When `active` turns on, the bodies start where the joints are, moving as the animation
+was (so a running character keeps running forward as it falls). The animation holds
+where it was and the IK stops. Turning `active` off removes the bodies and the animation
+carries on from the held pose.
+
+From game code, `game.animation()` gives:
+
+```cpp
+animation.addRagdollImpulse(e, "head", {0, 0, 40});   // a shot's hit on a running ragdoll
+for (const RagdollBodyHandle& body : animation.ragdollBodies(e)) { /* joint, body id */ }
+```
+
+- Ragdolls are **cosmetic**. They run on the cosmetic physics (see
+  [Physics](Physics.md#cosmetic-physics-debris-and-ragdolls)), never move the entity or
+  its collider, and never go over the network: each machine runs its own, and two
+  machines may see a body land differently. Gameplay must not read where a ragdoll is.
+- The bodies fall against the level's static colliders, not against moving gameplay
+  bodies or each other's characters.
+- Up to 16 ragdolls run at once; the oldest one stops (holding its pose) for a new one.
+  The project's `cosmetic_bodies` budget (256 by default, 0 turns cosmetic physics off)
+  caps the bodies: with no room, the character just holds its pose.
+- The ragdoll is a pose stage called `"ragdoll"`. `setPoseStageEnabled("ragdoll", false)`
+  keeps the bodies running but stops them posing the character, so your own stage can
+  read `ragdollBodies` and pose it, a learned controller's for example.
+- The animation module never calls a physics engine itself: it asks a `RagdollPhysics`
+  (`Animation/Ragdoll.h`). The Play session gives it one backed by the cosmetic physics;
+  `animation.setRagdollPhysics(&mine)` swaps in your own, such as a simulator for
+  training a controller.
+- The editor's Inspector shows the file's problems and, during Play, how many bodies the
+  ragdoll runs with. `player --check` reports a missing file, a line that doesn't parse,
+  a `model` that isn't the entity's, and joints the model lacks. `player --animations
+  --scene <file.swscene>` lists each Ragdoll too.
 
 ## Check animations for mistakes
 
@@ -456,6 +519,8 @@ The editor's Stats window shows the same numbers under Animation.
 - LookAt turns the head alone, not the spine. IK has no per-bone joint limits beyond
   keeping a knee or elbow bending its own way.
 - Picking in the editor and the outline use the model's rest pose, not the current one.
+- A ragdoll doesn't blend back into the animation; turning `active` off snaps back.
+  Ragdolls don't collide with dynamic gameplay bodies or other ragdolls.
 
 ## How it works
 
