@@ -424,8 +424,8 @@ CosmeticJointId CosmeticPhysics::addHinge(
     settings.mPoint1 = settings.mPoint2 = JPH::RVec3(vec(worldAnchor));
     settings.mHingeAxis1 = settings.mHingeAxis2 = vec(hinge);
     settings.mNormalAxis1 = settings.mNormalAxis2 = vec(normal);
-    settings.mLimitsMin = glm::radians(std::max(minDegrees, -179.0f));
-    settings.mLimitsMax = glm::radians(std::min(maxDegrees, 179.0f));
+    settings.mLimitsMin = glm::radians(std::clamp(minDegrees, -179.0f, 179.0f));
+    settings.mLimitsMax = glm::radians(std::clamp(maxDegrees, -179.0f, 179.0f));
     return m->addJoint(parent, child, settings, true);
 }
 

@@ -3,6 +3,7 @@
 #include <Animation/Ragdoll.h>
 
 #include <Animation/Animation.h>
+#include <Animation/AnimationGraph.h>
 
 #include <Assets/Assets.h>
 #include <Engine/Components.h>
@@ -185,6 +186,13 @@ std::vector<AnimationProblem> validateRagdollComponent(const World& world, Entit
     const ModelRenderer* renderer = world.get<ModelRenderer>(e);
     if (!renderer) {
         problems.push_back({"Ragdoll needs a ModelRenderer on the same entity: its bodies pose that model"});
+        return problems;
+    }
+    const AnimationGraph* graph = world.get<AnimationGraph>(e);
+    if (!world.has<Animator>(e) && !(graph && graph->enabled && !graph->graph.empty())) {
+        problems.push_back(
+            {"Ragdoll needs an Animator or an enabled AnimationGraph on the same entity: it takes over from "
+             "the animation, and without one it never starts"});
         return problems;
     }
     if (component->ragdoll.empty()) {

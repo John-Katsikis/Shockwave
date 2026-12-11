@@ -265,6 +265,11 @@ int main() {
             check(
                 !validateRagdollComponent(scene.world, scene.character, scene.assets).empty(),
                 "a missing file is reported");
+            scene.world.remove<Animator>(scene.character);
+            const auto unanimated = validateRagdollComponent(scene.world, scene.character, scene.assets);
+            check(
+                !unanimated.empty() && unanimated[0].message.find("Animator") != std::string::npos,
+                "a Ragdoll without an Animator or graph is reported");
         }
         std::cout << "disabled: ok\n";
 

@@ -394,6 +394,8 @@ body calf_l capsule 0.06 0.19 mass 4 parent thigh_l hinge 0 130
   degrees, and `twist` about the bone, 0..180) or a knee or elbow (`hinge min max`,
   degrees). A body with a parent and neither is a cone with the defaults.
 - Joints without a body (fingers, say) keep their last animated pose under their parent.
+- The entity needs an Animator or an enabled AnimationGraph: the ragdoll takes over from
+  the animation, so `player --check` reports a Ragdoll without one.
 
 | Field | Default | What it does |
 |---|---|---|
