@@ -139,6 +139,7 @@ void Editor::drawViewport() {
             drawAudioIcons(pos, size);
         }
         drawSkeletons(pos, size);
+        drawIKTargets(pos, size);
 
         // View cube in the top-right corner: click a face to snap the camera to that axis.
         glm::mat4 view = m_camera.view();
@@ -292,6 +293,8 @@ void Editor::drawViewportToolbar() {
         ImGui::SetItemTooltip("Play the scene's Animators in the viewport without starting the game");
         ImGui::MenuItem("Skeletons", nullptr, &m_showSkeletons);
         ImGui::SetItemTooltip("Draw the joints of the selected animated models");
+        ImGui::MenuItem("IK targets", nullptr, &m_showIKTargets);
+        ImGui::SetItemTooltip("Draw where the selected models' FootIK, HandIK and LookAt reach for");
         if (ImGui::MenuItem("Stats", nullptr, &m_prefs.showStats)) m_prefsDirty = true;
         ImGui::SeparatorText("Editor camera");
         ImGui::SetNextItemWidth(160.0f * dpi);

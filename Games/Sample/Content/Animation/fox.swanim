@@ -1,0 +1,31 @@
+swanim 1
+# The fox's animation graph (docs/Animation.md, "Animation graphs"). Drag speed in the
+# Inspector's AnimationGraph section with Preview on, or set it from game code with
+# game.animation().setFloat(fox, "speed", metresPerSecond).
+model models/Fox.glb
+
+param speed float 0          # metres per second
+param alert trigger          # look around once more
+
+state Idle clip "Survey" loop
+state Move blend speed       # walk and run kept in step by phase
+  point 0.8 "Walk"
+  point 4 "Run"
+state Look clip "Survey" once
+
+start Idle
+
+transition Idle Move when speed > 0.1 blend 0.25
+transition Move Idle when speed <= 0.1 blend 0.3
+transition Idle Look when alert blend 0.15
+transition Look Idle at_end blend 0.2
+transition Look Move when speed > 0.1 blend 0.2
+
+# A layer (AN2): the head and neck look around while the legs walk. Drag head_look from
+# 0 to 1; at 0 the layer isn't sampled at all.
+param head_look float 0
+mask Head from "b_Neck_04"
+
+layer Look mask Head weight head_look
+  state Survey clip "Survey" loop
+  start Survey

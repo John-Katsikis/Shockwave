@@ -2,7 +2,11 @@
 
 #include "ArenaSimulation.h"
 
+#include <Animation/AnimationGraph.h>
+#include <Animation/AnimationWorld.h>
+#include <Engine/PhysicsComponents.h>
 #include <Engine/Systems.h>
+#include <GameFramework/CharacterAnimation.h>
 #include <Shockwave/Game.h>
 
 #include <glm/gtc/quaternion.hpp>
@@ -83,7 +87,8 @@ void ArenaPresentation::tick(GameContext& game, float dt, bool finished) {
     }
 }
 
-void ArenaPresentation::shot(GameContext& game, glm::vec3 origin, glm::vec3 end, bool local) {
+void ArenaPresentation::shot(GameContext& game, glm::vec3 origin, glm::vec3 end, bool local, Entity shooter) {
+    if (shooter.valid()) m_fired.push_back(shooter);
     const size_t slot = m_nextTracer++ % m_tracers.size();
     if (auto* t = game.world.get<Transform>(m_tracers[slot])) {
         const auto delta = end - origin;
@@ -109,6 +114,11 @@ void ArenaPresentation::showBodies(World& world, Entity localPawn, bool fromStat
         if (!ArenaSim::isPawn(f) || f.player) return;
         const bool visible = pawn != localPawn && (!fromState || f.health > 0);
         const glm::vec4& colour = kTeamColour[std::clamp(f.team, 0, 1)];
+        if (auto* body = world.get<ModelRenderer>(pawn); body && (fromState || pawn == localPawn))
+            body->visible = visible;
+        world.each<const Parent, ModelRenderer>([&](Entity, const Parent& p, ModelRenderer& model) {
+            if (p.entity == pawn && (fromState || pawn == localPawn)) model.visible = visible;
+        });
         world.each<const Parent, MeshRenderer>([&](Entity part, const Parent& p, MeshRenderer& mesh) {
             if (p.entity != pawn) return;
             if (fromState || pawn == localPawn) mesh.visible = visible;
@@ -118,8 +128,44 @@ void ArenaPresentation::showBodies(World& world, Entity localPawn, bool fromStat
     });
 }
 
+void ArenaPresentation::animateBodies(GameContext& game, double frameDt) {
+    AnimationWorld* animation = game.subsystems.find<AnimationWorld>();
+    const float dt = float(frameDt);
+    const float alpha = game.engine ? float(game.engine->interpolationAlpha()) : 1.0f;
+    std::vector<uint32_t> present;
+    game.world.each<const ArenaFighter, const AnimationGraph>(
+        [&](Entity pawn, const ArenaFighter& f, const AnimationGraph& graph) {
+            if (!ArenaSim::isPawn(f) || !graph.enabled) return;
+            present.push_back(pawn.index);
+            const glm::vec3 feet = presentedTransform(game.world, pawn, alpha).position;
+            const auto* weapon = game.world.get<ArenaWeapon>(pawn);
+            const bool reloading = weapon && weapon->reloadTicks > 0;
+            auto [it, fresh] = m_seen.try_emplace(pawn.index, Seen{pawn, feet, reloading});
+            Seen& seen = it->second;
+            if (seen.entity != pawn) {   // the slot went to another entity
+                seen = Seen{pawn, feet, reloading};
+                fresh = true;
+            }
+            CharacterAnimationInput in;
+            if (!fresh && dt > 0) in.velocity = (feet - seen.feet) / dt;
+            in.yaw = f.yaw;
+            in.pitch = f.pitch;
+            in.alive = f.health > 0;
+            in.grounded = std::abs(in.velocity.y) < 1.0f;
+            in.firing = std::find(m_fired.begin(), m_fired.end(), pawn) != m_fired.end();
+            in.reloading = reloading && !seen.reloading;
+            seen.feet = feet;
+            seen.reloading = reloading;
+            if (animation && dt > 0) driveCharacterGraph(*animation, pawn, in);
+        });
+    m_fired.clear();
+    for (auto it = m_seen.begin(); it != m_seen.end();)
+        it = std::find(present.begin(), present.end(), it->first) == present.end() ? m_seen.erase(it) : std::next(it);
+}
+
 void ArenaPresentation::frame(
     GameContext& game, double frameDt, Entity pawn, float yaw, float pitch, bool active, const ArenaHud& hud) {
+    animateBodies(game, frameDt);
     if (active) {
         const float dt = float(std::clamp(frameDt, 0.0, 0.1));
         m_recoil = std::max(0.0f, m_recoil - dt * 8);

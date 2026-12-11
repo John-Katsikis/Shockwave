@@ -184,6 +184,13 @@ void addProjectFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--graph"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::Animations;
+        s.tool.animationGraph = a.next();
+
+        return {};
+    });
+
     add(flags, {"--node-schema"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
         s.tool.mode = Tool::Mode::NodeSchema;
         s.tool.schemaOut = a.next();

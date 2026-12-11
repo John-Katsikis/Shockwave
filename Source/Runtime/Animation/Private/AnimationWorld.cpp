@@ -1,6 +1,10 @@
 #include <Animation/AnimationWorld.h>
 
+#include "AnimationIK.h"
+#include "GraphPlayer.h"
 #include "Rig.h"
+
+#include <Animation/AnimationGraph.h>
 
 #include <Assets/Assets.h>
 #include <Core/Jobs.h>
@@ -49,7 +53,90 @@ struct State {
     bool finished = false;
     ozz::vector<ozz::math::SoaTransform> locals, previousLocals, blended;
     ozz::vector<ozz::math::Float4x4> models;
+    // An AnimationGraph's player, when the entity has one that's on and loaded; it then
+    // poses the model instead of the Animator.
+    std::unique_ptr<animation::GraphInstance> graph;
+    bool graphActive = false;
+    std::string graphError;   // why the AnimationGraph's file didn't load
+    std::vector<AnimationEvent> events;   // crossed in the last update
+    glm::vec3 rootTranslation{0.0f};   // root motion not yet consumed, model space
+    float rootYaw = 0;
+    bool rootFresh = false;   // an update ran since the last consumeRootMotion
+    animation::IKState ik;
+    ozz::vector<ozz::math::SoaTransform> ikLocals;   // the pose IK and pose stages change
+    std::vector<JointPose> stageLocals;   // ikLocals for pose stages, one per joint
+    std::vector<glm::mat4> stageModels;
 };
+
+// A pose stage (AnimationWorld.h). The built-in IK has no function.
+struct PoseStage {
+    std::string name;
+    int order = 0;
+    AnimationPoseStage run;
+    bool enabled = true;
+    bool builtIn() const { return !run; }
+};
+constexpr std::string_view kIKStage = "ik";
+
+// SoA locals to one JointPose per joint, and back (lanes past the last joint are kept).
+void toJoints(const ozz::vector<ozz::math::SoaTransform>& soa, std::vector<JointPose>& joints) {
+    for (size_t j = 0; j < joints.size(); ++j) {
+        const ozz::math::SoaTransform& t = soa[j / 4];
+        float v[10][4];
+        ozz::math::StorePtrU(t.translation.x, v[0]);
+        ozz::math::StorePtrU(t.translation.y, v[1]);
+        ozz::math::StorePtrU(t.translation.z, v[2]);
+        ozz::math::StorePtrU(t.rotation.x, v[3]);
+        ozz::math::StorePtrU(t.rotation.y, v[4]);
+        ozz::math::StorePtrU(t.rotation.z, v[5]);
+        ozz::math::StorePtrU(t.rotation.w, v[6]);
+        ozz::math::StorePtrU(t.scale.x, v[7]);
+        ozz::math::StorePtrU(t.scale.y, v[8]);
+        ozz::math::StorePtrU(t.scale.z, v[9]);
+        const size_t l = j % 4;
+        joints[j].translation = {v[0][l], v[1][l], v[2][l]};
+        joints[j].rotation = glm::quat(v[6][l], v[3][l], v[4][l], v[5][l]);
+        joints[j].scale = {v[7][l], v[8][l], v[9][l]};
+    }
+}
+void fromJoints(const std::vector<JointPose>& joints, ozz::vector<ozz::math::SoaTransform>& soa) {
+    for (size_t base = 0; base < joints.size(); base += 4) {
+        ozz::math::SoaTransform& t = soa[base / 4];
+        float v[10][4];
+        ozz::math::StorePtrU(t.translation.x, v[0]);
+        ozz::math::StorePtrU(t.translation.y, v[1]);
+        ozz::math::StorePtrU(t.translation.z, v[2]);
+        ozz::math::StorePtrU(t.rotation.x, v[3]);
+        ozz::math::StorePtrU(t.rotation.y, v[4]);
+        ozz::math::StorePtrU(t.rotation.z, v[5]);
+        ozz::math::StorePtrU(t.rotation.w, v[6]);
+        ozz::math::StorePtrU(t.scale.x, v[7]);
+        ozz::math::StorePtrU(t.scale.y, v[8]);
+        ozz::math::StorePtrU(t.scale.z, v[9]);
+        for (size_t l = 0; l < 4 && base + l < joints.size(); ++l) {
+            const JointPose& p = joints[base + l];
+            const glm::quat q = glm::normalize(p.rotation);
+            const float values[10] = {p.translation.x, p.translation.y, p.translation.z, q.x, q.y, q.z, q.w,
+                                      p.scale.x,       p.scale.y,       p.scale.z};
+            for (int c = 0; c < 10; ++c) v[c][l] = values[c];
+        }
+        t.translation.x = ozz::math::simd_float4::LoadPtrU(v[0]);
+        t.translation.y = ozz::math::simd_float4::LoadPtrU(v[1]);
+        t.translation.z = ozz::math::simd_float4::LoadPtrU(v[2]);
+        t.rotation.x = ozz::math::simd_float4::LoadPtrU(v[3]);
+        t.rotation.y = ozz::math::simd_float4::LoadPtrU(v[4]);
+        t.rotation.z = ozz::math::simd_float4::LoadPtrU(v[5]);
+        t.rotation.w = ozz::math::simd_float4::LoadPtrU(v[6]);
+        t.scale.x = ozz::math::simd_float4::LoadPtrU(v[7]);
+        t.scale.y = ozz::math::simd_float4::LoadPtrU(v[8]);
+        t.scale.z = ozz::math::simd_float4::LoadPtrU(v[9]);
+    }
+}
+
+const Animator& defaultAnimator() {
+    static const Animator animator;
+    return animator;
+}
 
 int clipIndex(const ModelData& model, const std::string& name) {
     if (name.empty()) return model.animations.empty() ? -1 : 0;
@@ -106,6 +193,8 @@ struct AnimationWorld::Impl {
     const Assets* assets;
     JobSystem& jobs;
     std::vector<std::unique_ptr<State>> states;   // by entity index
+    AnimationRaycast raycast;   // FootIK's rays; empty outside Play
+    std::vector<PoseStage> stages{PoseStage{std::string(kIKStage), 0, {}}};   // in the order they run
     std::vector<State*> work;   // this update's
     AnimationStats stats;
 
@@ -126,8 +215,56 @@ struct AnimationWorld::Impl {
         return *slot;
     }
 
-    void animate(State& s, const Animator& animator, ModelPose& pose, float dt);
+    // Binds or rebinds the entity's graph player to its AnimationGraph's file. Main thread.
+    void syncGraph(State& s);
+    // Finds the state of an entity with a playing graph, setting it up if need be.
+    animation::GraphInstance* graphFor(Entity e);
+    void animate(State& s, const Animator* animator, ModelPose& pose, float dt);
+    void runStages(State& s, const ozz::vector<ozz::math::SoaTransform>& blended, float dt);
+    PoseStage* stage(std::string_view name) {
+        for (PoseStage& p : stages)
+            if (p.name == name) return &p;
+        return nullptr;
+    }
+    const ozz::vector<ozz::math::SoaTransform>* playAnimator(State& s, const Animator& animator, float dt);
 };
+
+void AnimationWorld::Impl::syncGraph(State& s) {
+    s.graphActive = false;
+    const AnimationGraph* component = world.get<AnimationGraph>(s.entity);
+    if (!component || !component->enabled || component->graph.empty() || !assets || !s.rig || !s.rig->skeleton) {
+        s.graph.reset();
+        return;
+    }
+    auto graph = loadAnimationGraph(assets->contentRoot() / component->graph, &s.graphError);
+    if (!graph) {
+        s.graph.reset();
+        return;
+    }
+    if (!s.graph || s.graph->graph != graph || s.graph->rig != s.rig) {
+        if (!s.graph) s.graph = std::make_unique<animation::GraphInstance>();
+        animation::bindGraph(*s.graph, graph, s.rig, s.model);
+    }
+    s.graphActive = true;
+}
+
+animation::GraphInstance* AnimationWorld::Impl::graphFor(Entity e) {
+    if (!assets || !world.alive(e) || !world.has<AnimationGraph>(e)) return nullptr;
+    const ModelRenderer* renderer = world.get<ModelRenderer>(e);
+    if (!renderer) return nullptr;
+    auto asset = assets->model(renderer->model);
+    State& s = stateFor(e);
+    if (s.model != asset) {
+        const Entity entity = s.entity;
+        s = State{};
+        s.entity = entity;
+        s.model = asset;
+        s.rig = animation::rigFor(asset);
+    }
+    if (!asset) return nullptr;
+    syncGraph(s);
+    return s.graphActive ? s.graph.get() : nullptr;
+}
 
 AnimationWorld::AnimationWorld(World& world, const Assets* assets, JobSystem& jobs)
     : m(std::make_unique<Impl>(world, assets, jobs)) {}
@@ -145,7 +282,7 @@ void AnimationWorld::update(double dt) {
     // happen here, before the parallel part.
     std::vector<Entity> animated;
     if (m->assets) {
-        world.each<const Animator, const ModelRenderer>([&](Entity e, const Animator&, const ModelRenderer& renderer) {
+        auto take = [&](Entity e, const ModelRenderer& renderer) {
             auto asset = m->assets->model(renderer.model);
             State& s = m->stateFor(e);
             if (s.model != asset) {
@@ -156,8 +293,16 @@ void AnimationWorld::update(double dt) {
                 s.rig = animation::rigFor(asset);
             }
             if (!asset || !s.rig || !s.rig->skeleton) return;
+            m->syncGraph(s);
             animated.push_back(e);
-        });
+        };
+        world.each<const Animator, const ModelRenderer>(
+            [&](Entity e, const Animator&, const ModelRenderer& renderer) { take(e, renderer); });
+        // An enabled AnimationGraph animates without an Animator too.
+        world.each<const AnimationGraph, const ModelRenderer>(
+            [&](Entity e, const AnimationGraph& graph, const ModelRenderer& renderer) {
+                if (!world.has<Animator>(e) && graph.enabled && !graph.graph.empty()) take(e, renderer);
+            });
     }
     // Poses of entities that stopped animating go, so they show their rest pose again.
     if (const Pool<ModelPose>* poses = world.pool<ModelPose>()) {
@@ -175,25 +320,114 @@ void AnimationWorld::update(double dt) {
         if (!world.has<ModelPose>(e)) world.add<ModelPose>(e);
         m->work.push_back(&m->stateFor(e));
     }
+    for (auto& s : m->states)
+        if (s) s->events.clear();
     // On every core: advance, sample, blend and pose each Animator.
     const float step = std::isfinite(dt) ? static_cast<float>(dt) : 0.0f;
     m->jobs.parallelFor(m->work.size(), 4, [&](size_t begin, size_t end) {
         for (size_t i = begin; i < end; ++i) {
             State& s = *m->work[i];
-            m->animate(s, *world.get<Animator>(s.entity), *world.get<ModelPose>(s.entity), step);
+            m->animate(s, world.get<Animator>(s.entity), *world.get<ModelPose>(s.entity), step);
         }
     });
     for (const State* s : m->work) {
         ++stats.animators;
         stats.joints += static_cast<uint32_t>(s->model->data.nodes.size());
-        if (s->fade < 1) ++stats.blending;
+        if (s->graphActive) {
+            ++stats.graphs;
+            if (s->graph->layers[0].fade < 1) ++stats.blending;
+            stats.sampled += s->graph->sampled;
+        } else {
+            if (s->fade < 1) ++stats.blending;
+            stats.sampled += s->fade < 1 ? 2 : 1;
+        }
     }
     stats.rigs = animation::rigCount();
     stats.updateMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
     m->stats = stats;
 }
 
-void AnimationWorld::Impl::animate(State& s, const Animator& animator, ModelPose& pose, float dt) {
+void AnimationWorld::Impl::animate(State& s, const Animator* animator, ModelPose& pose, float dt) {
+    const ModelData& model = s.model->data;
+    const auto& skeleton = *s.rig->skeleton;
+    const ozz::vector<ozz::math::SoaTransform>* result = nullptr;
+    if (s.graphActive) {
+        s.locals.resize(size_t(skeleton.num_soa_joints()));
+        animation::evaluateGraph(*s.graph, dt, s.locals);
+        result = &s.locals;
+        const animation::GraphInstance& g = *s.graph;
+        for (const int i : g.fired) s.events.push_back(g.graph->events[size_t(i)]);
+        if (g.rootJoint >= 0 && dt > 0) {
+            // Into model space through the root's parent, as the model places it at rest.
+            const int parent = model.nodes[size_t(g.rootJoint)].parent;
+            const glm::mat3 toModel = parent >= 0 ? glm::mat3(model.nodes[size_t(parent)].world) : glm::mat3(1.0f);
+            s.rootTranslation += toModel * g.rootDelta.t;
+            s.rootYaw += g.rootDelta.yaw;
+            s.rootFresh = true;
+        }
+    } else {
+        result = playAnimator(s, animator ? *animator : defaultAnimator(), dt);
+    }
+    s.models.resize(size_t(skeleton.num_joints()));
+    ozz::animation::LocalToModelJob toModel;
+    toModel.skeleton = &skeleton;
+    toModel.input = ozz::make_span(*result);
+    toModel.output = ozz::make_span(s.models);
+    pose.model = s.model;
+    pose.nodes.resize(s.models.size());
+    if (!toModel.Run()) {
+        for (size_t i = 0; i < pose.nodes.size(); ++i) pose.nodes[i] = model.nodes[i].world;
+        return;
+    }
+    runStages(s, *result, dt);
+    for (size_t i = 0; i < s.models.size(); ++i)
+        for (int c = 0; c < 4; ++c) ozz::math::StorePtrU(s.models[i].cols[c], &pose.nodes[i][c][0]);
+}
+
+// The pose stages, in order, on the blended pose; s.models is already its model space.
+void AnimationWorld::Impl::runStages(State& s, const ozz::vector<ozz::math::SoaTransform>& blended, float dt) {
+    const ModelData& model = s.model->data;
+    const auto& skeleton = *s.rig->skeleton;
+    const size_t joints = s.models.size();
+    bool owned = &blended == &s.ikLocals;   // s.ikLocals holds the pose so far
+    bool jointsCurrent = false;   // s.stageLocals matches it
+    bool ikRan = false;
+    for (const PoseStage& stage : stages) {
+        if (!stage.enabled) continue;
+        if (stage.builtIn()) {
+            if (!animation::hasIK(world, s.entity)) continue;
+            if (!owned) s.ikLocals = blended;
+            owned = true;
+            animation::applyIK(world, s.entity, model, skeleton, raycast, dt, s.ikLocals, s.models, s.ik);
+            jointsCurrent = false;
+            ikRan = true;
+            continue;
+        }
+        if (!jointsCurrent) {
+            s.stageLocals.resize(joints);
+            toJoints(owned ? s.ikLocals : blended, s.stageLocals);
+            jointsCurrent = true;
+        }
+        s.stageModels.resize(joints);
+        for (size_t i = 0; i < joints; ++i)
+            for (int c = 0; c < 4; ++c) ozz::math::StorePtrU(s.models[i].cols[c], &s.stageModels[i][c][0]);
+        AnimationPoseContext context{
+            world, s.entity, model, dt, s.stageLocals, s.stageModels, raycast ? &raycast : nullptr};
+        if (!stage.run(context)) continue;
+        if (!owned) s.ikLocals = blended;
+        owned = true;
+        fromJoints(s.stageLocals, s.ikLocals);
+        ozz::animation::LocalToModelJob toModel;
+        toModel.skeleton = &skeleton;
+        toModel.input = ozz::make_span(s.ikLocals);
+        toModel.output = ozz::make_span(s.models);
+        toModel.Run();
+    }
+    if (!ikRan) s.ik.targets.clear();
+}
+
+const ozz::vector<ozz::math::SoaTransform>*
+AnimationWorld::Impl::playAnimator(State& s, const Animator& animator, float dt) {
     const ModelData& model = s.model->data;
     const bool editing = dt == 0.0f;   // the editor's still view: no fades, show time as set
     if (!s.started) {
@@ -253,19 +487,7 @@ void AnimationWorld::Impl::animate(State& s, const Animator& animator, ModelPose
         blend.output = ozz::make_span(s.blended);
         if (blend.Run()) result = &s.blended;
     }
-    s.models.resize(size_t(skeleton.num_joints()));
-    ozz::animation::LocalToModelJob toModel;
-    toModel.skeleton = &skeleton;
-    toModel.input = ozz::make_span(*result);
-    toModel.output = ozz::make_span(s.models);
-    pose.model = s.model;
-    pose.nodes.resize(s.models.size());
-    if (!toModel.Run()) {
-        for (size_t i = 0; i < pose.nodes.size(); ++i) pose.nodes[i] = model.nodes[i].world;
-        return;
-    }
-    for (size_t i = 0; i < s.models.size(); ++i)
-        for (int c = 0; c < 4; ++c) ozz::math::StorePtrU(s.models[i].cols[c], &pose.nodes[i][c][0]);
+    return result;
 }
 
 // ---- Game code ----
@@ -334,6 +556,145 @@ bool AnimationWorld::jointTransform(Entity entity, std::string_view joint, glm::
         return true;
     }
     return false;
+}
+
+// ---- Graphs ----
+
+namespace {
+int paramOf(const animation::GraphInstance* graph, std::string_view name, GraphParamType type) {
+    if (!graph) return -1;
+    const int i = graph->graph->param(name);
+    return i >= 0 && graph->graph->params[size_t(i)].type == type ? i : -1;
+}
+}   // namespace
+
+bool AnimationWorld::setFloat(Entity e, std::string_view param, float value) {
+    auto* graph = m->graphFor(e);
+    const int i = paramOf(graph, param, GraphParamType::Float);
+    if (i < 0 || !std::isfinite(value)) return false;
+    graph->values[size_t(i)] = value;
+    return true;
+}
+
+bool AnimationWorld::setBool(Entity e, std::string_view param, bool value) {
+    auto* graph = m->graphFor(e);
+    const int i = paramOf(graph, param, GraphParamType::Bool);
+    if (i < 0) return false;
+    graph->values[size_t(i)] = value ? 1.0f : 0.0f;
+    return true;
+}
+
+bool AnimationWorld::trigger(Entity e, std::string_view param) {
+    auto* graph = m->graphFor(e);
+    const int i = paramOf(graph, param, GraphParamType::Trigger);
+    if (i < 0) return false;
+    graph->values[size_t(i)] = 1.0f;
+    return true;
+}
+
+float AnimationWorld::param(Entity e, std::string_view name) const {
+    const State* s = m->find(e);
+    if (!s || !s->graphActive) return 0.0f;
+    const int i = s->graph->graph->param(name);
+    return i >= 0 ? s->graph->values[size_t(i)] : 0.0f;
+}
+
+std::string AnimationWorld::state(Entity e) const {
+    const State* s = m->find(e);
+    if (!s || !s->graphActive) return {};
+    return s->graph->graph->states[size_t(s->graph->layers[0].state)].name;
+}
+
+float AnimationWorld::stateTime(Entity e) const {
+    const State* s = m->find(e);
+    return s && s->graphActive ? s->graph->layers[0].stateTime : 0.0f;
+}
+
+void AnimationWorld::setRaycast(AnimationRaycast raycast) { m->raycast = std::move(raycast); }
+
+bool AnimationWorld::addPoseStage(std::string name, AnimationPoseStage stage, int order) {
+    if (name.empty() || !stage) return false;
+    if (PoseStage* existing = m->stage(name)) {
+        if (existing->builtIn()) return false;
+        std::erase_if(m->stages, [&](const PoseStage& p) { return p.name == name; });
+    }
+    // After every stage of the same or a lower order: equal orders run in the order added.
+    const auto at =
+        std::find_if(m->stages.begin(), m->stages.end(), [&](const PoseStage& p) { return p.order > order; });
+    m->stages.insert(at, PoseStage{std::move(name), order, std::move(stage)});
+    return true;
+}
+
+bool AnimationWorld::removePoseStage(std::string_view name) {
+    const PoseStage* stage = m->stage(name);
+    if (!stage || stage->builtIn()) return false;
+    std::erase_if(m->stages, [&](const PoseStage& p) { return p.name == name; });
+    return true;
+}
+
+bool AnimationWorld::setPoseStageEnabled(std::string_view name, bool enabled) {
+    PoseStage* stage = m->stage(name);
+    if (!stage) return false;
+    stage->enabled = enabled;
+    return true;
+}
+
+std::vector<AnimationPoseStageInfo> AnimationWorld::poseStages() const {
+    std::vector<AnimationPoseStageInfo> out;
+    for (const PoseStage& p : m->stages) out.push_back({p.name, p.order, p.enabled, p.builtIn()});
+    return out;
+}
+
+std::vector<glm::vec3> AnimationWorld::ikTargets(Entity e) const {
+    const State* s = m->find(e);
+    return s ? s->ik.targets : std::vector<glm::vec3>{};
+}
+
+std::span<const AnimationEvent> AnimationWorld::events(Entity e) const {
+    const State* s = m->find(e);
+    if (!s) return {};
+    return s->events;
+}
+
+bool AnimationWorld::consumeRootMotion(Entity e, glm::vec3& translation, float& yawRadians) {
+    State* s = m->find(e);
+    if (!s || !s->rootFresh || !m->world.alive(e)) return false;
+    translation = glm::mat3(worldMatrix(m->world, e)) * s->rootTranslation;
+    yawRadians = s->rootYaw;
+    s->rootTranslation = glm::vec3(0.0f);
+    s->rootYaw = 0;
+    s->rootFresh = false;
+    return true;
+}
+
+std::string AnimationWorld::layerState(Entity e, size_t layer) const {
+    const State* s = m->find(e);
+    if (!s || !s->graphActive || layer >= s->graph->layers.size()) return {};
+    const auto& l = s->graph->layers[layer];
+    return (*l.states)[size_t(l.state)].name;
+}
+
+float AnimationWorld::layerWeight(Entity e, size_t layer) const {
+    const State* s = m->find(e);
+    if (!s || !s->graphActive || layer >= s->graph->layers.size()) return 0.0f;
+    return animation::layerWeight(*s->graph, layer);
+}
+
+bool AnimationWorld::setLayerWeight(Entity e, size_t layer, float weight) {
+    auto* graph = m->graphFor(e);
+    if (!graph || layer == 0 || layer >= graph->weightOverride.size() || std::isnan(weight)) return false;
+    graph->weightOverride[layer] = weight < 0 ? -1.0f : std::min(weight, 1.0f);
+    return true;
+}
+
+std::shared_ptr<const AnimationGraphData> AnimationWorld::graph(Entity e) const {
+    const State* s = m->find(e);
+    return s && s->graphActive ? s->graph->graph : nullptr;
+}
+
+std::string AnimationWorld::graphError(Entity e) const {
+    const State* s = m->find(e);
+    return s && !s->graphActive ? s->graphError : std::string{};
 }
 
 AnimationStats AnimationWorld::stats() const { return m->stats; }

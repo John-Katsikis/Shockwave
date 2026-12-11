@@ -85,6 +85,52 @@ end
 | `time` | number; range 0 to 3600 | `0` |
 | `blend_time` | number; range 0 to 10 | `0.2` |
 
+#### AnimationGraph
+
+| Field | Value | Default |
+|---|---|---|
+| `graph` | quoted text | `""` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+| `apply_root_motion` | 1 or 0 (true/false also accepted) | `0` |
+
+#### FootIK
+
+| Field | Value | Default |
+|---|---|---|
+| `left_foot` | quoted text | `""` |
+| `left_knee` | quoted text | `""` |
+| `left_hip` | quoted text | `""` |
+| `right_foot` | quoted text | `""` |
+| `right_knee` | quoted text | `""` |
+| `right_hip` | quoted text | `""` |
+| `pelvis` | quoted text | `""` |
+| `ray_up` | number; range 0 to 5 | `0.5` |
+| `ray_down` | number; range 0 to 5 | `0.6` |
+| `max_pelvis_drop` | number; range 0 to 2 | `0.35` |
+| `smoothing` | number; range 0 to 100 | `12` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
+#### HandIK
+
+| Field | Value | Default |
+|---|---|---|
+| `hand` | quoted text | `""` |
+| `elbow` | quoted text | `""` |
+| `shoulder` | quoted text | `""` |
+| `target` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `weight` | number; range 0 to 1 | `1` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
+#### LookAt
+
+| Field | Value | Default |
+|---|---|---|
+| `head` | quoted text | `""` |
+| `target` | x y z | `0 0 0` |
+| `weight` | number; range 0 to 1 | `1` |
+| `max_angle` | number; range 0 to 180 | `70` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
 ### Audio
 
 #### AudioSource

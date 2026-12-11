@@ -8,6 +8,18 @@ Besides these, every circuit variable has two nodes: `Get.<variable>` (output `v
 
 "Changes" says what a node may do. Presentation nodes are safe in every circuit; authority nodes change gameplay and only run where the circuit has authority (the host, or offline); network requests ask the host, which still decides. A circuit whose `Circuit` component runs it as LocalOwner may use presentation nodes and network requests, one run as Presentation only presentation nodes.
 
+## Animation
+
+### Animation.OnEvent
+
+An animation graph's clip passed one of its event lines (a footstep, say). Entity circuits hear their own entity's; the game circuit hears every entity's.
+
+- Event: AnimationEvent (entity and game circuits)
+- Changes: authority
+- Exec out: `then`
+- Out `entity` Entity
+- Out `name` String
+
 ## Audio
 
 ### Audio.PlaySound
@@ -86,6 +98,109 @@ Queue a named command for a target. accepted means queued, not completed.
 - Out `accepted` Bool
 
 ## Component
+
+### Component.AnimationGraph.Add
+
+Gives the entity a AnimationGraph with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AnimationGraph.Get
+
+Every field of the entity's AnimationGraph; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `graph` String
+- Out `enabled` Bool
+- Out `apply_root_motion` Bool
+
+### Component.AnimationGraph.Get.apply_root_motion
+
+The entity's AnimationGraph apply_root_motion.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `apply_root_motion` Bool
+
+### Component.AnimationGraph.Get.enabled
+
+The entity's AnimationGraph enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.AnimationGraph.Get.graph
+
+The entity's AnimationGraph graph.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `graph` String
+
+### Component.AnimationGraph.Has
+
+The entity has a AnimationGraph.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.AnimationGraph.Remove
+
+Takes the AnimationGraph off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AnimationGraph.Set
+
+Sets the fields given (connected or written) of the entity's AnimationGraph; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `graph` String
+- In `enabled` Bool
+- In `apply_root_motion` Bool
+
+### Component.AnimationGraph.Set.apply_root_motion
+
+Sets the entity's AnimationGraph apply_root_motion.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `apply_root_motion` Bool, required
+
+### Component.AnimationGraph.Set.enabled
+
+Sets the entity's AnimationGraph enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.AnimationGraph.Set.graph
+
+Sets the entity's AnimationGraph graph.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `graph` String, required
 
 ### Component.Animator.Add
 
@@ -2987,6 +3102,452 @@ Sets the entity's Foliage visible.
 - In `target` Entity, default self
 - In `visible` Bool, required
 
+### Component.FootIK.Add
+
+Gives the entity a FootIK with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.FootIK.Get
+
+Every field of the entity's FootIK; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `left_foot` String
+- Out `left_knee` String
+- Out `left_hip` String
+- Out `right_foot` String
+- Out `right_knee` String
+- Out `right_hip` String
+- Out `pelvis` String
+- Out `ray_up` Float
+- Out `ray_down` Float
+- Out `max_pelvis_drop` Float
+- Out `smoothing` Float
+- Out `enabled` Bool
+
+### Component.FootIK.Get.enabled
+
+The entity's FootIK enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.FootIK.Get.left_foot
+
+The entity's FootIK left_foot.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `left_foot` String
+
+### Component.FootIK.Get.left_hip
+
+The entity's FootIK left_hip.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `left_hip` String
+
+### Component.FootIK.Get.left_knee
+
+The entity's FootIK left_knee.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `left_knee` String
+
+### Component.FootIK.Get.max_pelvis_drop
+
+The entity's FootIK max_pelvis_drop.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `max_pelvis_drop` Float
+
+### Component.FootIK.Get.pelvis
+
+The entity's FootIK pelvis.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `pelvis` String
+
+### Component.FootIK.Get.ray_down
+
+The entity's FootIK ray_down.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `ray_down` Float
+
+### Component.FootIK.Get.ray_up
+
+The entity's FootIK ray_up.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `ray_up` Float
+
+### Component.FootIK.Get.right_foot
+
+The entity's FootIK right_foot.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `right_foot` String
+
+### Component.FootIK.Get.right_hip
+
+The entity's FootIK right_hip.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `right_hip` String
+
+### Component.FootIK.Get.right_knee
+
+The entity's FootIK right_knee.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `right_knee` String
+
+### Component.FootIK.Get.smoothing
+
+The entity's FootIK smoothing.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `smoothing` Float
+
+### Component.FootIK.Has
+
+The entity has a FootIK.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.FootIK.Remove
+
+Takes the FootIK off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.FootIK.Set
+
+Sets the fields given (connected or written) of the entity's FootIK; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `left_foot` String
+- In `left_knee` String
+- In `left_hip` String
+- In `right_foot` String
+- In `right_knee` String
+- In `right_hip` String
+- In `pelvis` String
+- In `ray_up` Float
+- In `ray_down` Float
+- In `max_pelvis_drop` Float
+- In `smoothing` Float
+- In `enabled` Bool
+
+### Component.FootIK.Set.enabled
+
+Sets the entity's FootIK enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.FootIK.Set.left_foot
+
+Sets the entity's FootIK left_foot.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `left_foot` String, required
+
+### Component.FootIK.Set.left_hip
+
+Sets the entity's FootIK left_hip.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `left_hip` String, required
+
+### Component.FootIK.Set.left_knee
+
+Sets the entity's FootIK left_knee.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `left_knee` String, required
+
+### Component.FootIK.Set.max_pelvis_drop
+
+Sets the entity's FootIK max_pelvis_drop.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `max_pelvis_drop` Float, required
+
+### Component.FootIK.Set.pelvis
+
+Sets the entity's FootIK pelvis.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `pelvis` String, required
+
+### Component.FootIK.Set.ray_down
+
+Sets the entity's FootIK ray_down.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `ray_down` Float, required
+
+### Component.FootIK.Set.ray_up
+
+Sets the entity's FootIK ray_up.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `ray_up` Float, required
+
+### Component.FootIK.Set.right_foot
+
+Sets the entity's FootIK right_foot.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `right_foot` String, required
+
+### Component.FootIK.Set.right_hip
+
+Sets the entity's FootIK right_hip.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `right_hip` String, required
+
+### Component.FootIK.Set.right_knee
+
+Sets the entity's FootIK right_knee.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `right_knee` String, required
+
+### Component.FootIK.Set.smoothing
+
+Sets the entity's FootIK smoothing.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `smoothing` Float, required
+
+### Component.HandIK.Add
+
+Gives the entity a HandIK with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.HandIK.Get
+
+Every field of the entity's HandIK; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `hand` String
+- Out `elbow` String
+- Out `shoulder` String
+- Out `target` Entity
+- Out `weight` Float
+- Out `enabled` Bool
+
+### Component.HandIK.Get.elbow
+
+The entity's HandIK elbow.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `elbow` String
+
+### Component.HandIK.Get.enabled
+
+The entity's HandIK enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.HandIK.Get.hand
+
+The entity's HandIK hand.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `hand` String
+
+### Component.HandIK.Get.shoulder
+
+The entity's HandIK shoulder.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `shoulder` String
+
+### Component.HandIK.Get.target
+
+The entity's HandIK target.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `target` Entity
+
+### Component.HandIK.Get.weight
+
+The entity's HandIK weight.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `weight` Float
+
+### Component.HandIK.Has
+
+The entity has a HandIK.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.HandIK.Remove
+
+Takes the HandIK off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.HandIK.Set
+
+Sets the fields given (connected or written) of the entity's HandIK; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `hand` String
+- In `elbow` String
+- In `shoulder` String
+- In `target` Entity
+- In `weight` Float
+- In `enabled` Bool
+
+### Component.HandIK.Set.elbow
+
+Sets the entity's HandIK elbow.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `elbow` String, required
+
+### Component.HandIK.Set.enabled
+
+Sets the entity's HandIK enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.HandIK.Set.hand
+
+Sets the entity's HandIK hand.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `hand` String, required
+
+### Component.HandIK.Set.shoulder
+
+Sets the entity's HandIK shoulder.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `shoulder` String, required
+
+### Component.HandIK.Set.target
+
+Sets the entity's HandIK target.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `target` Entity, required
+
+### Component.HandIK.Set.weight
+
+Sets the entity's HandIK weight.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `weight` Float, required
+
 ### Component.LevelExit.Add
 
 Gives the entity a LevelExit with default values, if it has none.
@@ -3455,6 +4016,149 @@ Sets the entity's Light type.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `type` Int, options 0=Directional; 1=Point; 2=Spot, required
+
+### Component.LookAt.Add
+
+Gives the entity a LookAt with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.LookAt.Get
+
+Every field of the entity's LookAt; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `head` String
+- Out `target` Vec3
+- Out `weight` Float
+- Out `max_angle` Float
+- Out `enabled` Bool
+
+### Component.LookAt.Get.enabled
+
+The entity's LookAt enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.LookAt.Get.head
+
+The entity's LookAt head.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `head` String
+
+### Component.LookAt.Get.max_angle
+
+The entity's LookAt max_angle.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `max_angle` Float
+
+### Component.LookAt.Get.target
+
+The entity's LookAt target.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `target` Vec3
+
+### Component.LookAt.Get.weight
+
+The entity's LookAt weight.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `weight` Float
+
+### Component.LookAt.Has
+
+The entity has a LookAt.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.LookAt.Remove
+
+Takes the LookAt off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.LookAt.Set
+
+Sets the fields given (connected or written) of the entity's LookAt; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `head` String
+- In `target` Vec3
+- In `weight` Float
+- In `max_angle` Float
+- In `enabled` Bool
+
+### Component.LookAt.Set.enabled
+
+Sets the entity's LookAt enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.LookAt.Set.head
+
+Sets the entity's LookAt head.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `head` String, required
+
+### Component.LookAt.Set.max_angle
+
+Sets the entity's LookAt max_angle.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `max_angle` Float, required
+
+### Component.LookAt.Set.target
+
+Sets the entity's LookAt target.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `target` Vec3, required
+
+### Component.LookAt.Set.weight
+
+Sets the entity's LookAt weight.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `weight` Float, required
 
 ### Component.MeshRenderer.Add
 

@@ -2,10 +2,13 @@
 
 #include <Engine/Components.h>
 
+#include <ozz/animation/offline/additive_animation_builder.h>
 #include <ozz/animation/offline/animation_builder.h>
 #include <ozz/animation/offline/raw_animation.h>
 #include <ozz/animation/offline/raw_skeleton.h>
 #include <ozz/animation/offline/skeleton_builder.h>
+#include <ozz/base/maths/transform.h>
+#include <ozz/base/span.h>
 
 #include <algorithm>
 #include <chrono>
@@ -91,8 +94,7 @@ void copyKeys(ozz::vector<Raw>& out, const std::vector<Key>& keys, float duratio
     }
 }
 
-ozz::unique_ptr<ozz::animation::Animation> buildClip(
-    const ModelData& model, const ModelAnimation& clip, const std::vector<Transform>& rest, std::string& error) {
+offline::RawAnimation rawClip(const ModelData& model, const ModelAnimation& clip, const std::vector<Transform>& rest) {
     offline::RawAnimation raw;
     raw.name = clip.name.c_str();
     raw.duration = std::max(clip.duration, 1e-3f);
@@ -113,6 +115,12 @@ ozz::unique_ptr<ozz::animation::Animation> buildClip(
         if (track.rotations.empty()) track.rotations.push_back({0.0f, quaternion(glm::normalize(rest[i].rotation))});
         if (track.scales.empty()) track.scales.push_back({0.0f, float3(rest[i].scale)});
     }
+    return raw;
+}
+
+ozz::unique_ptr<ozz::animation::Animation>
+buildClip(const ModelData& model, const ModelAnimation& clip, const std::vector<Transform>& rest, std::string& error) {
+    const offline::RawAnimation raw = rawClip(model, clip, rest);
     auto built = offline::AnimationBuilder()(raw);
     if (!built) error = "ozz-animation couldn't build clip '" + clip.name + "'";
     return built;
@@ -159,6 +167,31 @@ std::shared_ptr<const Rig> rigFor(const std::shared_ptr<const ModelAsset>& model
     auto& entry = c.rigs[model.get()];
     if (!entry.second) entry = {model, rig};
     return entry.second;
+}
+
+std::shared_ptr<const ozz::animation::Animation>
+additiveClip(const Rig& rig, const ModelData& model, int clip, int reference) {
+    if (clip < 0 || reference < 0 || size_t(clip) >= model.animations.size() ||
+        size_t(reference) >= model.animations.size())
+        return nullptr;
+    std::lock_guard lock(rig.additiveMutex);
+    auto& slot = rig.additive[{clip, reference}];
+    if (slot) return slot;
+    const auto rest = restPose(model);
+    const offline::RawAnimation input = rawClip(model, model.animations[size_t(clip)], rest);
+    const offline::RawAnimation base = rawClip(model, model.animations[size_t(reference)], rest);
+    std::vector<ozz::math::Transform> pose(base.tracks.size());
+    for (size_t i = 0; i < base.tracks.size(); ++i) {
+        pose[i].translation = base.tracks[i].translations.front().value;
+        pose[i].rotation = base.tracks[i].rotations.front().value;
+        pose[i].scale = base.tracks[i].scales.front().value;
+    }
+    offline::RawAnimation delta;
+    if (!offline::AdditiveAnimationBuilder()(input, ozz::make_span(pose), &delta)) return nullptr;
+    auto built = offline::AnimationBuilder()(delta);
+    if (!built) return nullptr;
+    slot = std::shared_ptr<const ozz::animation::Animation>(built.release(), ozz::Deleter<ozz::animation::Animation>());
+    return slot;
 }
 
 uint32_t rigCount() {

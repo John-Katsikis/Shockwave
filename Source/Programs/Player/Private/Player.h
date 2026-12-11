@@ -78,6 +78,7 @@ struct Tool {
     std::string circuitBreakpoint;
     std::string circuit;   // --circuit file --dump: a .swcircuit, inside Content or a path to one
     std::vector<std::string> animationModels;   // --animations: models inside Content; empty: all
+    std::string animationGraph;   // --animations --graph <Content path>: describe and check a .swanim
     // Save games (docs/SaveGames.md).
     bool listSaves = false;   // --saves, with --json for a file
     std::string load;   // --load: a slot name or a .swsave file, loaded as Play starts
@@ -474,6 +475,9 @@ private:
     // --animations and --check for skeletal animation (PlayerAnimation.cpp).
     int listAnimations();
     void checkAnimators(shockwave::World& world, const std::string& scene, std::vector<std::string>& problems);
+    void checkAnimationGraphFiles(std::vector<std::string>& problems);
+    int listSceneIK();
+    int describeAnimationGraph();
     // --check for game UI: a scene's UIDocuments, then every .rml in Content.
     void checkUIDocuments(
         shockwave::World& world, const std::string& scene, std::vector<std::string>& problems,

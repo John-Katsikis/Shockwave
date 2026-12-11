@@ -85,6 +85,52 @@ end
 | `time` | number; range 0 to 3600 | `0` |
 | `blend_time` | number; range 0 to 10 | `0.2` |
 
+#### AnimationGraph
+
+| Field | Value | Default |
+|---|---|---|
+| `graph` | quoted text | `""` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+| `apply_root_motion` | 1 or 0 (true/false also accepted) | `0` |
+
+#### FootIK
+
+| Field | Value | Default |
+|---|---|---|
+| `left_foot` | quoted text | `""` |
+| `left_knee` | quoted text | `""` |
+| `left_hip` | quoted text | `""` |
+| `right_foot` | quoted text | `""` |
+| `right_knee` | quoted text | `""` |
+| `right_hip` | quoted text | `""` |
+| `pelvis` | quoted text | `""` |
+| `ray_up` | number; range 0 to 5 | `0.5` |
+| `ray_down` | number; range 0 to 5 | `0.6` |
+| `max_pelvis_drop` | number; range 0 to 2 | `0.35` |
+| `smoothing` | number; range 0 to 100 | `12` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
+#### HandIK
+
+| Field | Value | Default |
+|---|---|---|
+| `hand` | quoted text | `""` |
+| `elbow` | quoted text | `""` |
+| `shoulder` | quoted text | `""` |
+| `target` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `weight` | number; range 0 to 1 | `1` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
+#### LookAt
+
+| Field | Value | Default |
+|---|---|---|
+| `head` | quoted text | `""` |
+| `target` | x y z | `0 0 0` |
+| `weight` | number; range 0 to 1 | `1` |
+| `max_angle` | number; range 0 to 180 | `70` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
 ### Arena
 
 #### ArenaRules
@@ -137,6 +183,7 @@ end
 | `occlusion` | 1 or 0 (true/false also accepted) | `0` |
 | `occlusion_radius` | number; range 0 to 10 | `0.5` |
 | `transmission` | number; range 0 to 1 | `0.1` |
+| `category` | one of: Effects, Music, UI, Voice (or its number, counting from 0) | `Effects` |
 
 #### AudioListener
 
@@ -363,7 +410,7 @@ No fields; the component's presence is what matters.
 
 | Field | Value | Default |
 |---|---|---|
-| `shape` | one of: Box, Sphere, Capsule, "Convex model", "Triangle model" (or its number, counting from 0) | `Box` |
+| `shape` | one of: Box, Sphere, Capsule, "Convex model", "Triangle model", Terrain (or its number, counting from 0) | `Box` |
 | `half_extents` | x y z; range 0.001 to 10000 | `0.5 0.5 0.5` |
 | `radius` | number; range 0.001 to 10000 | `0.5` |
 | `half_height` | number; range 0.001 to 10000 | `0.5` |
@@ -527,6 +574,21 @@ No fields; the component's presence is what matters.
 | `blend_distance` | number; range 0 to 1000 | `1` |
 | `weight` | number; range 0 to 1 | `1` |
 
+#### Terrain
+
+| Field | Value | Default |
+|---|---|---|
+| `asset` | quoted text | `""` |
+| `visible` | 1 or 0 (true/false also accepted) | `1` |
+| `cast_shadows` | 1 or 0 (true/false also accepted) | `1` |
+
+#### Foliage
+
+| Field | Value | Default |
+|---|---|---|
+| `asset` | quoted text | `""` |
+| `visible` | 1 or 0 (true/false also accepted) | `1` |
+
 ### UI
 
 #### UIDocument
@@ -556,6 +618,7 @@ Names a scene can use, built-in and from this project's asset folder.
 - `checker`
 - `panel`
 - `grid`
+- `water-ripples`
 
 ### Models (ModelRenderer.model, Collider convex/triangle shapes)
 
@@ -563,7 +626,7 @@ None.
 
 ### Materials (MeshRenderer.material, ModelRenderer.materials)
 
-None.
+- `water`
 
 ### Audio clips (AudioSource.clip)
 

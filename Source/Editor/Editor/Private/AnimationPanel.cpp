@@ -5,6 +5,7 @@
 #include "Editor.h"
 
 #include <Animation/Animation.h>
+#include <Animation/AnimationGraph.h>
 #include <Animation/AnimationWorld.h>
 #include <Engine/Hierarchy.h>
 #include <Engine/Pose.h>
@@ -112,6 +113,122 @@ void Editor::drawAnimatorNotes(Entity e) {
         "%zu nodes, %zu skinned mesh%s (up to %zu joints each), %zu clips", asset->data.nodes.size(), skinned,
         skinned == 1 ? "" : "es", bones, clips.size());
     ImGui::PopStyleColor();
+}
+
+// Under an AnimationGraph (AN1): its problems, its states with the current one lit, and a
+// control per parameter. Parameters go to the AnimationWorld that's posing the viewport:
+// the game's during Play, otherwise the editor's (with Preview on, the graph plays).
+void Editor::drawAnimationGraphNotes(Entity e) {
+    for (const auto& problem : shockwave::validateAnimationGraphComponent(m_world, e, engine().assets())) {
+        const auto& theme = gui::currentTheme();
+        ImGui::PushStyleColor(ImGuiCol_Text, gui::semanticColor(problem.warning ? theme.warning : theme.error));
+        ImGui::TextWrapped("%s", problem.message.c_str());
+        ImGui::PopStyleColor();
+    }
+    shockwave::AnimationWorld* animation = playing() ? session()->animation() : m_animation.get();
+    if (!animation) return;
+    const auto graph = animation->graph(e);
+    if (!graph) {
+        const auto* component = m_world.get<shockwave::AnimationGraph>(e);
+        if (component && component->enabled && !component->graph.empty())
+            ImGui::TextDisabled("Not playing yet: it starts with the next frame.");
+        return;
+    }
+    const std::string current = animation->state(e);
+    ImGui::SeparatorText("States");
+    for (const auto& state : graph->states) {
+        const bool lit = state.name == current;
+        if (lit) ImGui::PushStyleColor(ImGuiCol_Text, gui::semanticColor(gui::currentTheme().accent));
+        ImGui::Text(
+            "%s %s  %s", lit ? ">" : " ", state.name.c_str(),
+            state.blendParam >= 0 ? ("blend on " + graph->params[size_t(state.blendParam)].name).c_str()
+                                  : ("\"" + state.clip + "\"" + (state.loop ? " loop" : " once")).c_str());
+        if (lit) ImGui::PopStyleColor();
+    }
+    if (!graph->layers.empty()) {
+        ImGui::SeparatorText("Layers");
+        if (gui::beginPropertyGrid("graph_layers")) {
+            for (size_t i = 0; i < graph->layers.size(); ++i) {
+                const auto& layer = graph->layers[i];
+                ImGui::PushID(int(i));
+                gui::propertyLabel(layer.name.c_str());
+                std::string about = "> " + animation->layerState(e, i + 1);
+                if (layer.mask >= 0) about += "  mask " + graph->masks[size_t(layer.mask)].name;
+                if (layer.additive) about += "  additive";
+                ImGui::TextUnformatted(about.c_str());
+                ImGui::SetNextItemWidth(-FLT_MIN);
+                float weight = animation->layerWeight(e, i + 1);
+                if (ImGui::SliderFloat("##weight", &weight, 0.0f, 1.0f, "weight %.2f"))
+                    animation->setLayerWeight(e, i + 1, weight);
+                ImGui::SetItemTooltip(
+                    "%s", layer.weightParam >= 0
+                              ? ("Set by parameter " + graph->params[size_t(layer.weightParam)].name +
+                                 " until you drag this; not saved")
+                                    .c_str()
+                              : "Not saved: the file's weight comes back when the graph is played again");
+                ImGui::PopID();
+            }
+            ImGui::EndTable();
+        }
+    }
+    if (!graph->params.empty()) {
+        ImGui::SeparatorText("Parameters");
+        if (!playing() && !m_previewAnimation) ImGui::TextDisabled("Turn Preview on to see parameters move the graph.");
+        if (gui::beginPropertyGrid("graph_params")) {
+            for (const auto& param : graph->params) {
+                ImGui::PushID(param.name.c_str());
+                gui::propertyLabel(param.name.c_str());
+                ImGui::SetNextItemWidth(-FLT_MIN);
+                if (param.type == shockwave::GraphParamType::Float) {
+                    float value = animation->param(e, param.name);
+                    if (ImGui::DragFloat("##value", &value, 0.01f)) animation->setFloat(e, param.name, value);
+                } else if (param.type == shockwave::GraphParamType::Bool) {
+                    bool value = animation->param(e, param.name) != 0;
+                    if (ImGui::Checkbox("##value", &value)) animation->setBool(e, param.name, value);
+                } else if (gui::button("Fire")) {
+                    animation->trigger(e, param.name);
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndTable();
+        }
+    }
+    if (!playing()) {
+        if (gui::button(m_previewAnimation ? "Stop preview" : "Preview")) m_previewAnimation = !m_previewAnimation;
+        ImGui::SetItemTooltip("Play the graph in the viewport without starting the game");
+    }
+}
+
+// Under FootIK, HandIK or LookAt (AN4): their problems, and the targets toggle.
+void Editor::drawIKNotes(Entity e) {
+    for (const auto& problem : shockwave::validateIK(m_world, e, engine().assets())) {
+        const auto& theme = gui::currentTheme();
+        ImGui::PushStyleColor(ImGuiCol_Text, gui::semanticColor(problem.warning ? theme.warning : theme.error));
+        ImGui::TextWrapped("%s", problem.message.c_str());
+        ImGui::PopStyleColor();
+    }
+    if (m_world.has<shockwave::FootIK>(e) && !playing())
+        ImGui::TextDisabled("FootIK needs the game's physics: it works during Play.");
+    if (gui::button(m_showIKTargets ? "Hide IK targets" : "Show IK targets")) m_showIKTargets = !m_showIKTargets;
+    ImGui::SetItemTooltip("Draw where the selected models' IK reaches for");
+}
+
+// A ring at each place the selected models' IK reached for in the last update.
+void Editor::drawIKTargets(const ImVec2& pos, const ImVec2& size) {
+    if (!m_showIKTargets) return;
+    const shockwave::AnimationWorld* animation = playing() ? session()->animation() : m_animation.get();
+    if (!animation) return;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImU32 colour = ImGui::GetColorU32(gui::semanticColor(gui::currentTheme().accent));
+    for (Entity e : selection())
+        for (const glm::vec3& target : animation->ikTargets(e)) {
+            ImVec2 at;
+            if (worldToScreen(target, pos, size, at)) {
+                draw->AddCircle(at, 6.0f, colour, 0, 2.0f);
+                draw->AddLine({at.x - 9, at.y}, {at.x + 9, at.y}, colour);
+                draw->AddLine({at.x, at.y - 9}, {at.x, at.y + 9}, colour);
+            }
+        }
 }
 
 // Lines from each joint to its parent, for the selected animated models.
