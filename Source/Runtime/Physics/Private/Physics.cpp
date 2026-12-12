@@ -1,5 +1,8 @@
 #include <Physics/Physics.h>
 
+#include "CosmeticPhysicsMirror.h"
+#include "JoltRuntime.h"
+
 #include <Core/Log.h>
 
 #include <Assets/Assets.h>
@@ -87,6 +90,9 @@ Runtime& runtime() {
     static Runtime instance;
     return instance;
 }
+}   // namespace
+void ensureJoltRuntime() { (void)runtime(); }
+namespace {
 // Jolt uses Shockwave's existing workers, not an additional thread pool. A Jolt
 // barrier can finish before queued Execute wrappers release their references;
 // drain those wrappers before destroying physics state or publishing ECS changes.
@@ -228,6 +234,7 @@ struct PhysicsWorld::Impl {
     std::vector<PhysicsDiagnostic> problems;
     std::vector<ContactEvent> events;
     PhysicsNetworkMode mode = PhysicsNetworkMode::Offline;
+    std::unique_ptr<CosmeticPhysics> cosmetic;   // PX1; null with a budget of 0
     std::vector<uint64_t> predictedKeys, predictedScratch;   // sorted
     using TriggerKey = std::pair<uint64_t, uint64_t>;
     std::map<TriggerKey, ContactEvent> triggers;
@@ -293,9 +300,11 @@ struct PhysicsWorld::Impl {
         : world(w), assets(a), jobs(workers), listener(*this) {
         if (!config.maxBodies || !config.maxBodyPairs || !config.maxContactConstraints)
             throw std::invalid_argument("Physics capacity must be positive");
+        if (config.cosmeticBodies > 4096) throw std::invalid_argument("Cosmetic body budget must be 0..4096");
         system.Init(
             config.maxBodies, 0, config.maxBodyPairs, config.maxContactConstraints, layers, broadFilter, pairFilter);
         system.SetContactListener(&listener);
+        if (config.cosmeticBodies) cosmetic = std::make_unique<CosmeticPhysics>(config.cosmeticBodies);
     }
     ~Impl() {
         jobs.drain();
@@ -605,6 +614,28 @@ struct PhysicsWorld::Impl {
             } else
                 ++it;
         }
+        mirrorStatics();
+    }
+    // The cosmetic system's copy of every static gameplay body (PX1), sharing its shape.
+    void mirrorStatics() {
+        if (!cosmetic) return;
+        auto& bi = system.GetBodyInterface();
+        for (const auto& [k, e] : entries) {
+            if (e.character || e.body.IsInvalid() || !e.error.empty() || e.rigid.sensor ||
+                bi.GetMotionType(e.body) != JPH::EMotionType::Static)
+                continue;
+            JPH::RVec3 position;
+            JPH::Quat rotation;
+            bi.GetPositionAndRotation(e.body, position, rotation);
+            const JPH::RefConst<JPH::Shape> shape = bi.GetShape(e.body);
+            cosmeticMirrorStatic(
+                *cosmetic, k, shape.GetPtr(), JPH::Vec3(position), rotation, e.rigid.friction, e.rigid.restitution);
+        }
+        cosmeticEndMirror(*cosmetic);
+    }
+    // Every mode, a client's included: each machine shows its own debris and ragdolls.
+    void stepCosmetic(float seconds, const PhysicsSettings& settings) {
+        if (cosmetic) cosmetic->step(seconds, settings.gravity, settings.collisionSteps);
     }
     void sensorEvents() {
         std::map<TriggerKey, ContactEvent> current;
@@ -763,6 +794,7 @@ struct PhysicsWorld::Impl {
             // moves in predictCharacterStep(). There's nothing to integrate.
             events.clear();
             triggers.clear();
+            stepCosmetic(float(dt), settings);
             return;
         }
         system.SetGravity(vec(settings.gravity));
@@ -788,6 +820,7 @@ struct PhysicsWorld::Impl {
         listener.publish(events);
         sensorEvents();
         writeBack();
+        stepCosmetic(seconds, settings);
         std::stable_sort(events.begin(), events.end(), [](const auto& a, const auto& b) {
             return std::tuple{key(a.a), key(a.b), a.type} < std::tuple{key(b.a), key(b.b), b.type};
         });
@@ -959,6 +992,8 @@ bool PhysicsWorld::applyReplicaBodyPose(
     return true;
 }
 const std::vector<PhysicsDiagnostic>& PhysicsWorld::diagnostics() const { return m_impl->problems; }
+CosmeticPhysics* PhysicsWorld::cosmetic() { return m_impl->cosmetic.get(); }
+const CosmeticPhysics* PhysicsWorld::cosmetic() const { return m_impl->cosmetic.get(); }
 uint32_t PhysicsWorld::bodyCount() const { return m_impl->system.GetNumBodies(); }
 uint32_t PhysicsWorld::activeBodyCount() const { return m_impl->system.GetNumActiveBodies(JPH::EBodyType::RigidBody); }
 uint32_t PhysicsWorld::characterCount() const {

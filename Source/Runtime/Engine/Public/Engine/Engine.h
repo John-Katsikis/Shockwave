@@ -109,6 +109,9 @@ struct EngineConfig {
     bool pipelineCache = true;
     // Pipeline warm-up while loading (S10, Renderer::setPipelineWarmup).
     bool pipelineWarmup = true;
+    // Presentation physics' budget for Play sessions (PX1, project key cosmetic_bodies,
+    // player --cosmetic-bodies): the most debris and ragdoll bodies at once; 0 turns it off.
+    uint32_t cosmeticBodies = 256;
     // Where it's kept; empty uses Engine::pipelineCacheFolder(window title). The player
     // passes its per-user cache folder (docs/UserPaths.md).
     std::string pipelineCacheFolder;
@@ -170,6 +173,10 @@ public:
     const FrameStats& frameStats() const { return m_frameStats; }
     FrameStats& frameStats() { return m_frameStats; }   // to clear it, say after loading
     double tickRate() const { return m_config.tickRate; }
+    // Cosmetic body budget for the next Play session (EngineConfig::cosmeticBodies); the
+    // editor sets it from the project before each Play.
+    uint32_t cosmeticBodies() const { return m_config.cosmeticBodies; }
+    void setCosmeticBodies(uint32_t budget) { m_config.cosmeticBodies = budget; }
     // Main thread, during onFrame/onRender: the same blend factor renderWorld uses.
     // Frame-driven cameras can follow interpolated physics without lagging mouse input.
     double interpolationAlpha() const { return m_interpolationAlpha; }

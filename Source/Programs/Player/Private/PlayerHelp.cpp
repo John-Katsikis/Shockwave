@@ -26,6 +26,8 @@ void printHelp() {
         "       [--no-pipeline-cache] [--clear-pipeline-cache]\n"
         "                                    don't keep compiled pipelines this run; or delete\n"
         "                                    the saved ones first (docs/Drawing.md)\n"
+        "       [--cosmetic-bodies 0..4096]  most debris and ragdoll bodies at once (cosmetic_bodies;\n"
+        "                                    0 turns presentation physics off, docs/Physics.md)\n"
         "player --gpus [--json file]          list the GPUs, which one renders and why, and any\n"
         "                                    warnings (like rendering on a GPU the screen isn't on)\n"
         "player --renderers                  list the renderer plugins that can be loaded\n"

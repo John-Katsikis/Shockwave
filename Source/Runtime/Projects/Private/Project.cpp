@@ -141,6 +141,9 @@ bool loadProject(const std::filesystem::path& path, Project& project, std::strin
                 row >> result.fbxImporter;
                 if (result.fbxImporter != "auto" && result.fbxImporter != "sdk" && result.fbxImporter != "assimp")
                     return fail("fbx_importer must be auto, sdk or assimp");
+            } else if (key == "cosmetic_bodies") {
+                if (!(row >> result.cosmeticBodies) || result.cosmeticBodies < 0 || result.cosmeticBodies > 4096)
+                    return fail("cosmetic_bodies must be a whole number from 0 to 4096");
             } else if (key == "mesh_lods") {
                 if (!(row >> result.meshLods) || result.meshLods < 0 || result.meshLods > 7)
                     return fail("mesh_lods must be a whole number from 0 to 7");
@@ -248,6 +251,7 @@ bool saveProject(const Project& project, std::string& error) {
     if (project.saveSchema != 1) out << "save_schema " << project.saveSchema << "\n";
     if (!project.rememberDestroyed) out << "remember_destroyed false\n";
     if (project.meshLods != 4) out << "mesh_lods " << project.meshLods << "\n";
+    if (project.cosmeticBodies != 256) out << "cosmetic_bodies " << project.cosmeticBodies << "\n";
     if (project.fbxImporter != "auto") out << "fbx_importer " << project.fbxImporter << "\n";
     if (project.lodErrorPixels != 1.0) out << "lod_error_pixels " << project.lodErrorPixels << "\n";
     if (project.shadowQuality != 3) out << "shadow_quality " << shadowQualityName(project.shadowQuality) << "\n";

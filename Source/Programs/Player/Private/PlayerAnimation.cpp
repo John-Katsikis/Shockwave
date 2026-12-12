@@ -5,6 +5,7 @@
 
 #include <Animation/Animation.h>
 #include <Animation/AnimationGraph.h>
+#include <Animation/Ragdoll.h>
 #include <Assets/Assets.h>
 #include <Engine/Components.h>
 #include <Engine/SceneFile.h>
@@ -247,7 +248,7 @@ int Player::describeAnimationGraph() {
     return failed ? 1 : 0;
 }
 
-// --animations --scene x.swscene: each entity's FootIK, HandIK and LookAt, and their problems.
+// --animations --scene x.swscene: each entity's FootIK, HandIK, LookAt and Ragdoll, and their problems.
 int Player::listSceneIK() {
     shockwave::World world;
     std::string error;
@@ -265,7 +266,8 @@ int Player::listSceneIK() {
         const auto* foot = world.get<shockwave::FootIK>(e);
         const auto* hand = world.get<shockwave::HandIK>(e);
         const auto* look = world.get<shockwave::LookAt>(e);
-        if (!foot && !hand && !look) return;
+        const auto* ragdoll = world.get<shockwave::Ragdoll>(e);
+        if (!foot && !hand && !look && !ragdoll) return;
         ++listed;
         const auto* name = world.get<shockwave::Name>(e);
         std::printf("%s: entity '%s'\n", shown.c_str(), name ? name->value.c_str() : "?");
@@ -290,12 +292,20 @@ int Player::listSceneIK() {
                 look->head.c_str(), static_cast<double>(look->target.x), static_cast<double>(look->target.y),
                 static_cast<double>(look->target.z), static_cast<double>(look->weight),
                 static_cast<double>(look->maxAngle));
-        for (const auto& problem : shockwave::validateIK(world, e, engine().assets())) {
-            std::printf("  %s %s\n", problem.warning ? "warning" : "error", problem.message.c_str());
-            failed = failed || !problem.warning;
-        }
+        if (ragdoll)
+            std::printf(
+                "  Ragdoll%s: %s, %s\n", onOff(ragdoll->enabled), ragdoll->ragdoll.c_str(),
+                ragdoll->active ? "active" : "animated");
+        auto report = [&](const std::vector<shockwave::AnimationProblem>& found) {
+            for (const auto& problem : found) {
+                std::printf("  %s %s\n", problem.warning ? "warning" : "error", problem.message.c_str());
+                failed = failed || !problem.warning;
+            }
+        };
+        report(shockwave::validateIK(world, e, engine().assets()));
+        report(shockwave::validateRagdollComponent(world, e, engine().assets()));
     });
-    if (listed == 0) std::printf("%s: no FootIK, HandIK or LookAt\n", shown.c_str());
+    if (listed == 0) std::printf("%s: no FootIK, HandIK, LookAt or Ragdoll\n", shown.c_str());
     return failed ? 1 : 0;
 }
 
@@ -355,6 +365,12 @@ void Player::checkAnimators(shockwave::World& world, const std::string& scene, s
         const auto* name = world.get<shockwave::Name>(e);
         const std::string where = scene + ": entity '" + (name ? name->value : "?") + "': ";
         for (const auto& problem : shockwave::validateIK(world, e, engine().assets())) {
+            if (problem.warning)
+                std::printf("warning %s%s\n", where.c_str(), problem.message.c_str());
+            else
+                problems.push_back(where + problem.message);
+        }
+        for (const auto& problem : shockwave::validateRagdollComponent(world, e, engine().assets())) {
             if (problem.warning)
                 std::printf("warning %s%s\n", where.c_str(), problem.message.c_str());
             else

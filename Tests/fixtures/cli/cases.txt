@@ -31,6 +31,7 @@ missing--perf-run: --perf-run
 missing--laps: --laps
 missing--perf-record: --perf-record
 missing--rotations: --rotations
+missing--cosmetic-bodies: --cosmetic-bodies
 missing--net-set: --net-set
 missing--save-info: --save-info
 missing--save-migrate: --save-migrate
@@ -130,6 +131,7 @@ wrong-pref-no-equals: --pref master_volume
 wrong-laps-0: --laps 0
 wrong-laps-101: --laps 101
 wrong-rotations: --rotations 999
+wrong-cosmetic-bodies: --cosmetic-bodies 5000
 wrong-graphics-set: --graphics-set novalue
 wrong-render-scale: --render-scale 5
 wrong-frames: --frames 0

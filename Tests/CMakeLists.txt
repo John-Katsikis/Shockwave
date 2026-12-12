@@ -359,6 +359,17 @@ target_link_libraries(physics_test PRIVATE Shockwave::GameFramework)
 add_test(NAME physics COMMAND physics_test ${CMAKE_SOURCE_DIR}
          WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(physics PROPERTIES TIMEOUT 60 LABELS unit)
+add_executable(cosmetic_physics_test CosmeticPhysicsTest.cpp)
+target_link_libraries(cosmetic_physics_test PRIVATE Shockwave::Physics)
+shockwave_warnings(cosmetic_physics_test)
+add_test(NAME cosmetic_physics COMMAND cosmetic_physics_test)
+set_tests_properties(cosmetic_physics PROPERTIES TIMEOUT 60 LABELS unit)
+
+add_executable(ragdoll_test RagdollTest.cpp)
+target_link_libraries(ragdoll_test PRIVATE Shockwave::GameFramework)
+shockwave_warnings(ragdoll_test)
+add_test(NAME ragdoll COMMAND ragdoll_test)
+set_tests_properties(ragdoll PROPERTIES TIMEOUT 60 LABELS unit)
 
 add_executable(input_test InputTest.cpp)
 target_link_libraries(input_test PRIVATE Shockwave::Input)

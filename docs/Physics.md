@@ -225,20 +225,78 @@ Queries, impulses, forces and velocity calls use Jolt's locking. Gameplay worker
 can call them between steps. Don't change the World at the same time as synchronization
 or a step. No game code or ECS change runs inside Jolt's own contact callbacks.
 
+## Cosmetic physics (debris and ragdolls)
+
+Debris, shell casings and ragdolls only need to *look* physical. They run in a second Jolt
+system, apart from gameplay, so they can't change what happens in the game. Every machine
+simulates its own, a network client included, and two machines won't show exactly the same
+debris. Never read a cosmetic body from gameplay code.
+
+```cpp
+#include <Physics/CosmeticPhysics.h>
+
+if (CosmeticPhysics* cosmetic = game.physics().cosmetic()) {   // null when it's off
+    CosmeticBody box;
+    box.shape.halfExtents = {0.2f, 0.2f, 0.2f};
+    box.position = hit.point;
+    box.linearVelocity = direction * 4.0f;
+    box.lifetime = 8.0f;                       // seconds; 0 keeps it until removed
+    CosmeticId id = cosmetic->add(box);        // 0 if it couldn't be added
+    glm::vec3 position;
+    glm::quat rotation;
+    if (cosmetic->pose(id, position, rotation)) { /* draw something there */ }
+}
+```
+
+- **What it collides with.** Every static gameplay body is mirrored into it (the shape is
+  shared, not copied), so debris rests on floors and walls. Cosmetic bodies collide with each
+  other, except bodies with the same nonzero `group` (a ragdoll's parts). They pass through
+  moving gameplay bodies and never move them.
+- **Budget.** The project key `cosmetic_bodies` (default 256, 0 to 4096) is the most bodies at
+  once. When it's full, the body with the least lifetime left goes first; bodies that live
+  until removed are never pushed out, and adding fails instead. `player --cosmetic-bodies N`
+  overrides it for a run, and the editor's Stats window has the field under Physics.
+- **Off.** `cosmetic_bodies 0` (or `--cosmetic-bodies 0`) creates no second system:
+  `cosmetic()` returns null, and gameplay physics is exactly as before.
+- **Joints.** `addSwingTwist` and `addHinge` join two bodies with limits, as ragdolls use
+  ([Animation](Animation.md#ragdolls)). A joint goes when either body goes.
+- **Seeing it.** The Stats window's Physics section and `player --benchmark` show the bodies
+  in use against the budget.
+
+### For training loops and learned controllers
+
+Cosmetic physics is ready to be driven by a reinforcement learning library or any other
+controller, without changing the engine:
+
+- **Observe:** `state(id, s)` gives a body's position, rotation, linear and angular velocity
+  and whether it's awake; `jointRotation(joint, q)` gives a joint's current rotation.
+- **Act:** `setJointTarget(joint, rotation, strength)` drives a joint's motor toward a
+  rotation (a spring at 10 Hz, critically damped, limited to `strength` N m);
+  `setJointMotorOff` lets it hang. `addImpulse`, `addAngularImpulse` push bodies.
+- **Reset:** `setState(id, s)` teleports a body; `remove` and `add` rebuild a scene.
+- **Step:** it steps on one thread in a fixed order, so the same inputs from the same state
+  give the same result on one machine (the `cosmetic_physics` test checks this bit for bit).
+  A training loop can also own a `CosmeticPhysics` of its own and call `step` directly.
+
+It all lives in `Physics/CosmeticPhysics.h` and `Private/CosmeticPhysics.cpp`; `PhysicsWorld`
+only creates it, feeds it the static bodies and steps it. Replacing it means replacing those
+two files.
+
 ## Run the tests
 
 ```sh
 ctest --test-dir build --output-on-failure
 ```
 
-This runs the CPU physics tests. They cover contacts, sensor overlap while sleeping,
+This runs the CPU physics tests (`physics`, and `cosmetic_physics` for the cosmetic system).
+They cover contacts, sensor overlap while sleeping,
 filtering, forces, kinematic targets, raycasts, characters and stairs, imported geometry
 and reload, parenting, saving scenes, and pausing, restarting and restoring a session.
 The editor and player can also do short smoke runs with `--frames N`.
 
 ## Not supported yet
 
-Joints, vehicles, ragdolls, a collision debug view and saved, precomputed collision
+Joints between gameplay bodies, vehicles, a collision debug view and saved, precomputed collision
 data. Character animation is its own module: see [Animation](Animation.md).
 
 ## How it works

@@ -17,6 +17,7 @@
 // from systems. update() spreads the sampling across the job system.
 
 #include <Animation/Animation.h>
+#include <Animation/Ragdoll.h>
 #include <Engine/EntityRef.h>
 #include <Engine/Subsystem.h>
 #include <Engine/World.h>
@@ -99,6 +100,7 @@ struct AnimationStats {
     uint32_t graphs = 0;   // entities posed by an AnimationGraph
     uint32_t sampled = 0;   // clips sampled last update
     uint32_t rigs = 0;   // models with a skeleton built for animation
+    uint32_t ragdolls = 0;   // ragdolls running (at most 16)
     float updateMs = 0;   // the last update, sampling on all cores included
 };
 
@@ -170,6 +172,19 @@ public:
     bool removePoseStage(std::string_view name);   // false if none; "ik" can't be removed
     bool setPoseStageEnabled(std::string_view name, bool enabled);   // false if none
     std::vector<AnimationPoseStageInfo> poseStages() const;   // in the order they run
+    // ---- Ragdolls (Ragdoll.h, AN5) ----
+    // The physics ragdolls run on (main thread, before Play's first frame). The Play session
+    // gives the cosmetic physics; without one a Ragdoll that turns active holds its last pose.
+    // Changing it removes every running ragdoll's bodies.
+    void setRagdollPhysics(RagdollPhysics* physics);
+    // Forgets running ragdolls without removing their bodies, for when the physics they ran on
+    // has gone (a save loaded); active ones start again from their held pose.
+    void forgetRagdolls();
+    // Pushes the body of a running ragdoll's joint (a shot's hit). False without one.
+    bool addRagdollImpulse(Entity e, std::string_view joint, const glm::vec3& impulse);
+    // A running ragdoll's bodies, joints and constraints, in file order (empty without one),
+    // for tools and controllers that drive the bodies themselves.
+    std::vector<RagdollBodyHandle> ragdollBodies(Entity e) const;
     // Layers, 0 being the base and 1.. the graph's layers in file order: the current state's
     // name (empty when there's no such layer) and the weight in use (0..1).
     std::string layerState(Entity e, size_t layer) const;

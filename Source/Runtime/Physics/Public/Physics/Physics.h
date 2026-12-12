@@ -1,4 +1,6 @@
 #pragma once
+#include <Physics/CosmeticPhysics.h>
+
 #include <Engine/PhysicsComponents.h>
 #include <Engine/Subsystem.h>
 #include <Engine/World.h>
@@ -52,6 +54,9 @@ struct CharacterMotionState {
 enum class PhysicsNetworkMode : uint8_t { Offline, Authority, Client };
 struct PhysicsConfig {
     uint32_t maxBodies = 16384, maxBodyPairs = 65536, maxContactConstraints = 16384;
+    // Presentation physics (CosmeticPhysics.h): the most cosmetic bodies at once, 0..4096. 0
+    // turns it off: cosmetic() is null and no second system exists.
+    uint32_t cosmeticBodies = 256;
 };
 // Owns runtime physics state separately from the copyable ECS. One per Play session,
 // as a subsystem of it (PlaySession::subsystems()).
@@ -104,6 +109,10 @@ public:
     bool applyReplicaBodyPose(
         Entity entity, glm::vec3 position, glm::quat rotation, glm::vec3 linearVelocity, glm::vec3 angularVelocity);
     const std::vector<PhysicsDiagnostic>& diagnostics() const;
+    // Presentation physics (PX1): debris and ragdolls that only look physical. Stepped after
+    // the gameplay step in every network mode. Null when PhysicsConfig::cosmeticBodies is 0.
+    CosmeticPhysics* cosmetic();
+    const CosmeticPhysics* cosmetic() const;
     uint32_t bodyCount() const;
     uint32_t activeBodyCount() const;
     uint32_t characterCount() const;

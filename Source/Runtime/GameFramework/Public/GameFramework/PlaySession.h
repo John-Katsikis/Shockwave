@@ -20,6 +20,8 @@
 #include <GameFramework/GameInstance.h>
 #include <GameFramework/SaveGame.h>
 #include <Multiplayer/NetworkWorld.h>
+#include <Physics/Physics.h>
+#include <Animation/Ragdoll.h>
 
 #include <filesystem>
 #include <memory>
@@ -125,6 +127,9 @@ public:
     // Assets for a session without an Engine (tools and tests), so models animate and
     // collide. Set before start(); ignored when there is an Engine.
     void setAssets(const Assets* assets) { m_assets = assets; }
+    // The cosmetic body budget for a session without an Engine (PX1; 0 turns cosmetic
+    // physics off). Set before start(); with an Engine, Engine::cosmeticBodies() is used.
+    void setCosmeticBodies(uint32_t budget) { m_cosmeticBodies = budget; }
 
 private:
     void applyVolumes();   // the engine's master and category volumes to the mixer
@@ -134,6 +139,9 @@ private:
     void applySave(SaveRestore restore);
 
     GameInstance& m_instance;
+    // Ragdolls on the cosmetic physics (AN5); declared before the subsystems so it outlives
+    // the AnimationWorld that points at it.
+    std::unique_ptr<RagdollPhysics> m_ragdollPhysics;
     SubsystemCollection m_subsystems;
     GameContext m_context;
     std::unique_ptr<GameMode> m_mode;
@@ -150,6 +158,8 @@ private:
     uint64_t m_ticks = 0;
     bool m_audioDevice = true;
     const Assets* m_assets = nullptr;
+    uint32_t m_cosmeticBodies = 256;
+    PhysicsConfig physicsConfig() const;
     net::NetworkStart m_networkStart;
     net::IOnlineServices* m_services = nullptr;
     SessionWorldPolicy m_worldPolicy = SessionWorldPolicy::RestoreAuthoredSnapshot;
