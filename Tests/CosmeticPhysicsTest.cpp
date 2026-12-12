@@ -233,7 +233,31 @@ int main() {
         }
         std::cout << "joints and motors: ok\n";
 
-        // ---- 8. A hinge motor reaches its target, whichever sign the quaternion has ----
+        // ---- 8. One nonzero group: no collisions inside it; different groups collide ----
+        {
+            auto apart = [&](uint32_t groupA, uint32_t groupB) {
+                World world;   // free fall: only the overlap can push them
+                PhysicsWorld physics(world, jobs);
+                physics.synchronize();
+                CosmeticPhysics& c = *physics.cosmetic();
+                CosmeticBody a = cosmeticBox({0, 5, 0}, 0.2f, 0), b = cosmeticBox({0.1f, 5, 0}, 0.2f, 0);
+                a.group = groupA;
+                b.group = groupB;
+                const CosmeticId ia = c.add(a), ib = c.add(b);
+                for (int i = 0; i < 30; ++i) physics.step(1.0 / 60);
+                glm::vec3 pa, pb;
+                glm::quat q;
+                c.pose(ia, pa, q);
+                c.pose(ib, pb, q);
+                return std::abs(pb.x - pa.x);
+            };
+            check(apart(3, 3) < 0.11f, "bodies in one group pass through each other");
+            check(apart(3, 4) > 0.2f, "bodies in different groups push apart");
+            check(apart(0, 0) > 0.2f, "bodies in no group collide");
+        }
+        std::cout << "groups: ok\n";
+
+        // ---- 9. A hinge motor reaches its target, whichever sign the quaternion has ----
         {
             World world;   // free fall: nothing but the motor turns the hinge
             PhysicsWorld physics(world, jobs);

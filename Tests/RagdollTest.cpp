@@ -171,6 +171,9 @@ int main() {
             check(
                 failingLine("swragdoll 1\nmodel a.glb\nmodel b.glb\nbody a sphere 0.1\n") == 3,
                 "a second model line fails");
+            check(
+                failingLine("swragdoll 1\nbody a sphere 0.1\nbody b sphere 0.1 parent a parent zz\n") == 3,
+                "a second parent fails");
         }
         std::cout << "format: ok\n";
 

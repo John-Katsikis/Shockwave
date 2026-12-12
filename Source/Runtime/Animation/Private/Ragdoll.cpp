@@ -89,6 +89,7 @@ bool parseRagdoll(const std::string& text, const std::string& shown, RagdollData
                     return fail(error, shown, number, "mass needs a number of kg above 0");
             } else if (word == "parent") {
                 std::string parent;
+                if (body.parent >= 0) return fail(error, shown, number, "parent is given twice");
                 if (!(row >> parent)) return fail(error, shown, number, "parent needs a joint");
                 for (size_t i = 0; i < out.bodies.size(); ++i)
                     if (out.bodies[i].joint == parent) body.parent = int(i);
