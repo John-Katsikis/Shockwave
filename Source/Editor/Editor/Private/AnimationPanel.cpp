@@ -6,6 +6,7 @@
 
 #include <Animation/Animation.h>
 #include <Animation/AnimationGraph.h>
+#include <Animation/Ragdoll.h>
 #include <Animation/AnimationWorld.h>
 #include <Engine/Hierarchy.h>
 #include <Engine/Pose.h>
@@ -211,6 +212,26 @@ void Editor::drawIKNotes(Entity e) {
         ImGui::TextDisabled("FootIK needs the game's physics: it works during Play.");
     if (gui::button(m_showIKTargets ? "Hide IK targets" : "Show IK targets")) m_showIKTargets = !m_showIKTargets;
     ImGui::SetItemTooltip("Draw where the selected models' IK reaches for");
+}
+
+// Under Ragdoll (AN5): the file's problems, and the bodies it runs with during Play.
+void Editor::drawRagdollNotes(Entity e) {
+    for (const auto& problem : shockwave::validateRagdollComponent(m_world, e, engine().assets())) {
+        const auto& theme = gui::currentTheme();
+        ImGui::PushStyleColor(ImGuiCol_Text, gui::semanticColor(problem.warning ? theme.warning : theme.error));
+        ImGui::TextWrapped("%s", problem.message.c_str());
+        ImGui::PopStyleColor();
+    }
+    if (!playing()) {
+        ImGui::TextDisabled("Ragdolls run on the cosmetic physics: tick Active during Play.");
+        return;
+    }
+    const shockwave::AnimationWorld* animation = session()->animation();
+    const size_t bodies = animation ? animation->ragdollBodies(e).size() : 0;
+    if (bodies > 0)
+        ImGui::Text("Running with %zu bodies", bodies);
+    else
+        ImGui::TextDisabled("Not running (Active is off, or the cosmetic budget is 0)");
 }
 
 // A ring at each place the selected models' IK reached for in the last update.

@@ -44,6 +44,9 @@ struct Project {
     // Pipeline warm-up (S10, docs/ReleaseTier.md): glass and skin pipelines are built when
     // their materials load. false builds them at first draw, as before S10.
     bool pipelineWarmup = true;
+    // Presentation physics (PX1, cosmetic_bodies, docs/Physics.md): the most debris and
+    // ragdoll bodies at once, 0..4096. 0 turns cosmetic physics off.
+    int cosmeticBodies = 256;
     // The application's own screens (app_shell, docs/AppShell.md): "off", "all", or which
     // of menu, level_select, pause, loading and error are on. Loading and error by default.
     std::string appShell = "loading error";

@@ -6428,6 +6428,109 @@ Sets the entity's Prefab path.
 - In `target` Entity, default self
 - In `path` String, required
 
+### Component.Ragdoll.Add
+
+Gives the entity a Ragdoll with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.Ragdoll.Get
+
+Every field of the entity's Ragdoll; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `ragdoll` String
+- Out `active` Bool
+- Out `enabled` Bool
+
+### Component.Ragdoll.Get.active
+
+The entity's Ragdoll active.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `active` Bool
+
+### Component.Ragdoll.Get.enabled
+
+The entity's Ragdoll enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.Ragdoll.Get.ragdoll
+
+The entity's Ragdoll ragdoll.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `ragdoll` String
+
+### Component.Ragdoll.Has
+
+The entity has a Ragdoll.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.Ragdoll.Remove
+
+Takes the Ragdoll off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.Ragdoll.Set
+
+Sets the fields given (connected or written) of the entity's Ragdoll; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `ragdoll` String
+- In `active` Bool
+- In `enabled` Bool
+
+### Component.Ragdoll.Set.active
+
+Sets the entity's Ragdoll active.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `active` Bool, required
+
+### Component.Ragdoll.Set.enabled
+
+Sets the entity's Ragdoll enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.Ragdoll.Set.ragdoll
+
+Sets the entity's Ragdoll ragdoll.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `ragdoll` String, required
+
 ### Component.ReflectionProbe.Add
 
 Gives the entity a ReflectionProbe with default values, if it has none.

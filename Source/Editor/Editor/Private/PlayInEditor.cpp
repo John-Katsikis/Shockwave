@@ -66,6 +66,7 @@ void Editor::play() {
             m_runtimeLevels->setResidency(m_residencyEnabled ? &m_residency : nullptr);
             // Travel as the player does it (level_travel), and where Return to menu goes.
             m_runtimeLevels->setStaged(m_project.levelTravel != "instant");
+            engine().setCosmeticBodies(uint32_t(m_project.cosmeticBodies));   // cosmetic_bodies (PX1)
             std::string menu = m_playCatalog.entry;
             for (const shockwave::LevelEntry& entry : m_playCatalog.levels)
                 if (entry.kind == shockwave::LevelKind::Menu) {

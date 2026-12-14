@@ -414,6 +414,16 @@ void Player::reportBenchmark() {
             "animation cpu: %.3f ms last frame (%u animators, %u joints; GPU: the skinning pass)\n",
             static_cast<double>(a.updateMs), a.animators, a.joints);
     }
+    if (const shockwave::PhysicsWorld* physics = session() ? session()->physics() : nullptr) {
+        if (const shockwave::CosmeticPhysics* cosmetic = physics->cosmetic()) {
+            const shockwave::CosmeticStats c = cosmetic->stats();
+            std::printf(
+                "cosmetic:     %u of %u bodies at the end (%u awake, %u joints)\n", c.bodies, c.budget, c.awake,
+                c.joints);
+        } else {
+            std::printf("cosmetic:     off (cosmetic_bodies 0)\n");
+        }
+    }
     if (m_tool.benchmarkJson.empty()) return;
     std::ofstream json(m_tool.benchmarkJson, std::ios::trunc);
     auto escape = [](const std::string& text) {

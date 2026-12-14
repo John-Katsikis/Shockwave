@@ -222,7 +222,10 @@ int main() {
             const glm::vec3 target(0.5f, 0.6f, 0.5f);
             scene.world.add<HandIK>(arm, {"hand", "elbow", "shoulder", scene.marker(target)});
             const auto stages = scene.animation->poseStages();
-            check(stages.size() == 1 && stages[0].name == "ik" && stages[0].builtIn, "the built-in IK is a stage");
+            check(
+                stages.size() == 2 && stages[0].name == "ik" && stages[0].builtIn && stages[1].name == "ragdoll" &&
+                    stages[1].builtIn && stages[1].order == 100,
+                "the built-in IK and ragdoll are stages");
             check(!scene.animation->removePoseStage("ik"), "the built-in IK can't be removed");
             check(!scene.animation->addPoseStage("ik", [](AnimationPoseContext&) { return false; }), "...or replaced");
 
@@ -283,8 +286,8 @@ int main() {
             scene.animation->setPoseStageEnabled("neural", false);
             const auto order = scene.animation->poseStages();
             check(
-                order.size() == 3 && order[0].name == "ik" && order[1].name == "neural" && order[2].name == "after" &&
-                    !order[1].enabled,
+                order.size() == 4 && order[0].name == "ik" && order[1].name == "neural" && order[2].name == "after" &&
+                    order[3].name == "ragdoll" && !order[1].enabled,
                 "stages run lowest order first, then as added");
             scene.animation->update(1.0 / 60.0);
             check(glm::length(seen - target) < 1e-3f, "a stage after ik sees the IK's pose");

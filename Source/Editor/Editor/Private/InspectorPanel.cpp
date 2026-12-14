@@ -4,6 +4,7 @@
 #include "Editor.h"
 
 #include <Animation/AnimationGraph.h>
+#include <Animation/Ragdoll.h>
 
 #include <Engine/PostProcess.h>
 
@@ -242,6 +243,7 @@ void Editor::drawComponentNotes(const ComponentInfo& info, Entity e) {
         info.id == shockwave::componentId<shockwave::HandIK>() ||
         info.id == shockwave::componentId<shockwave::LookAt>())
         drawIKNotes(e);
+    if (info.id == shockwave::componentId<shockwave::Ragdoll>()) drawRagdollNotes(e);
     if (info.id == shockwave::componentId<shockwave::net::NetworkObject>()) drawNetworkObjectNotes(e);
     if (info.id == shockwave::componentId<shockwave::Circuit>()) {
         const auto& circuit = *m_world.get<shockwave::Circuit>(e);

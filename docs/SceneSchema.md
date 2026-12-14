@@ -131,6 +131,14 @@ end
 | `max_angle` | number; range 0 to 180 | `70` |
 | `enabled` | 1 or 0 (true/false also accepted) | `1` |
 
+#### Ragdoll
+
+| Field | Value | Default |
+|---|---|---|
+| `ragdoll` | quoted text | `""` |
+| `active` | 1 or 0 (true/false also accepted) | `0` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
 ### Audio
 
 #### AudioSource

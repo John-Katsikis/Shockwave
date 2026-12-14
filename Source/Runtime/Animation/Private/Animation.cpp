@@ -1,5 +1,6 @@
 #include <Animation/Animation.h>
 #include <Animation/AnimationGraph.h>
+#include <Animation/Ragdoll.h>
 
 #include "Rig.h"
 
@@ -44,6 +45,11 @@ void registerAnimationComponents() {
         {field("head", &LookAt::head), field("target", &LookAt::target), field("weight", &LookAt::weight, .01f, 0, 1),
          field("max_angle", &LookAt::maxAngle, 1, 0, 180), field("enabled", &LookAt::enabled)},
         "Animation");
+    registerComponent<Ragdoll>(
+        "Ragdoll",
+        {field("ragdoll", &Ragdoll::ragdoll), field("active", &Ragdoll::active), field("enabled", &Ragdoll::enabled)},
+        "Animation");
+    registerAssetPathField("Ragdoll", "ragdoll", AssetKind::Other);
 }
 
 std::vector<AnimationProblem> validateIK(const World& world, Entity e, const Assets& assets) {

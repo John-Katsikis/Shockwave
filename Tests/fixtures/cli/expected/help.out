@@ -14,6 +14,8 @@ player --new-project folder [--name display-name] [--module module_id]
        [--no-pipeline-cache] [--clear-pipeline-cache]
                                     don't keep compiled pipelines this run; or delete
                                     the saved ones first (docs/Drawing.md)
+       [--cosmetic-bodies 0..4096]  most debris and ragdoll bodies at once (cosmetic_bodies;
+                                    0 turns presentation physics off, docs/Physics.md)
 player --gpus [--json file]          list the GPUs, which one renders and why, and any
                                     warnings (like rendering on a GPU the screen isn't on)
 player --renderers                  list the renderer plugins that can be loaded
