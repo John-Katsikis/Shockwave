@@ -1,6 +1,7 @@
 // Animation graphs without a GPU (AN1 to AN3): the .swanim grammar and its line numbers, 1D
 // blends that keep clips in phase, transitions and cross-fades, triggers, determinism, the
-// off switch, layers with masks and additive clips, events and root motion. Uses the Sample's Fox.glb (clips Survey, Walk, Run).
+// off switch, layers with masks and additive clips, events and root motion. Uses the Sample's Fox.glb (clips Survey, Walk, Run),
+// and the Sample's mannequin graph for a soldier that runs while firing.
 #include <Animation/Animation.h>
 #include <Animation/AnimationGraph.h>
 #include <Animation/AnimationWorld.h>
@@ -591,6 +592,85 @@ layer Delta additive weight add
             check(rig.animation->stats().graphs == 1, "stats count graphs");
         }
         std::cout << "off switch: ok\n";
+
+        // ---- 9. The Sample soldier (AN2): runs while firing ----
+        // Games/Sample/Content/Animation/mannequin.swanim on the CC0 mannequin, as the
+        // Sample's Scenes/character.swscene plays it.
+        {
+            const fs::path sample = fs::path(argv[1]) / "Games/Sample/Content";
+            auto asset = std::make_shared<ModelAsset>();
+            std::string error;
+            check(loadModel(sample / "models/Mannequin.glb", asset->data, error), "Mannequin.glb loads: " + error);
+            const ModelData& data = asset->data;
+            {
+                std::ifstream in(sample / "Animation/mannequin.swanim");
+                std::stringstream text;
+                text << in.rdbuf();
+                AnimationGraphData graph;
+                Diagnostic parseError;
+                check(
+                    parseAnimationGraph(text.str(), "mannequin.swanim", graph, parseError),
+                    "mannequin.swanim parses: " + parseError.text());
+                check(validateAnimationGraph(graph, data).empty(), "mannequin.swanim fits Mannequin.glb");
+            }
+            Assets assets;
+            const ModelHandle mannequin = assets.addModel("models/Mannequin.glb", asset);
+            assets.setContentRoot(sample);
+            JobSystem jobs(2);
+            World world;
+            AnimationWorld animation(world, &assets, jobs);
+            auto soldier = [&] {
+                const Entity e = world.create();
+                world.add<Transform>(e);
+                world.add<ModelRenderer>(e, {mannequin});
+                world.add<AnimationGraph>(e, {"Animation/mannequin.swanim", true});
+                return e;
+            };
+            // Same graph and dt sequence: one as authored, one with the upper body off, one
+            // not firing, one aiming up.
+            const Entity firing = soldier(), legsOnly = soldier(), holding = soldier(), aiming = soldier();
+            animation.update(0.0);
+            animation.setFloat(legsOnly, "upper_weight", 0);
+            animation.setBool(holding, "firing", false);
+            animation.setFloat(aiming, "aim_pitch", 60);
+            auto node = [&](const std::string& name) {
+                for (size_t i = 0; i < data.nodes.size(); ++i)
+                    if (data.nodes[i].name == name) return i;
+                throw std::runtime_error("Mannequin.glb has no " + name);
+            };
+            auto local = [&](Entity e, size_t i) {
+                const ModelPose& pose = *world.get<ModelPose>(e);
+                const int parent = data.nodes[i].parent;
+                return parent < 0 ? pose.nodes[i] : glm::inverse(pose.nodes[size_t(parent)]) * pose.nodes[i];
+            };
+            const size_t foot = node("foot_l"), calf = node("calf_r"), hand = node("hand_r"), arm = node("upperarm_r"),
+                         spine = node("spine_02");
+            glm::vec3 lowest{1e9f}, highest{-1e9f};
+            for (int i = 0; i < 90; ++i) {
+                animation.update(1.0 / 60.0);
+                if (i < 30) continue;   // past the cross-fades
+                const glm::vec3 p = glm::vec3(world.get<ModelPose>(firing)->nodes[foot][3]);
+                lowest = glm::min(lowest, p);
+                highest = glm::max(highest, p);
+            }
+            check(animation.state(firing) == "Move", "the soldier runs (" + animation.state(firing) + ")");
+            check(animation.layerState(firing, 1) == "Firing", "and fires (" + animation.layerState(firing, 1) + ")");
+            check(animation.layerState(holding, 1) == "Relaxed", "firing false holds the pistol");
+            check(
+                highest.z - lowest.z > 0.3f && highest.y - lowest.y > 0.1f,
+                "the left foot strides (" + std::to_string(highest.z - lowest.z) + " m forward and back, " +
+                    std::to_string(highest.y - lowest.y) + " m up)");
+            for (size_t leg : {foot, calf})
+                check(
+                    difference(local(firing, leg), local(legsOnly, leg)) <= 1e-5f &&
+                        difference(local(aiming, leg), local(legsOnly, leg)) <= 1e-5f,
+                    "the legs are the base layer's run, whatever the upper body does");
+            check(
+                difference(local(firing, arm), local(legsOnly, arm)) > 1e-2f, "the arms leave the run for the pistol");
+            check(difference(local(firing, hand), local(holding, hand)) > 1e-3f, "firing moves the arm");
+            check(difference(local(aiming, spine), local(firing, spine)) > 1e-2f, "aim_pitch leans the spine");
+        }
+        std::cout << "sample soldier: ok\n";
 
         std::error_code ec;
         fs::remove_all(content, ec);

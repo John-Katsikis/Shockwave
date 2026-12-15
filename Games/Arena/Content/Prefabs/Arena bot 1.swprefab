@@ -93,3 +93,15 @@ entity "Rifle"
     entity "Bot"
 end
 
+
+entity "Body"
+  Transform
+    rotation 0 180 0
+  ModelRenderer
+    model models/Mannequin.glb
+    materials "M_Main" "Materials/fighter-body.swmaterial" "M_Joints" "Materials/fighter-joints.swmaterial"
+  AnimationGraph
+    graph Animation/fighter.swanim
+  Parent
+    entity "Bot"
+end

@@ -624,6 +624,7 @@ Names a scene can use, built-in and from this project's asset folder.
 ### Models (ModelRenderer.model, Collider convex/triangle shapes)
 
 - `models/Fox.glb`
+- `models/Mannequin.glb`
 - `models/material-demo.glb`
 - `models/pbr-maps.glb`
 

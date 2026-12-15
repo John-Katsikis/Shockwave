@@ -42,9 +42,12 @@ public:
 
     // Once per rendered frame. pawn is the local player's (null: the camera stays).
     // Network bodies: everyone else's shows while alive, in their team's colour; the
-    // local player's own body is hidden (first person). Fighters with an AnimationGraph
-    // are animated from what this machine already has (driveCharacterGraph): the drawn
-    // movement, the replicated aim and the shots it shows.
+    // local player's own body is hidden (first person). A fighter's animated body (an
+    // enabled AnimationGraph on the fighter or on a part of it, the prefabs' "Body") is
+    // driven from what this machine already has (driveCharacterGraph): the drawn
+    // movement, the replicated aim and the shots it shows. A body part turns with the
+    // aim (a graph on the fighter itself doesn't: its Transform is the simulation's), wears
+    // the team colour, and hides the fighter's cube parts, rifle included.
     void frame(
         shockwave::GameContext& game, double frameDt, shockwave::Entity pawn, float yaw, float pitch, bool active,
         const ArenaHud& hud);

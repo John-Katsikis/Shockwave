@@ -1,0 +1,60 @@
+swanim 1
+# A fighter's body (AN6), on the CC0 Quaternius mannequin (models/LICENSE.txt). Every
+# machine sets these parameters itself from what it already has, through
+# driveCharacterGraph in ArenaPresentation.cpp: nothing about the body is sent.
+model models/Mannequin.glb
+
+param speed float 0          # horizontal, metres per second
+param move_x float 0         # right, in the fighter's own space
+param move_z float 0         # forward
+param aim_pitch float 0      # degrees, up positive
+param grounded bool true
+param alive bool true
+param fire trigger
+param reload trigger
+
+state Idle clip "Idle_Loop" loop
+state Move blend speed
+  point 3.5 "Jog_Fwd_Loop"
+  point 6 "Sprint_Loop"
+state Air clip "Jump_Loop" loop
+state Dead clip "Death01" once
+
+start Idle
+
+transition Idle Move when speed > 0.5 blend 0.15
+transition Move Idle when speed <= 0.5 blend 0.2
+transition Idle Air when not grounded blend 0.15
+transition Move Air when not grounded blend 0.15
+transition Air Idle when grounded blend 0.15
+transition any Dead when not alive blend 0.1
+transition Dead Idle when alive blend 0
+
+# The arms hold the pistol whatever the legs do; they fall with the body.
+mask UpperBody from "spine_01"
+
+layer Upper mask UpperBody
+  state Hold clip "Pistol_Idle_Loop" loop
+  state Fire clip "Pistol_Shoot" once
+  state Reload clip "Pistol_Reload" once
+  state Dead clip "Death01" once
+  start Hold
+  transition Hold Fire when fire blend 0.05
+  transition Fire Fire when fire blend 0.05
+  transition Fire Hold at_end blend 0.15
+  transition Hold Reload when reload blend 0.1
+  transition Fire Reload when reload blend 0.1
+  transition Reload Hold at_end blend 0.2
+  transition any Dead when not alive blend 0.1
+  transition Dead Hold when alive blend 0
+
+# Leaning with the camera's pitch, off while dead.
+layer Aim mask UpperBody additive
+  state Pitch blend aim_pitch reference "Pistol_Aim_Neutral"
+    point -60 "Pistol_Aim_Down"
+    point 0 "Pistol_Aim_Neutral"
+    point 60 "Pistol_Aim_Up"
+  state Dead clip "Pistol_Aim_Neutral" loop reference "Pistol_Aim_Neutral"
+  start Pitch
+  transition any Dead when not alive blend 0.1
+  transition Dead Pitch when alive blend 0

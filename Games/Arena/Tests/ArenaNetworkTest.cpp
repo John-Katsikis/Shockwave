@@ -10,6 +10,7 @@
 #include "ArenaNetwork.h"
 #include "ArenaSimulation.h"
 
+#include <Animation/Animation.h>
 #include <Animation/AnimationGraph.h>
 #include <Animation/AnimationWorld.h>
 #include <Assets/Assets.h>
@@ -852,34 +853,30 @@ void missingInput(const World& scene) {
 
 // ---- Animated bodies (AN6) -----------------------------------------------------------------
 
-// One run: the client walks its pawn for a second, then stops. With graphs, the host
-// gives that pawn a stand-in animated body (the Sample's fox) whose graph Arena's
-// presentation drives from what the host already has. Returns the traffic.
+// One run: the client walks its pawn for a second, then stops. The pawns' prefab gives
+// each an animated body (its "Body" part, Content/Animation/fighter.swanim on the CC0
+// mannequin) whose graph Arena's presentation drives from what the host already has;
+// without graphs, every Body's AnimationGraph is switched off. Returns the traffic.
 struct BodyRun {
     int moveFrame = -1, idleFrame = -1;   // frames after walking started / stopped
-    uint64_t hostMessages = 0, hostSnapshotBytes = 0, clientBytes = 0, clientMessages = 0, delivered = 0;
+    uint64_t hostMessages = 0, hostSnapshotBytes = 0, clientMessages = 0, clientBytes = 0, delivered = 0;
 };
 
-BodyRun animatedBodyRun(const World& scene, const fs::path& game, bool graphs) {
-    BodyRun result;
-    const fs::path content = fs::temp_directory_path() / "shockwave-arena-bodies";
-    fs::create_directories(content);
-    std::ofstream(content / "fighter.swanim") << "swanim 1\nmodel models/Fox.glb\nparam speed float 0\n"
-                                                 "state Idle clip \"Survey\" loop\nstate Move clip \"Walk\" loop\n"
-                                                 "start Idle\ntransition Idle Move when speed > 0.5 blend 0.1\n"
-                                                 "transition Move Idle when speed < 0.5 blend 0.1\n";
-    Assets bodies;
-    bodies.setContentRoot(content);
-    auto fox = std::make_shared<ModelAsset>();
-    std::string error;
-    check(loadModel(game / "../Sample/Content/models/Fox.glb", fox->data, error), "Fox.glb loads: " + error);
-    const ModelHandle model = bodies.addModel("models/Fox.glb", fox);
+Entity bodyOf(World& world, Entity pawn) {
+    Entity body;
+    world.each<const Parent, const AnimationGraph>([&](Entity part, const Parent& p, const AnimationGraph&) {
+        if (p.entity == pawn) body = part;
+    });
+    return body;
+}
 
+BodyRun animatedBodyRun(const World& scene, Assets& assets, bool graphs) {
+    BodyRun result;
     net::LoopbackHub hub;
     JobSystem jobs(2);
     Machine host(hub, 100, jobs, scene, false), client(hub, 200, jobs, scene, true);
-    host.session->setAssets(&bodies);
-    client.session->setAssets(&bodies);
+    host.session->setAssets(&assets);
+    client.session->setAssets(&assets);
     Loop loop{hub, {&host, &client}};
     host.go(NetworkRole::Authority);
     client.go(NetworkRole::Client);
@@ -892,18 +889,25 @@ BodyRun animatedBodyRun(const World& scene, const fs::path& game, bool graphs) {
     check(client.net().submitCommand(kReadyToPlay, 0, yes).ok(), "bodies: client ready");
     loop.until([&] { return host.rules().phase == ArenaRules::Playing; }, 120);
     const Entity pawn = host.pawn(2);
-    if (graphs) {
-        host.world.add<ModelRenderer>(pawn, {model});
-        host.world.add<AnimationGraph>(pawn, {"fighter.swanim", true});
-    }
+    const Entity body = bodyOf(host.world, pawn);
+    check(body.valid(), "bodies: the Net Player prefab has an animated Body");
+    if (!graphs)
+        for (Machine* m : {&host, &client})
+            m->world.each<AnimationGraph>([](AnimationGraph& graph) { graph.enabled = false; });
     auto& transport = *client.cheat->transport;
     transport.filter = [](std::span<const uint8_t> bytes) {
         net::MessageHeader h;
         return !(net::decodeHeader(bytes, h) && h.kind == net::MessageKind::Inputs);
     };
     loop.run(70);   // past respawn protection
-    auto state = [&] { return host.session->animation()->state(pawn); };
+    auto state = [&] { return host.session->animation()->state(body); };
     if (graphs) check(state() == "Idle", "bodies: a standing fighter is Idle (" + state() + ")");
+    if (graphs) {
+        bool cubes = false;
+        host.world.each<const Parent, const MeshRenderer>(
+            [&](const Parent& p, const MeshRenderer& mesh) { cubes = cubes || (p.entity == pawn && mesh.visible); });
+        check(!cubes, "bodies: the animated body replaces the cube parts");
+    }
     for (int frame = 0; frame < 60; ++frame) {
         net::Inputs walk;
         walk.commands[0].targetTick = host.net().tick() + 3;
@@ -924,8 +928,6 @@ BodyRun animatedBodyRun(const World& scene, const fs::path& game, bool graphs) {
     result.delivered = hub.stats().delivered;
     host.session->stop();
     client.session->stop();
-    std::error_code ec;
-    fs::remove_all(content, ec);
     return result;
 }
 
@@ -966,10 +968,10 @@ void characterParameters(const fs::path& game) {
     fs::remove_all(content, ec);
 }
 
-void animatedBodies(const World& scene, const fs::path& game) {
+void animatedBodies(const World& scene, const fs::path& game, Assets& assets) {
     characterParameters(game);
-    const BodyRun plain = animatedBodyRun(scene, game, false);
-    const BodyRun animated = animatedBodyRun(scene, game, true);
+    const BodyRun plain = animatedBodyRun(scene, assets, false);
+    const BodyRun animated = animatedBodyRun(scene, assets, true);
     std::printf(
         "bodies: Move after %d frames, Idle %d frames after stopping; %llu packets either way\n", animated.moveFrame,
         animated.idleFrame, static_cast<unsigned long long>(animated.delivered));
@@ -1111,7 +1113,17 @@ int main(int argc, char** argv) {
     if (!soakName.empty()) std::printf("soaks with seed %llu\n", static_cast<unsigned long long>(soakSeed));
     registerTypes();
     net::registerNetworkComponents();
+    registerAnimationComponents();   // the prefabs' Body parts
     Assets assets;
+    {
+        // The fighters' bodies (Net Player's "Body"), for the animated-body runs.
+        auto mannequin = std::make_shared<ModelAsset>();
+        std::string error;
+        check(
+            loadModel(game / "Content/models/Mannequin.glb", mannequin->data, error), "Mannequin.glb loads: " + error);
+        assets.addModel("models/Mannequin.glb", mannequin);
+        assets.setContentRoot(game / "Content");
+    }
     prefabs().setup(game / "Content", &assets);
     World scene;
     try {
@@ -1135,7 +1147,7 @@ int main(int argc, char** argv) {
         } else {
             twelvePlayers(scene);
             missingInput(scene);
-            animatedBodies(scene, game);
+            animatedBodies(scene, game, assets);
         }
         if (soakName.empty()) frameRateIndependence();
     } catch (const std::exception& e) {

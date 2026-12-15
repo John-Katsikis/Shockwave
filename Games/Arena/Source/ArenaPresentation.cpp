@@ -9,6 +9,7 @@
 #include <GameFramework/CharacterAnimation.h>
 #include <Shockwave/Game.h>
 
+#include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
@@ -24,6 +25,23 @@ void useCurrentPose(World& world, Entity entity) {
 }
 
 const glm::vec4 kTeamColour[2] = {{0.08f, 0.5f, 0.7f, 1}, {0.9f, 0.32f, 0.06f, 1}};
+
+bool animated(World& world, Entity e) {
+    const AnimationGraph* graph = world.get<AnimationGraph>(e);
+    return graph && graph->enabled && world.has<ModelRenderer>(e);
+}
+
+// A fighter's animated body: the fighter itself, or a part parented to it (the prefabs'
+// "Body"). Null when it has none, or its AnimationGraph is switched off: the fighter is
+// then drawn with its cube parts, as before animated bodies.
+Entity bodyOf(World& world, Entity fighter) {
+    if (animated(world, fighter)) return fighter;
+    Entity body;
+    world.each<const Parent>([&](Entity part, const Parent& p) {
+        if (!body.valid() && p.entity == fighter && animated(world, part)) body = part;
+    });
+    return body;
+}
 
 }   // namespace
 
@@ -114,14 +132,17 @@ void ArenaPresentation::showBodies(World& world, Entity localPawn, bool fromStat
         if (!ArenaSim::isPawn(f) || f.player) return;
         const bool visible = pawn != localPawn && (!fromState || f.health > 0);
         const glm::vec4& colour = kTeamColour[std::clamp(f.team, 0, 1)];
+        // An animated body replaces the cube parts; a model whose graph is off stays hidden.
+        const bool hasBody = bodyOf(world, pawn).valid();
+        auto shown = [&](Entity part) { return world.has<AnimationGraph>(part) ? animated(world, part) : true; };
         if (auto* body = world.get<ModelRenderer>(pawn); body && (fromState || pawn == localPawn))
-            body->visible = visible;
-        world.each<const Parent, ModelRenderer>([&](Entity, const Parent& p, ModelRenderer& model) {
-            if (p.entity == pawn && (fromState || pawn == localPawn)) model.visible = visible;
+            body->visible = visible && shown(pawn);
+        world.each<const Parent, ModelRenderer>([&](Entity part, const Parent& p, ModelRenderer& model) {
+            if (p.entity == pawn && (fromState || pawn == localPawn)) model.visible = visible && shown(part);
         });
         world.each<const Parent, MeshRenderer>([&](Entity part, const Parent& p, MeshRenderer& mesh) {
             if (p.entity != pawn) return;
-            if (fromState || pawn == localPawn) mesh.visible = visible;
+            if (fromState || pawn == localPawn) mesh.visible = visible && !hasBody;
             if (const Name* name = world.get<Name>(part); name && (name->value == "Vest" || name->value == "Visor"))
                 mesh.tint = colour;
         });
@@ -133,31 +154,45 @@ void ArenaPresentation::animateBodies(GameContext& game, double frameDt) {
     const float dt = float(frameDt);
     const float alpha = game.engine ? float(game.engine->interpolationAlpha()) : 1.0f;
     std::vector<uint32_t> present;
-    game.world.each<const ArenaFighter, const AnimationGraph>(
-        [&](Entity pawn, const ArenaFighter& f, const AnimationGraph& graph) {
-            if (!ArenaSim::isPawn(f) || !graph.enabled) return;
-            present.push_back(pawn.index);
-            const glm::vec3 feet = presentedTransform(game.world, pawn, alpha).position;
-            const auto* weapon = game.world.get<ArenaWeapon>(pawn);
-            const bool reloading = weapon && weapon->reloadTicks > 0;
-            auto [it, fresh] = m_seen.try_emplace(pawn.index, Seen{pawn, feet, reloading});
-            Seen& seen = it->second;
-            if (seen.entity != pawn) {   // the slot went to another entity
-                seen = Seen{pawn, feet, reloading};
-                fresh = true;
+    World& world = game.world;
+    world.each<const ArenaFighter>([&](Entity pawn, const ArenaFighter& f) {
+        const Entity body = bodyOf(world, pawn);
+        if (!body.valid()) return;
+        // The body turns with the fighter's aim (the fighter's own Transform never turns)
+        // and wears its team's colour; its cube parts make way for it.
+        if (body != pawn) {
+            if (auto* t = world.get<Transform>(body)) {
+                // The model faces +Z; a yaw of 0 faces -Z.
+                t->rotation = glm::angleAxis(f.yaw + glm::pi<float>(), glm::vec3(0, 1, 0));
+                useCurrentPose(world, body);
             }
-            CharacterAnimationInput in;
-            if (!fresh && dt > 0) in.velocity = (feet - seen.feet) / dt;
-            in.yaw = f.yaw;
-            in.pitch = f.pitch;
-            in.alive = f.health > 0;
-            in.grounded = std::abs(in.velocity.y) < 1.0f;
-            in.firing = std::find(m_fired.begin(), m_fired.end(), pawn) != m_fired.end();
-            in.reloading = reloading && !seen.reloading;
-            seen.feet = feet;
-            seen.reloading = reloading;
-            if (animation && dt > 0) driveCharacterGraph(*animation, pawn, in);
+        }
+        world.get<ModelRenderer>(body)->tint = kTeamColour[std::clamp(f.team, 0, 1)];
+        world.each<const Parent, MeshRenderer>([&](const Parent& p, MeshRenderer& mesh) {
+            if (p.entity == pawn) mesh.visible = false;
         });
+        present.push_back(pawn.index);
+        const glm::vec3 feet = presentedTransform(world, pawn, alpha).position;
+        const auto* weapon = world.get<ArenaWeapon>(pawn);
+        const bool reloading = weapon && weapon->reloadTicks > 0;
+        auto [it, fresh] = m_seen.try_emplace(pawn.index, Seen{pawn, feet, reloading});
+        Seen& seen = it->second;
+        if (seen.entity != pawn) {   // the slot went to another entity
+            seen = Seen{pawn, feet, reloading};
+            fresh = true;
+        }
+        CharacterAnimationInput in;
+        if (!fresh && dt > 0) in.velocity = (feet - seen.feet) / dt;
+        in.yaw = f.yaw;
+        in.pitch = f.pitch;
+        in.alive = f.health > 0;
+        in.grounded = std::abs(in.velocity.y) < 1.0f;
+        in.firing = std::find(m_fired.begin(), m_fired.end(), pawn) != m_fired.end();
+        in.reloading = reloading && !seen.reloading;
+        seen.feet = feet;
+        seen.reloading = reloading;
+        if (animation && dt > 0) driveCharacterGraph(*animation, body, in);
+    });
     m_fired.clear();
     for (auto it = m_seen.begin(); it != m_seen.end();)
         it = std::find(present.begin(), present.end(), it->first) == present.end() ? m_seen.erase(it) : std::next(it);

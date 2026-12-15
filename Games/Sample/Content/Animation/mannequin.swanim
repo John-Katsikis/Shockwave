@@ -1,0 +1,38 @@
+swanim 1
+# A soldier that runs with its legs while the upper body aims and fires (AN2), on the
+# CC0 Quaternius mannequin (models/LICENSE.txt). Scenes/character.swscene shows it.
+# Drag speed, firing and aim_pitch in the Inspector's AnimationGraph section with
+# Preview on; at upper_weight 0 the upper layer isn't sampled and the arms run too.
+model models/Mannequin.glb
+
+param speed float 3.5        # metres per second
+param firing bool true       # hold the trigger
+param upper_weight float 1   # 0..1: how much the upper body follows the weapon
+param aim_pitch float 0      # degrees, up positive
+
+state Idle clip "Idle_Loop" loop
+state Move blend speed       # walk, jog and sprint kept in step by phase
+  point 1.4 "Walk_Loop"
+  point 3.5 "Jog_Fwd_Loop"
+  point 6 "Sprint_Loop"
+
+start Idle
+
+transition Idle Move when speed > 0.2 blend 0.25
+transition Move Idle when speed <= 0.2 blend 0.3
+
+mask UpperBody from "spine_01"
+
+layer Upper mask UpperBody weight upper_weight
+  state Relaxed clip "Pistol_Idle_Loop" loop
+  state Firing clip "Pistol_Shoot" loop
+  start Relaxed
+  transition Relaxed Firing when firing blend 0.05
+  transition Firing Relaxed when not firing blend 0.15
+
+layer Aim mask UpperBody additive weight upper_weight
+  state Pitch blend aim_pitch reference "Pistol_Aim_Neutral"
+    point -60 "Pistol_Aim_Down"
+    point 0 "Pistol_Aim_Neutral"
+    point 60 "Pistol_Aim_Up"
+  start Pitch

@@ -1,0 +1,55 @@
+# Shockwave scene
+shockwave_scene 2
+
+# Layers, masks and an aim offset (AN2): a soldier runs on the spot while its upper body
+# fires a pistol and leans with aim_pitch. The legs come from the base layer, the arms
+# and spine from the Upper layer (mask from spine_01), and the lean from the additive Aim
+# layer. Select the Soldier, turn Preview on in its AnimationGraph section and drag
+# speed, firing, aim_pitch and upper_weight. The mannequin is Quaternius' CC0 Universal
+# Animation Library (Content/models/LICENSE.txt).
+# player --animations --graph Content/Animation/mannequin.swanim describes the graph.
+
+entity "Environment"
+  Environment
+    sky_color 0.5 0.6 0.75 1
+    ground_color 0.22 0.19 0.15 1
+    ambient_intensity 0.45
+    shadow_distance 30
+end
+
+entity "Ground"
+  Transform
+    scale 40 1 40
+  MeshRenderer
+    mesh floor
+    texture grid
+    tint 0.75 0.8 0.7 1
+end
+
+entity "Main Camera"
+  Transform
+    position 2.6 1.4 3.4
+    rotation -8 37 0
+  Camera
+    fov 50
+    near_plane 0.05
+    primary 1
+end
+
+entity "Sun"
+  Transform
+    position 0 10 0
+    rotation -45 30 0
+  Light
+    type Directional
+    color 1 0.92 0.8 1
+    intensity 3
+end
+
+entity "Soldier"
+  Transform
+  ModelRenderer
+    model models/Mannequin.glb
+  AnimationGraph
+    graph Animation/mannequin.swanim
+end

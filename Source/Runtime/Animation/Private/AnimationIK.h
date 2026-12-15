@@ -21,7 +21,11 @@ namespace shockwave::animation {
 // What IK keeps between frames for one entity.
 struct IKState {
     float footWeight = 1;   // fades to 0 while the character isn't grounded
-    float pelvis = 0, left = 0, right = 0;   // smoothed offsets, model space
+    float pelvis = 0;   // smoothed pelvis drop, model space
+    // The ground under each foot, smoothed in world space so that a character climbing
+    // (its origin rising under a planted foot) doesn't make the foot lag behind.
+    float ground[2] = {0, 0};
+    bool hasGround = false;
     std::vector<glm::vec3> targets;   // world space, for the editor's "show IK targets"
 };
 
