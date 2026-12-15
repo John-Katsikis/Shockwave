@@ -1,0 +1,5 @@
+swmaterial 1
+# The mannequin's joints: dark armour under the team colour.
+base_color 0.18 0.2 0.22 1
+roughness 0.6
+double_sided true

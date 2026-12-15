@@ -314,11 +314,17 @@ m/s), `move_x` and `move_z` (velocity in the character's own space: right and fo
 `aim_pitch` (degrees), `grounded`, `alive`, and the triggers `fire` and `reload`. Yaw 0
 faces −Z.
 
-Arena does this for every fighter that has an AnimationGraph, each frame, from the drawn
-position, the replicated aim and the shots it shows. The local player's own body is
-hidden (first person). Lag compensation still uses capsules. Arena's fighters don't have
-an animated body yet: removing the AnimationGraph from a fighter prefab returns it to the
-plain look.
+Arena does this for every fighter, each frame, from the drawn position, the replicated
+aim and the shots it shows. Each fighter prefab (`Net Player` and both bots) has a `Body`
+part: the CC0 mannequin with `Content/Animation/fighter.swanim` (idle, jog, sprint, jump
+and death on the legs; pistol hold, fire and reload on an `Upper` layer; an additive aim
+lean), turned to the fighter's aim and tinted in its team's colour through
+`Materials/fighter-body.swmaterial`. While a fighter has an animated body its cube parts
+are hidden. The local player's own body is hidden (first person). Lag compensation still
+uses capsules. Switching the Body's AnimationGraph off, or deleting the Body part,
+returns a fighter to the cube look. The `network_arena` test walks a client's fighter and
+checks its Body on the host goes to Move and back to Idle within 0.5 s, with the same
+packets and bytes as a run with every graph off.
 
 ## Inverse kinematics
 

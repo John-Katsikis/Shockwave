@@ -1,0 +1,6 @@
+swmaterial 1
+# The mannequin's body, light grey so that ModelRenderer's tint gives the team colour
+# (ArenaPresentation::showBodies).
+base_color 0.9 0.9 0.9 1
+roughness 0.75
+double_sided true
