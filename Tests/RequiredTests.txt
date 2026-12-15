@@ -51,6 +51,7 @@ effects
 animation
 animation_graph
 animation_ik
+animation_stairs
 cosmetic_physics
 ragdoll
 graphics

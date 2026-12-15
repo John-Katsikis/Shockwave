@@ -198,26 +198,35 @@ void applyIK(
                 state.footWeight = wanted;
             // Metres in the world to model units, along up.
             const float scale = std::max(glm::length(glm::vec3(toWorld[1])), 1e-6f);
+            // Each foot keeps its animated height above the character's floor (the model's
+            // y = 0) and moves with the ground under it: a foot over a step 18 cm up is
+            // raised 18 cm, mid-stride or planted alike.
             float offsets[2] = {0, 0};
             for (int side = 0; side < 2; ++side) {
                 const int f = legs[side][2];
                 const glm::vec3 feet = position(models, f);
                 const glm::vec3 worldFoot = glm::vec3(toWorld * glm::vec4(feet, 1));
+                const glm::vec3 floor = glm::vec3(toWorld * glm::vec4(feet.x, 0, feet.z, 1));
                 glm::vec3 hit, normal;
+                float wanted = floor.y;
                 if (raycast(
                         worldFoot + glm::vec3(0, foot->rayUp, 0), {0, -1, 0}, foot->rayUp + foot->rayDown, e, hit,
-                        normal)) {
-                    const float ground = glm::vec3(toModel * glm::vec4(hit, 1)).y;
-                    const float rest = model.nodes[size_t(f)].world[3].y;   // the foot's height at rest
-                    offsets[side] = ground + rest - feet.y;
-                    // Under a millimetre is clip noise (ozz keeps translations at 16 bits).
-                    if (std::abs(offsets[side]) * scale < 1e-3f) offsets[side] = 0;
-                }
+                        normal))
+                    wanted = hit.y;
+                // A planted foot (within 3 cm of its rest height above the floor) stands on
+                // the ground under it at once; a lifted one eases toward it at `smoothing`,
+                // so crossing a step's edge mid-stride doesn't pop.
+                const float rest = model.nodes[size_t(f)].world[3].y;
+                const bool planted = (feet.y - rest) * scale <= 0.03f;
+                state.ground[side] =
+                    state.hasGround && !planted ? state.ground[side] + (wanted - state.ground[side]) * follow : wanted;
+                offsets[side] = glm::vec3(toModel * glm::vec4(floor.x, state.ground[side], floor.z, 1)).y;
+                // Under a millimetre is clip noise (ozz keeps translations at 16 bits).
+                if (std::abs(offsets[side]) * scale < 1e-3f) offsets[side] = 0;
             }
+            state.hasGround = true;
             const float drop = std::min(std::max(0.0f, -std::min(offsets[0], offsets[1])), foot->maxPelvisDrop / scale);
             state.pelvis += (drop - state.pelvis) * follow;
-            state.left += (offsets[0] - state.left) * follow;
-            state.right += (offsets[1] - state.right) * follow;
             const float w = state.footWeight;
             if (state.pelvis * w != 0.0f) {
                 const int parent = skeleton.joint_parents()[size_t(pelvis)];
@@ -225,7 +234,7 @@ void applyIK(
                 translate(locals, pelvis, glm::inverse(parentModel) * glm::vec3(0, -state.pelvis * w, 0));
                 recompute(skeleton, locals, models, pelvis);
             }
-            const float sideOffsets[2] = {state.left, state.right};
+            const float sideOffsets[2] = {offsets[0], offsets[1]};
             for (int side = 0; side < 2; ++side) {
                 const auto& leg = legs[side];
                 const glm::vec3 target =

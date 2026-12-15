@@ -1,0 +1,127 @@
+# Shockwave scene
+shockwave_scene 2
+
+# FootIK on stairs (AN4): the CC0 mannequin (Games/Sample/Content/models/Mannequin.glb)
+# walks up eight steps, 18 cm high and 36 cm deep, on a CharacterController. The
+# animation_stairs test loads this scene with the Sample's content and checks that each
+# planted foot stands on the step under it. Steps run along +Z, the way the model faces.
+
+entity "Ground"
+  Transform
+    position 0 -0.5 0
+    scale 6 1 14
+  Collider
+    shape Box
+  RigidBody
+    motion Static
+end
+
+entity "Step 1"
+  Transform
+    position 0 0.09 1.68
+    scale 2 0.18 0.36
+  Collider
+    shape Box
+  RigidBody
+    motion Static
+end
+
+entity "Step 2"
+  Transform
+    position 0 0.18 2.04
+    scale 2 0.36 0.36
+  Collider
+    shape Box
+  RigidBody
+    motion Static
+end
+
+entity "Step 3"
+  Transform
+    position 0 0.27 2.4
+    scale 2 0.54 0.36
+  Collider
+    shape Box
+  RigidBody
+    motion Static
+end
+
+entity "Step 4"
+  Transform
+    position 0 0.36 2.76
+    scale 2 0.72 0.36
+  Collider
+    shape Box
+  RigidBody
+    motion Static
+end
+
+entity "Step 5"
+  Transform
+    position 0 0.45 3.12
+    scale 2 0.9 0.36
+  Collider
+    shape Box
+  RigidBody
+    motion Static
+end
+
+entity "Step 6"
+  Transform
+    position 0 0.54 3.48
+    scale 2 1.08 0.36
+  Collider
+    shape Box
+  RigidBody
+    motion Static
+end
+
+entity "Step 7"
+  Transform
+    position 0 0.63 3.84
+    scale 2 1.26 0.36
+  Collider
+    shape Box
+  RigidBody
+    motion Static
+end
+
+entity "Step 8"
+  Transform
+    position 0 0.72 4.2
+    scale 2 1.44 0.36
+  Collider
+    shape Box
+  RigidBody
+    motion Static
+end
+
+entity "Landing"
+  Transform
+    position 0 0.72 5.88
+    scale 2 1.44 3
+  Collider
+    shape Box
+  RigidBody
+    motion Static
+end
+
+entity "Walker"
+  Transform
+  CharacterController
+    radius 0.3
+    half_height 0.55
+    step_height 0.3
+  ModelRenderer
+    model models/Mannequin.glb
+  Animator
+    clip "Walk_Loop"
+  FootIK
+    left_foot "foot_l"
+    left_knee "calf_l"
+    left_hip "thigh_l"
+    right_foot "foot_r"
+    right_knee "calf_r"
+    right_hip "thigh_r"
+    pelvis "pelvis"
+end

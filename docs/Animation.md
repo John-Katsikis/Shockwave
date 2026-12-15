@@ -224,6 +224,12 @@ layer Aim additive weight 1
 - A layer at weight 0 isn't sampled at all; its states still follow their transitions.
 - Masks and layers must be declared before they're used. The Sample fox's graph has a
   `Look` layer on the head: drag `head_look` to try it.
+- `Games/Sample/Scenes/character.swscene` is the full example on a human: a CC0
+  mannequin (Quaternius' Universal Animation Library) jogs on its base layer while an
+  `Upper` layer masked from `spine_01` fires a pistol and an additive `Aim` layer leans
+  with `aim_pitch` (`Content/Animation/mannequin.swanim`). Its clips were cut from the
+  library's 43 with `Games/Sample/Tools/TrimGlbClips.py`, which also stores channels that
+  never change as one key.
 
 ### Events and root motion
 
@@ -325,10 +331,17 @@ its own so each can be switched off. Joint names are the model's node names.
 | **HandIK** | `hand`, `elbow`, `shoulder`, `target` (an entity), `weight`, `enabled` | Puts a hand on the target entity, such as the off hand on a rifle's grip. |
 | **LookAt** | `head`, `target` (world point), `weight`, `max_angle` (70°), `enabled` | Turns the head toward a point. |
 
-- FootIK casts a ray down from above each foot into the game's physics. On a hit, the
-  foot's target is the ground plus the foot's height in the rest pose. The pelvis drops
-  for the lower foot (up to `max_pelvis_drop`), then each leg bends to its target.
-  Offsets ease in at `smoothing`. A character whose CharacterController isn't grounded
+- FootIK casts a ray down from above each foot into the game's physics. Each foot keeps
+  its animated height above the character's floor (the model's y = 0) and moves up or
+  down with the ground under it, so a foot over a step 18 cm up is raised 18 cm, planted
+  or mid-stride. The pelvis drops for the lower foot (up to `max_pelvis_drop`), then each
+  leg bends to its target. A planted foot (within 3 cm of its rest height) stands on
+  the ground under it at once; a lifted foot eases toward it at `smoothing`, so crossing
+  a step's edge mid-stride doesn't pop. Both are worked out in world space, so a
+  character rising up stairs doesn't leave its planted foot behind. The
+  `animation_stairs` test walks the Sample's mannequin up
+  `Tests/fixtures/animation/stairs.swscene` and holds every planted foot within 3 cm of
+  its step. A character whose CharacterController isn't grounded
   fades FootIK out over 0.15 s. It needs Play: the editor's preview has no physics, so
   the feet stay as animated.
 - HandIK and FootIK keep each knee or elbow bending the way it already bends.

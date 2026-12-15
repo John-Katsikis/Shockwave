@@ -7,3 +7,14 @@ Rigging and animation: tomkranis, CC BY 4.0
 glTF conversion: @AsoboStudio and @scurest, CC BY 4.0
 
 Unchanged from the original file. Clips: Survey, Walk, Run.
+
+Mannequin.glb - from Quaternius' Universal Animation Library (Standard)
+https://quaternius.com/packs/universalanimationlibrary.html
+
+Model, rig and animation: Quaternius, CC0 1.0 (public domain).
+  https://creativecommons.org/publicdomain/zero/1.0/
+
+Made from Unreal-Godot/UAL1_Standard.glb by Games/Sample/Tools/TrimGlbClips.py, which
+keeps these clips and stores channels that never change as one key: Idle_Loop,
+Walk_Loop, Jog_Fwd_Loop, Sprint_Loop, Pistol_Idle_Loop, Pistol_Shoot, Pistol_Aim_Down,
+Pistol_Aim_Neutral, Pistol_Aim_Up. Mesh, skeleton and materials are unchanged.

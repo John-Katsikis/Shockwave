@@ -506,6 +506,11 @@ target_link_libraries(animation_ik_test PRIVATE Shockwave::Animation)
 shockwave_warnings(animation_ik_test)
 add_test(NAME animation_ik COMMAND animation_ik_test)
 set_tests_properties(animation_ik PROPERTIES TIMEOUT 60 LABELS unit)
+add_executable(animation_stairs_test AnimationStairsTest.cpp)
+target_link_libraries(animation_stairs_test PRIVATE Shockwave::Physics Shockwave::Animation)
+shockwave_warnings(animation_stairs_test)
+add_test(NAME animation_stairs COMMAND animation_stairs_test ${CMAKE_SOURCE_DIR})
+set_tests_properties(animation_stairs PROPERTIES TIMEOUT 120 LABELS unit)
 
 if(TARGET game_sample)
 add_test(NAME circuits_cli COMMAND ${CMAKE_COMMAND}
