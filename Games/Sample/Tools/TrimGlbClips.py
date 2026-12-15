@@ -91,7 +91,11 @@ def collapse_constant_channels(doc, binary):
 
     for animation in doc["animations"]:
         first_sampler = dict(animation["samplers"][0]) if animation["samplers"] else None
-        for sampler in animation["samplers"]:
+        # Morph-target weights hold one value per target per key: never collapsed.
+        weights = {c["sampler"] for c in animation["channels"] if c["target"]["path"] == "weights"}
+        for index, sampler in enumerate(animation["samplers"]):
+            if index in weights:
+                continue
             values, width = floats(doc, binary, sampler["output"])
             times, _ = floats(doc, binary, sampler["input"])
             if values is None or times is None or sampler.get("interpolation") == "CUBICSPLINE":
@@ -112,6 +116,10 @@ def main(argv):
         raise SystemExit(__doc__)
     source, target, keep = argv[1], argv[2], argv[3:]
     doc, binary = read_glb(source)
+    if any("sparse" in a for a in doc.get("accessors", [])):
+        raise SystemExit(f"{source}: sparse accessors aren't handled")
+    if len(doc.get("buffers", [])) > 1:
+        raise SystemExit(f"{source}: only single-buffer files are handled")
     names = [a.get("name", "") for a in doc.get("animations", [])]
     missing = [k for k in keep if k not in names]
     if missing:

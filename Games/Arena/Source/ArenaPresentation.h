@@ -45,8 +45,9 @@ public:
     // local player's own body is hidden (first person). A fighter's animated body (an
     // enabled AnimationGraph on the fighter or on a part of it, the prefabs' "Body") is
     // driven from what this machine already has (driveCharacterGraph): the drawn
-    // movement, the replicated aim and the shots it shows. It turns with the aim, wears
-    // the team colour, and hides the fighter's cube parts.
+    // movement, the replicated aim and the shots it shows. A body part turns with the
+    // aim (a graph on the fighter itself doesn't: its Transform is the simulation's), wears
+    // the team colour, and hides the fighter's cube parts, rifle included.
     void frame(
         shockwave::GameContext& game, double frameDt, shockwave::Entity pawn, float yaw, float pitch, bool active,
         const ArenaHud& hud);

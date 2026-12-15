@@ -243,7 +243,12 @@ void applyIK(
                 if (std::abs(sideOffsets[side] + state.pelvis) * w > 1e-6f)
                     twoBone(skeleton, model, locals, models, leg[0], leg[1], leg[2], target, 1.0f);
             }
+        } else {
+            state.hasGround = false;
         }
+    } else {
+        // Off, or no physics: when the feet come back they start from the ground under them.
+        state.hasGround = false;
     }
 
     // ---- Hand ----
