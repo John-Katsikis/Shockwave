@@ -133,6 +133,7 @@ void Editor::onStart() {
     if (m_hasProject && m_options.playOnStart) play();
     if (m_hasProject && !m_options.circuitOnStart.empty()) openCircuit(m_options.circuitOnStart);
     if (m_hasProject && !m_options.materialGraphOnStart.empty()) openMaterialGraph(m_options.materialGraphOnStart);
+    if (m_hasProject && !m_options.sequencerOnStart.empty()) openSequence(m_options.sequencerOnStart);
 }
 
 void Editor::onShutdown() {
@@ -264,6 +265,10 @@ void Editor::onGui() {
     if (m_showPlayerSettings) drawPlayerSettingsWindow();
     if (m_showCircuits) drawCircuitsWindow();
     if (m_showMaterialGraph) drawMaterialGraphWindow();
+    if (m_sequencer.open)
+        drawSequencerWindow();
+    else if (m_sequencer.previewing)
+        endSequencePreview();
     if (m_showNetwork) drawNetworkWindow();
     if (m_showMaterial) drawMaterialWindow();
     if (m_showLighting || m_lightingBake || m_reflectionCapture) drawLightingWindow();
@@ -351,6 +356,7 @@ void Editor::onFrame(double dt) {
     if (m_options.packageRelease) runPackageRelease();
     updateMaterialGraph();
     if (m_options.materialGraphTest) runMaterialGraphTest();
+    if (m_options.sequencerTest) runSequencerTest();
     if (session()) session()->frame(dt);
     updatePlayerSettings(dt);
     updateGameUI(dt);

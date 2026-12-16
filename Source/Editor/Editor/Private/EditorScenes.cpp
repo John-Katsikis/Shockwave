@@ -45,6 +45,7 @@ std::string Editor::sceneDisplayName() const {
 
 void Editor::newScene(SceneTemplate kind) {
     stop();
+    endSequencePreview();
     rememberCamera();
     makeScene(kind, m_world, engine().assets());
     m_scenePath.clear();
@@ -65,6 +66,7 @@ void Editor::newScene(SceneTemplate kind) {
 bool Editor::openScene(const fs::path& path) {
     cancelLightingBake();
     stop();
+    endSequencePreview();
     shockwave::World loaded;
     std::string err;
     std::vector<std::string> warnings;
@@ -135,6 +137,7 @@ bool Editor::saveSceneAs(fs::path path) {
         warn("Stop playing before saving: the scene is mid-simulation");
         return false;
     }
+    endSequencePreview();   // the scene as authored, not as the Sequencer shows it
     const bool prefab = path.extension() == ".swprefab";   // a prefab opened for editing
     if (path.extension() != ".swscene" && !prefab) path += ".swscene";
     path = fs::absolute(path).lexically_normal();
@@ -177,7 +180,7 @@ bool Editor::saveSceneAs(fs::path path) {
 }
 
 void Editor::autosave(double frameDt) {
-    if (m_prefs.autosaveMinutes <= 0 || !m_dirty || playing()) return;
+    if (m_prefs.autosaveMinutes <= 0 || !m_dirty || playing() || m_sequencer.previewing) return;
     m_autosaveTimer += frameDt;
     if (m_autosaveTimer < m_prefs.autosaveMinutes * 60.0) return;
     m_autosaveTimer = 0.0;
@@ -195,6 +198,7 @@ void Editor::autosave(double frameDt) {
 void Editor::onRendererLost(const std::string& reason) {
     SW_LOG(LogEditor, Error, "{}; the editor has to close", reason);
     if (playing()) stop();   // back to the scene as authored
+    endSequencePreview();
     std::string saved;
     if (m_hasProject && m_dirty) {
         const fs::path path = autosavePath();

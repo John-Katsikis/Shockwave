@@ -24,15 +24,11 @@ float smooth(float u) {
     return u * u * (3 - 2 * u);
 }
 
-struct Pose {
-    glm::vec3 position{0.0f};
-    glm::quat rotation{1, 0, 0, 0};
-    float fov = 60.0f;
-};
+}   // namespace
 
 // A camera's view in world space, without scale.
-Pose poseOf(const World& world, Entity camera) {
-    Pose pose;
+SequencePose sequencePoseOf(const World& world, Entity camera) {
+    SequencePose pose;
     const glm::mat4 m = worldMatrix(world, camera);
     pose.position = glm::vec3(m[3]);
     glm::mat3 r;
@@ -45,8 +41,6 @@ Pose poseOf(const World& world, Entity camera) {
     if (const Camera* c = world.get<Camera>(camera)) pose.fov = c->fov;
     return pose;
 }
-
-}   // namespace
 
 float letterboxAt(const SequenceData& data, float time) {
     float level = 0;   // where the bars are when the next line starts
@@ -132,7 +126,8 @@ void SequenceWorld::applyCamera(Entity player, Instance& instance, int cue) {
     }
     // A blend: from the view as it is now, on a camera of the sequence's own.
     const Entity viewing = primaryCamera(m_world);
-    Pose from = viewing.valid() ? poseOf(m_world, viewing) : (target.valid() ? poseOf(m_world, target) : Pose{});
+    SequencePose from = viewing.valid() ? sequencePoseOf(m_world, viewing)
+                                        : (target.valid() ? sequencePoseOf(m_world, target) : SequencePose{});
     Entity camera = blend;
     if (!camera.valid()) {
         camera = m_world.create();
@@ -177,9 +172,9 @@ void SequenceWorld::blendCamera(Entity player, Instance& instance, float time) {
             restoreCameras(player);
         return;
     }
-    Pose to;
+    SequencePose to;
     if (target.valid() && m_world.alive(target)) {
-        to = poseOf(m_world, target);
+        to = sequencePoseOf(m_world, target);
     } else {
         // "none": towards the camera the game will have once its flags are back.
         Entity game = kNullEntity, first = kNullEntity;
@@ -192,7 +187,7 @@ void SequenceWorld::blendCamera(Entity player, Instance& instance, float time) {
         });
         if (!game.valid()) game = first;
         if (!game.valid()) return;
-        to = poseOf(m_world, game);
+        to = sequencePoseOf(m_world, game);
     }
     const float s = smooth(u);
     Transform& t = *m_world.get<Transform>(camera);

@@ -222,6 +222,8 @@ void Editor::drawMenuBar() {
             ImGui::MenuItem("Player Settings", nullptr, &m_showPlayerSettings);
             ImGui::MenuItem("Circuits", nullptr, &m_showCircuits);
             ImGui::MenuItem("Material graph", nullptr, &m_showMaterialGraph);
+            ImGui::MenuItem("Sequencer", nullptr, &m_sequencer.open);
+            ImGui::SetItemTooltip("Edit .swsequence cutscenes on a timeline and scrub them in the viewport");
             ImGui::MenuItem("Network", nullptr, &m_showNetwork);
             ImGui::MenuItem("Material", nullptr, &m_showMaterial);
             ImGui::MenuItem("Lighting", nullptr, &m_showLighting);

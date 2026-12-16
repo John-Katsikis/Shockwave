@@ -3,8 +3,10 @@
 // fields untouched before their first key, events and skip, spawned entities, a save made
 // mid-sequence, determinism, --check's problems and the off switch. CN2: camera cuts,
 // blends and "none", the letterbox, CameraShake and CameraTarget. CN3: sound, subtitles,
-// the input lock and hold to skip.
+// the input lock and hold to skip. CN4: the Sequencer panel's pure functions (keys added,
+// moved and deleted, snapping, the ruler) and scrub preview.
 #include <Sequencer/Sequence.h>
+#include <Sequencer/SequenceEdit.h>
 #include <Sequencer/SequenceWorld.h>
 
 #include <Assets/Assets.h>
@@ -719,6 +721,117 @@ void brokenTests(Fixture& f) {
     for (const std::string& w : sequences.warnings()) std::cout << "  warning: " << w << "\n";
 }
 
+SequenceTrack keysAt(std::initializer_list<float> times) {
+    SequenceTrack t;
+    t.alias = "hero";
+    t.component = "Transform";
+    t.field = "position";
+    for (const float time : times) t.keys.push_back({time, std::to_string(time) + " 0 0"});
+    return t;
+}
+
+std::vector<float> timesOf(const SequenceTrack& t) {
+    std::vector<float> out;
+    for (const auto& k : t.keys) out.push_back(k.time);
+    return out;
+}
+
+void editTests(Fixture& f) {
+    // Snapping to 1/30 s.
+    check(near(snapTime(0.04f), 1.0f / 30.0f), "0.04 snaps to one frame");
+    check(near(snapTime(0.06f), 2.0f / 30.0f), "0.06 snaps to two frames");
+    check(near(snapTime(1.0f), 1.0f), "whole seconds stay");
+    check(near(snapTime(0.123f, 0), 0.123f), "step 0: no snapping");
+    check(near(snapTime(0.26f, 0.25f), 0.25f), "another step");
+
+    // The ruler: pixels and back.
+    SequenceView view{200, 1.5f, 80};
+    check(near(timeToPixel(view, 1.5f), 200), "start is at left");
+    check(near(timeToPixel(view, 2.5f), 280), "one second is pixelsPerSecond");
+    check(near(pixelToTime(view, 280), 2.5f), "and back");
+    for (const float t : {0.0f, 0.37f, 3.3f, 12.0f})
+        check(near(pixelToTime(view, timeToPixel(view, t)), t), "round trip");
+    check(near(rulerStep(100), 1), "100 px/s: a mark a second");
+    check(near(rulerStep(20), 5), "20 px/s: every 5 s");
+    check(near(rulerStep(1000), 0.1f), "1000 px/s: every 0.1 s");
+    check(near(rulerStep(400), 0.2f), "400 px/s: every 0.2 s");
+
+    // insertKey keeps times increasing and replaces a key at the same time.
+    SequenceTrack t = keysAt({0, 2});
+    check(insertKey(t, {1, "1 0 0"}) == 1, "inserted between");
+    check(insertKey(t, {3, "3 0 0"}) == 3, "appended");
+    check(timesOf(t) == std::vector<float>{0, 1, 2, 3}, "sorted");
+    check(insertKey(t, {2.00001f, "9 9 9"}) == 2 && t.keys.size() == 4, "same time replaces");
+    check(t.keys[2].value == "9 9 9" && t.keys[2].time == 2.0f, "with the new value at the old time");
+    check(insertKey(t, {-0.5f, "0 0 0"}) == 0 && t.keys.size() == 5, "before the first");
+
+    // moveKey reorders, refuses a taken time, clamps to the duration.
+    t = keysAt({0, 1, 2});
+    size_t at = 99;
+    check(moveKey(t, 0, 1.5f, 4, &at) && at == 1, "moving past a neighbour reorders");
+    check(timesOf(t) == std::vector<float>{1, 1.5f, 2}, "times after the move");
+    check(t.keys[1].value == std::to_string(0.0f) + " 0 0", "the moved key keeps its value");
+    check(!moveKey(t, 0, 2, 4) && timesOf(t) == std::vector<float>{1, 1.5f, 2}, "a taken time refuses");
+    check(moveKey(t, 2, 9, 4, &at) && at == 2 && near(t.keys[2].time, 4), "clamped to the duration");
+    check(moveKey(t, 2, -3, 4, &at) && at == 0 && near(t.keys[0].time, 0), "clamped to 0");
+    check(!moveKey(t, 7, 1, 4), "out of range");
+
+    // deleteKey.
+    t = keysAt({0, 1, 2});
+    check(deleteKey(t, 1) && timesOf(t) == std::vector<float>{0, 2}, "deleted");
+    check(!deleteKey(t, 5), "out of range refuses");
+
+    // A panel edit is still a valid file.
+    SequenceData data;
+    Diagnostic error;
+    check(parseSequence(kSequence, "test", data, error), "parses");
+    insertKey(data.tracks[0], {1, "5 0 0"});
+    moveKey(data.tracks[0], 2, 3.5f, data.duration);
+    SequenceData again;
+    check(parseSequence(sequenceText(data), "edited", again, error), "the edited file parses: " + error.text());
+    check(timesOf(again.tracks[0]) == std::vector<float>{0, 1, 3.5f}, "with the edited keys");
+
+    // Scrub preview: values at the time, no events, spawn bindings made, cameras.
+    Scene s = makeScene(false);
+    const std::string before = sceneText(s.world, f.assets);
+    SequencePreview p = previewSequence(s.world, data, 0.5f, &f.assets);
+    check(p.tracks == 5, "tracks written: " + std::to_string(p.tracks));
+    check(near(s.world.get<Transform>(s.hero)->position.x, 2.5f), "linear at 0.5 between 0 and 5 at 1");
+    check(s.world.get<MeshRenderer>(s.hero)->visible, "step keeps the first value");
+    size_t boxes = 0;
+    s.world.forEachEntity([&](Entity e) {
+        const Name* n = s.world.get<Name>(e);
+        if (n && n->value == "Box") ++boxes;
+    });
+    check(boxes == 1 && countSpawned(s.world) == 0, "a spawn binding is spawned, not owned by a sequence");
+    previewSequence(s.world, data, 3.0f, &f.assets);
+    check(!s.world.get<MeshRenderer>(s.hero)->visible, "step after its key");
+    check(
+        near(s.world.get<MeshRenderer>(s.hero)->tint.x, 1) && near(s.world.get<MeshRenderer>(s.hero)->tint.y, 0),
+        "a key at the exact time is shown");
+    Scene fresh = makeScene(false);
+    previewSequence(fresh.world, data, 0.0f, &f.assets);
+    check(near(fresh.world.get<MeshRenderer>(fresh.hero)->tint.y, 1), "before the first key: untouched");
+    check(sceneText(fresh.world, f.assets) != before, "preview changes the world (the editor previews on a copy)");
+
+    CameraScene c = makeCameraScene();
+    SequenceData cams;
+    check(parseSequence(kCameras, "cameras", cams, error), "cameras parse");
+    p = previewSequence(c.world, cams, 0.5f, nullptr);
+    check(!p.camera.valid() && primaries(c.world) == std::vector<Entity>{c.game}, "before the first cut: the scene's");
+    check(near(p.letterbox, 0.5f), "letterbox half in");
+    p = previewSequence(c.world, cams, 1.5f, nullptr);
+    check(p.camera == c.a && primaries(c.world) == std::vector<Entity>{c.a}, "after the cut: A");
+    CameraScene c2 = makeCameraScene();
+    p = previewSequence(c2.world, cams, 3.0f, nullptr);
+    check(p.camera == c2.b && primaries(c2.world) == std::vector<Entity>{c2.b}, "blending: B is shown");
+    check(near(c2.world.get<Transform>(c2.b)->position.x, 5.0f), "moved half-way from A");
+    CameraScene c3 = makeCameraScene();
+    p = previewSequence(c3.world, cams, 5.5f, nullptr);
+    check(!p.camera.valid() && primaries(c3.world) == std::vector<Entity>{c3.game}, "none: the scene's camera");
+    std::cout << "  edit and preview: ok\n";
+}
+
 }   // namespace
 
 int main() {
@@ -736,6 +849,7 @@ int main() {
         cameraSaveTests(f);
         shakeTests();
         soundTests(f);
+        editTests(f);
     } catch (const std::exception& e) {
         std::cerr << "FAILED: " << e.what() << "\n";
         return 1;

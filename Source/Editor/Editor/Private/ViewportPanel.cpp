@@ -372,6 +372,15 @@ void Editor::drawViewportOverlay(const ImVec2& pos, const ImVec2& size) {
     ImDrawList* draw = ImGui::GetWindowDrawList();
     float y = pos.y + 8.0f;
     const ImU32 text = ImGui::GetColorU32(ImGuiCol_Text);
+    // The Sequencer's letterbox while it previews through the sequence's camera: bars to
+    // 2.39:1, as Play shows them.
+    if (m_sequencer.previewing && lookingThroughSceneCamera() && m_sequencer.preview.letterbox > 0) {
+        const float bar = std::max(0.0f, (size.y - size.x / 2.39f) * 0.5f) * m_sequencer.preview.letterbox;
+        const ImU32 black = ImGui::GetColorU32(ImGuiCol_WindowBg);
+        draw->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + bar), black);
+        draw->AddRectFilled(ImVec2(pos.x, pos.y + size.y - bar), ImVec2(pos.x + size.x, pos.y + size.y), black);
+        y += bar;
+    }
     if (lookingThroughSceneCamera()) {
         const std::string label =
             "Looking through " + displayName(shockwave::primaryCamera(m_world)) + " (F8: editor camera)";
@@ -458,7 +467,10 @@ void Editor::drawGizmo(const ImVec2& pos, const ImVec2& size) {
         default: t->position = edited.position; break;
         }
     }
-    if (!using_ && m_gizmoWasUsing) pushUndo(m_editStart);
+    if (!using_ && m_gizmoWasUsing) {
+        if (m_sequencer.previewing) sequencerAutoKey(primary);   // auto-key, or nothing (never undo)
+        pushUndo(m_editStart);
+    }
     m_gizmoWasUsing = using_;
 }
 

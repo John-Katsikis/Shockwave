@@ -1147,6 +1147,18 @@ add_test(NAME material_graph_editor COMMAND ${CMAKE_COMMAND}
 set_tests_properties(material_graph_editor PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 300 LABELS gpu)
 endif()
+# The Sequencer panel (CN4, Tests/SequencerEditorCheck.cmake): scrub, bind, track, keys, an
+# event, undo, redo, preview restored, save. Draws its interface: gpu.
+if(TARGET editor)
+add_test(NAME sequencer_editor COMMAND ${CMAKE_COMMAND}
+    -DEDITOR=$<TARGET_FILE:editor>
+    -DPLAYER=$<TARGET_FILE:player>
+    -DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/sequence
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/SequencerEditor
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/SequencerEditorCheck.cmake)
+set_tests_properties(sequencer_editor PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
+                     TIMEOUT 300 LABELS gpu)
+endif()
 # The editor's Player Settings previews (S08): the game's text in French at 1.5x, from the
 # command line, and nothing written into the project. Draws its interface: gpu.
 if(TARGET game_shippingdemo AND TARGET editor)

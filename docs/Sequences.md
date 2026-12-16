@@ -233,7 +233,8 @@ SequencePlayer entity's own circuit hears its sequence's, the game circuit hears
 sequence's.
 
 In the editor, select the entity: the Inspector shows the sequence's problems under its
-SequencePlayer and, during Play, **Play sequence**, **Stop** and **Skip** buttons.
+SequencePlayer, an **Edit in Sequencer** button and, during Play, **Play sequence**,
+**Stop** and **Skip** buttons.
 
 ### When it runs
 
@@ -266,6 +267,50 @@ SequencePlayer in a scene with a `NetworkObject`.
 
 A scene without a SequencePlayer costs one empty loop per tick: nothing else runs. Remove
 the component, or untick `play_on_start`, to turn a sequence off.
+
+## The Sequencer panel
+
+**Window > Sequencer** edits a sequence without typing it. Type a Content path and press
+**Open** (or **New** for a file that isn't there yet), or press **Edit in Sequencer** under
+a SequencePlayer.
+
+- **The timeline.** On the left, each binding and below it its tracks; then the Camera,
+  Letterbox, Audio, Subtitles and Events rows. On the right, a time ruler, keys as
+  diamonds, camera shots, letterbox fades, sounds and subtitles as blocks, events as
+  markers, and the red playhead. The wheel scrolls in time, Ctrl+wheel zooms.
+- **Scrubbing.** Click or drag on the timeline (or tick **Preview**, or press **Play**) to
+  see the sequence at the playhead in the viewport: every track's value, spawned prefabs,
+  and with **Look through** the sequence's camera (blends included) and letterbox. No
+  events fire and no sound plays. The panel previews on the scene itself and keeps the
+  scene as authored aside: it's put back when the preview ends and before saving the
+  scene, Play, undo, redo or opening another scene, and a preview is never an undo step.
+  Scene edits made while previewing are thrown away with it, except gizmo moves that
+  **Auto-key** records.
+- **Bindings and tracks.** Select an entity and press **Bind selected** (or **B**) to bind it (it's found by its
+  Name, so names must be unique). Right-click a binding: **Add track** lists the entity's
+  components and their keyable fields; a new track starts with a key at the playhead
+  holding the field's value now.
+- **Keys.** **K** keys the selected track at the playhead with the field's value now
+  (with a binding's entity selected and no track, every track of it). Drag keys in time
+  (snapped to 1/30 s while **Snap** is on), **Delete** removes the selected one,
+  right-click picks its interpolation, double-click edits its value with the Inspector's
+  own widget for that field. A track's last key takes the track with it.
+- **Auto-key.** While previewing, moving a bound entity with the gizmo keys its position
+  and rotation (and scale, when it has a scale track) at the playhead.
+- **Cameras, sound and events.** Right-click the Camera row to cut or blend to a bound
+  camera (or back to none), the Letterbox row for bars in or out, the Audio row for a
+  clip, the Subtitles and Events rows for a key or name. Double-click a block or marker
+  to edit it, drag it in time, **Delete** removes it.
+- **Undo and save.** With the panel focused, Ctrl+Z and Ctrl+Y undo and redo its own
+  edits (100 steps; sequences are small), and Ctrl+S saves the file (written with
+  `sequenceText`, the same layout as by hand). The file is read back before it's written,
+  so a save never leaves a file that doesn't parse.
+
+The panel's sums (keys added, moved and deleted, snapping, the ruler, the preview) are in
+`Sequencer/SequenceEdit.h`, free of ImGui, and tested by the `sequence` test.
+`editor <project> --sequencer <file> --sequencer-test` scrubs, binds, keys, undoes, redoes,
+saves and checks the scene is as before with the panel's own code (`sequencer_editor`,
+which needs a GPU). The panel's drawing and mouse handling are only smoke-tested that way.
 
 ## Checking
 

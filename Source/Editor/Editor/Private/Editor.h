@@ -27,6 +27,7 @@
 #include <Navigation/Navigation.h>
 #include <Physics/Physics.h>
 #include <Projects/Project.h>
+#include <Sequencer/SequenceEdit.h>
 #include <SteamServices/SteamServices.h>
 
 #include <imgui.h>
@@ -106,6 +107,11 @@ struct EditorOptions {
     // code, add a node to the graph --material-graph opened, wait for the background compile,
     // check a broken node's problem lands on it, undo, save and read the file back; exit 1 on failure.
     bool materialGraphTest = false;
+    std::string sequencerOnStart;   // --sequencer: open this .swsequence in the Sequencer window
+    // --sequencer-test (tests, docs/Sequences.md#the-sequencer-panel): with the panel's own
+    // code, scrub the sequence --sequencer opened, add a binding, a track, keys and an event,
+    // undo and redo, end the preview (the scene must be as before), save and read it back.
+    bool sequencerTest = false;
 };
 
 // The Shockwave Editor: projects, scenes and a live viewport in a docked Dear ImGui UI.
@@ -378,6 +384,69 @@ private:
     void releaseMaterialGraphPreview();
     void runMaterialGraphTest();   // --material-graph-test
     bool m_showMaterialGraph = false;
+    // Window > Sequencer (SequencerPanel.cpp, CN4, docs/Sequences.md#the-sequencer-panel): a
+    // .swsequence on a timeline. Scrubbing previews it in m_world; the authored scene waits
+    // in `previewBase` and is put back when the preview ends, before a save, Play, undo or
+    // another scene. The panel keeps its own undo of the sequence (cap 100).
+    struct SequencerState {
+        bool open = false;
+        std::string file;   // Content path; empty: none open
+        shockwave::SequenceData data;
+        bool loaded = false;
+        bool dirty = false;
+        std::string error;   // why the file couldn't be read
+        std::vector<shockwave::SequenceData> undo, redo;
+        float playhead = 0;
+        float pixelsPerSecond = 80;
+        float scroll = 0;   // seconds at the left edge
+        bool snap = true;
+        bool autoKey = false;
+        bool lookThrough = true;   // the viewport shows the sequence's camera while previewing
+        bool playing = false;   // the playhead runs (preview only: no events or sound)
+        // Preview
+        bool previewing = false;
+        std::optional<shockwave::World> previewBase;   // the scene as authored
+        float previewedAt = -1;   // the time m_world shows, -1: show again
+        bool viewBefore = false;   // m_viewThroughCamera before Look through
+        shockwave::SequencePreview preview;
+        bool noSceneUndo = false;
+        bool focused =
+            false;   // last frame; Ctrl+S/Z/Y and Delete then act on the sequence   // drawing a key's value with the Inspector's widgets
+        // Selection: a row (track index or one of the special rows) and an item in it.
+        int row = -1;
+        int item = -1;
+        // A drag in time
+        int dragRow = -1, dragItem = -1;
+        bool dragging = false;
+        bool scrubbing = false;
+        std::optional<shockwave::SequenceData> dragStart;
+        char newFile[128] = "Sequences/new.swsequence";
+        char text[128] = {};
+        float number = 1;
+        std::string status;
+        // The item popup: the data when it opened (one undo step), and a key's value in a
+        // component of a world of its own for the Inspector's widget.
+        std::optional<shockwave::SequenceData> popupBefore;
+        shockwave::World keyScratch;
+        shockwave::Entity keyEntity;
+        int keyTrack = -1;
+    } m_sequencer;
+    void drawSequencerWindow();
+    bool openSequence(const std::string& file);   // Content path
+    bool saveSequence();
+    void sequencerEdit(const shockwave::SequenceData& before);   // one undo step
+    void sequencerUndo(bool redo);
+    void sequencerShow();   // evaluates the sequence at the playhead into m_world
+    void endSequencePreview();   // puts the authored scene back
+    void sequencerAutoKey(shockwave::Entity e);   // after a gizmo drag, while previewing
+    bool sequencerAddBinding(shockwave::Entity e);   // returns false when it's already bound
+    bool sequencerAddTrack(const std::string& alias, const std::string& component, const std::string& field);
+    bool sequencerKey(size_t track);   // K: a key at the playhead with the field's value now
+    std::string sequencerAliasFor(shockwave::Entity e) const;
+    shockwave::Entity sequencerBound(const std::string& alias) const;
+    void drawSequencerTimeline();
+    void drawSequencerKeyPopup();
+    void runSequencerTest();   // --sequencer-test
     std::shared_ptr<struct MaterialGraphEditorState> m_materialGraphEditor;
     bool m_showNetwork = false;
     // TerrainPanel.cpp: Window > Terrain (W1a, docs/Terrain.md). Create a terrain, sculpt it

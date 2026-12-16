@@ -54,6 +54,14 @@ struct SequenceWorld::Instance {
     int cameraCue = -1;   // the camera line in force (index into data.cameras), -1: none yet
 };
 
+// A camera's view in world space, without scale.
+struct SequencePose {
+    glm::vec3 position{0.0f};
+    glm::quat rotation{1, 0, 0, 0};
+    float fov = 60.0f;
+};
+SequencePose sequencePoseOf(const World& world, Entity camera);
+
 // The letterbox (0..1) a sequence asks for at `time`.
 float letterboxAt(const SequenceData& data, float time);
 // The camera line in force at `time`, or -1.
