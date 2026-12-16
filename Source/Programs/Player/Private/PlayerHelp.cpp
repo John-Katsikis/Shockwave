@@ -117,6 +117,8 @@ void printHelp() {
         "                                    describe an animation graph and check it against its model\n"
         "player --animations --scene <file.swscene>\n"
         "                                    list the scene's FootIK, HandIK and LookAt and check them\n"
+        "player --sequences [file...] [--json out]\n"
+        "                                    list cinematic sequences with their bindings, tracks and problems\n"
         "player --audio-volume 0..1          master playback volume (default 1)\n"
         "player --audio-hrtf on|off          headphone (HRTF) or speaker spatial audio\n"
         "player --audio-mix out.wav [--seconds N] [--scene file]\n"

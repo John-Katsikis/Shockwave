@@ -511,6 +511,11 @@ target_link_libraries(animation_stairs_test PRIVATE Shockwave::Physics Shockwave
 shockwave_warnings(animation_stairs_test)
 add_test(NAME animation_stairs COMMAND animation_stairs_test ${CMAKE_SOURCE_DIR})
 set_tests_properties(animation_stairs PROPERTIES TIMEOUT 120 LABELS unit)
+add_executable(sequence_test SequenceTest.cpp)
+target_link_libraries(sequence_test PRIVATE Shockwave::GameFramework)
+shockwave_warnings(sequence_test)
+add_test(NAME sequence COMMAND sequence_test)
+set_tests_properties(sequence PROPERTIES TIMEOUT 120 LABELS unit)
 
 if(TARGET game_sample)
 add_test(NAME circuits_cli COMMAND ${CMAKE_COMMAND}
@@ -1039,6 +1044,16 @@ add_test(NAME game_flow_vulkan COMMAND ${CMAKE_COMMAND}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/FlowCheck.cmake)
 set_tests_properties(game_flow_vulkan PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 300 LABELS gpu)
+endif()
+# The Sample's sequence (CN1, docs/Sequences.md): the fox reaches the door, the sequence
+# fires door_open and finished, and the door's circuit hears both.
+if(TARGET game_sample)
+add_test(NAME sample_sequence_flow COMMAND $<TARGET_FILE:player>
+    --project ${CMAKE_SOURCE_DIR}/Games/Sample/Sample.swproject
+    --scene ${CMAKE_SOURCE_DIR}/Games/Sample/Scenes/sequence.swscene --renderer null
+    --flow-test ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/flow/sample-sequence.json)
+set_tests_properties(sample_sequence_flow PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
+                     TIMEOUT 120 LABELS integration)
 endif()
 # Recovering from failures (S12, Tests/RecoveryCheck.cmake): a lost GPU device (injected),
 # the recovery page after it and after a crash, safe graphics and the last save.

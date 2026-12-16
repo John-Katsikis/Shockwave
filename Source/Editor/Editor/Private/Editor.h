@@ -299,6 +299,7 @@ private:
     void drawAnimationGraphNotes(shockwave::Entity e);
     void drawSkeletons(const ImVec2& pos, const ImVec2& size);
     void drawIKNotes(shockwave::Entity e);   // FootIK, HandIK, LookAt problems and the targets toggle
+    void drawSequencePlayerNotes(shockwave::Entity e);   // its problems; Play, Stop and Skip during Play
     void drawRagdollNotes(shockwave::Entity e);   // Ragdoll problems and its running bodies
     void drawIKTargets(const ImVec2& pos, const ImVec2& size);
     void drawAnimationStats();

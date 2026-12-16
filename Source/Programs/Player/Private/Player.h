@@ -66,7 +66,8 @@ struct Tool {
         Levels,   // --levels: the level catalog and every level's links (docs/Levels.md)
         ReleaseInfo,   // --release-info, which loads every level to follow its links
         AssetDependencies,   // --asset-dependencies [--level id] [--json out] (docs/AssetResidency.md)
-        Cook   // --cook [--target t] [--release] [--json report] [--output file] (docs/Cooking.md)
+        Cook,   // --cook [--target t] [--release] [--json report] [--output file] (docs/Cooking.md)
+        Sequences   // --sequences [file...] [--json out] (docs/Sequences.md)
     } mode = Mode::Play;
     // Cooking (PlayerCook.cpp): --target, and --release for --cook and --check.
     std::string cookTarget;
@@ -78,6 +79,7 @@ struct Tool {
     std::string circuitBreakpoint;
     std::string circuit;   // --circuit file --dump: a .swcircuit, inside Content or a path to one
     std::vector<std::string> animationModels;   // --animations: models inside Content; empty: all
+    std::vector<std::string> sequenceFiles;   // --sequences: Content paths; empty: every .swsequence
     std::string animationGraph;   // --animations --graph <Content path>: describe and check a .swanim
     // Save games (docs/SaveGames.md).
     bool listSaves = false;   // --saves, with --json for a file
@@ -478,6 +480,10 @@ private:
     void checkAnimationGraphFiles(std::vector<std::string>& problems);
     int listSceneIK();
     int describeAnimationGraph();
+    // --sequences and --check for cinematic sequences (PlayerSequences.cpp).
+    int listSequences();
+    void checkSequences(shockwave::World& world, const std::string& scene, std::vector<std::string>& problems);
+    void checkSequenceFiles(std::vector<std::string>& problems);
     // --check for game UI: a scene's UIDocuments, then every .rml in Content.
     void checkUIDocuments(
         shockwave::World& world, const std::string& scene, std::vector<std::string>& problems,

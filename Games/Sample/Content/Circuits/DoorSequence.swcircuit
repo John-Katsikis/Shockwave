@@ -1,0 +1,13 @@
+shockwave_circuit 1
+# On the Sample's sequence player (Scenes/sequence.swscene): each event the sequence fires
+# becomes the game value "door_event", which a HUD could show and flow tests wait for.
+node fired Sequence.OnEvent
+
+node show UI.SetText
+  exec fired.then
+  in name = "door_event"
+  in value = fired.name
+
+node log Debug.Print
+  exec show.then
+  in text = fired.name

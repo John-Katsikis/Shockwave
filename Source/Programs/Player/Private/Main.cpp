@@ -170,7 +170,8 @@ int main(int argc, char** argv) {
                 "--levels",
                 "--release-info",
                 "--asset-dependencies",
-                "--cook"};
+                "--cook",
+                "--sequences"};
             mode(tool.mode != Tool::Mode::Play, toolNames[int(tool.mode)]);
             mode(package.requested, "--package");
             mode(!tool.screenshot.empty(), "--screenshot");

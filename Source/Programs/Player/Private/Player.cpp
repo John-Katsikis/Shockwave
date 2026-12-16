@@ -26,6 +26,7 @@
 #include <Navigation/Navigation.h>
 #include <Physics/Physics.h>
 #include <Projects/Project.h>
+#include <Sequencer/SequenceWorld.h>
 
 #include <algorithm>
 #include <charconv>
@@ -46,6 +47,7 @@ void Player::onStart() {
          .hrtfBilinear = m_project.audioHrtfHigh});
     shockwave::registerEffectsComponents();
     shockwave::registerAnimationComponents();
+    shockwave::registerSequencerComponents();
     shockwave::registerCircuitComponents();
     shockwave::net::registerNetworkComponents();
     const shockwave::GameModule& module = m_module;   // its types are registered already
@@ -106,6 +108,7 @@ void Player::onStart() {
                      : m_tool.mode == Tool::Mode::ReleaseInfo       ? releaseInfoTool()
                      : m_tool.mode == Tool::Mode::AssetDependencies ? assetDependencies()
                      : m_tool.mode == Tool::Mode::Cook              ? cook()
+                     : m_tool.mode == Tool::Mode::Sequences         ? listSequences()
                                                                     : schema();
         engine().quit();
         return;

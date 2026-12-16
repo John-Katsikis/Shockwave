@@ -6,9 +6,12 @@
 #include <functional>
 #include <iosfwd>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace shockwave {
+
+struct Field;
 
 // Scenes are plain text (.swscene) so they diff and merge cleanly in version control:
 //
@@ -74,5 +77,17 @@ bool readScene(
 // component with its fields, value syntax and defaults, and the asset names available.
 // Main thread, after the game's types and assets are registered.
 void writeSceneSchema(std::ostream& out, const Assets& assets);
+
+// One field's value as a scene file writes it, and back: what tools that key fields by
+// text use (sequences, docs/Sequences.md). fieldValueText gives the words after the
+// field's name ("0 90 0" for a rotation, "\"Walk\"" for a string), without the leading
+// space. parseFieldValue reads all of text as f's value into data (a component's field):
+// false when it doesn't parse or words are left over; an unknown asset name still loads
+// as the default, with a warning. Entity fields need a whole file and never parse here.
+std::string fieldValueText(const Field& f, const void* data, const Assets* assets = nullptr);
+bool parseFieldValue(
+    const Field& f, std::string_view text, void* data, const Assets& assets, std::vector<std::string>& warnings);
+// Copies f's value between two components of the same type.
+void copyFieldValue(const Field& f, void* to, const void* from);
 
 }   // namespace shockwave

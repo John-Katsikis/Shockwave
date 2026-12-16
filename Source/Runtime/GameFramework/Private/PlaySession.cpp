@@ -15,6 +15,7 @@
 #include <GameUI/UIWorld.h>
 #include <Navigation/Navigation.h>
 #include <Physics/Physics.h>
+#include <Sequencer/SequenceWorld.h>
 
 #include <Engine/Localization.h>
 #include <Engine/Preferences.h>
@@ -39,6 +40,8 @@ EffectsWorld& GameContext::effects() const { return subsystems.get<EffectsWorld>
 EffectsWorld* PlaySession::effects() const { return m_subsystems.find<EffectsWorld>(); }
 AnimationWorld& GameContext::animation() const { return subsystems.get<AnimationWorld>(); }
 AnimationWorld* PlaySession::animation() const { return m_subsystems.find<AnimationWorld>(); }
+SequenceWorld& GameContext::sequences() const { return subsystems.get<SequenceWorld>(); }
+SequenceWorld* PlaySession::sequences() const { return m_subsystems.find<SequenceWorld>(); }
 
 PhysicsWorld& GameContext::physics() const { return subsystems.get<PhysicsWorld>(); }
 UIWorld& GameContext::ui() const { return subsystems.get<UIWorld>(); }
@@ -224,6 +227,8 @@ void PlaySession::start() {
                 return world ? world->cosmetic() : nullptr;
             });
         animation()->setRagdollPhysics(m_ragdollPhysics.get());
+        // Cinematic sequences (docs/Sequences.md): with no SequencePlayer it does nothing.
+        m_subsystems.add<SequenceWorld>(world, m_context.engine ? &m_context.engine->assets() : m_assets);
         SaveGames& saves = m_subsystems.add<SaveGames>(
             world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : m_assets, m_saveFolder,
             m_saveScene);
@@ -334,6 +339,10 @@ void PlaySession::update(double dt) {
     network()->drain(uint32_t(m_ticks));   // what arrived since the last pump or tick
     applyLoadedSave();
     storePreviousTransforms(m_context.world, m_context.jobs);
+    // After the previous values are stored, so rendering blends to what a sequence writes;
+    // before game code, so it sees this tick's values and events.
+    sequences()->fixedTick(dt);
+    dispatchSequenceEvents();
     m_schedule.run(m_context.world, m_context.jobs, dt);
     if (animation()) applyRootMotion(m_context.world, *animation(), dt);
     navigation()->step(dt);   // agents steer first, so physics moves their characters
@@ -373,6 +382,15 @@ void PlaySession::dispatchAnimationEvents() {
         for (const AnimationEvent& event : animation->events(e)) crossed.emplace_back(e, event.name);
     });
     for (const auto& [e, name] : crossed) circuits->animationEvent(e, name);
+}
+
+// Sequence.OnEvent for the events this tick's sequences fired.
+void PlaySession::dispatchSequenceEvents() {
+    CircuitWorld* circuits = this->circuits();
+    SequenceWorld* sequences = this->sequences();
+    if (!circuits || !sequences || sequences->events().empty()) return;
+    const std::vector<SequenceWorld::Fired> fired(sequences->events().begin(), sequences->events().end());
+    for (const SequenceWorld::Fired& f : fired) circuits->sequenceEvent(f.player, f.name);
 }
 
 // The player's volumes (docs/Preferences.md): master, then each category on top.
@@ -456,6 +474,7 @@ void PlaySession::applySave(SaveRestore restore) {
     physics()->synchronize();
     circuits()->setPhysics(physics());
     audio()->synchronize();
+    sequences()->afterLoad();   // picks each player up from its saved tick
     storePreviousTransforms(world, m_context.jobs);
     m_mode->afterLoad(m_context);
     circuits()->afterLoad([saves](const std::string& key, std::string& value) {

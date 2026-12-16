@@ -131,6 +131,14 @@ end
 | `max_angle` | number; range 0 to 180 | `70` |
 | `enabled` | 1 or 0 (true/false also accepted) | `1` |
 
+#### Ragdoll
+
+| Field | Value | Default |
+|---|---|---|
+| `ragdoll` | quoted text | `""` |
+| `active` | 1 or 0 (true/false also accepted) | `0` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
 ### Arena
 
 #### ArenaRules
@@ -589,6 +597,27 @@ No fields; the component's presence is what matters.
 | `asset` | quoted text | `""` |
 | `visible` | 1 or 0 (true/false also accepted) | `1` |
 
+### Sequencer
+
+#### SequencePlayer
+
+| Field | Value | Default |
+|---|---|---|
+| `sequence` | quoted text | `""` |
+| `play_on_start` | 1 or 0 (true/false also accepted) | `0` |
+| `loop` | 1 or 0 (true/false also accepted) | `0` |
+| `skippable` | 1 or 0 (true/false also accepted) | `1` |
+| `lock_input` | 1 or 0 (true/false also accepted) | `1` |
+| `playing` | 1 or 0 (true/false also accepted) | `0` |
+| `tick` | whole number; range 0 to 864000 | `0` |
+
+#### SequenceSpawned
+
+| Field | Value | Default |
+|---|---|---|
+| `player` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `alias` | quoted text | `""` |
+
 ### UI
 
 #### UIDocument
@@ -622,11 +651,13 @@ Names a scene can use, built-in and from this project's asset folder.
 
 ### Models (ModelRenderer.model, Collider convex/triangle shapes)
 
-None.
+- `models/Mannequin.glb`
 
 ### Materials (MeshRenderer.material, ModelRenderer.materials)
 
 - `water`
+- `Materials/fighter-body.swmaterial`
+- `Materials/fighter-joints.swmaterial`
 
 ### Audio clips (AudioSource.clip)
 

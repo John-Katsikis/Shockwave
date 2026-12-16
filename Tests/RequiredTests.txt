@@ -52,6 +52,8 @@ animation
 animation_graph
 animation_ik
 animation_stairs
+sequence
+sample_sequence_flow
 cosmetic_physics
 ragdoll
 graphics

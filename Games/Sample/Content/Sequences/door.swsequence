@@ -1,0 +1,26 @@
+swsequence 1
+# The Sample's sequence (Scenes/sequence.swscene): a fox walks up to a door, stops while it
+# swings open, then walks through. docs/Sequences.md describes the format.
+duration 8
+
+bind fox entity "Fox"
+bind hinge entity "Door hinge"
+
+# The fox walks to the door, waits, then walks through it.
+track fox Transform.position
+  key 0 -5 0 0
+  key 3.5 0.6 0 0
+  key 5 0.6 0 0
+  key 8 5 0 0
+track fox Animator.clip
+  key 0 "Walk"
+  key 3.5 "Survey"
+  key 5 "Walk"
+
+# The door swings open on its hinge, easing in and out.
+track hinge Transform.rotation
+  key 3.5 0 0 0
+  key 4.8 0 -105 0 smooth
+
+event 3.5 door_open
+event 8 finished

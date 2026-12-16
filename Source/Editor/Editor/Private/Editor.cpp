@@ -11,6 +11,7 @@
 #include <Engine/Localization.h>
 #include <Engine/Preferences.h>
 #include <Engine/SceneFile.h>
+#include <Sequencer/SequenceWorld.h>
 #include <Engine/Prefab.h>
 #include <GameFramework/NetworkPump.h>
 #include <GameUI/GameUI.h>
@@ -49,6 +50,7 @@ void Editor::onStart() {
     shockwave::registerGameUIComponents();
     shockwave::registerNavigationComponents();
     shockwave::registerAnimationComponents();
+    shockwave::registerSequencerComponents();
     shockwave::registerCircuitComponents();
     shockwave::net::registerNetworkComponents();
     m_gameUI = std::make_unique<shockwave::GameUI>(&engine());

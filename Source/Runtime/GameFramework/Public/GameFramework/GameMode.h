@@ -32,6 +32,7 @@ class PhysicsWorld;
 class AudioWorld;
 class EffectsWorld;
 class AnimationWorld;
+class SequenceWorld;
 class UIWorld;
 class NavigationWorld;
 namespace net {
@@ -73,6 +74,9 @@ struct GameContext {
     // Skeletal animation (docs/Animation.md): switch clips, find joints. Always there
     // during Play.
     AnimationWorld& animation() const;
+    // Cinematic sequences (docs/Sequences.md): play, skip, and the events they fired this
+    // tick. Always there during Play.
+    SequenceWorld& sequences() const;
     PhysicsWorld& physics() const;   // always there during Play
     // Menus and HUDs (docs/GameUI.md). Always there during Play; without a window it
     // does nothing, so game code doesn't need to check.

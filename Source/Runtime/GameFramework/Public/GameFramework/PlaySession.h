@@ -105,6 +105,7 @@ public:
     AudioWorld* audio() const;   // null while editing
     EffectsWorld* effects() const;   // null while editing
     AnimationWorld* animation() const;   // null while editing
+    SequenceWorld* sequences() const;   // null while editing
     PhysicsWorld* physics() const;   // null while editing
     SaveGames* saves() const;   // null while editing
     // Where game.saves() keeps its slots (usually <project>/Saved/SaveGames), and the
@@ -134,6 +135,7 @@ public:
 private:
     void applyVolumes();   // the engine's master and category volumes to the mixer
     void dispatchAnimationEvents();   // Animation.OnEvent after the frame's animation update
+    void dispatchSequenceEvents();   // Sequence.OnEvent after the sequences' fixed tick
     void tearDown();
     void applyLoadedSave();
     void applySave(SaveRestore restore);

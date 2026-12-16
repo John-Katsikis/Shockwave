@@ -130,6 +130,8 @@ Each item links to the guide that covers it in detail.
   muffle sound. See [Spatial audio](docs/SpatialAudio.md).
 - **Animate characters.** Skinned models play the clips inside their files, with
   cross-fades, skinned on the GPU. See [Animation](docs/Animation.md).
+- **Direct cutscenes.** Sequences key any component field over time, fire events game
+  code and circuits react to, and play on the fixed tick. See [Sequences](docs/Sequences.md).
 - **Build menus and HUDs.** Write them as `.rml` and `.rcss` files, much like HTML and
   CSS, with sharp, properly shaped text. They reload as you save. See [Game UI](docs/GameUI.md).
 - **Let characters find their way.** Bake a navigation mesh, and agents walk round walls

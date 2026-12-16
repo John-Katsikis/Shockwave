@@ -6914,6 +6914,272 @@ Sets the entity's RigidBody sensor.
 - In `target` Entity, default self
 - In `sensor` Bool, required
 
+### Component.SequencePlayer.Add
+
+Gives the entity a SequencePlayer with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.SequencePlayer.Get
+
+Every field of the entity's SequencePlayer; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `sequence` String
+- Out `play_on_start` Bool
+- Out `loop` Bool
+- Out `skippable` Bool
+- Out `lock_input` Bool
+- Out `playing` Bool
+- Out `tick` Int
+
+### Component.SequencePlayer.Get.lock_input
+
+The entity's SequencePlayer lock_input.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `lock_input` Bool
+
+### Component.SequencePlayer.Get.loop
+
+The entity's SequencePlayer loop.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `loop` Bool
+
+### Component.SequencePlayer.Get.play_on_start
+
+The entity's SequencePlayer play_on_start.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `play_on_start` Bool
+
+### Component.SequencePlayer.Get.playing
+
+The entity's SequencePlayer playing.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `playing` Bool
+
+### Component.SequencePlayer.Get.sequence
+
+The entity's SequencePlayer sequence.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `sequence` String
+
+### Component.SequencePlayer.Get.skippable
+
+The entity's SequencePlayer skippable.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `skippable` Bool
+
+### Component.SequencePlayer.Get.tick
+
+The entity's SequencePlayer tick.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `tick` Int
+
+### Component.SequencePlayer.Has
+
+The entity has a SequencePlayer.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.SequencePlayer.Remove
+
+Takes the SequencePlayer off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.SequencePlayer.Set
+
+Sets the fields given (connected or written) of the entity's SequencePlayer; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `sequence` String
+- In `play_on_start` Bool
+- In `loop` Bool
+- In `skippable` Bool
+- In `lock_input` Bool
+- In `playing` Bool
+- In `tick` Int
+
+### Component.SequencePlayer.Set.lock_input
+
+Sets the entity's SequencePlayer lock_input.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `lock_input` Bool, required
+
+### Component.SequencePlayer.Set.loop
+
+Sets the entity's SequencePlayer loop.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `loop` Bool, required
+
+### Component.SequencePlayer.Set.play_on_start
+
+Sets the entity's SequencePlayer play_on_start.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `play_on_start` Bool, required
+
+### Component.SequencePlayer.Set.playing
+
+Sets the entity's SequencePlayer playing.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `playing` Bool, required
+
+### Component.SequencePlayer.Set.sequence
+
+Sets the entity's SequencePlayer sequence.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `sequence` String, required
+
+### Component.SequencePlayer.Set.skippable
+
+Sets the entity's SequencePlayer skippable.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `skippable` Bool, required
+
+### Component.SequencePlayer.Set.tick
+
+Sets the entity's SequencePlayer tick.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `tick` Int, required
+
+### Component.SequenceSpawned.Add
+
+Gives the entity a SequenceSpawned with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.SequenceSpawned.Get
+
+Every field of the entity's SequenceSpawned; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `player` Entity
+- Out `alias` String
+
+### Component.SequenceSpawned.Get.alias
+
+The entity's SequenceSpawned alias.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `alias` String
+
+### Component.SequenceSpawned.Get.player
+
+The entity's SequenceSpawned player.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `player` Entity
+
+### Component.SequenceSpawned.Has
+
+The entity has a SequenceSpawned.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.SequenceSpawned.Remove
+
+Takes the SequenceSpawned off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.SequenceSpawned.Set
+
+Sets the fields given (connected or written) of the entity's SequenceSpawned; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `player` Entity
+- In `alias` String
+
+### Component.SequenceSpawned.Set.alias
+
+Sets the entity's SequenceSpawned alias.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `alias` String, required
+
+### Component.SequenceSpawned.Set.player
+
+Sets the entity's SequenceSpawned player.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `player` Entity, required
+
 ### Component.Spin.Add
 
 Gives the entity a Spin with default values, if it has none.
@@ -8203,6 +8469,18 @@ A rotation's Euler angles in degrees.
 - Changes: presentation
 - In `rotation` Rotation
 - Out `result` Vec3
+
+## Sequence
+
+### Sequence.OnEvent
+
+A sequence passed one of its event lines (docs/Sequences.md). Entity circuits on the SequencePlayer hear their own sequence's; the game circuit hears every sequence's.
+
+- Event: SequenceEvent (entity and game circuits)
+- Changes: authority
+- Exec out: `then`
+- Out `player` Entity
+- Out `name` String
 
 ## Text
 

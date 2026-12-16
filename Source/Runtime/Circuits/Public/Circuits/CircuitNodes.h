@@ -143,7 +143,8 @@ enum class CircuitEvent : uint8_t {
     Disconnected,   // the session failed or the host ended it (outputs reason)
     GameEvent,   // a registered game event (NodeDesc::eventParam names it)
     TravelFinished,   // a level travel ended, delivered to the level playing afterwards
-    AnimationEvent   // an animation graph's clip crossed an event line (outputs entity, name)
+    AnimationEvent,   // an animation graph's clip crossed an event line (outputs entity, name)
+    SequenceEvent   // a sequence's event line fired (outputs player entity, name)
 };
 enum class CircuitKind : uint8_t { Entity, Game };
 const char* circuitEventName(CircuitEvent event);
