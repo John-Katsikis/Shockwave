@@ -79,6 +79,10 @@ struct Tool {
     std::string circuitBreakpoint;
     std::string circuit;   // --circuit file --dump: a .swcircuit, inside Content or a path to one
     std::vector<std::string> animationModels;   // --animations: models inside Content; empty: all
+    // --render-sequence <SequencePlayer name> --out <folder> [--fps N]: frame_000000.png on.
+    std::string renderSequence;
+    fs::path renderOut;
+    int renderFps = 30;
     std::vector<std::string> sequenceFiles;   // --sequences: Content paths; empty: every .swsequence
     std::string animationGraph;   // --animations --graph <Content path>: describe and check a .swanim
     // Save games (docs/SaveGames.md).
@@ -484,6 +488,8 @@ private:
     int listSequences();
     void checkSequences(shockwave::World& world, const std::string& scene, std::vector<std::string>& problems);
     void checkSequenceFiles(std::vector<std::string>& problems);
+    void startRenderSequence();   // --render-sequence: plays it from the start
+    void renderSequenceFrame();   // once a frame: a picture every tick rate / fps ticks
     // --check for game UI: a scene's UIDocuments, then every .rml in Content.
     void checkUIDocuments(
         shockwave::World& world, const std::string& scene, std::vector<std::string>& problems,
@@ -606,6 +612,10 @@ private:
     int m_frame = 0;
     size_t m_uiNavFrame = 0;
     bool m_screenshotRequested = false;
+    // --render-sequence (PlayerSequences.cpp).
+    shockwave::Entity m_renderPlayer;
+    int m_renderFrame = 0, m_renderNext = 1, m_renderIndex = 0, m_renderTicks = 2;
+    bool m_renderWaiting = false, m_renderLast = false;
     double m_benchmarkTime = 0;
     int m_saveFrames = 0;   // frames played, for --save
     int m_reportFrames = 0;   // frames played, for --graphics-report

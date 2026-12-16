@@ -1,0 +1,85 @@
+# Shockwave scene
+shockwave_scene 2
+
+# The sequence render test (Tests/SequenceRenderCheck.cmake): coloured boxes on a floor
+# seen by two cameras. "Cut" cuts from Cam A to Cam B; "Spin" turns the red box.
+
+entity "Environment"
+  Environment
+    sky_color 0.35 0.42 0.55 1
+    ground_color 0.2 0.18 0.15 1
+    ambient_intensity 0.6
+end
+
+entity "Sun"
+  Transform
+    rotation -50 30 0
+  Light
+    type Directional
+    color 1 0.95 0.88 1
+    intensity 2
+end
+
+entity "Floor"
+  Transform
+    scale 20 1 20
+  MeshRenderer
+    mesh floor
+    tint 0.7 0.7 0.7 1
+end
+
+entity "Red box"
+  Transform
+    position -1 0.5 0
+  MeshRenderer
+    mesh cube
+    tint 0.9 0.15 0.1 1
+end
+
+entity "Blue box"
+  Transform
+    position 1.2 0.75 -0.5
+    scale 1 1.5 1
+  MeshRenderer
+    mesh cube
+    tint 0.1 0.3 0.9 1
+end
+
+entity "Yellow box"
+  Transform
+    position 0 0.4 1.5
+    scale 0.8 0.8 0.8
+  MeshRenderer
+    mesh cube
+    tint 0.95 0.85 0.1 1
+end
+
+entity "Cam A"
+  Transform
+    position 0 2 7
+    rotation -12 0 0
+  Camera
+    fov 50
+    primary 1
+end
+
+entity "Cam B"
+  Transform
+    position 7 2.5 0
+    rotation -15 90 0
+  Camera
+    fov 50
+    primary 0
+end
+
+entity "Cut"
+  SequencePlayer
+    sequence "Sequences/cut.swsequence"
+    lock_input 0
+end
+
+entity "Spin"
+  SequencePlayer
+    sequence "Sequences/spin.swsequence"
+    lock_input 0
+end

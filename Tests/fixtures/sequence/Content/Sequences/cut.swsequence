@@ -1,0 +1,7 @@
+swsequence 1
+# A cut from Cam A to Cam B at 0.5 s: the picture one tick later must be Cam B's alone.
+duration 1
+bind a entity "Cam A"
+bind b entity "Cam B"
+camera 0 a
+camera 0.5 b

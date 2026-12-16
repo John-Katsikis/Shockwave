@@ -5,7 +5,8 @@ shockwave_scene 2
 # while it swings open, then walks through. "Door sequence" plays
 # Sequences/door.swsequence when Play starts; its circuit turns each event the sequence
 # fires into the game value door_event. It cuts to "Door camera", which keeps the fox in
-# view with a CameraTarget, then blends back to the main camera. player --sequences lists the sequence.
+# view with a CameraTarget, then blends back to the main camera. Gameplay input waits
+# while it plays (Space doesn't pulse); hold Space, Enter or the pad's East to skip it. player --sequences lists the sequence.
 
 entity "Environment"
   Environment
@@ -106,7 +107,6 @@ entity "Door sequence"
   SequencePlayer
     sequence "Sequences/door.swsequence"
     play_on_start 1
-    lock_input 0
   Circuit
     circuit "Circuits/DoorSequence.swcircuit"
 end

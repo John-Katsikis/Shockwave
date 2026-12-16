@@ -67,6 +67,9 @@ Use `--app-shell all` when the project doesn't turn on the screens the scenario 
 | `{"unplug": "gamepad"}` | pulls the virtual gamepad's cable: its held buttons are let go and it's gone until a gamepad binding is pressed again |
 | `{"wait": 0.5}` | waits that many seconds of game time |
 | `{"wait_value": "game.objective", "equals": "done"}` | waits until a value is that |
+| `{"wait_sequence": "Intro"}` | waits until the SequencePlayer of that name has finished; `"state": "playing"` waits until it plays ([Sequences.md](Sequences.md#flow-tests)) |
+| `{"skip_sequence": "Intro"}` | skips it, as holding the skip action would |
+| `{"assert_sequence_time": "Intro", "at_least": 2.0}` | how far into its sequence it is (`at_least`, `at_most`, seconds) |
 | `{"quit": true}` | ends the run, passed |
 
 ### Real input

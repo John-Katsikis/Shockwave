@@ -47,9 +47,8 @@ digits, `_` and `.`, at most 64 characters. Limits: 64 bindings, 256 tracks and 
 
 | `camera <time> <alias\|none> [blend <seconds>]` | from that time the view is that camera: a cut, or a blend from the current view. `none` gives the view back to the game's own cameras. See [Cameras](#cameras). |
 | `letterbox <time> <on\|off> [fade <seconds>]` | black bars that make the picture 2.39:1. See [Letterbox](#letterbox). |
-
-The lines `audio` and `subtitle` are read already and are described by the next part of
-the Cinematics work (sound and subtitles).
+| `audio <time> "<clip>" [category <c>] [volume <v>] [on <alias>] [subtitle <key> for <s>]` | plays a sound. See [Sound and subtitles](#sound-and-subtitles). |
+| `subtitle <time> <key> for <seconds>` | text with no sound |
 
 ### How a value moves
 
@@ -142,6 +141,69 @@ They're a built-in UI document, `builtin:sequence/letterbox`, on an entity named
 `game.sequences().letterbox()` is how far in they are (0 to 1), for a game that draws its
 own.
 
+## Sound and subtitles
+
+```
+audio 1.2 "Audio/VO/intro_01.ogg" category voice on hero subtitle seq.intro.line1 for 3.5
+audio 0 "Audio/Music/sting.ogg" category music volume 0.8
+subtitle 8.0 seq.intro.line2 for 2.5        # text with no sound
+```
+
+A sound starts on the tick its time is reached, through `game.audio()`: `on <alias>` plays
+it at that entity and follows it (`playOn`), otherwise it isn't positioned. `category`
+(effects, music, voice or ui; effects by default) picks the player's volume it follows;
+`volume` is 0 to 4. `stop` and `skip` stop the sounds a sequence started; at its natural end
+they play out.
+
+`subtitle` keys are localisation keys (`Content/Localization/<locale>.swstrings`, read with
+`game.text`). `game.sequences().subtitle()` is the line that should be on screen now, the
+one that started last, or empty when there's none or the player turned **Subtitles** off.
+The level's data model has it as `{{sequence_subtitle}}` for the HUD:
+
+```html
+<p id="subtitle" data-if="sequence_subtitle != ''">{{sequence_subtitle}}</p>
+```
+
+After a save is loaded into the middle of a sequence, sound that started before the save
+isn't started again; the sounds after it play as usual.
+
+## Skipping and input
+
+While a sequence with `lock_input` plays, the Menu input layer is up, so
+`game.input().gameplayFocused()` is false and gameplay code should ignore its actions
+(the Sample's pulse does). The shell's pause still works.
+
+Holding the action `sequence_skip` for 0.6 s skips every playing sequence that is
+`skippable`, as `skip` does. By default it's Space, Enter and the pad's East button; a
+project that binds `sequence_skip` in `Config/Input.swinput` replaces those. (Not Escape:
+that's the shell's pause.) `game.sequences().skipProgress()` (0 to 1) and the data model's
+`{{sequence_skip}}` are how far the hold has got, for a hold ring.
+
+## Flow tests
+
+Three steps for sequences, by the SequencePlayer entity's name ([FlowTest.md](FlowTest.md)):
+
+| Step | What it does |
+|---|---|
+| `{"wait_sequence": "Intro"}` | waits until it has finished (`"state": "playing"` waits until it plays) |
+| `{"skip_sequence": "Intro"}` | skips it; fails when it isn't playing or isn't skippable |
+| `{"assert_sequence_time": "Intro", "at_least": 2.0, "at_most": 3.0}` | how far in it is, in seconds |
+
+## Rendering a sequence
+
+```sh
+build/bin/player --project Games/Sample/Sample.swproject --scene Games/Sample/Scenes/sequence.swscene \
+    --render-sequence "Door sequence" --out frames --fps 30 --size 1920x1080
+```
+
+Plays the SequencePlayer named from the start in a hidden window and writes
+`frame_000000.png`, `frame_000001.png` and so on, one every 1/fps seconds of game time,
+until the sequence has ended. Each frame advances exactly tick rate / fps fixed ticks (the
+tick rate must be a whole multiple of `--fps`; 30 by default), and the game is paused while
+a picture is saved, so two renders give the same pictures. Frame *i* shows tick 1 + *i* ×
+(tick rate / fps). Use it for trailers, or to check any moment of a sequence. It needs a
+GPU renderer.
+
 ## Playing
 
 A `SequencePlayer` component plays one sequence:
@@ -151,8 +213,8 @@ A `SequencePlayer` component plays one sequence:
 | `sequence` | its Content path |
 | `play_on_start` | starts when Play starts |
 | `loop` | starts again at the end |
-| `skippable` | the player may skip it (the skip input arrives with the cinematics' input part) |
-| `lock_input` | gameplay input stops while it plays (arrives with the same part) |
+| `skippable` | the player may skip it by holding the skip action |
+| `lock_input` | gameplay input stops while it plays |
 | `playing`, `tick` | where it is. Saved, so a save made mid-sequence resumes there. |
 
 Game code uses `game.sequences()`:

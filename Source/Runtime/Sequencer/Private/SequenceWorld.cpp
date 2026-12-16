@@ -326,9 +326,10 @@ bool SequenceWorld::stop(Entity player) {
     SequencePlayer* component = m_world.get<SequencePlayer>(player);
     Instance* instance = component ? instanceFor(player, false) : nullptr;
     if (!component || !component->playing) return false;
-    if (instance)
+    if (instance) {
+        stopSounds(*instance);
         finish(player, *component, *instance);
-    else
+    } else
         component->playing = false;
     return true;
 }
@@ -348,13 +349,14 @@ bool SequenceWorld::skip(Entity player) {
     const bool cameras = !instance->sequence->data.cameras.empty();
     component->loop = false;
     instance->skipping = true;
+    stopSounds(*instance);
     while (component->playing) {
         advance(player, *component, *instance, component->tick + 1, true);
         if (component->playing) instance = instanceFor(player, false);
         if (!instance) break;
     }
     component->loop = loop;
-    if (m_cutCamera && cameras) m_cutCamera();   // the view after the jump starts afresh
+    if (m_present.cutCamera && cameras) m_present.cutCamera();   // the view after the jump starts afresh
     return true;
 }
 

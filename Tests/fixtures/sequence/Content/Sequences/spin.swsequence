@@ -1,0 +1,11 @@
+swsequence 1
+# Turns and lifts the red box for two and a half seconds: two renders must match.
+duration 2.5
+bind box entity "Red box"
+track box Transform.rotation
+  key 0 0 0 0
+  key 2.5 0 270 30 smooth
+track box Transform.position
+  key 0 -1 0.5 0
+  key 2.5 -1 1.5 0
+event 2.5 done

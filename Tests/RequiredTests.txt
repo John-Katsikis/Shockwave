@@ -54,6 +54,8 @@ animation_ik
 animation_stairs
 sequence
 sample_sequence_flow
+sample_sequence_skip_flow
+sequence_cli
 cosmetic_physics
 ragdoll
 graphics

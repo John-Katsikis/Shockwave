@@ -1,5 +1,5 @@
 // What a sequence does besides writing fields and firing events: camera cuts and blends,
-// and the letterbox. Sound, subtitles and the input lock arrive with CN3. See SequenceWorld.h.
+// the letterbox, sound and subtitles, the input lock and hold-to-skip. See SequenceWorld.h.
 #include <Sequencer/SequenceWorld.h>
 
 #include "SequenceRuntime.h"
@@ -127,7 +127,7 @@ void SequenceWorld::applyCamera(Entity player, Instance& instance, int cue) {
         } else {
             restoreCameras(player);
         }
-        if (m_cutCamera && !instance.skipping) m_cutCamera();
+        if (m_present.cutCamera && !instance.skipping) m_present.cutCamera();
         return;
     }
     // A blend: from the view as it is now, on a camera of the sequence's own.
@@ -207,8 +207,18 @@ void SequenceWorld::onBegin(Entity, const SequencePlayer&, Instance& instance, b
     instance.cameraCue = fromStart ? -1 : cameraCueAt(instance.sequence->data, instance.time);
 }
 
-void SequenceWorld::onEvaluate(Entity player, Instance& instance, float, float to) {
+void SequenceWorld::onEvaluate(Entity player, Instance& instance, float from, float to) {
     const SequenceData& data = instance.sequence->data;
+    // Sound starts on the tick its time is reached; not while skipping. After a load,
+    // sound that started before it isn't started again.
+    if (!instance.skipping && m_present.playSound)
+        for (const SequenceAudio& line : data.audio) {
+            if (line.time <= from || line.time > to) continue;
+            Entity on = kNullEntity;
+            for (size_t i = 0; i < data.bindings.size(); ++i)
+                if (data.bindings[i].alias == line.on) on = instance.bound[i];
+            if (const uint64_t voice = m_present.playSound(line, on)) instance.voices.push_back(voice);
+        }
     if (data.cameras.empty()) return;
     const int cue = cameraCueAt(data, to);
     if (cue != instance.cameraCue) {
@@ -217,6 +227,69 @@ void SequenceWorld::onEvaluate(Entity player, Instance& instance, float, float t
     }
     blendCamera(player, instance, to);
 }
+
+void SequenceWorld::stopSounds(Instance& instance) {
+    if (m_present.stopSound)
+        for (const uint64_t voice : instance.voices) m_present.stopSound(voice);
+    instance.voices.clear();
+}
+
+std::string SequenceWorld::subtitle() const {
+    if (m_present.subtitles && !m_present.subtitles()) return {};
+    // The line that started last among those showing, in any playing sequence.
+    const std::string* key = nullptr;
+    float started = -1;
+    for (const auto& [index, instance] : m_instances) {
+        if (!instance->sequence) continue;
+        const SequenceData& data = instance->sequence->data;
+        const float t = instance->time;
+        auto consider = [&](float time, float duration, const std::string& k) {
+            if (k.empty() || t < time || t >= time + duration || time < started) return;
+            started = time;
+            key = &k;
+        };
+        for (const SequenceAudio& a : data.audio) consider(a.time, a.subtitleFor, a.subtitle);
+        for (const SequenceSubtitle& s : data.subtitles) consider(s.time, s.duration, s.key);
+    }
+    if (!key) return {};
+    return m_present.text ? m_present.text(*key) : *key;
+}
+
+bool SequenceWorld::inputLocked() const {
+    for (const auto& [index, instance] : m_instances) {
+        const SequencePlayer* p = m_world.get<SequencePlayer>(instance->player);
+        if (p && p->playing && p->lockInput) return true;
+    }
+    return false;
+}
+
+bool SequenceWorld::skippablePlaying() const {
+    for (const auto& [index, instance] : m_instances) {
+        const SequencePlayer* p = m_world.get<SequencePlayer>(instance->player);
+        if (p && p->playing && p->skippable) return true;
+    }
+    return false;
+}
+
+bool SequenceWorld::holdSkip(bool held, double dt) {
+    if (!held || !skippablePlaying()) {
+        m_skipHeld = 0;
+        return false;
+    }
+    m_skipHeld += dt;
+    if (m_skipHeld + 1e-9 < kSequenceSkipHold) return false;
+    m_skipHeld = 0;
+    std::vector<Entity> players;
+    for (const auto& [index, instance] : m_instances) {
+        const SequencePlayer* p = m_world.get<SequencePlayer>(instance->player);
+        if (p && p->playing && p->skippable) players.push_back(instance->player);
+    }
+    std::sort(players.begin(), players.end(), [](Entity a, Entity b) { return a.index < b.index; });
+    for (const Entity e : players) skip(e);
+    return true;
+}
+
+float SequenceWorld::skipProgress() const { return float(std::min(1.0, m_skipHeld / kSequenceSkipHold)); }
 
 void SequenceWorld::onEnd(Entity player, Instance& instance) {
     if (instance.sequence->data.cameras.empty()) return;

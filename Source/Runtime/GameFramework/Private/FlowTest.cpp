@@ -242,6 +242,9 @@ const char* flowStepKindName(FlowStep::Kind kind) {
     case FlowStep::Kind::WaitValue: return "wait_value";
     case FlowStep::Kind::Cancel: return "cancel";
     case FlowStep::Kind::DiskFull: return "disk_full";
+    case FlowStep::Kind::WaitSequence: return "wait_sequence";
+    case FlowStep::Kind::SkipSequence: return "skip_sequence";
+    case FlowStep::Kind::AssertSequenceTime: return "assert_sequence_time";
     }
     return "quit";
 }
@@ -323,7 +326,10 @@ bool parseFlowScenario(std::string_view text, FlowScenario& out, std::string& er
                     {"wait_value", FlowStep::Kind::WaitValue},
                     {"unplug", FlowStep::Kind::Unplug},
                     {"cancel", FlowStep::Kind::Cancel},
-                    {"disk_full", FlowStep::Kind::DiskFull}};
+                    {"disk_full", FlowStep::Kind::DiskFull},
+                    {"wait_sequence", FlowStep::Kind::WaitSequence},
+                    {"skip_sequence", FlowStep::Kind::SkipSequence},
+                    {"assert_sequence_time", FlowStep::Kind::AssertSequenceTime}};
                 FlowStep step;
                 int found = 0;
                 for (const auto& [k, f] : s.fields) {
@@ -383,11 +389,11 @@ bool parseFlowScenario(std::string_view text, FlowScenario& out, std::string& er
                 if (found != 1) {
                     error =
                         where + (found ? "only one of travel, click, press, wait_phase, assert_level, assert_value, "
-                                         "save, load, hold, tap, look, wait, wait_value, unplug, cancel, disk_full or "
-                                         "quit"
+                                         "save, load, hold, tap, look, wait, wait_value, unplug, cancel, disk_full, "
+                                         "wait_sequence, skip_sequence, assert_sequence_time or quit"
                                        : "it needs one of travel, click, press, wait_phase, assert_level, "
                                          "assert_value, save, load, hold, tap, look, wait, wait_value, unplug, cancel, "
-                                         "disk_full or quit");
+                                         "disk_full, wait_sequence, skip_sequence, assert_sequence_time or quit");
                     return false;
                 }
                 const char* kindName = flowStepKindName(step.kind);
@@ -442,6 +448,18 @@ bool parseFlowScenario(std::string_view text, FlowScenario& out, std::string& er
                             step.seconds = f.number;
                         else
                             error = where + "seconds is a number, more than 0";
+                    } else if (k == "state" && step.kind == FlowStep::Kind::WaitSequence) {
+                        ok = text(step.sequenceState);
+                        if (ok && step.sequenceState != "finished" && step.sequenceState != "playing") {
+                            error = where + "state is \"finished\" or \"playing\"";
+                            ok = false;
+                        }
+                    } else if ((k == "at_least" || k == "at_most") && step.kind == FlowStep::Kind::AssertSequenceTime) {
+                        ok = f.type == Json::Type::Number && f.number >= 0 && f.number <= kMaxFlowTimeout;
+                        if (ok)
+                            (k == "at_least" ? step.atLeast : step.atMost) = f.number;
+                        else
+                            error = where + k + " is a number of seconds, from 0";
                     } else if (k == "frames" && step.kind == FlowStep::Kind::Look) {
                         ok = f.type == Json::Type::Number && f.number >= 1 && f.number <= 10000 &&
                              f.number == std::floor(f.number);
@@ -494,6 +512,10 @@ bool parseFlowScenario(std::string_view text, FlowScenario& out, std::string& er
                         error = where + "wait_value needs \"equals\"";
                         return false;
                     }
+                }
+                if (step.kind == FlowStep::Kind::AssertSequenceTime && step.atLeast < 0 && step.atMost < 0) {
+                    error = where + "assert_sequence_time needs \"at_least\" or \"at_most\"";
+                    return false;
                 }
                 if (step.kind == FlowStep::Kind::Press && step.target != kPauseAction) {
                     error = where + "press takes \"pause\" (the only action flow tests press yet)";
@@ -731,6 +753,26 @@ bool FlowTest::run(const FlowStep& step, std::string& failure) {
         return true;
     case FlowStep::Kind::Wait: return m_stepTime >= step.seconds;
     case FlowStep::Kind::WaitValue: return value(step.target) == step.equals;
+    case FlowStep::Kind::WaitSequence:
+    case FlowStep::Kind::AssertSequenceTime: {
+        const auto state = m_hooks.sequence ? m_hooks.sequence(step.target) : std::nullopt;
+        if (!state) {
+            failure = "the level has no SequencePlayer named \"" + step.target + "\"";
+            return true;
+        }
+        if (step.kind == FlowStep::Kind::WaitSequence) return state->playing == (step.sequenceState == "playing");
+        char text[96];
+        std::snprintf(text, sizeof text, "%.3f", double(state->time));
+        if (step.atLeast >= 0 && state->time + 1e-4 < step.atLeast)
+            failure = step.target + " is " + text + " s in, not yet " + std::to_string(step.atLeast);
+        else if (step.atMost >= 0 && state->time - 1e-4 > step.atMost)
+            failure = step.target + " is " + text + " s in, past " + std::to_string(step.atMost);
+        return true;
+    }
+    case FlowStep::Kind::SkipSequence:
+        if (!m_hooks.skipSequence || !m_hooks.skipSequence(step.target))
+            failure = "\"" + step.target + "\" isn't a playing SequencePlayer that can be skipped";
+        return true;
     case FlowStep::Kind::Quit: return true;
     }
     return true;

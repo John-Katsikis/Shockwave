@@ -1,0 +1,47 @@
+{
+    "format": 1,
+    "name": "the Sample's sequence locks gameplay input, skips on a hold, then input works",
+    "timeout": 60,
+    "steps": [
+        {
+            "wait_sequence": "Door sequence",
+            "state": "playing"
+        },
+        {
+            "assert_sequence_time": "Door sequence",
+            "at_most": 1.0
+        },
+        {
+            "tap": "key Space"
+        },
+        {
+            "wait": 0.2
+        },
+        {
+            "assert_value": "game.pulses",
+            "equals": "0"
+        },
+        {
+            "hold": "key Space",
+            "seconds": 1.0
+        },
+        {
+            "wait_sequence": "Door sequence",
+            "state": "finished"
+        },
+        {
+            "assert_value": "game.door_event",
+            "equals": "finished"
+        },
+        {
+            "tap": "key Space"
+        },
+        {
+            "wait_value": "game.pulses",
+            "equals": "1"
+        },
+        {
+            "quit": true
+        }
+    ]
+}

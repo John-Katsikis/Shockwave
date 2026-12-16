@@ -230,7 +230,39 @@ void PlaySession::start() {
         animation()->setRagdollPhysics(m_ragdollPhysics.get());
         // Cinematic sequences (docs/Sequences.md): with no SequencePlayer it does nothing.
         m_subsystems.add<SequenceWorld>(world, m_context.engine ? &m_context.engine->assets() : m_assets);
-        sequences()->setCutCamera([this] { m_context.cutCamera(); });
+        SequenceWorld::Presentation present;
+        present.cutCamera = [this] { m_context.cutCamera(); };
+        present.playSound = [this](const SequenceAudio& line, Entity on) -> uint64_t {
+            const AudioCategory category = line.category == "music"   ? AudioCategory::Music
+                                           : line.category == "voice" ? AudioCategory::Voice
+                                           : line.category == "ui"    ? AudioCategory::UI
+                                                                      : AudioCategory::Effects;
+            AudioWorld* sound = audio();
+            if (!sound) return 0;
+            if (on.valid() && m_context.world.alive(on) && m_context.world.has<Transform>(on)) {
+                AudioSource settings;
+                settings.volume = line.volume;
+                settings.category = category;
+                return sound->playOn(line.clip, on, settings);
+            }
+            AudioPlayback playback;
+            playback.volume = line.volume;
+            playback.category = category;
+            return sound->playClip(line.clip, playback);
+        };
+        present.stopSound = [this](uint64_t voice) {
+            if (AudioWorld* sound = audio()) sound->stopVoice(voice);
+        };
+        present.text = [this](std::string_view key) { return m_context.text(key); };
+        present.subtitles = [this] { return m_context.preferences().subtitles; };
+        sequences()->setPresentation(std::move(present));
+        // Hold to skip (docs/Sequences.md#skipping), unless the project binds it itself.
+        if (m_context.engine && !m_context.engine->input().actions().count(kSequenceSkipAction)) {
+            Input& input = m_context.engine->input();
+            input.bindAction(kSequenceSkipAction, Key::Space);
+            input.bindAction(kSequenceSkipAction, Key::Enter);
+            input.bindAction(kSequenceSkipAction, GamepadButton::East);
+        }
         SaveGames& saves = m_subsystems.add<SaveGames>(
             world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : m_assets, m_saveFolder,
             m_saveScene);
@@ -321,6 +353,10 @@ void PlaySession::stop() {
 }
 
 void PlaySession::tearDown() {
+    if (m_sequenceInputLocked && m_context.engine) m_context.engine->input().lowerLayer(&m_sequenceInputLocked);
+    m_sequenceInputLocked = false;
+    m_sequenceEventsSent = 0;
+    m_sequenceTextSet = false;
     if (m_graphicsSnapshot) {
         std::string error;
         m_context.graphics().apply(*m_graphicsSnapshot, error);
@@ -343,8 +379,12 @@ void PlaySession::update(double dt) {
     storePreviousTransforms(m_context.world, m_context.jobs);
     // After the previous values are stored, so rendering blends to what a sequence writes;
     // before game code, so it sees this tick's values and events.
+    dispatchSequenceEvents();   // what play or skip fired since the last tick
     sequences()->fixedTick(dt);
+    m_sequenceEventsSent = 0;
+    if (m_context.engine) sequences()->holdSkip(m_context.engine->input().isActionDown(kSequenceSkipAction), dt);
     dispatchSequenceEvents();
+    lockInputForSequences();
     m_schedule.run(m_context.world, m_context.jobs, dt);
     if (animation()) applyRootMotion(m_context.world, *animation(), dt);
     navigation()->step(dt);   // agents steer first, so physics moves their characters
@@ -370,6 +410,7 @@ void PlaySession::frame(double dt) {
         animation()->update(dt);   // after game code, so a clip it picks shows this frame
         dispatchAnimationEvents();
         showLetterbox();
+        publishSequenceText();
         audio()->synchronize();
     }
     if (active() && m_context.engine) applyVolumes();
@@ -431,13 +472,42 @@ void PlaySession::showLetterbox() {
     ui()->setProperty(kLetterboxName, "bottom", "height", height);
 }
 
+// The HUD's view of sequences, in the level's data model: {{sequence_subtitle}} and
+// {{sequence_skip}} (0..1, for a hold ring). Set only when they change.
+void PlaySession::publishSequenceText() {
+    SequenceWorld* sequences = this->sequences();
+    UIWorld* ui = this->ui();
+    if (!sequences || !ui) return;
+    const std::string subtitle = sequences->subtitle();
+    const float skip = sequences->skipProgress();
+    if (subtitle != m_sequenceSubtitle || !m_sequenceTextSet) ui->set("sequence_subtitle", subtitle);
+    if (skip != m_sequenceSkip || !m_sequenceTextSet) ui->set("sequence_skip", skip);
+    m_sequenceSubtitle = subtitle;
+    m_sequenceSkip = skip;
+    m_sequenceTextSet = true;
+}
+
 // Sequence.OnEvent for the events this tick's sequences fired.
 void PlaySession::dispatchSequenceEvents() {
     CircuitWorld* circuits = this->circuits();
     SequenceWorld* sequences = this->sequences();
-    if (!circuits || !sequences || sequences->events().empty()) return;
-    const std::vector<SequenceWorld::Fired> fired(sequences->events().begin(), sequences->events().end());
+    if (!circuits || !sequences || sequences->events().size() <= m_sequenceEventsSent) return;
+    const std::vector<SequenceWorld::Fired> fired(
+        sequences->events().begin() + std::ptrdiff_t(m_sequenceEventsSent), sequences->events().end());
+    m_sequenceEventsSent = sequences->events().size();
     for (const SequenceWorld::Fired& f : fired) circuits->sequenceEvent(f.player, f.name);
+}
+
+// While a sequence with lock_input plays, gameplay input stops: the Menu layer is up, so
+// gameplayFocused() is false (docs/Input.md).
+void PlaySession::lockInputForSequences() {
+    const bool lock = sequences() && sequences()->inputLocked();
+    if (lock == m_sequenceInputLocked || !m_context.engine) return;
+    m_sequenceInputLocked = lock;
+    if (lock)
+        m_context.engine->input().raiseLayer(&m_sequenceInputLocked, InputLayer::Menu);
+    else
+        m_context.engine->input().lowerLayer(&m_sequenceInputLocked);
 }
 
 // The player's volumes (docs/Preferences.md): master, then each category on top.

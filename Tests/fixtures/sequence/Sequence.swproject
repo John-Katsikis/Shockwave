@@ -1,0 +1,11 @@
+# The sequence render test's project (Tests/SequenceRenderCheck.cmake): one small scene
+# with two cameras, a sequence that cuts between them and one that turns a box. It borrows
+# the Sample game's module for its component types.
+shockwave_project 1
+name "Sequence fixtures"
+game_module "sample"
+startup_scene "Scenes/cut.swscene"
+assets "Content"
+tick_rate 60
+window_size 640 360
+vsync false

@@ -96,9 +96,35 @@ public:
     Entity viewCamera() const;
     // How far the letterbox bars are in, 0..1: the most any playing sequence asks for.
     float letterbox() const;
-    // Called on the tick of a camera cut, so rendering starts the new view afresh
-    // (GameContext::cutCamera). PlaySession sets it.
-    void setCutCamera(std::function<void()> cut) { m_cutCamera = std::move(cut); }
+    // What a sequence reaches outside the world through, set by PlaySession (the
+    // Sequencer module depends on nothing but Engine). Unset ones do nothing.
+    struct Presentation {
+        // On the tick of a camera cut, so rendering starts the new view afresh
+        // (GameContext::cutCamera).
+        std::function<void()> cutCamera;
+        // An audio line reached: play it (on `on` when it's valid) and return its voice, 0
+        // when it couldn't. stopSound stops one.
+        std::function<uint64_t(const SequenceAudio& line, Entity on)> playSound;
+        std::function<void(uint64_t voice)> stopSound;
+        // A subtitle's text for its key (GameContext::text), and whether the player wants
+        // subtitles (preferences().subtitles).
+        std::function<std::string(std::string_view key)> text;
+        std::function<bool()> subtitles;
+    };
+    void setPresentation(Presentation presentation) { m_present = std::move(presentation); }
+    void setCutCamera(std::function<void()> cut) { m_present.cutCamera = std::move(cut); }
+
+    // Sound and text (docs/Sequences.md#sound-and-subtitles). The subtitle that should be on
+    // screen now, as text; empty when none or when the player turned subtitles off.
+    std::string subtitle() const;
+    // A playing sequence has lock_input: gameplay input should stop (PlaySession raises
+    // the Menu input layer while it's true).
+    bool inputLocked() const;
+    // Hold to skip: call each fixed tick with whether the skip action is held. Held for
+    // kSequenceSkipHold seconds, every playing skippable sequence skips. True on that tick.
+    bool holdSkip(bool held, double dt);
+    float skipProgress() const;   // 0..1, for the HUD's hold ring
+    bool skippablePlaying() const;
 
     // The fixed step the sequences advance by: the last fixedTick's dt (1/60 before any).
     double fixedDt() const { return m_dt; }
@@ -125,6 +151,7 @@ private:
     void blendCamera(Entity player, Instance& instance, float time);
     void restoreCameras(Entity player);
     void destroyBlendCamera(Entity player);
+    void stopSounds(Instance& instance);
     Entity findBlendCamera(Entity player) const;
 
     World& m_world;
@@ -135,7 +162,11 @@ private:
     std::unordered_set<uint32_t> m_started;   // playOnStart players already started, by entity index
     std::vector<Fired> m_fired;
     std::vector<std::string> m_warnings;
-    std::function<void()> m_cutCamera;
+    Presentation m_present;
+    double m_skipHeld = 0;
 };
+
+inline constexpr double kSequenceSkipHold = 0.6;   // seconds the skip action is held
+inline constexpr const char* kSequenceSkipAction = "sequence_skip";
 
 }   // namespace shockwave

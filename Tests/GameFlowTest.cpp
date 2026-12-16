@@ -971,6 +971,19 @@ void testScenarios(const fs::path& content) {
     CHECK(refused(R"({"format": 1, "steps": [{"wait": -1}]})", "wait is a number"));
     CHECK(refused(R"({"format": 1, "steps": [{"wait_value": "game.a"}]})", "needs \"equals\""));
     CHECK(refused(R"({"format": 1, "steps": [{"tap": "key E", "value": 1}]})", "tap has no \"value\""));
+    // CN3: sequence steps.
+    CHECK(parseFlowScenario(
+        R"({"format": 1, "steps": [
+            {"wait_sequence": "Intro"}, {"wait_sequence": "Intro", "state": "playing"},
+            {"skip_sequence": "Intro"}, {"assert_sequence_time": "Intro", "at_least": 2, "at_most": 3}]})",
+        scenario, error));
+    CHECK(scenario.steps.size() == 4 && scenario.steps[0].kind == FlowStep::Kind::WaitSequence);
+    CHECK(scenario.steps[0].sequenceState == "finished" && scenario.steps[1].sequenceState == "playing");
+    CHECK(scenario.steps[2].kind == FlowStep::Kind::SkipSequence && scenario.steps[3].atLeast == 2);
+    CHECK(scenario.steps[3].atMost == 3);
+    CHECK(refused(R"({"format": 1, "steps": [{"wait_sequence": "Intro", "state": "done"}]})", "finished"));
+    CHECK(refused(R"({"format": 1, "steps": [{"assert_sequence_time": "Intro"}]})", "at_least"));
+    CHECK(refused(R"({"format": 1, "steps": [{"skip_sequence": "Intro", "state": "playing"}]})", "has no"));
 
     // A run: through the menu to a, a refusal, then a failing assertion stops it.
     ShellRig rig(content);

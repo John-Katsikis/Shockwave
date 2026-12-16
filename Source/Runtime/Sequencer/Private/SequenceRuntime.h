@@ -50,6 +50,7 @@ struct SequenceWorld::Instance {
     float time = 0;
     size_t nextEvent = 0;
     bool skipping = false;
+    std::vector<uint64_t> voices;   // sounds it started, so stop and skip can stop them
     int cameraCue = -1;   // the camera line in force (index into data.cameras), -1: none yet
 };
 

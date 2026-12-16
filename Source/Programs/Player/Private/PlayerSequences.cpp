@@ -4,6 +4,9 @@
 #include "Player.h"
 
 #include <Engine/Components.h>
+#include <Engine/EntityRef.h>
+#include <GameFramework/PlaySession.h>
+#include <Renderer/Renderer.h>
 #include <Sequencer/Sequence.h>
 #include <Sequencer/SequenceWorld.h>
 
@@ -155,6 +158,64 @@ void Player::checkSequenceFiles(std::vector<std::string>& problems) {
         }
         if (problems.size() == before) std::printf("ok %s\n", shown.c_str());
     }
+}
+
+}   // namespace player
+
+namespace player {
+
+// --render-sequence: plays the named sequence from the start, one tick a frame.
+void Player::startRenderSequence() {
+    shockwave::SequenceWorld* sequences = session() ? session()->sequences() : nullptr;
+    const shockwave::EntityRef player = shockwave::findEntity(m_world, m_tool.renderSequence);
+    if (!sequences || !player || !m_world.has<shockwave::SequencePlayer>(player.entity()))
+        throw UsageError(
+            "--render-sequence: the scene has no SequencePlayer entity named \"" + m_tool.renderSequence + "\"");
+    std::error_code ec;
+    fs::create_directories(m_tool.renderOut, ec);
+    if (ec) throw std::runtime_error("--out " + m_tool.renderOut.string() + ": " + ec.message());
+    m_renderPlayer = player.entity();
+    m_renderTicks = std::max(1, int(m_project.tickRate / m_tool.renderFps + 0.5));
+    if (!sequences->play(m_renderPlayer))
+        throw std::runtime_error("--render-sequence: " + m_tool.renderSequence + "'s sequence can't play");
+}
+
+// After each frame's tick: every m_renderTicks ticks, a picture. While it's being saved
+// the game is paused (no ticks, no effects, no wind), so every picture shows exactly its
+// tick whatever the GPU's timing.
+void Player::renderSequenceFrame() {
+    shockwave::Renderer& renderer = engine().renderer();
+    shockwave::SequenceWorld* sequences = session() ? session()->sequences() : nullptr;
+    if (!sequences) return;
+    ++m_renderFrame;
+    if (m_renderWaiting) {
+        if (renderer.screenshotPending()) return;
+        if (!renderer.screenshotResult().empty()) {
+            std::fprintf(stderr, "Player: %s\n", renderer.screenshotResult().c_str());
+            m_exitCode = 1;
+            engine().quit();
+            return;
+        }
+        ++m_renderIndex;
+        m_renderWaiting = false;
+        if (m_renderLast) {
+            std::printf(
+                "Wrote %d frames to %s (%ux%u, %d fps)\n", m_renderIndex, m_tool.renderOut.string().c_str(),
+                renderer.renderWidth(), renderer.renderHeight(), m_tool.renderFps);
+            engine().quit();
+            return;
+        }
+        session()->start();   // resumes
+        m_renderNext = m_renderFrame + m_renderTicks;
+        return;
+    }
+    if (m_renderFrame < m_renderNext) return;
+    char name[32];
+    std::snprintf(name, sizeof name, "frame_%06d.png", m_renderIndex);
+    renderer.requestScreenshot((m_tool.renderOut / name).string());
+    m_renderLast = !sequences->playing(m_renderPlayer);
+    session()->pause();
+    m_renderWaiting = true;
 }
 
 }   // namespace player

@@ -30,5 +30,8 @@ camera 6 none blend 1.5
 letterbox 0 on fade 0.5
 letterbox 7.5 off fade 0.5
 
+# A sound from the door as it starts to swing.
+audio 3.5 "Audio/pulse.wav" volume 0.6 on hinge
+
 event 3.5 door_open
 event 8 finished

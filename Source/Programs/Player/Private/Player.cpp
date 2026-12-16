@@ -214,6 +214,7 @@ void Player::onStart() {
     startLevels(levelForScene(m_project.startupScene), shockwave::StartReason::Fresh);
     startShell();
     if (!m_tool.flowTest.empty()) startFlowTest();
+    if (!m_tool.renderSequence.empty()) startRenderSequence();
     if (!loadFile.empty()) {
         // Read now; the world is swapped in before the first tick.
         shockwave::SaveGames& saves = *session()->saves();
@@ -289,9 +290,10 @@ void Player::onFrame(double dt) {
     // --ui-nav: one menu step a frame, once documents have loaded and shown.
     if (const size_t step = m_uiNavFrame++; step >= 5 && step - 5 < m_tool.uiNav.size())
         m_ui->navigate(m_tool.uiNav[step - 5]);
-    m_effects->update(m_world, dt);
+    if (!m_renderWaiting) m_effects->update(m_world, dt);   // frozen while a picture is taken
     if (!shockwave::primaryCamera(m_world).valid()) m_camera.update(engine().input(), dt);
     if (!m_tool.screenshot.empty()) takeScreenshot();
+    if (!m_tool.renderSequence.empty()) renderSequenceFrame();
     if (m_tool.benchmarkSeconds > 0) benchmark(dt);
     if (!m_tool.save.empty() && ++m_saveFrames == m_tool.saveFrame) saveAndQuit();
     if (m_pipelinesBeforeFrames < 0) {
@@ -508,7 +510,7 @@ void Player::onRender(shockwave::Renderer& renderer, double alpha) {
     m_bakedLightingTime = now;
     if (m_reflectionCapture && driveReflectionCapture(renderer)) return;
     // Wind (W2a) sways on the frames' clock, so a fixed-step run sways the same each time.
-    m_windSeconds += m_frameDt;
+    if (!m_renderWaiting) m_windSeconds += m_frameDt;
     renderer.setWindTime(float(m_windSeconds));
     shockwave::renderWorld(m_world, renderer, engine().jobs(), alpha, &engine().assets(), &m_bakedLighting);
     if (m_postProcess) shockwave::updatePostProcess(m_world, renderer, *m_postProcess, float(m_frameDt));

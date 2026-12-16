@@ -2,7 +2,8 @@
 // trip through sequenceText, evaluation at exact times (linear, smooth, step, rotation),
 // fields untouched before their first key, events and skip, spawned entities, a save made
 // mid-sequence, determinism, --check's problems and the off switch. CN2: camera cuts,
-// blends and "none", the letterbox, CameraShake and CameraTarget.
+// blends and "none", the letterbox, CameraShake and CameraTarget. CN3: sound, subtitles,
+// the input lock and hold to skip.
 #include <Sequencer/Sequence.h>
 #include <Sequencer/SequenceWorld.h>
 
@@ -89,6 +90,14 @@ letterbox 0 on fade 1
 letterbox 5 off
 )";
 
+const char* kTalk = R"(swsequence 1
+duration 4
+bind hero entity "Hero"
+audio 0 "Audio/a.wav" category voice on hero subtitle line.one for 1.5
+audio 2 "Audio/b.wav" volume 0.5
+subtitle 1 line.two for 2
+)";
+
 struct Fixture {
     fs::path content;
     Assets assets;
@@ -100,6 +109,7 @@ struct Fixture {
         std::ofstream(content / "Sequences/test.swsequence") << kSequence;
         std::ofstream(content / "Prefabs/Box.swprefab") << kBox;
         std::ofstream(content / "Sequences/cameras.swsequence") << kCameras;
+        std::ofstream(content / "Sequences/talk.swsequence") << kTalk;
         assets.setContentRoot(content);
         prefabs().setup(content, &assets);
     }
@@ -350,6 +360,109 @@ void shakeTests() {
     rig.get<Transform>(target)->position = {5, 0, -15};
     updateCameraTargets(rig, 1.0f / 60);
     check(t.position.z < -1 && t.position.z > -11, "damping eases towards the target");
+}
+
+struct Sounds {
+    struct Played {
+        std::string clip, category;
+        float volume;
+        Entity on;
+        uint64_t voice;
+    };
+    std::vector<Played> played;
+    std::vector<uint64_t> stopped;
+    bool subtitles = true;
+    SequenceWorld::Presentation presentation() {
+        SequenceWorld::Presentation p;
+        p.playSound = [this](const SequenceAudio& line, Entity on) {
+            played.push_back({line.clip, line.category, line.volume, on, uint64_t(played.size() + 1)});
+            return uint64_t(played.size());
+        };
+        p.stopSound = [this](uint64_t voice) { stopped.push_back(voice); };
+        p.text = [](std::string_view key) { return "<" + std::string(key) + ">"; };
+        p.subtitles = [this] { return subtitles; };
+        return p;
+    }
+};
+
+void soundTests(Fixture& f) {
+    std::cout << "sound, subtitles, input lock, hold to skip\n";
+    Scene s = makeScene(false);
+    s.world.get<SequencePlayer>(s.player)->sequence = "Sequences/talk.swsequence";
+    SequenceWorld sequences(s.world, &f.assets);
+    Sounds sounds;
+    sequences.setPresentation(sounds.presentation());
+    check(!sequences.inputLocked(), "nothing locks input before it plays");
+    sequences.play(s.player);
+    check(sequences.inputLocked(), "lock_input: locked while it plays");
+    check(
+        sounds.played.size() == 1 && sounds.played[0].clip == "Audio/a.wav" && sounds.played[0].on == s.hero &&
+            sounds.played[0].category == "voice",
+        "the sound at 0 plays on its entity as it starts");
+    const double dt = 0.25;
+    auto ticks = [&](int n) {
+        for (int i = 0; i < n; ++i) sequences.fixedTick(dt);
+    };
+    ticks(2);   // 0.5
+    check(sequences.subtitle() == "<line.one>", "the voice line's subtitle, through text()");
+    sounds.subtitles = false;
+    check(sequences.subtitle().empty(), "subtitles off: none");
+    sounds.subtitles = true;
+    ticks(3);   // 1.25
+    check(sequences.subtitle() == "<line.two>", "the line that started last shows");
+    ticks(3);   // 2
+    check(
+        sounds.played.size() == 2 && sounds.played[1].volume == 0.5f && !sounds.played[1].on.valid(),
+        "the second sound at 2, not positioned");
+    ticks(5);   // 3.25
+    check(sequences.subtitle().empty(), "no subtitle after its time");
+    ticks(4);
+    check(!sequences.playing(s.player) && !sequences.inputLocked(), "unlocked at the end");
+    check(sounds.stopped.empty(), "sound plays out at the natural end");
+
+    // Skip: no sound past the skip point, the started ones stop.
+    Sounds again;
+    sequences.setPresentation(again.presentation());
+    sequences.play(s.player);
+    ticks(4);   // 1
+    check(sequences.skip(s.player), "skip");
+    check(again.played.size() == 1, "skipping plays nothing it passes");
+    check(again.stopped == std::vector<uint64_t>{1}, "skip stops the sound it started");
+    // stop stops them too.
+    Sounds stop;
+    sequences.setPresentation(stop.presentation());
+    sequences.play(s.player);
+    sequences.stop(s.player);
+    check(stop.stopped == std::vector<uint64_t>{1}, "stop stops its sounds");
+
+    // Hold to skip: only after kSequenceSkipHold of holding, only skippable ones.
+    sequences.play(s.player);
+    check(!sequences.holdSkip(true, 0.5), "held 0.5 s: not yet");
+    check(near(sequences.skipProgress(), float(0.5 / kSequenceSkipHold)), "progress");
+    check(!sequences.holdSkip(false, 0.25) && sequences.skipProgress() == 0, "letting go starts over");
+    check(!sequences.holdSkip(true, 0.5), "held again");
+    check(sequences.holdSkip(true, 0.1) && !sequences.playing(s.player), "held 0.6 s: skipped");
+    s.world.get<SequencePlayer>(s.player)->skippable = false;
+    sequences.play(s.player);
+    check(!sequences.holdSkip(true, 1.0) && sequences.playing(s.player), "not skippable: holding does nothing");
+    sequences.stop(s.player);
+    s.world.get<SequencePlayer>(s.player)->skippable = true;
+    s.world.get<SequencePlayer>(s.player)->lockInput = false;
+    sequences.play(s.player);
+    check(!sequences.inputLocked(), "lock_input off: input stays");
+    sequences.stop(s.player);
+
+    // After a load mid-way, sound that already started isn't started again.
+    s.world.get<SequencePlayer>(s.player)->lockInput = true;
+    Sounds loaded;
+    sequences.setPresentation(loaded.presentation());
+    sequences.play(s.player);
+    ticks(2);
+    sequences.afterLoad();
+    ticks(1);
+    check(loaded.played.size() == 1, "resuming doesn't replay sound");
+    ticks(6);
+    check(loaded.played.size() == 2, "sound after the load point plays");
 }
 
 void parserTests() {
@@ -622,6 +735,7 @@ int main() {
         cameraTests(f);
         cameraSaveTests(f);
         shakeTests();
+        soundTests(f);
     } catch (const std::exception& e) {
         std::cerr << "FAILED: " << e.what() << "\n";
         return 1;
