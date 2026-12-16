@@ -510,6 +510,15 @@ void validateSequence(
                     false);
         }
     }
+    // A camera line's alias must be a camera.
+    const ComponentInfo* cameraInfo = findComponent("Camera");
+    for (const SequenceCamera& c : data.cameras) {
+        const SequenceBinding* b = c.alias.empty() ? nullptr : data.binding(c.alias);
+        if (!b || b->kind != SequenceBinding::Kind::Entity || !cameraInfo) continue;
+        const Entity target = named(b->target);
+        if (target.valid() && !cameraInfo->has(world, target))
+            problem(c.line, "SequenceNotCamera", "\"" + b->target + "\" has no Camera to cut or blend to");
+    }
 }
 
 }   // namespace shockwave

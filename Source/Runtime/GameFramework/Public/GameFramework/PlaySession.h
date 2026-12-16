@@ -136,6 +136,7 @@ private:
     void applyVolumes();   // the engine's master and category volumes to the mixer
     void dispatchAnimationEvents();   // Animation.OnEvent after the frame's animation update
     void dispatchSequenceEvents();   // Sequence.OnEvent after the sequences' fixed tick
+    void showLetterbox();   // a sequence's letterbox bars, after the frame's game code
     void tearDown();
     void applyLoadedSave();
     void applySave(SaveRestore restore);

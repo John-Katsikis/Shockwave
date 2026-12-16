@@ -12,6 +12,7 @@
 #include <Engine/PhysicsComponents.h>
 #include <Engine/Systems.h>
 #include <GameFramework/SaveGame.h>
+#include <GameUI/GameUI.h>
 #include <GameUI/UIWorld.h>
 #include <Navigation/Navigation.h>
 #include <Physics/Physics.h>
@@ -229,6 +230,7 @@ void PlaySession::start() {
         animation()->setRagdollPhysics(m_ragdollPhysics.get());
         // Cinematic sequences (docs/Sequences.md): with no SequencePlayer it does nothing.
         m_subsystems.add<SequenceWorld>(world, m_context.engine ? &m_context.engine->assets() : m_assets);
+        sequences()->setCutCamera([this] { m_context.cutCamera(); });
         SaveGames& saves = m_subsystems.add<SaveGames>(
             world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : m_assets, m_saveFolder,
             m_saveScene);
@@ -367,6 +369,7 @@ void PlaySession::frame(double dt) {
         circuits()->frame(dt);
         animation()->update(dt);   // after game code, so a clip it picks shows this frame
         dispatchAnimationEvents();
+        showLetterbox();
         audio()->synchronize();
     }
     if (active() && m_context.engine) applyVolumes();
@@ -382,6 +385,50 @@ void PlaySession::dispatchAnimationEvents() {
         for (const AnimationEvent& event : animation->events(e)) crossed.emplace_back(e, event.name);
     });
     for (const auto& [e, name] : crossed) circuits->animationEvent(e, name);
+}
+
+namespace {
+constexpr const char* kLetterboxName = "(sequence letterbox)";
+constexpr const char* kLetterboxDocument = "sequence/letterbox";
+}   // namespace
+
+// A sequence's letterbox (docs/Sequences.md#letterbox): two black bars that make the
+// picture 2.39:1, as a built-in UI document on an entity that exists only while they show.
+void PlaySession::showLetterbox() {
+    static const bool registered = [] {
+        addBuiltinDocument(
+            kLetterboxDocument, "<rml><head><title>Letterbox</title><style>"
+                                "body { width: 100%; height: 100%; }"
+                                "div { position: absolute; left: 0; width: 100%; height: 0; background-color: #000; }"
+                                "#top { top: 0; } #bottom { bottom: 0; }"
+                                "</style></head><body><div id=\"top\"></div><div id=\"bottom\"></div></body></rml>");
+        return true;
+    }();
+    (void)registered;
+    World& world = m_context.world;
+    Entity bars = kNullEntity;
+    world.each<const Name>([&](Entity e, const Name& n) {
+        if (n.value == kLetterboxName && world.has<UIDocument>(e)) bars = e;
+    });
+    const float level = sequences() ? sequences()->letterbox() : 0.0f;
+    if (level <= 0) {
+        if (bars.valid()) world.destroy(bars);
+        return;
+    }
+    if (!bars.valid()) {
+        bars = world.create();
+        world.add<Name>(bars, {kLetterboxName});
+        UIDocument document;
+        document.document = std::string(kBuiltinDocumentPrefix) + kLetterboxDocument;
+        document.order = 1000;   // over the HUD
+        world.add<UIDocument>(bars, document);
+    }
+    const float aspect = m_context.engine ? m_context.engine->renderer().aspectRatio() : 16.0f / 9.0f;
+    const float each = std::max(0.0f, (1.0f - aspect / 2.39f) * 0.5f) * std::min(level, 1.0f);
+    char height[32];
+    std::snprintf(height, sizeof height, "%.3f%%", double(each) * 100.0);
+    ui()->setProperty(kLetterboxName, "top", "height", height);
+    ui()->setProperty(kLetterboxName, "bottom", "height", height);
 }
 
 // Sequence.OnEvent for the events this tick's sequences fired.

@@ -1,18 +1,22 @@
 // Sequences without a GPU (CN1): the .swsequence grammar and its line numbers, a round
 // trip through sequenceText, evaluation at exact times (linear, smooth, step, rotation),
 // fields untouched before their first key, events and skip, spawned entities, a save made
-// mid-sequence, determinism, --check's problems and the off switch.
+// mid-sequence, determinism, --check's problems and the off switch. CN2: camera cuts,
+// blends and "none", the letterbox, CameraShake and CameraTarget.
 #include <Sequencer/Sequence.h>
 #include <Sequencer/SequenceWorld.h>
 
 #include <Assets/Assets.h>
+#include <Engine/CameraRig.h>
 #include <Engine/Components.h>
 #include <Engine/Prefab.h>
 #include <Engine/SceneFile.h>
+#include <Engine/Systems.h>
 
 #include <glm/gtc/quaternion.hpp>
 
 #include <cmath>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -74,6 +78,17 @@ entity "Box"
 end
 )";
 
+const char* kCameras = R"(swsequence 1
+duration 6
+bind a entity "Cam A"
+bind b entity "Cam B"
+camera 1 a
+camera 2 b blend 2
+camera 5 none
+letterbox 0 on fade 1
+letterbox 5 off
+)";
+
 struct Fixture {
     fs::path content;
     Assets assets;
@@ -84,6 +99,7 @@ struct Fixture {
         fs::create_directories(content / "Prefabs");
         std::ofstream(content / "Sequences/test.swsequence") << kSequence;
         std::ofstream(content / "Prefabs/Box.swprefab") << kBox;
+        std::ofstream(content / "Sequences/cameras.swsequence") << kCameras;
         assets.setContentRoot(content);
         prefabs().setup(content, &assets);
     }
@@ -123,6 +139,217 @@ size_t countSpawned(World& world) {
     size_t n = 0;
     world.each<const SequenceSpawned>([&](Entity, const SequenceSpawned&) { ++n; });
     return n;
+}
+
+struct CameraScene {
+    World world;
+    Entity game, a, b, player;
+};
+
+CameraScene makeCameraScene() {
+    CameraScene s;
+    auto camera = [&](const char* name, glm::vec3 at, bool primary) {
+        const Entity e = s.world.create();
+        s.world.add<Name>(e, {name});
+        Transform t;
+        t.position = at;
+        s.world.add<Transform>(e, t);
+        Camera c;
+        c.primary = primary;
+        c.fov = primary ? 70.0f : 50.0f;
+        s.world.add<Camera>(e, c);
+        return e;
+    };
+    s.game = camera("Game", {0, 5, 0}, true);
+    s.a = camera("Cam A", {0, 0, 0}, false);
+    s.b = camera("Cam B", {10, 0, 0}, false);
+    Transform stale;
+    stale.position = {-3, -3, -3};
+    s.world.add<PreviousTransform>(s.a, {stale});
+    s.player = s.world.create();
+    s.world.add<Name>(s.player, {"Cameras"});
+    SequencePlayer p;
+    p.sequence = "Sequences/cameras.swsequence";
+    s.world.add<SequencePlayer>(s.player, p);
+    return s;
+}
+
+std::vector<Entity> primaries(World& world) {
+    std::vector<Entity> out;
+    world.each<const Camera>([&](Entity e, const Camera& c) {
+        if (c.primary) out.push_back(e);
+    });
+    return out;
+}
+
+size_t count(World& world, auto tag) {
+    size_t n = 0;
+    world.each<const decltype(tag)>([&](Entity, const decltype(tag)&) { ++n; });
+    return n;
+}
+
+void cameraTests(Fixture& f) {
+    std::cout << "cameras: cuts, blends, none, letterbox\n";
+    CameraScene s = makeCameraScene();
+    SequenceWorld sequences(s.world, &f.assets);
+    int cuts = 0;
+    sequences.setCutCamera([&] { ++cuts; });
+    const double dt = 0.25;
+    auto ticks = [&](int n) {
+        for (int i = 0; i < n; ++i) sequences.fixedTick(dt);
+    };
+    check(sequences.play(s.player), "play");
+    check(near(sequences.letterbox(), 0), "letterbox starts at 0");
+    check(primaries(s.world) == std::vector<Entity>{s.game}, "before the first cut, the game's camera");
+    check(!sequences.viewCamera().valid(), "no sequence camera before the first cut");
+    ticks(2);   // t = 0.5
+    check(near(sequences.letterbox(), 0.5f), "letterbox half-way through its fade");
+    ticks(2);   // t = 1: cut to A
+    check(primaries(s.world) == std::vector<Entity>{s.a}, "after a cut exactly one camera is primary: the bound one");
+    check(sequences.viewCamera() == s.a, "viewCamera is A");
+    check(cuts == 1, "a cut resets rendering once");
+    check(
+        s.world.get<PreviousTransform>(s.a)->value.position == glm::vec3(0.0f),
+        "the cut camera's previous transform is reset");
+    check(near(sequences.letterbox(), 1), "letterbox in");
+    ticks(4);   // t = 2: the blend to B starts
+    std::vector<Entity> now = primaries(s.world);
+    check(
+        now.size() == 1 && now[0] != s.a && now[0] != s.b && now[0] != s.game,
+        "a blend shows the sequence's own camera");
+    const Entity blend = now[0];
+    check(s.world.get<Name>(blend)->value == "(sequence camera)", "named (sequence camera)");
+    check(s.world.get<Transform>(blend)->position == glm::vec3(0.0f), "the blend starts at the view it takes over");
+    ticks(4);   // t = 3: half-way
+    check(near(s.world.get<Transform>(blend)->position.x, 5.0f), "half-way through a blend: the smooth midpoint");
+    check(near(s.world.get<Camera>(blend)->fov, 50.0f), "fov blends (both 50)");
+    // Save mid-blend: covered by cameraSaveTests.
+    ticks(4);   // t = 4: the blend ends on B
+    check(primaries(s.world) == std::vector<Entity>{s.b}, "the blend hands over to B");
+    check(!s.world.alive(blend), "and its camera goes");
+    ticks(4);   // t = 5: none
+    check(primaries(s.world) == std::vector<Entity>{s.game}, "none gives the view back to the game");
+    check(count(s.world, SequenceCameraRestore{}) == 0, "nothing left to restore");
+    check(near(sequences.letterbox(), 0), "letterbox off");
+    check(cuts == 2, "the hand-back resets rendering");
+    ticks(8);
+    check(!sequences.playing(s.player), "ends");
+    check(
+        s.world.get<Camera>(s.game)->primary && !s.world.get<Camera>(s.a)->primary &&
+            !s.world.get<Camera>(s.b)->primary,
+        "every primary flag as it was");
+
+    std::cout << "cameras: stop and skip restore\n";
+    for (int stopOrSkip = 0; stopOrSkip < 2; ++stopOrSkip) {
+        CameraScene t = makeCameraScene();
+        SequenceWorld other(t.world, &f.assets);
+        other.play(t.player);
+        for (int i = 0; i < 11; ++i) other.fixedTick(dt);   // mid-blend
+        check(primaries(t.world).size() == 1 && primaries(t.world)[0] != t.game, "mid-blend");
+        if (stopOrSkip)
+            other.skip(t.player);
+        else
+            other.stop(t.player);
+        check(primaries(t.world) == std::vector<Entity>{t.game}, "stop/skip restores the game's camera");
+        check(count(t.world, SequenceBlend{}) == 0 && count(t.world, SequenceCameraRestore{}) == 0, "and tidies up");
+    }
+}
+
+// A run of the camera sequence, saved and loaded as scene text at saveAt.
+std::string cameraRun(Fixture& f, int ticks, int saveAt) {
+    CameraScene s = makeCameraScene();
+    SequenceWorld sequences(s.world, &f.assets);
+    sequences.play(s.player);
+    for (int i = 0; i < ticks; ++i) {
+        if (i == saveAt) {
+            std::istringstream in(sceneText(s.world, f.assets));
+            std::string error;
+            World loaded;
+            check(readScene(loaded, f.assets, in, "save", error), "loads: " + error);
+            s.world = std::move(loaded);
+            sequences.afterLoad();
+        }
+        sequences.fixedTick(0.25);
+    }
+    return sceneText(s.world, f.assets);
+}
+
+void cameraSaveTests(Fixture& f) {
+    std::cout << "cameras: a save mid-blend\n";
+    check(cameraRun(f, 12, 10) == cameraRun(f, 12, -1), "mid-blend after a load");
+    check(cameraRun(f, 30, 10) == cameraRun(f, 30, -1), "the end after a load mid-blend");
+    check(cameraRun(f, 30, 5) == cameraRun(f, 30, -1), "the end after a load after a cut");
+}
+
+bool sameMatrices(World& world, Entity camera, const glm::mat4& view, const glm::mat4& projection) {
+    glm::mat4 v, p;
+    check(cameraMatrices(world, camera, 16.0f / 9.0f, v, p), "camera matrices");
+    return std::memcmp(&v, &view, sizeof v) == 0 && std::memcmp(&p, &projection, sizeof p) == 0;
+}
+
+void shakeTests() {
+    std::cout << "camera shake and target\n";
+    auto make = [](World& world, float trauma) {
+        const Entity e = world.create();
+        Transform t;
+        t.position = {1, 2, 3};
+        t.rotation = glm::quat(glm::radians(glm::vec3(10, 20, 0)));
+        world.add<Transform>(e, t);
+        world.add<Camera>(e);
+        CameraShake shake;
+        shake.trauma = trauma;
+        world.add<CameraShake>(e, shake);
+        return e;
+    };
+    World still;
+    const Entity c = make(still, 0);
+    glm::mat4 view, projection;
+    cameraMatrices(still, c, 16.0f / 9.0f, view, projection);
+    for (int i = 0; i < 30; ++i) updateCameraShake(still, 1.0f / 60);
+    check(sameMatrices(still, c, view, projection), "trauma 0: the view matrix is bit-identical");
+    World one, two;
+    const Entity c1 = make(one, 0.8f), c2 = make(two, 0.8f);
+    bool moved = false;
+    for (int i = 0; i < 30; ++i) {
+        updateCameraShake(one, 1.0f / 60);
+        updateCameraShake(two, 1.0f / 60);
+        glm::mat4 v1, p1;
+        cameraMatrices(one, c1, 16.0f / 9.0f, v1, p1);
+        check(sameMatrices(two, c2, v1, p1), "shake is identical across two runs");
+        moved = moved || std::memcmp(&v1, &view, sizeof v1) != 0;
+    }
+    check(moved, "trauma shakes the view");
+    check(one.get<Transform>(c1)->position == glm::vec3(1, 2, 3), "shake never moves the Transform");
+    check(one.get<CameraShake>(c1)->trauma < 0.8f, "trauma decays");
+    setCameraShakeScale(0);
+    World off;
+    const Entity c3 = make(off, 1.0f);
+    for (int i = 0; i < 30; ++i) updateCameraShake(off, 1.0f / 60);
+    check(sameMatrices(off, c3, view, projection), "camera shake preference 0: bit-identical to no shake");
+    setCameraShakeScale(1);
+
+    World rig;
+    const Entity target = rig.create();
+    Transform tt;
+    tt.position = {5, 0, -5};
+    rig.add<Transform>(target, tt);
+    const Entity cam = rig.create();
+    rig.add<Transform>(cam);
+    CameraTarget ct;
+    ct.follow = target;
+    ct.lookAt = target;
+    ct.damping = 0;
+    rig.add<CameraTarget>(cam, ct);
+    updateCameraTargets(rig, 1.0f / 60);
+    const Transform& t = *rig.get<Transform>(cam);
+    check(t.position == glm::vec3(5, 1.5f, -1), "follow keeps the offset (damping 0 snaps)");
+    const glm::vec3 forward = t.rotation * glm::vec3(0, 0, -1);
+    const glm::vec3 want = glm::normalize(glm::vec3(0, -1.5f, -4));
+    check(glm::length(forward - want) < 1e-4f, "lookAt faces the target");
+    rig.get<CameraTarget>(cam)->damping = 8;
+    rig.get<Transform>(target)->position = {5, 0, -15};
+    updateCameraTargets(rig, 1.0f / 60);
+    check(t.position.z < -1 && t.position.z > -11, "damping eases towards the target");
 }
 
 void parserTests() {
@@ -341,6 +568,7 @@ void checkTests(Fixture& f) {
         "smooth on a bool");
     check(
         problems(head + "track hero Camera.primary\n  key 0 1\n") == "SequenceMissingComponent ", "missing component");
+    check(problems(head + "camera 1 hero\n") == "SequenceNotCamera ", "a camera line names an entity without a Camera");
 }
 
 void offSwitchTests(Fixture& f) {
@@ -391,6 +619,9 @@ int main() {
         checkTests(f);
         offSwitchTests(f);
         brokenTests(f);
+        cameraTests(f);
+        cameraSaveTests(f);
+        shakeTests();
     } catch (const std::exception& e) {
         std::cerr << "FAILED: " << e.what() << "\n";
         return 1;

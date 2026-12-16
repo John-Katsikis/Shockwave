@@ -50,7 +50,13 @@ struct SequenceWorld::Instance {
     float time = 0;
     size_t nextEvent = 0;
     bool skipping = false;
+    int cameraCue = -1;   // the camera line in force (index into data.cameras), -1: none yet
 };
+
+// The letterbox (0..1) a sequence asks for at `time`.
+float letterboxAt(const SequenceData& data, float time);
+// The camera line in force at `time`, or -1.
+int cameraCueAt(const SequenceData& data, float time);
 
 std::shared_ptr<const SequenceWorld::Compiled>
 compileSequence(SequenceData data, const Assets* assets, std::vector<std::string>& warnings);

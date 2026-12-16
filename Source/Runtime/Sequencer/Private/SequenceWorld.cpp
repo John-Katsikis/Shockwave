@@ -342,8 +342,10 @@ bool SequenceWorld::skip(Entity player) {
         instance = instanceFor(player, false);
     }
     // The remaining ticks, one by one, exactly as playing them would: then the world is
-    // what it would have been. Sound is held back (onSkip) and the loop isn't taken.
+    // what it would have been. Camera cuts don't reset rendering on the way (one reset
+    // at the end does), sound is held back and the loop isn't taken.
     const bool loop = component->loop;
+    const bool cameras = !instance->sequence->data.cameras.empty();
     component->loop = false;
     instance->skipping = true;
     while (component->playing) {
@@ -352,6 +354,7 @@ bool SequenceWorld::skip(Entity player) {
         if (!instance) break;
     }
     component->loop = loop;
+    if (m_cutCamera && cameras) m_cutCamera();   // the view after the jump starts afresh
     return true;
 }
 

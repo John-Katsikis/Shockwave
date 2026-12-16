@@ -63,7 +63,7 @@ int Player::listSequences() {
         for (const auto& b : data.bindings) spawns += b.kind == shockwave::SequenceBinding::Kind::Spawn;
         if (read)
             std::printf(
-                "%s: %.3f s, %zu binding%s (%zu spawned), %zu track%s, %zu key%s, %zu event%s, %zu camera cut%s, %zu "
+                "%s: %.3f s, %zu binding%s (%zu spawned), %zu track%s, %zu key%s, %zu event%s, %zu camera line%s, %zu "
                 "sound%s\n",
                 shown.c_str(), double(data.duration), data.bindings.size(), data.bindings.size() == 1 ? "" : "s",
                 spawns, data.tracks.size(), data.tracks.size() == 1 ? "" : "s", data.keyCount(),

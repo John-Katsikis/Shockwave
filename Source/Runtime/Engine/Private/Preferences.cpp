@@ -2,6 +2,7 @@
 #include <Engine/Preferences.h>
 
 #include <Core/Log.h>
+#include <Engine/CameraRig.h>
 #include <Engine/Engine.h>
 #include <Projects/Project.h>
 
@@ -602,6 +603,7 @@ bool Preferences::applyDisplay(const Display& display, std::string& error) {
 }
 
 void Preferences::applyNow(const PlayerPreferences& prefs) {
+    setCameraShakeScale(prefs.cameraShake);   // CameraShake (Engine/CameraRig.h)
     if (!m_engine) return;
     const bool muted = prefs.muteWhenUnfocused && !m_engine->window().hasFocus();
     m_engine->setMasterVolume(muted ? 0.0f : prefs.masterVolume);

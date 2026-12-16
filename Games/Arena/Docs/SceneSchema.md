@@ -570,6 +570,26 @@ No fields; the component's presence is what matters.
 | `seconds` | number; range 0 to 100000 | `30` |
 | `fade` | number; range 0 to 1000 | `2` |
 
+#### CameraTarget
+
+| Field | Value | Default |
+|---|---|---|
+| `look_at` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `follow` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `offset` | x y z | `0 1.5 4` |
+| `damping` | number; range 0 to 100 | `8` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
+#### CameraShake
+
+| Field | Value | Default |
+|---|---|---|
+| `trauma` | number; range 0 to 1 | `0` |
+| `decay` | number; range 0 to 100 | `1.2` |
+| `max_angle` | number; range 0 to 45 | `2` |
+| `max_offset` | number; range 0 to 10 | `0.08` |
+| `frequency` | number; range 0 to 100 | `14` |
+
 #### PostProcessVolume
 
 | Field | Value | Default |
@@ -617,6 +637,21 @@ No fields; the component's presence is what matters.
 |---|---|---|
 | `player` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
 | `alias` | quoted text | `""` |
+
+#### SequenceCameraRestore
+
+| Field | Value | Default |
+|---|---|---|
+| `player` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `primary` | 1 or 0 (true/false also accepted) | `0` |
+
+#### SequenceBlend
+
+| Field | Value | Default |
+|---|---|---|
+| `from_position` | x y z | `0 0 0` |
+| `from_rotation` | pitch yaw roll in degrees (applied X, then Y, then Z) | `0 0 0` |
+| `from_fov` | number; range 1 to 170 | `60` |
 
 ### UI
 

@@ -10,6 +10,9 @@
 #include <Engine/World.h>
 #include <Sequencer/Sequence.h>
 
+#include <glm/gtc/quaternion.hpp>
+
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -38,6 +41,21 @@ struct SequencePlayer {
 struct SequenceSpawned {
     Entity player;
     std::string alias;
+};
+
+// On each camera a sequence changed the primary flag of: the value to put back when it
+// ends or stops. Saved, so a load mid-sequence still restores the game's cameras.
+struct SequenceCameraRestore {
+    Entity player;
+    bool primary = false;
+};
+
+// On the camera a sequence blends with ("(sequence camera)", made for the blend and
+// destroyed after it): the view the blend started from.
+struct SequenceBlend {
+    glm::vec3 fromPosition{0.0f};
+    glm::quat fromRotation{1, 0, 0, 0};
+    float fromFov = 60.0f;
 };
 
 // Registers SequencePlayer and SequenceSpawned (and the asset reader for .swsequence).
@@ -73,6 +91,15 @@ public:
     // Forget cached files, so changed ones are read again on the next play.
     void reloadFiles();
 
+    // Cameras (docs/Sequences.md#cameras). The camera a sequence is showing, or none when
+    // no sequence holds the view.
+    Entity viewCamera() const;
+    // How far the letterbox bars are in, 0..1: the most any playing sequence asks for.
+    float letterbox() const;
+    // Called on the tick of a camera cut, so rendering starts the new view afresh
+    // (GameContext::cutCamera). PlaySession sets it.
+    void setCutCamera(std::function<void()> cut) { m_cutCamera = std::move(cut); }
+
     // The fixed step the sequences advance by: the last fixedTick's dt (1/60 before any).
     double fixedDt() const { return m_dt; }
 
@@ -94,6 +121,11 @@ private:
     void onBegin(Entity player, const SequencePlayer& component, Instance& instance, bool fromStart);
     void onEvaluate(Entity player, Instance& instance, float from, float to);
     void onEnd(Entity player, Instance& instance);
+    void applyCamera(Entity player, Instance& instance, int cue);
+    void blendCamera(Entity player, Instance& instance, float time);
+    void restoreCameras(Entity player);
+    void destroyBlendCamera(Entity player);
+    Entity findBlendCamera(Entity player) const;
 
     World& m_world;
     const Assets* m_assets;
@@ -103,6 +135,7 @@ private:
     std::unordered_set<uint32_t> m_started;   // playOnStart players already started, by entity index
     std::vector<Fired> m_fired;
     std::vector<std::string> m_warnings;
+    std::function<void()> m_cutCamera;
 };
 
 }   // namespace shockwave

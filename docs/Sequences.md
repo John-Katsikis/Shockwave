@@ -45,8 +45,11 @@ Lines, in any order after the first:
 key times must increase down a track. Aliases, event names and text keys are letters,
 digits, `_` and `.`, at most 64 characters. Limits: 64 bindings, 256 tracks and 4096 keys.
 
-The lines `camera`, `letterbox`, `audio` and `subtitle` are read already and are described
-by the later parts of the Cinematics work (cameras, sound and subtitles).
+| `camera <time> <alias\|none> [blend <seconds>]` | from that time the view is that camera: a cut, or a blend from the current view. `none` gives the view back to the game's own cameras. See [Cameras](#cameras). |
+| `letterbox <time> <on\|off> [fade <seconds>]` | black bars that make the picture 2.39:1. See [Letterbox](#letterbox). |
+
+The lines `audio` and `subtitle` are read already and are described by the next part of
+the Cinematics work (sound and subtitles).
 
 ### How a value moves
 
@@ -64,6 +67,80 @@ only on the tick their key is passed, so game code may change them in between.
 
 A field keeps its own value until its track's first key, and holds the last key's value
 after it. `Entity` and material-override fields can't be keyed.
+
+## Cameras
+
+```
+bind camA entity "Wide camera"
+bind camB entity "Door camera"
+camera 0 camA                # at 0 s the view is camA: a cut
+camera 5 camB blend 1.5      # from 5 s, move from the current view to camB over 1.5 s
+camera 11 none blend 1.0     # hand the view back to the game's own camera
+```
+
+Camera times must increase. The bound entity needs a `Camera` (`--check`: `SequenceNotCamera`).
+
+- **A cut** makes the bound camera the only primary one. Rendering starts the new view
+  afresh (`cutCamera`, and the camera's previous transform is reset), so nothing smears
+  across the cut.
+- **A blend** makes a camera of the sequence's own, `(sequence camera)`, primary. Each tick
+  it moves from the view as it was when the blend started to the target camera (position
+  and field of view mixed, rotation slerped, eased in and out). At the end the target
+  camera takes over and the blend camera goes. A blend to `none` ends on the camera the
+  game will use.
+- **`none`** puts back the primary flags as they were before the sequence's first camera
+  line. So do the end of the sequence, `stop` and `skip`.
+
+Every camera whose flag a sequence changed carries a `SequenceCameraRestore` with the old
+value, and the blend camera carries a `SequenceBlend` with where it started: both are saved,
+so a save made mid-blend loads and carries on exactly. `game.sequences().viewCamera()` is the
+camera a sequence is showing, or none.
+
+### CameraTarget and CameraShake
+
+Two components for cameras that work with or without a sequence (Engine/CameraRig.h). Both
+run on the fixed tick as built-in systems.
+
+| CameraTarget field | Meaning |
+|---|---|
+| `look_at` | turn to face this entity; none keeps the rotation |
+| `follow` | stay `offset` (world space) from this entity; none keeps the position |
+| `offset` | metres from `follow` |
+| `damping` | how quickly it catches up, per second; 0 snaps |
+| `enabled` | off leaves the camera alone |
+
+The camera should have no parent: its Transform is set in world space.
+
+| CameraShake field | Meaning |
+|---|---|
+| `trauma` | 0 to 1. Key it in a sequence, or set it from game code after an explosion. It falls by `decay` each second. |
+| `decay` | trauma lost per second |
+| `max_angle` | degrees of shake at trauma 1 |
+| `max_offset` | metres of shake at trauma 1 |
+| `frequency` | how fast it shakes, in Hz |
+
+The amount is trauma squared, times the player's **camera shake** preference
+(`camera_shake`, 0 turns all shake off). Shake moves only what is drawn, when the view
+matrix is built: the Transform never moves, and a camera with no trauma gives exactly the
+same view as one without the component. The noise is three fixed sine waves per axis, so
+a run shakes the same every time.
+
+Keying `trauma` with a held key rewrites it every tick, so it doesn't decay: key it with a
+key back to 0 after the jolt, or set it from game code to let it decay.
+
+## Letterbox
+
+```
+letterbox 0 on fade 0.5
+letterbox 7.5 off fade 0.5
+```
+
+Two black bars, top and bottom, that make the picture 2.39:1 on any wider-than-tall screen
+(none on a screen already that wide). `fade` slides them in or out over that many seconds.
+They're a built-in UI document, `builtin:sequence/letterbox`, on an entity named
+`(sequence letterbox)` that exists only while the bars show, drawn over the HUD.
+`game.sequences().letterbox()` is how far in they are (0 to 1), for a game that draws its
+own.
 
 ## Playing
 
@@ -143,6 +220,7 @@ against its scene:
 | `SequenceFieldNotKeyable` | ...or an `Entity` or material-override field |
 | `SequenceBadValue` | a key's value isn't a value for the field |
 | `SequenceStepOnly` | `smooth` or `linear` on a field that only steps |
+| `SequenceNotCamera` | a `camera` line names an entity without a `Camera` |
 | `SequenceMissingComponent` | warning: the bound entity hasn't the track's component (game code may add it) |
 
 To list the sequences in Content with their duration, bindings, tracks, keys and problems:

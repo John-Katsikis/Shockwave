@@ -23,6 +23,15 @@ void registerSequencerComponents() {
     registerComponent<SequenceSpawned>(
         "SequenceSpawned", {field("player", &SequenceSpawned::player), field("alias", &SequenceSpawned::alias)},
         "Sequencer");
+    registerComponent<SequenceCameraRestore>(
+        "SequenceCameraRestore",
+        {field("player", &SequenceCameraRestore::player), field("primary", &SequenceCameraRestore::primary)},
+        "Sequencer");
+    registerComponent<SequenceBlend>(
+        "SequenceBlend",
+        {field("from_position", &SequenceBlend::fromPosition), field("from_rotation", &SequenceBlend::fromRotation),
+         field("from_fov", &SequenceBlend::fromFov, 0.5f, 1.0f, 170.0f)},
+        "Sequencer");
     // A sequence names prefabs it spawns, sounds it plays and asset-valued keys.
     registerAssetProvider("sequence", {".swsequence"}, [](AssetReader& r, std::string& error) {
         SequenceData data;
