@@ -200,7 +200,9 @@ void ArenaSim::stepCombat() {
         --w.ammo;
         ++r.shots;
         w.cooldownTicks = ticksFor(w.interval, tickRate);
-        shoot(e, eye(e), aimDirection(f.yaw, f.pitch), w.damage, &f.input);
+        // A bot's command was made on the host this tick: its shot needs no rewind to when a
+        // client saw it (and has no view tick to rewind to).
+        shoot(e, eye(e), aimDirection(f.yaw, f.pitch), w.damage, f.bot ? nullptr : &f.input);
     }
     // Bots share the same line-of-sight and damage rules as the players.
     for (const Entity e : bots) {

@@ -148,6 +148,7 @@ end
 | `score_limit` | whole number; range 1 to 200 | `20` |
 | `round_seconds` | number; range 10 to 3600 | `180` |
 | `auto_play` | 1 or 0 (true/false also accepted) | `0` |
+| `match_bots` | whole number; range 0 to 11 | `0` |
 
 #### ArenaFighter
 
@@ -310,6 +311,14 @@ No fields; the component's presence is what matters.
 | Field | Value | Default |
 |---|---|---|
 | `id` | quoted text | `""` |
+
+#### AIBot
+
+| Field | Value | Default |
+|---|---|---|
+| `arrive_radius` | number; range 0.1 to 10 | `0.6` |
+| `sprint_distance` | number; range 0 to 1000 | `12` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
 
 #### CoverPoint
 

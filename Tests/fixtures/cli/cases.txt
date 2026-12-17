@@ -228,6 +228,7 @@ run-ai-report-off: --ai-report --no-ai --project {SOURCE}/Tests/fixtures/ai --fr
 run-ai-tree: --ai-tree AI/watch.swbt --project {SOURCE}/Tests/fixtures/ai --renderer null
 run-ai-tree-bad: --ai-tree {SOURCE}/Tests/fixtures/ai/bad.swbt --project {SOURCE}/Tests/fixtures/ai --renderer null
 run-ai-schema: --ai-schema - --project {SOURCE}/Tests/fixtures/ai --renderer null
+bad-game-key: --game-key arena_smart_bots --renderer null
 run-network-manifest: --network-manifest --output {TEMP}/m.swnetmanifest --project {SOURCE}/Games/Arena --renderer null
 run-saves: --saves --user-dir {TEMP}/user --project {SOURCE}/Games/ShippingDemo --renderer null
 run-user-paths: --user-paths --user-dir {TEMP}/user --project {SOURCE}/Games/ShippingDemo --renderer null

@@ -4,5 +4,5 @@ network settings Config/Network.swnetwork: disabled, transport steam, 12 players
 manifest Config/NetworkManifest.swnetmanifest: game_protocol arena.v1, 2 scene(s), 1 prefab(s)
 registry: 4 profiles, 3 commands, 3 events
 schema digest cc716dee85c0cef123cd6695dcbcf22cd8bb0cda38d9e0c179b255223c944742
-content digest 0b5488d5f3f70d6639a61f408f6925ff1218a424a4a1614614aae2c91384263e (18 files, 2394711 bytes)
+content digest 090e4fa9961cfed959f878ba2b7fa67bc1b706cdf4077b0184e351f8022b8cc6 (19 files, 2395752 bytes)
 player snapshots about 24320 bytes/s per peer

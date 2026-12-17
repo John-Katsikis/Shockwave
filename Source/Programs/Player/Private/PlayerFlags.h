@@ -38,6 +38,7 @@ struct ParseState {
     bool noPipelineCache = false, clearPipelineCache = false;
     bool noPipelineWarmup = false;   // --no-pipeline-warmup
     bool noAI = false;   // --no-ai: the AI module does nothing this run (docs/AI.md)
+    std::vector<std::pair<std::string, std::string>> gameKeys;   // --game-key name=value (docs/Projects.md#game-keys)
     int cosmeticBodies = -1;   // --cosmetic-bodies N (PX1); -1: the project's cosmetic_bodies
     std::string graphicsPresetArg;   // --graphics-preset low|medium|high|ultra|fallback
     float renderScaleOverride = -1;

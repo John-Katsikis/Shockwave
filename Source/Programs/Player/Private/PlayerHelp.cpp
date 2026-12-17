@@ -132,6 +132,8 @@ void printHelp() {
         "                                    find AI cover along each scene's navigation mesh walls and\n"
         "                                    save it next to the scene (.swcover)\n"
         "player --no-ai                      the AI module does nothing this run\n"
+        "player --game-key name=value        set one of the game's own project keys for this run\n"
+        "                                    (such as arena_smart_bots=true)\n"
         "player --audio-volume 0..1          master playback volume (default 1)\n"
         "player --audio-hrtf on|off          headphone (HRTF) or speaker spatial audio\n"
         "player --audio-mix out.wav [--seconds N] [--scene file]\n"

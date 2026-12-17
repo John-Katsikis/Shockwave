@@ -153,6 +153,19 @@ struct AIWorld::State {
     void tickCombat(double dt);
     int tokensPerTarget() const;
 
+    // ---- Bots (AI5, AIBots.cpp) ----
+    struct Bot {
+        Entity entity;
+        std::vector<glm::vec3> path;   // corners still ahead, from findPath
+        glm::vec3 pathGoal{0.0f};   // the goal the path was found for
+        double repathAt = -1;   // time of the next findPath
+        AIBotIntent intent;
+        float headingYaw = 0;   // where it last walked, for its aim with no target
+        bool hasHeading = false;
+    };
+    std::unordered_map<uint32_t, Bot> bots;   // by entity index
+    void tickBots(double dt);
+
     std::vector<AIEvent> events;
     Stats stats;
     std::array<double, 120> tickMs{};

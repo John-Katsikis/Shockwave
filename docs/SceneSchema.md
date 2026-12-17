@@ -298,6 +298,14 @@ No fields; the component's presence is what matters.
 |---|---|---|
 | `id` | quoted text | `""` |
 
+#### AIBot
+
+| Field | Value | Default |
+|---|---|---|
+| `arrive_radius` | number; range 0.1 to 10 | `0.6` |
+| `sprint_distance` | number; range 0 to 1000 | `12` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
 #### CoverPoint
 
 | Field | Value | Default |

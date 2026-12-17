@@ -186,7 +186,7 @@ This one rule replaces the many abort settings other engines have.
 | `has_target` | It knows of a target that still exists. |
 | `target_visible` | Its target is in sight this tick. |
 | `target_within <metres>` | Its target is that close. |
-| `arrived` | Its `NavAgent` has arrived. |
+| `arrived` | Its `NavAgent` (or `AIBot`) has arrived. |
 | `value_set <value>` | The value has been given one (a default, `set` or `store`). |
 | `chance <0..1>` | A deterministic random draw (the agent's own random state) is under it. |
 | `in_cover` | The agent stands within 0.6 m of the cover point it holds (`find_cover`). |
@@ -194,8 +194,8 @@ This one rule replaces the many abort settings other engines have.
 
 | Action | What it does |
 |---|---|
-| `move_to <vec3 or entity value, last_known, target or self>` | Sets the `NavAgent` goal; Running until it arrives, then Success. Failure at once when the point is off the navigation mesh or no path reaches it, or later if the agent leaves the mesh. Following a moving target, it sets the goal again when the target has moved half a metre. Cut off, it stops the agent. |
-| `stop` | Clears the `NavAgent` goal; Success. |
+| `move_to <vec3 or entity value, last_known, target or self>` | Sets the `NavAgent` (or `AIBot`) goal; Running until it arrives, then Success. Failure at once when the point is off the navigation mesh or no path reaches it, or later if the agent leaves the mesh. Following a moving target, it sets the goal again when the target has moved half a metre. Cut off, it stops the agent. |
+| `stop` | Clears the `NavAgent` (or `AIBot`) goal; Success. |
 | `wait <seconds>` | Running until the time has passed. |
 | `face_target`, `face <position>` | Turns the agent toward it at up to 360 degrees a second; Success within 3 degrees. |
 | `look_around <seconds>` | Turns 60 degrees left, then right, then back; Success after the time. |
@@ -207,7 +207,8 @@ This one rule replaces the many abort settings other engines have.
 | `find_position flank\|retreat\|search store <vec3 value>` | Finds a place to flank the target, retreat out of its sight, or search where it was last known; Success with the point stored, or Failure. Running while this tick's searches are spent. |
 
 `move_to`, `patrol` and `stop` need a `NavAgent` on the agent and a navigation mesh in the
-scene ([Navigation](Navigation.md)).
+scene ([Navigation](Navigation.md)), or an `AIBot`, which walks by its game's own
+character code (see [Bots](#bots)).
 
 ### Components
 
@@ -461,6 +462,56 @@ entity "Grunt"
 
 `player --check` warns (`AIBrainUnknown`) about a brain nothing has registered, since a
 library may register it at run time.
+
+## Bots
+
+A bot is an agent that plays like a person: the game moves its body from an input command,
+exactly as it moves a player's, so its rules can't tell the two apart. Give the agent an
+`AIBot` instead of a `NavAgent`:
+
+| Field | Scene key | Default | Meaning |
+|---|---|---|---|
+| Arrive radius | `arrive_radius` | 0.6 | Metres from the goal, across the floor, that count as there. |
+| Sprint distance | `sprint_distance` | 12 | It sprints while the path ahead is longer than this. |
+| Enabled | `enabled` | on | Off: the AI works nothing out for it. |
+
+Its brain sets `AIBot.goal` (`move_to`, `patrol` and `stop` do it for a bot; your own
+brain can write it). Each tick, after the brains, the AI finds the path itself with the
+navigation mesh (again every 0.5 s, or when the goal moves more than 2 m), drops the
+corners it has reached and works out an `AIBotIntent`: where to walk, where to look
+(`AIAim`'s yaw and pitch; with no target, the aim turns to where it walks), fire (from
+`AIFire`) and sprint. Without a navigation mesh it walks straight at the goal.
+
+The game turns that into a command with `GameFramework/AIController.h`, where its own
+player's command would come from:
+
+```cpp
+#include <GameFramework/AIController.h>
+
+net::InputCommand c = aiBotCommand(game.ai(), bot, incarnation, ammo == 0);   // reload pressed at 0
+```
+
+The command's move is turned into its own facing and scaled to -127..127, and yaw and
+pitch are encoded as `InputSampler` encodes a person's, so it passes the same checks the
+host makes on a client's command. Bots only run where the game has authority: a network
+client sees a bot as an ordinary replicated player. For each shot the game takes one off
+`AIFire.burst_left`, as for any agent.
+
+The command is built in GameFramework, not in the AI module, so AI stays free of
+networking. A brain of your own can drive a bot the same way: set `AIBot.goal`, `AIAim`
+and `AIFire`, or fill an `AIBotIntent` yourself and call `aiBotCommand(intent, ...)`.
+
+### Arena's smart bots
+
+Arena's bots run this when its project has `arena_smart_bots true` (default `false`; see
+[game keys](Projects.md#game-keys), or `player --game-key arena_smart_bots=true` for one
+run). On the offline map each authored bot becomes a pawn from `Net Player.swprefab`; a
+multiplayer match adds `ArenaRules.match_bots` of them (5 in `arena-mp.swscene`), and one
+gives its place up when a player joins a full match. They play `Content/AI/fighter.swbt`:
+shoot what they see, chase what they lost, otherwise cross to the other side with Arena's
+own `arena_push_point` leaf. `network_arena` checks that a bot crosses the map within 30 s,
+that every command it makes passes the host's validation, and that a client sees it walk
+with no new network types.
 
 ## Settings
 

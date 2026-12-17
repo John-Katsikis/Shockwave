@@ -75,6 +75,11 @@ void registerAIComponents() {
         {field("wants_fire", &AIFire::wantsFire), field("burst_left", &AIFire::burstLeft, 1.0f, 0.0f, 1000.0f)},
         "Gameplay");
     registerComponent<AISquad>("AISquad", {field("id", &AISquad::id)}, "Gameplay");
+    registerComponent<AIBot>(
+        "AIBot",
+        {field("arrive_radius", &AIBot::arriveRadius, 0.05f, 0.1f, 10.0f),
+         field("sprint_distance", &AIBot::sprintDistance, 0.5f, 0.0f, 1000.0f), field("enabled", &AIBot::enabled)},
+        "Gameplay");
     registerComponent<CoverPoint>(
         "CoverPoint",
         {

@@ -12,6 +12,8 @@
 
 #include <Animation/Animation.h>
 #include <Animation/AnimationGraph.h>
+#include <AI/AIComponents.h>
+#include <AI/AIWorld.h>
 #include <Animation/AnimationWorld.h>
 #include <Assets/Assets.h>
 #include <Assets/Model.h>
@@ -20,16 +22,20 @@
 #include <Engine/Prefab.h>
 #include <Engine/SceneFile.h>
 #include <Engine/SimulationClock.h>
+#include <GameFramework/AIController.h>
 #include <GameFramework/CharacterAnimation.h>
 #include <GameFramework/GameModule.h>
 #include <GameFramework/InputSampler.h>
 #include <GameFramework/NetworkPump.h>
 #include <GameFramework/PlaySession.h>
+#include <Navigation/NavComponents.h>
+#include <Navigation/Navigation.h>
 #include <Multiplayer/NetworkComponents.h>
 #include <Multiplayer/NetworkWorld.h>
 #include <Multiplayer/Replication.h>
 #include <Network/Loopback.h>
 #include <Network/LoopbackServices.h>
+#include <Network/Messages.h>
 #include <Physics/Physics.h>
 
 #include <algorithm>
@@ -1097,6 +1103,164 @@ void frameRateIndependence() {
 // only the soaks, each preset for `seconds` (default 20) of play, and the 12 s outage.
 // --seed changes the soaks' fault pattern (default 10); the nightly CI job passes its run
 // number, and the seed is printed so a failure can be replayed.
+// ---- Smart bots (AI5) ----------------------------------------------------------------------
+
+// The host's own check of a client's command: the message decodes, field ranges and all,
+// and the command keeps InputCommand's rules (NetworkInput.cpp rejects one that doesn't).
+bool passesHostValidation(const InputCommand& c) {
+    net::Inputs inputs;
+    inputs.count = 1;
+    inputs.commands[0] = c;
+    std::array<uint8_t, 512> buffer{};
+    uint32_t written = 0;
+    if (!net::encodeMessage(net::MessageBody(inputs), net::Nonce{}, 1, buffer, written)) return false;
+    net::DecodeOptions options;
+    options.checkDelivery = false;
+    net::DecodedMessage decoded;
+    if (!net::decodeMessage(std::span<const uint8_t>(buffer.data(), written), options, decoded)) return false;
+    const auto* back = std::get_if<net::Inputs>(&decoded.body);
+    return back && back->count == 1 && back->commands[0] == c && !back->commands[0].invalid();
+}
+
+// A bot's intent as a command walks where the intent says, whatever way it faces.
+void botCommands() {
+    int bad = 0, off = 0;
+    for (int i = 0; i < 72; ++i)
+        for (int j = 0; j < 24; ++j) {
+            AIBotIntent intent;
+            const float a = glm::radians(float(i) * 5.0f + 0.3f);
+            intent.move = glm::vec3(std::sin(a), 0, std::cos(a));
+            intent.yaw = glm::radians(float(j) * 15.0f - 180.0f + 0.7f);
+            intent.pitch = glm::radians(float(j) * 7.0f - 80.0f);
+            intent.fire = j % 2 == 0;
+            intent.sprint = j % 3 == 0;
+            const InputCommand c = aiBotCommand(intent, 7, j % 5 == 0);
+            if (!passesHostValidation(c)) ++bad;
+            if (glm::length(commandMoveDirection(c) - intent.move) > 0.02f) ++off;
+            if (std::abs(commandPitch(c) - std::clamp(intent.pitch, -1.5533f, 1.5533f)) > 1e-3f) ++off;
+        }
+    check(bad == 0, "every bot command passes the host's command validation (" + std::to_string(bad) + " didn't)");
+    check(off == 0, "a bot command walks and looks where its intent says (" + std::to_string(off) + " off)");
+    const InputCommand still = aiBotCommand(AIBotIntent{}, 3);
+    check(still.moveX == 0 && still.moveZ == 0 && still.heldBits == 0, "standing still holds nothing");
+}
+
+struct BotRun {
+    Entity bot;
+    float startZ = 0, furthest = 0;
+    double reachedAt = -1;
+    int commands = 0, invalid = 0;
+};
+
+// One bot, the host's pawn unseen by it (no AIPerceivable): no human in its way. It must
+// cross to the far side within 30 s of play, every command it sends passing the host's
+// validation. With a client too, the client sees it walk as a replicated player.
+void smartBots(const World& scene, const fs::path& game, Assets& assets) {
+    botCommands();
+    gameKeys() = {{"arena_smart_bots", "true"}};
+    World oneBot(scene);
+    oneBot.each<ArenaRules>([](ArenaRules& r) { r.matchBots = 1; });
+
+    for (const bool withClient : {false, true}) {
+        const std::string label = withClient ? "with a client: " : "host alone: ";
+        net::LoopbackHub hub;
+        JobSystem jobs(2);
+        Machine host(hub, 100, jobs, oneBot, false), client(hub, 200, jobs, oneBot, false);
+        host.session->setAssets(&assets);
+        client.session->setAssets(&assets);
+        Loop loop{hub, {&host}};
+        if (withClient) loop.machines.push_back(&client);
+        host.go(NetworkRole::Authority);
+        if (withClient) client.go(NetworkRole::Client);
+        BotRun run;
+        host.world.each<const ArenaFighter>([&](Entity e, const ArenaFighter& f) {
+            if (f.bot) run.bot = e;
+        });
+        check(host.world.alive(run.bot), label + "the host adds the match's one bot");
+        if (!host.world.alive(run.bot)) continue;
+        check(host.session->navigation()->navMesh() != nullptr, label + "the match scene has a navigation mesh");
+        check(
+            !host.world.has<ArenaFighter>(run.bot) || host.world.get<ArenaFighter>(run.bot)->slot == 0,
+            label + "the bot takes no player slot of a person");
+        const Entity human = host.pawn(1);
+        if (host.world.alive(human)) host.world.remove<AIPerceivable>(human);
+        if (withClient)
+            check(
+                loop.until([&] { return client.net().state() == NetworkState::Active && client.pawns() == 2; }, 300),
+                label + "the client joins");
+        net::ProfileValue yes;
+        yes.fields[0].u = 1;
+        check(host.net().submitCommand(kReadyToPlay, 0, yes).ok(), label + "host ready");
+        if (withClient) check(client.net().submitCommand(kReadyToPlay, 0, yes).ok(), label + "client ready");
+        loop.until([&] { return host.rules().phase == ArenaRules::Playing; }, 120);
+        check(host.rules().phase == ArenaRules::Playing, label + "the round starts");
+        const glm::vec3 start = host.world.get<Transform>(run.bot)->position;
+        // The far side: the other team's spawn line, 22 m away across the cover.
+        const float far = start.z < 0 ? 1.0f : -1.0f;
+        run.startZ = start.z;
+        Entity seen;   // the bot on the client
+        float clientStart = 0, clientFurthest = 0;
+        for (int tick = 0; tick < 30 * 60 && run.reachedAt < 0; ++tick) {
+            loop.frame();
+            const auto& f = *host.world.get<ArenaFighter>(run.bot);
+            ++run.commands;
+            if (!passesHostValidation(f.input)) ++run.invalid;
+            const float z = host.world.get<Transform>(run.bot)->position.z;
+            run.furthest = std::max(run.furthest, (z - run.startZ) * far);
+            if (z * far > 8.0f) run.reachedAt = double(tick + 1) / 60.0;
+            if (withClient) {
+                if (!client.world.alive(seen))
+                    client.world.each<const ArenaFighter>([&](Entity e, const ArenaFighter& cf) {
+                        if (cf.bot) {
+                            seen = e;
+                            clientStart = client.world.get<Transform>(e)->position.z;
+                        }
+                    });
+                if (client.world.alive(seen))
+                    clientFurthest =
+                        std::max(clientFurthest, (client.world.get<Transform>(seen)->position.z - clientStart) * far);
+            }
+        }
+        std::printf(
+            "smart bot (%s): crossed %.1f m, %s, %d commands\n", withClient ? "with a client" : "host alone",
+            double(run.furthest),
+            run.reachedAt >= 0 ? ("far side at " + std::to_string(run.reachedAt) + " s").c_str()
+                               : "never reached the far side",
+            run.commands);
+        check(
+            run.reachedAt >= 0 && run.reachedAt <= 30.0,
+            label + "the bot reaches the far side within 30 s of play (got " + std::to_string(run.furthest) + " m)");
+        check(
+            run.invalid == 0, label + "every command the bot sent passes the host's validation (" +
+                                  std::to_string(run.invalid) + " of " + std::to_string(run.commands) + " didn't)");
+        if (withClient) {
+            check(client.world.alive(seen), "the client has the bot, as a player pawn owned by nobody");
+            check(
+                clientFurthest > 10.0f,
+                "the client sees the bot walk across (" + std::to_string(clientFurthest) + " m)");
+            check(
+                client.net().stats().rejected == 0 && host.net().stats().rejected == 0 &&
+                    client.net().stats().malformed == 0 && host.net().stats().malformed == 0,
+                "nothing was rejected or malformed either way");
+        }
+        host.session->stop();
+        if (withClient) client.session->stop();
+    }
+    // No new network types: Arena's registry is what it was before bots (if you change
+    // Arena's network types on purpose, update this digest).
+    std::string digest;
+    for (const uint8_t b : registry().schemaDigest()) {
+        char hex[3];
+        std::snprintf(hex, sizeof hex, "%02x", b);
+        digest += hex;
+    }
+    check(
+        digest == "cc716dee85c0cef123cd6695dcbcf22cd8bb0cda38d9e0c179b255223c944742",
+        "bots add no network types: Arena's registry digest is unchanged (" + digest + ")");
+    gameKeys().clear();
+    (void)game;
+}
+
 int main(int argc, char** argv) {
     const fs::path game = argc > 1 && argv[1][0] != '-' ? fs::path(argv[1]) : fs::path("Games/Arena");
     std::string soakName;
@@ -1114,6 +1278,8 @@ int main(int argc, char** argv) {
     registerTypes();
     net::registerNetworkComponents();
     registerAnimationComponents();   // the prefabs' Body parts
+    registerNavigationComponents();   // the scenes' NavMeshSettings (AI5's bots walk the mesh)
+    registerAIComponents();
     Assets assets;
     {
         // The fighters' bodies (Net Player's "Body"), for the animated-body runs.
@@ -1147,6 +1313,7 @@ int main(int argc, char** argv) {
         } else {
             twelvePlayers(scene);
             missingInput(scene);
+            smartBots(scene, game, assets);
             animatedBodies(scene, game, assets);
         }
         if (soakName.empty()) frameRateIndependence();

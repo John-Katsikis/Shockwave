@@ -115,6 +115,7 @@ void AIWorld::afterLoad() {
     m->aims.clear();
     m->tokens.clear();
     m->squads.clear();
+    m->bots.clear();
 }
 
 AIState::Agent& AIState::agentFor(Entity e) {
@@ -444,6 +445,7 @@ void AIWorld::fixedTick(double dt, uint64_t tick) {
     m->tickCover(dt);
     m->tickCombat(dt);
     m->tickBrains(*this, dt);
+    m->tickBots(dt);   // AI5: what each bot's brain asked for, as a walk and a look
 
     m->stats.raysTotal += uint64_t(m->stats.rays);
     ++m->stats.ticks;

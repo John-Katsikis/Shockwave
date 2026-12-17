@@ -65,6 +65,17 @@ enum class AIEventKind : int {
 const char* aiEventKindName(AIEventKind kind);
 const char* aiAwarenessName(AIAwareness state);
 
+// What a bot (AIBot) wants this tick, worked out by AIWorld after its brain ran: the game
+// turns it into the same input command a person's controller makes (aiBotCommand in
+// GameFramework/AIController.h), so one movement and one weapon code path serve both.
+struct AIBotIntent {
+    glm::vec3 move{0.0f};   // where to walk: across the floor, length 0 (stand) or 1
+    float yaw = 0, pitch = 0;   // radians, where to look: AIAim's when it has one, else where it walks
+    bool fire = false;   // AIFire.wants_fire
+    bool sprint = false;   // the path ahead is longer than AIBot.sprint_distance
+    float pathLength = 0;   // metres of path ahead, 0 standing
+};
+
 struct AIEvent {
     Entity agent;
     AIEventKind kind = AIEventKind::Noticed;
@@ -174,6 +185,14 @@ public:
     float aimSpread(Entity agent) const;
     // The agent's squad role: "assault", "flank", "cover", or "" when it has none.
     std::string_view role(Entity agent) const;
+
+    // ---- Bots (AI5, docs/AI.md#bots) ----
+
+    // What a bot wants this tick (see AIBotIntent). False for an entity without an enabled
+    // AIBot, or before its first tick.
+    bool botIntent(Entity agent, AIBotIntent& out) const;
+    // The corners a bot still walks to, nearest first (the AI view draws them).
+    bool botPath(Entity agent, std::vector<glm::vec3>& points) const;
 
     const AISettings& settings() const;
     void setSettings(const AISettings& settings);   // from the next tick

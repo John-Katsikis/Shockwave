@@ -8,6 +8,7 @@
 #include <set>
 #include <sstream>
 #include <system_error>
+#include <vector>
 
 namespace shockwave {
 namespace {
@@ -40,6 +41,11 @@ bool loadProject(const std::filesystem::path& path, Project& project, std::strin
     result.root = result.file.parent_path();
     std::set<std::string> seen;
     bool versionSeen = false;
+    struct PendingGameKey {
+        int line = 0;
+        std::string key, value;
+    };
+    std::vector<PendingGameKey> pendingGameKeys;
     std::string line;
     int number = 0;
     auto fail = [&](const std::string& message) {
@@ -184,8 +190,12 @@ bool loadProject(const std::filesystem::path& path, Project& project, std::strin
                 if (!(row >> result.frameLimit) || !std::isfinite(result.frameLimit) || result.frameLimit < 0 ||
                     (result.frameLimit > 0 && result.frameLimit < 10) || result.frameLimit > 1000)
                     return fail("frame_limit must be 0 (no limit) or between 10 and 1000");
-            } else
-                return fail("unknown key '" + key + "'");
+            } else {
+                // Maybe the game's own (checked against game_module once it's known).
+                std::string value;
+                if (!(row >> value)) return fail("key '" + key + "' needs a value");
+                pendingGameKeys.push_back({number, key, value});
+            }
         }
         row >> std::ws;
         if (row.peek() != EOF && row.peek() != '#') return fail("unexpected trailing value");
@@ -193,6 +203,15 @@ bool loadProject(const std::filesystem::path& path, Project& project, std::strin
     if (in.bad()) return fail("error reading project");
     if (!versionSeen || result.name.empty() || result.gameModule.empty() || result.startupScene.empty())
         return fail("project requires version, name, game_module and startup_scene");
+    for (const PendingGameKey& k : pendingGameKeys) {
+        const std::string prefix = result.gameModule + "_";
+        if (k.key.size() <= prefix.size() || k.key.compare(0, prefix.size(), prefix) != 0) {
+            number = k.line;
+            return fail(
+                "unknown key '" + k.key + "' (a game's own keys start with its game_module and _: " + prefix + "...)");
+        }
+        result.gameKeys.emplace_back(k.key, k.value);
+    }
     if (result.assetFolder.empty()) result.assetFolder = result.root / "Content";
     if (result.sceneFolder.empty()) result.sceneFolder = result.root / "Scenes";
     if (!std::filesystem::is_regular_file(result.startupScene, ec))
@@ -276,6 +295,7 @@ bool saveProject(const Project& project, std::string& error) {
     if (project.renderer != "vulkan") out << "renderer " << std::quoted(project.renderer) << "\n";
     if (!project.audioHrtf) out << "audio_hrtf false\n";
     if (!project.audioHrtfHigh) out << "audio_hrtf_quality low\n";
+    for (const auto& [key, value] : project.gameKeys) out << key << " " << value << "\n";
     const fs::path temp = project.file.string() + ".tmp";
     {
         std::ofstream file(temp, std::ios::binary | std::ios::trunc);

@@ -751,6 +751,16 @@ int main(int argc, char** argv) {
         config.pipelineCache = !noPipelineCache;
         config.pipelineWarmup = project.pipelineWarmup && !noPipelineWarmup;
         config.cosmeticBodies = uint32_t(state.cosmeticBodies >= 0 ? state.cosmeticBodies : project.cosmeticBodies);
+        // The game's own keys (docs/Projects.md#game-keys), with --game-key overrides.
+        shockwave::gameKeys() = project.gameKeys;
+        for (const auto& [key, value] : state.gameKeys) {
+            auto& keys = shockwave::gameKeys();
+            auto it = std::find_if(keys.begin(), keys.end(), [&](const auto& k) { return k.first == key; });
+            if (it != keys.end())
+                it->second = value;
+            else
+                keys.emplace_back(key, value);
+        }
         // AI (docs/AI.md): the project's settings, or off with --no-ai.
         shockwave::aiDefaults().enabled = project.aiEnabled && !state.noAI;
         shockwave::aiDefaults().raysPerTick = project.aiRaysPerTick;

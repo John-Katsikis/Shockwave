@@ -41,6 +41,12 @@ class NetworkWorld;
 class OnlineMatch;
 }   // namespace net
 
+// The project's game keys (docs/Projects.md#game-keys): .swproject lines named
+// <game_module>_<name>, such as `arena_smart_bots true`, kept for the game to read with
+// GameContext::gameKey. The player and the editor fill this from the project before Play
+// (player --game-key name=value overrides one); tests set it directly.
+std::vector<std::pair<std::string, std::string>>& gameKeys();
+
 // What game code can reach during Play.
 struct GameContext {
     World& world;
@@ -89,6 +95,12 @@ struct GameContext {
     // The engine's input. In tools and tests without a window it's one where nothing is
     // ever pressed, so game code doesn't need to check.
     Input& input() const;
+    // A game key's value (gameKeys(), docs/Projects.md#game-keys), or `fallback` when the
+    // project doesn't set it.
+    std::string gameKey(std::string_view name, std::string_view fallback = {}) const;
+    // A true/false game key; anything other than true or false logs a warning once and
+    // reads as `fallback`.
+    bool gameFlag(std::string_view name, bool fallback = false) const;
     // The first entity with this Name, or an empty EntityRef (false) when there's none.
     EntityRef find(std::string_view name) const { return findEntity(world, name); }
     // A new copy of a prefab ("Prefabs/Enemy.swprefab", see docs/Prefabs.md), where the

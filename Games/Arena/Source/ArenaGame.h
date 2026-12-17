@@ -11,6 +11,10 @@ struct ArenaRules {
     int scoreLimit = 20;
     float roundSeconds = 180;
     bool autoPlay = false;
+    // Bots the authority adds to a multiplayer match (arena-mp) when the project key
+    // arena_smart_bots is true (AI5, docs/AI.md#bots). A bot gives its place up to a
+    // player who joins a full match.
+    int matchBots = 0;
     // Runtime state, available to integration tests and the HUD. Timers count fixed ticks.
     enum Phase : int { Waiting, Playing, Finished };
     int blue = 0, orange = 0, shots = 0, hits = 0, reloads = 0;
@@ -32,6 +36,9 @@ struct ArenaFighter {
     uint16_t slot = 0;   // network player slot (1 is the host), 0 for bots
     bool ready = false;   // multiplayer lobby
     shockwave::net::InputCommand input{};   // this tick's command (authority)
+    // A pawn nobody plays (AI5, arena_smart_bots): the authority's AI makes its command.
+    // Not authored or sent: a client sees a player pawn owned by nobody as a bot.
+    bool bot = false;
 };
 struct ArenaWeapon {
     int magazine = 30;

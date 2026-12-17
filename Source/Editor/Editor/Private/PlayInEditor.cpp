@@ -70,6 +70,7 @@ void Editor::play() {
             // Travel as the player does it (level_travel), and where Return to menu goes.
             m_runtimeLevels->setStaged(m_project.levelTravel != "instant");
             engine().setCosmeticBodies(uint32_t(m_project.cosmeticBodies));   // cosmetic_bodies (PX1)
+            shockwave::gameKeys() = m_project.gameKeys;   // the game's own keys (arena_smart_bots)
             shockwave::aiDefaults().enabled = m_project.aiEnabled;   // ai_enabled, ai_rays_per_tick
             shockwave::aiDefaults().raysPerTick = m_project.aiRaysPerTick;
             shockwave::aiDefaults().queriesPerTick = m_project.aiQueriesPerTick;

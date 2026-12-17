@@ -73,7 +73,10 @@ void applyPlayer(World& world, Entity e, const ReplicationContext&, const Profil
         fighter->kills = int(value.fields[kKills].u);
         fighter->deaths = int(value.fields[kDeaths].u);
         // Whose pawn it is comes from the host's identity, not from the state.
-        if (const auto* identity = world.get<NetworkIdentity>(e)) fighter->slot = identity->ownerSlot;
+        if (const auto* identity = world.get<NetworkIdentity>(e)) {
+            fighter->slot = identity->ownerSlot;
+            fighter->bot = identity->ownerSlot == 0;   // a player pawn nobody owns: the host's bot (AI5)
+        }
     }
     if (ArenaWeapon* weapon = world.get<ArenaWeapon>(e)) {
         weapon->ammo = int(value.fields[kAmmo].u);

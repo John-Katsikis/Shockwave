@@ -28,6 +28,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <set>
 #include <stdexcept>
 
 namespace shockwave {
@@ -59,6 +60,28 @@ net::NetworkWorld* PlaySession::network() const { return m_subsystems.find<net::
 bool PlaySession::online() const {
     const net::NetworkWorld* network = this->network();
     return network && network->online();
+}
+
+std::vector<std::pair<std::string, std::string>>& gameKeys() {
+    static std::vector<std::pair<std::string, std::string>> keys;
+    return keys;
+}
+
+std::string GameContext::gameKey(std::string_view name, std::string_view fallback) const {
+    for (const auto& [key, value] : gameKeys())
+        if (key == name) return value;
+    return std::string(fallback);
+}
+
+bool GameContext::gameFlag(std::string_view name, bool fallback) const {
+    const std::string value = gameKey(name);
+    if (value.empty()) return fallback;
+    if (value == "true") return true;
+    if (value == "false") return false;
+    static std::set<std::string, std::less<>> warned;
+    if (warned.insert(std::string(name)).second)
+        SW_LOG(LogGame, Warning, "{} must be true or false, not '{}'; using {}", name, value, fallback);
+    return fallback;
 }
 
 const PlayerPreferences& GameContext::preferences() const {

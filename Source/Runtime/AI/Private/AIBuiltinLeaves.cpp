@@ -89,6 +89,35 @@ std::vector<std::string> splitPoints(const std::string& points) {
     return out;
 }
 
+// A bot (AIBot, AI5) without a NavAgent: its brain sets AIBot.goal, and AIWorld finds the
+// path and the game moves the body from the bot's command. Null for a NavAgent agent.
+AIBot* botOf(AIActionCall& c) {
+    if (c.world.has<NavAgent>(c.agent)) return nullptr;
+    AIBot* bot = c.world.get<AIBot>(c.agent);
+    return bot && bot->enabled ? bot : nullptr;
+}
+
+void setBotGoal(AIBot& bot, const glm::vec3& goal) {
+    if (bot.hasGoal && glm::length(bot.goal - goal) <= kRetarget) return;
+    bot.goal = goal;
+    bot.hasGoal = true;
+    bot.arrived = false;   // worked out again on this tick's bot step
+}
+
+void stopBot(AIBot& bot) {
+    bot.hasGoal = false;
+    bot.arrived = false;
+}
+
+// Where a goal lands on the mesh, if the agent can walk there. Without a mesh, the goal.
+std::optional<glm::vec3> walkableGoal(AIActionCall& c, const glm::vec3& goal) {
+    NavigationWorld* nav = c.ai.navigation();
+    if (!nav || !nav->navMesh()) return goal;
+    const auto onMesh = nav->nearestPoint(goal);
+    if (!onMesh || !nav->reachable(positionOf(c.world, c.agent), *onMesh)) return std::nullopt;
+    return onMesh;
+}
+
 // Sets the agent's goal unless it already heads there.
 bool goTo(AIActionCall& c, NavAgent& agent, const glm::vec3& goal) {
     NavigationWorld* nav = c.ai.navigation();
@@ -126,6 +155,7 @@ bool targetWithin(AIActionCall& c) {
     return glm::length(positionOf(c.world, m->target) - positionOf(c.world, c.agent)) <= c.number(0);
 }
 bool arrived(AIActionCall& c) {
+    if (const AIBot* bot = botOf(c)) return bot->hasGoal && bot->arrived;
     const NavAgent* a = c.world.get<NavAgent>(c.agent);
     return a && a->arrived;
 }
@@ -137,7 +167,28 @@ bool chance(AIActionCall& c) { return double(c.ai.random(c.agent)) / 65536.0 < c
 
 // ---- Actions ----
 
+AIStatus moveBot(AIActionCall& c, AIBot& bot) {
+    if (c.aborting) {
+        stopBot(bot);
+        return AIStatus::Failure;
+    }
+    const std::optional<glm::vec3> goal = c.position(0);
+    if (!goal) return AIStatus::Failure;
+    if (c.state == 0) {
+        const auto walkable = walkableGoal(c, *goal);
+        if (!walkable) return AIStatus::Failure;
+        bot.hasGoal = false;   // a fresh move: never "arrived" from the last one
+        setBotGoal(bot, *walkable);
+        c.state = 1;
+        return AIStatus::Running;
+    }
+    if (glm::length(bot.goal - *goal) > kRetarget)
+        if (const auto walkable = walkableGoal(c, *goal)) setBotGoal(bot, *walkable);
+    return bot.arrived ? AIStatus::Success : AIStatus::Running;
+}
+
 AIStatus moveTo(AIActionCall& c) {
+    if (AIBot* bot = botOf(c)) return moveBot(c, *bot);
     NavigationWorld* nav = c.ai.navigation();
     if (c.aborting) {
         if (nav) nav->stop(c.agent);
@@ -165,6 +216,10 @@ AIStatus moveTo(AIActionCall& c) {
 
 AIStatus stop(AIActionCall& c) {
     if (c.aborting) return AIStatus::Failure;
+    if (AIBot* bot = botOf(c)) {
+        stopBot(*bot);
+        return AIStatus::Success;
+    }
     if (NavigationWorld* nav = c.ai.navigation()) nav->stop(c.agent);
     return AIStatus::Success;
 }
@@ -206,13 +261,17 @@ AIStatus lookAround(AIActionCall& c) {
 // state: the point walked to (low 16 bits) and ticks waited there (high 16).
 AIStatus patrol(AIActionCall& c) {
     NavigationWorld* nav = c.ai.navigation();
+    AIBot* bot = botOf(c);
     if (c.aborting) {
-        if (nav) nav->stop(c.agent);
+        if (bot)
+            stopBot(*bot);
+        else if (nav)
+            nav->stop(c.agent);
         return AIStatus::Failure;
     }
     const AIPatrol* route = c.world.get<AIPatrol>(c.agent);
     NavAgent* agent = c.world.get<NavAgent>(c.agent);
-    if (!route || !route->enabled || !agent || !nav) return AIStatus::Failure;
+    if (!route || !route->enabled || (!bot && (!agent || !nav))) return AIStatus::Failure;
     const std::vector<std::string> names = splitPoints(route->points);
     if (names.empty()) return AIStatus::Failure;
     uint32_t index = (c.state & 0xffffu) % uint32_t(names.size());
@@ -220,7 +279,15 @@ AIStatus patrol(AIActionCall& c) {
     const Entity point = named(c.world, names[index]);
     if (!point.valid()) return AIStatus::Failure;
     const glm::vec3 goal = positionOf(c.world, point);
-    const bool there = agent->arrived && agent->hasDestination && glm::length(agent->destination - goal) <= kRetarget;
+    const bool there =
+        bot ? bot->arrived && bot->hasGoal && glm::length(bot->goal - goal) <= kRetarget
+            : agent->arrived && agent->hasDestination && glm::length(agent->destination - goal) <= kRetarget;
+    auto walk = [&](const glm::vec3& to) {
+        if (bot)
+            setBotGoal(*bot, to);
+        else
+            goTo(c, *agent, to);
+    };
     if (there) {
         ++waited;
         if (double(waited) * c.dt >= double(route->wait) - 1e-9) {
@@ -228,11 +295,11 @@ AIStatus patrol(AIActionCall& c) {
             waited = 0;
             const Entity next = named(c.world, names[index]);
             if (!next.valid()) return AIStatus::Failure;
-            goTo(c, *agent, positionOf(c.world, next));
+            walk(positionOf(c.world, next));
         }
     } else {
         waited = 0;
-        goTo(c, *agent, goal);
+        walk(goal);
     }
     c.state = (std::min<uint32_t>(waited, 0xffffu) << 16) | index;
     return AIStatus::Running;

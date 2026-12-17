@@ -155,7 +155,27 @@ A few rules for the file:
 - Put names and paths that contain spaces in quotes.
 - `#` starts a comment, on its own line or at the end of one.
 - Unknown keys, repeated keys and invalid values are errors. The message names the file
-  and line.
+  and line. A game's own keys (below) are the exception.
+
+### Game keys
+
+A key whose name starts with the project's `game_module` and `_` belongs to the game: the
+engine keeps it, in file order, and the game reads it. Arena's `game_module` is `arena`, so
+it has `arena_smart_bots`:
+
+```text
+game_module "arena"
+arena_smart_bots true
+```
+
+```cpp
+if (game.gameFlag("arena_smart_bots")) ...           // true or false
+std::string mode = game.gameKey("arena_mode", "duel");   // any one word, with a fallback
+```
+
+Any other unknown key is still an error, so a mistyped engine key is caught. A game key
+takes one value, with no spaces. `player --game-key arena_smart_bots=true` sets one for a
+single run. Tests set `shockwave::gameKeys()` directly before Play.
 
 The editor uses its own window size and VSync setting, but it shares the project's tick
 rate. Scene, theme and asset folder options you pass to the editor on the command line

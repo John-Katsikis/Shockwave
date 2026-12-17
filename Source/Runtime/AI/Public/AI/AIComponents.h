@@ -102,8 +102,24 @@ struct AISquad {
     std::string id;
 };
 
-// Registers AIPerceivable, AISenses, AIMemory, AIBrain, AIPatrol, CoverPoint, AIAim, AIFire
-// and AISquad (category "Gameplay").
+// A bot (AI5, docs/AI.md#bots): an agent whose body the game moves from a player's command,
+// as it moves a person's, instead of a NavAgent steering it. Its brain sets the goal
+// (move_to, patrol and stop do it for a bot without a NavAgent); AIWorld finds the path
+// and works out each tick where it walks and looks (AIWorld::botIntent), and the game
+// turns that into its input command (GameFramework/AIController.h).
+struct AIBot {
+    float arriveRadius = 0.6f;   // metres from the goal (across the floor) that count as there
+    float sprintDistance = 12.0f;   // sprints while the path ahead is longer than this
+    bool enabled = true;
+    // Set by its brain or game code:
+    glm::vec3 goal{0.0f};
+    bool hasGoal = false;
+    // Written by AIWorld each tick:
+    bool arrived = false;
+};
+
+// Registers AIPerceivable, AISenses, AIMemory, AIBrain, AIPatrol, CoverPoint, AIAim, AIFire,
+// AISquad and AIBot (category "Gameplay").
 void registerAIComponents();
 
 }   // namespace shockwave

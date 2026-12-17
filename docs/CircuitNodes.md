@@ -262,6 +262,109 @@ Sets the entity's AIAim turn_speed.
 - In `target` Entity, default self
 - In `turn_speed` Float, required
 
+### Component.AIBot.Add
+
+Gives the entity a AIBot with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIBot.Get
+
+Every field of the entity's AIBot; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `arrive_radius` Float
+- Out `sprint_distance` Float
+- Out `enabled` Bool
+
+### Component.AIBot.Get.arrive_radius
+
+The entity's AIBot arrive_radius.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `arrive_radius` Float
+
+### Component.AIBot.Get.enabled
+
+The entity's AIBot enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.AIBot.Get.sprint_distance
+
+The entity's AIBot sprint_distance.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `sprint_distance` Float
+
+### Component.AIBot.Has
+
+The entity has a AIBot.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.AIBot.Remove
+
+Takes the AIBot off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIBot.Set
+
+Sets the fields given (connected or written) of the entity's AIBot; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `arrive_radius` Float
+- In `sprint_distance` Float
+- In `enabled` Bool
+
+### Component.AIBot.Set.arrive_radius
+
+Sets the entity's AIBot arrive_radius.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `arrive_radius` Float, required
+
+### Component.AIBot.Set.enabled
+
+Sets the entity's AIBot enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.AIBot.Set.sprint_distance
+
+Sets the entity's AIBot sprint_distance.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `sprint_distance` Float, required
+
 ### Component.AIBrain.Add
 
 Gives the entity a AIBrain with default values, if it has none.

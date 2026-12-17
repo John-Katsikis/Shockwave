@@ -394,6 +394,11 @@ void AIState::tickCombat(double step) {
             st.target = kNullEntity;
             st.seen = 0;
             st.hasLast = false;
+            // A bot with nothing to aim at looks where it walks (AI5), level.
+            if (const auto b = bots.find(e.index); b != bots.end() && b->second.entity == e && b->second.hasHeading) {
+                desiredYaw = b->second.headingYaw;
+                desiredPitch = 0;
+            }
         }
         if (!st.started) {
             // The first tick: aim where the agent faces.
