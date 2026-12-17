@@ -1,0 +1,4 @@
+ai report: Scenes/guards.swscene, 30 ticks, AI off, 3 agents, rays 0/64 last tick (peak 0), 0 in all
+agent 'Guard A': unaware, target none, awareness 0.00, rays 0 last tick
+agent 'Guard B': unaware, target none, awareness 0.00, rays 0 last tick
+agent 'Guard C': unaware, target none, awareness 0.00, rays 0 last tick

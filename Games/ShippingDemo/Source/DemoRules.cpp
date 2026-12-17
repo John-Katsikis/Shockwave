@@ -1,6 +1,7 @@
 // Reactor Run's rules: see DemoRules.h for the order of a tick and what wins when.
 #include "DemoRules.h"
 
+#include <AI/AIComponents.h>
 #include <Engine/Hierarchy.h>
 #include <Engine/Levels.h>
 #include <Engine/PhysicsComponents.h>
@@ -278,9 +279,9 @@ void DemoRules::think(Entity self, DemoEnemy& ai, const Transform& at, const Hea
     const glm::vec3 to = m_playerEye - from;
     const float distance = glm::length(to);
     if (distance < 1e-3f || distance > ai.sight) return;
-    const glm::vec3 dir = to / distance;
-    const auto hit = m_physics->raycast(from, dir, distance + 0.5f, self);
-    const bool sees = hit && healthOwner(hit->entity) == m_player;
+    // What the enemy sees is the engine AI's (its AISenses, as of the last tick).
+    const auto* memory = m_world.get<AIMemory>(self);
+    const bool sees = memory && memory->visible && memory->target == m_player;
     if (!sees) return;
     ai.alerted = true;
     glm::vec3 flat(to.x, 0, to.z);

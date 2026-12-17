@@ -191,6 +191,18 @@ void addProjectFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--ai-report"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::AIReport;
+
+        return {};
+    });
+
+    add(flags, {"--no-ai"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.noAI = true;
+
+        return {};
+    });
+
     add(flags, {"--render-sequence"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
         s.tool.renderSequence = a.next();
 

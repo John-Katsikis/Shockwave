@@ -73,3 +73,6 @@ network_combat
 
 # The player command line, recorded (E2).
 player_cli linux
+
+# AI (docs/AI.md).
+ai_perception

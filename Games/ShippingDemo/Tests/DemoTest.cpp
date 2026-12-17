@@ -14,6 +14,7 @@
 #include "DemoGame.h"
 #include "DemoRules.h"
 
+#include <AI/AIWorld.h>
 #include <Assets/Assets.h>
 #include <Audio/Audio.h>
 #include <Circuits/Circuit.h>
@@ -206,8 +207,10 @@ struct Rig {
     World world;
     JobSystem jobs{2};
     std::unique_ptr<PhysicsWorld> physics;
+    std::unique_ptr<AIWorld> ai;   // the enemies' sight (docs/AI.md), as PlaySession runs it
     std::unique_ptr<DemoRules> rules;
     float rate = 60;
+    uint64_t ticks = 0;
     explicit Rig(const char* scene, float rate = 60) {
         CHECK(load(scene, world));
         prepare(rate);
@@ -220,9 +223,20 @@ struct Rig {
         rules = std::make_unique<DemoRules>(world, physics.get(), rate);
         rules->scan();
     }
+    void startAI() {
+        ai = std::make_unique<AIWorld>(world);
+        ai->setRaycast(
+            [this](const glm::vec3& o, const glm::vec3& d, float distance, Entity ignore) -> std::optional<AIRayHit> {
+                if (const auto hit = physics->raycast(o, d, distance, ignore))
+                    return AIRayHit{hit->entity, hit->distance};
+                return std::nullopt;
+            });
+    }
     TickEvents tick(const PlayerCommand& c = {}) {
+        if (!ai) startAI();
         world.each<DemoEnemy, const Transform, const Health>(
-            [&](Entity e, DemoEnemy& ai, const Transform& at, const Health& h) { rules->think(e, ai, at, h); });
+            [&](Entity e, DemoEnemy& enemy, const Transform& at, const Health& h) { rules->think(e, enemy, at, h); });
+        ai->fixedTick(1.0 / rate, ticks++);   // after game systems, before physics: PlaySession's order
         physics->synchronize();
         physics->step(1.0 / rate);
         return rules->tick(c);
@@ -434,6 +448,16 @@ void deathBeatsVictory() {
     DemoEnemy ai;
     ai.damage = 50;
     rig.world.add<DemoEnemy>(sentry, ai);
+    // ...that has already seen the player (enemies see through the engine's AI, docs/AI.md).
+    AISenses senses;
+    senses.sightAngle = 360;
+    rig.world.add<AISenses>(sentry, senses);
+    AIMemory seen;
+    seen.target = player;
+    seen.visible = true;
+    seen.awareness = 1;
+    seen.state = AIAwareness::Alerted;
+    rig.world.add<AIMemory>(sentry, seen);
     rig.world.add<Health>(sentry, Health{100, 100, "enemies"});
     Collider body;
     body.halfExtents = {0.35f, 0.85f, 0.3f};
@@ -466,6 +490,7 @@ void rewardsOnce() {
 int main(int argc, char** argv) {
     game = argc > 1 ? fs::path(argv[1]) : fs::path("Games/ShippingDemo");
     registerTypes();
+    registerAIComponents();
     registerAudioComponents();
     registerGameUIComponents();
     registerCircuitComponents();

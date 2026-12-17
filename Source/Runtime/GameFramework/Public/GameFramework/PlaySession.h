@@ -122,6 +122,7 @@ public:
     // none. Set before start().
     void setGameCircuit(std::string path) { m_gameCircuit = std::move(path); }
     NavigationWorld* navigation() const;   // null while editing
+    AIWorld* ai() const;   // null while editing
     // Before start: false mixes into AudioWorld::mixer().render() instead of a device,
     // for offline tools such as player --audio-mix.
     void setAudioDevice(bool open) { m_audioDevice = open; }

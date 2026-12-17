@@ -67,7 +67,8 @@ struct Tool {
         ReleaseInfo,   // --release-info, which loads every level to follow its links
         AssetDependencies,   // --asset-dependencies [--level id] [--json out] (docs/AssetResidency.md)
         Cook,   // --cook [--target t] [--release] [--json report] [--output file] (docs/Cooking.md)
-        Sequences   // --sequences [file...] [--json out] (docs/Sequences.md)
+        Sequences,   // --sequences [file...] [--json out] (docs/Sequences.md)
+        AIReport   // --ai-report [--scene file] [--frames N] [--json out] (docs/AI.md)
     } mode = Mode::Play;
     // Cooking (PlayerCook.cpp): --target, and --release for --cook and --check.
     std::string cookTarget;
@@ -83,6 +84,7 @@ struct Tool {
     std::string renderSequence;
     fs::path renderOut;
     int renderFps = 30;
+    int aiFrames = 300;   // --ai-report --frames N: fixed ticks to run
     std::vector<std::string> sequenceFiles;   // --sequences: Content paths; empty: every .swsequence
     std::string animationGraph;   // --animations --graph <Content path>: describe and check a .swanim
     // Save games (docs/SaveGames.md).
@@ -487,6 +489,10 @@ private:
     // --sequences and --check for cinematic sequences (PlayerSequences.cpp).
     int listSequences();
     void checkSequences(shockwave::World& world, const std::string& scene, std::vector<std::string>& problems);
+    // PlayerAI.cpp (docs/AI.md): --ai-report runs a scene's AI for N fixed ticks without a
+    // window; --check's AI rules for one scene.
+    int aiReport();
+    void checkAI(shockwave::World& world, const std::string& scene, std::vector<std::string>& problems);
     void checkSequenceFiles(std::vector<std::string>& problems);
     void startRenderSequence();   // --render-sequence: plays it from the start
     void renderSequenceFrame();   // once a frame: a picture every tick rate / fps ticks

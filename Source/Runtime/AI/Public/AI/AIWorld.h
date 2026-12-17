@@ -1,0 +1,131 @@
+#pragma once
+
+// AIWorld: the AI of one Play session, as a subsystem of it (game.ai()). Each fixed tick,
+// before navigation steers, it lets every agent (an entity with AISenses) see and hear
+// what it can notice (AIPerceivable), and keeps what it knows in AIMemory. docs/AI.md.
+//
+//     game.ai().reportNoise(muzzle, 40.0f, shooter, team);
+//     if (const AIMemory* m = game.world.get<AIMemory>(guard); m && m->state == AIAwareness::Alerted) ...
+//     for (const AIEvent& e : game.ai().events()) if (e.kind == AIEventKind::Alerted) bark(e.agent);
+//
+// Rules (every batch): it runs on the fixed tick and is deterministic (agents in ascending
+// entity index; no rand(), see random()); it runs only where the game has authority
+// (PlaySession doesn't tick it on a network client); it decides and never moves or shoots:
+// it writes components the game reads. Line-of-sight rays are capped per tick
+// (AISettings::raysPerTick) and spread over ticks.
+//
+// It reaches physics only through the ray callback PlaySession sets (setRaycast), so a
+// different "brain" (a learned one, say) can replace any part of it without touching
+// physics or navigation.
+
+#include <AI/AIComponents.h>
+
+#include <Engine/Subsystem.h>
+#include <Engine/World.h>
+
+#include <glm/vec3.hpp>
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace shockwave {
+
+class NavigationWorld;
+
+// The project's AI settings (.swproject keys, docs/Projects.md).
+struct AISettings {
+    bool enabled = true;   // ai_enabled; player --no-ai turns it off for a run
+    int raysPerTick = 64;   // ai_rays_per_tick, 0..4096: sight rays the whole world casts in a tick
+    uint32_t seed = 0;   // the session's seed for agents' random choices
+};
+// What the next Play session uses. The player and the editor set it from the project.
+AISettings& aiDefaults();
+
+enum class AIEventKind : int {
+    Noticed,   // the agent's state rose out of Unaware
+    Alerted,   // ...to Alerted
+    LostSight,   // its target stopped being visible
+    Forgot,   // a memory was dropped
+    HeardNoise,   // a reported noise reached it
+    Custom,   // a behaviour tree's emit (AI2): name says which
+};
+const char* aiEventKindName(AIEventKind kind);
+const char* aiAwarenessName(AIAwareness state);
+
+struct AIEvent {
+    Entity agent;
+    AIEventKind kind = AIEventKind::Noticed;
+    Entity subject;   // what it noticed, lost or heard (may be none for an unseen noise)
+    glm::vec3 position{0.0f};
+    std::string name;   // Custom only
+};
+
+struct AIRayHit {
+    Entity entity;
+    float distance = 0;
+};
+
+class AIWorld final : public Subsystem {
+public:
+    AIWorld(World& world, NavigationWorld* navigation = nullptr, AISettings settings = aiDefaults());
+    ~AIWorld() override;
+    AIWorld(const AIWorld&) = delete;
+    AIWorld& operator=(const AIWorld&) = delete;
+
+    // How sight rays reach the physics world: the first thing hit from origin along a
+    // unit direction within distance, not counting `ignore`. Without one nothing blocks.
+    using Raycast = std::function<std::optional<AIRayHit>(
+        const glm::vec3& origin, const glm::vec3& direction, float distance, Entity ignore)>;
+    void setRaycast(Raycast raycast);
+
+    // One fixed tick: noises, sight, memory. tick: the session's fixed tick count.
+    void fixedTick(double dt, uint64_t tick);
+
+    // A noise at `position` that carries `radius` metres for an agent with hearing_range 20.
+    // Agents of another team than `team` that hear it remember it (awareness at least 0.5)
+    // without line of sight. Processed on the next tick, in the order reported.
+    void reportNoise(const glm::vec3& position, float radius, Entity source, int team);
+
+    // What happened during the last fixedTick, in agent order.
+    std::span<const AIEvent> events() const;
+
+    // Whether agent sees `other` as of the last tick (its last sight ray to it got through).
+    bool sees(Entity agent, Entity other) const;
+
+    // An agent's deterministic random state: (state >> 16) after one step, 0..65535. The
+    // seed is the entity index plus AISettings::seed.
+    uint32_t random(Entity agent);
+
+    const AISettings& settings() const;
+    void setSettings(const AISettings& settings);   // from the next tick
+
+    struct Stats {
+        int agents = 0;   // with AISenses, last tick
+        int rays = 0;   // cast last tick
+        int raysBudget = 0;
+        uint64_t raysTotal = 0;
+        int noises = 0;   // processed last tick
+        double lastTickMs = 0;
+        double averageTickMs = 0;   // over the last 120 ticks
+        uint64_t ticks = 0;
+    };
+    const Stats& stats() const;
+    // Rays an agent cast last tick.
+    int raysUsed(Entity agent) const;
+
+    // The world was replaced (a save was loaded): what agents remember besides AIMemory's
+    // target is gone; each agent picks up from AIMemory.
+    void afterLoad();
+
+    struct State;
+
+private:
+    std::unique_ptr<State> m;
+};
+
+}   // namespace shockwave

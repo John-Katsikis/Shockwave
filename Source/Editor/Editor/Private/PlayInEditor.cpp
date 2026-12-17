@@ -1,6 +1,7 @@
 // Play in the editor: Play, Pause and Stop on the open scene through a PlaySession.
 #include "Editor.h"
 
+#include <AI/AIWorld.h>
 #include <Assets/BuiltinAssets.h>
 #include <Physics/Physics.h>
 #include <UI/Gui.h>
@@ -68,6 +69,8 @@ void Editor::play() {
             // Travel as the player does it (level_travel), and where Return to menu goes.
             m_runtimeLevels->setStaged(m_project.levelTravel != "instant");
             engine().setCosmeticBodies(uint32_t(m_project.cosmeticBodies));   // cosmetic_bodies (PX1)
+            shockwave::aiDefaults().enabled = m_project.aiEnabled;   // ai_enabled, ai_rays_per_tick
+            shockwave::aiDefaults().raysPerTick = m_project.aiRaysPerTick;
             std::string menu = m_playCatalog.entry;
             for (const shockwave::LevelEntry& entry : m_playCatalog.levels)
                 if (entry.kind == shockwave::LevelKind::Menu) {

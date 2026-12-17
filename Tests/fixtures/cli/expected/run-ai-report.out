@@ -1,0 +1,6 @@
+ai report: Scenes/guards.swscene, 120 ticks, AI on, 3 agents, rays 2/64 last tick (peak 2), 240 in all
+agent 'Guard A': alerted, target Intruder, awareness 1.00, in sight, rays 1 last tick
+agent 'Guard B': unaware, target none, awareness 0.00, rays 1 last tick
+agent 'Guard C': unaware, target none, awareness 0.00, rays 0 last tick
+events noticed: 1
+events alerted: 1

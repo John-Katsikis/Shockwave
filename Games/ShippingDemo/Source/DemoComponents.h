@@ -96,8 +96,8 @@ struct InteractionTarget {
     bool used = false;   // saved
 };
 
-// A simple enemy: it sees along a ray, walks straight at what it sees until
-// `stopDistance`, and fires on a fixed interval. No behavior tree, no navigation mesh.
+// A simple enemy: it walks straight at the player while its AISenses see them (AIMemory,
+// docs/AI.md) until `stopDistance`, and fires on a fixed interval. No navigation mesh.
 struct DemoEnemy {
     float speed = 2.2f;
     float sight = 20;

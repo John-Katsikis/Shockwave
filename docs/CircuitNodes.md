@@ -99,6 +99,495 @@ Queue a named command for a target. accepted means queued, not completed.
 
 ## Component
 
+### Component.AIMemory.Add
+
+Gives the entity a AIMemory with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIMemory.Get
+
+Every field of the entity's AIMemory; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `target` Entity
+- Out `last_known` Vec3
+- Out `seconds_since_seen` Float
+- Out `awareness` Float
+- Out `state` Int
+
+### Component.AIMemory.Get.awareness
+
+The entity's AIMemory awareness.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `awareness` Float
+
+### Component.AIMemory.Get.last_known
+
+The entity's AIMemory last_known.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `last_known` Vec3
+
+### Component.AIMemory.Get.seconds_since_seen
+
+The entity's AIMemory seconds_since_seen.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `seconds_since_seen` Float
+
+### Component.AIMemory.Get.state
+
+The entity's AIMemory state.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `state` Int
+
+### Component.AIMemory.Get.target
+
+The entity's AIMemory target.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `target` Entity
+
+### Component.AIMemory.Has
+
+The entity has a AIMemory.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.AIMemory.Remove
+
+Takes the AIMemory off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIMemory.Set
+
+Sets the fields given (connected or written) of the entity's AIMemory; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `target` Entity
+- In `last_known` Vec3
+- In `seconds_since_seen` Float
+- In `awareness` Float
+- In `state` Int, options 0=Unaware; 1=Suspicious; 2=Alerted
+
+### Component.AIMemory.Set.awareness
+
+Sets the entity's AIMemory awareness.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `awareness` Float, required
+
+### Component.AIMemory.Set.last_known
+
+Sets the entity's AIMemory last_known.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `last_known` Vec3, required
+
+### Component.AIMemory.Set.seconds_since_seen
+
+Sets the entity's AIMemory seconds_since_seen.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `seconds_since_seen` Float, required
+
+### Component.AIMemory.Set.state
+
+Sets the entity's AIMemory state.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `state` Int, options 0=Unaware; 1=Suspicious; 2=Alerted, required
+
+### Component.AIMemory.Set.target
+
+Sets the entity's AIMemory target.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `target` Entity, required
+
+### Component.AIPerceivable.Add
+
+Gives the entity a AIPerceivable with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIPerceivable.Get
+
+Every field of the entity's AIPerceivable; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `team` Int
+- Out `height` Float
+- Out `visibility` Float
+- Out `enabled` Bool
+
+### Component.AIPerceivable.Get.enabled
+
+The entity's AIPerceivable enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.AIPerceivable.Get.height
+
+The entity's AIPerceivable height.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `height` Float
+
+### Component.AIPerceivable.Get.team
+
+The entity's AIPerceivable team.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `team` Int
+
+### Component.AIPerceivable.Get.visibility
+
+The entity's AIPerceivable visibility.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `visibility` Float
+
+### Component.AIPerceivable.Has
+
+The entity has a AIPerceivable.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.AIPerceivable.Remove
+
+Takes the AIPerceivable off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIPerceivable.Set
+
+Sets the fields given (connected or written) of the entity's AIPerceivable; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `team` Int
+- In `height` Float
+- In `visibility` Float
+- In `enabled` Bool
+
+### Component.AIPerceivable.Set.enabled
+
+Sets the entity's AIPerceivable enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.AIPerceivable.Set.height
+
+Sets the entity's AIPerceivable height.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `height` Float, required
+
+### Component.AIPerceivable.Set.team
+
+Sets the entity's AIPerceivable team.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `team` Int, required
+
+### Component.AIPerceivable.Set.visibility
+
+Sets the entity's AIPerceivable visibility.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `visibility` Float, required
+
+### Component.AISenses.Add
+
+Gives the entity a AISenses with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AISenses.Get
+
+Every field of the entity's AISenses; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `team` Int
+- Out `eye_height` Float
+- Out `sight_range` Float
+- Out `sight_angle` Float
+- Out `near_range` Float
+- Out `hearing_range` Float
+- Out `notice_time` Float
+- Out `forget_time` Float
+- Out `enabled` Bool
+
+### Component.AISenses.Get.enabled
+
+The entity's AISenses enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.AISenses.Get.eye_height
+
+The entity's AISenses eye_height.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `eye_height` Float
+
+### Component.AISenses.Get.forget_time
+
+The entity's AISenses forget_time.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `forget_time` Float
+
+### Component.AISenses.Get.hearing_range
+
+The entity's AISenses hearing_range.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `hearing_range` Float
+
+### Component.AISenses.Get.near_range
+
+The entity's AISenses near_range.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `near_range` Float
+
+### Component.AISenses.Get.notice_time
+
+The entity's AISenses notice_time.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `notice_time` Float
+
+### Component.AISenses.Get.sight_angle
+
+The entity's AISenses sight_angle.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `sight_angle` Float
+
+### Component.AISenses.Get.sight_range
+
+The entity's AISenses sight_range.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `sight_range` Float
+
+### Component.AISenses.Get.team
+
+The entity's AISenses team.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `team` Int
+
+### Component.AISenses.Has
+
+The entity has a AISenses.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.AISenses.Remove
+
+Takes the AISenses off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AISenses.Set
+
+Sets the fields given (connected or written) of the entity's AISenses; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `team` Int
+- In `eye_height` Float
+- In `sight_range` Float
+- In `sight_angle` Float
+- In `near_range` Float
+- In `hearing_range` Float
+- In `notice_time` Float
+- In `forget_time` Float
+- In `enabled` Bool
+
+### Component.AISenses.Set.enabled
+
+Sets the entity's AISenses enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.AISenses.Set.eye_height
+
+Sets the entity's AISenses eye_height.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `eye_height` Float, required
+
+### Component.AISenses.Set.forget_time
+
+Sets the entity's AISenses forget_time.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `forget_time` Float, required
+
+### Component.AISenses.Set.hearing_range
+
+Sets the entity's AISenses hearing_range.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `hearing_range` Float, required
+
+### Component.AISenses.Set.near_range
+
+Sets the entity's AISenses near_range.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `near_range` Float, required
+
+### Component.AISenses.Set.notice_time
+
+Sets the entity's AISenses notice_time.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `notice_time` Float, required
+
+### Component.AISenses.Set.sight_angle
+
+Sets the entity's AISenses sight_angle.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `sight_angle` Float, required
+
+### Component.AISenses.Set.sight_range
+
+Sets the entity's AISenses sight_range.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `sight_range` Float, required
+
+### Component.AISenses.Set.team
+
+Sets the entity's AISenses team.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `team` Int, required
+
 ### Component.AnimationGraph.Add
 
 Gives the entity a AnimationGraph with default values, if it has none.

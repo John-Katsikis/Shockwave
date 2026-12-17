@@ -35,6 +35,7 @@ class AnimationWorld;
 class SequenceWorld;
 class UIWorld;
 class NavigationWorld;
+class AIWorld;
 namespace net {
 class NetworkWorld;
 class OnlineMatch;
@@ -82,6 +83,9 @@ struct GameContext {
     // does nothing, so game code doesn't need to check.
     UIWorld& ui() const;
     NavigationWorld& navigation() const;   // always there during Play; paths and NavAgents
+    // AI (docs/AI.md): perception, memory, noises and the AI's events this tick. Always
+    // there during Play; on a network client it doesn't tick.
+    AIWorld& ai() const;
     // The engine's input. In tools and tests without a window it's one where nothing is
     // ever pressed, so game code doesn't need to check.
     Input& input() const;

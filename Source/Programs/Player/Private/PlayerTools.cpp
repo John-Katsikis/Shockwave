@@ -243,6 +243,8 @@ int Player::check(const std::vector<std::string>& importProblems) {
         checkAnimators(world, scene.string(), problems);
         checkSequences(world, scene.string(), problems);
         settle(ProblemKind::Content);
+        checkAI(world, shown, problems);
+        settle(ProblemKind::Gameplay);
         checkCircuits(world, scene.string(), problems, usedCircuits);
         settle(ProblemKind::Circuit);
         checkNetworkScene(world, shown, problems);

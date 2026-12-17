@@ -5,6 +5,7 @@
 #include <Core/Diagnostics.h>
 
 #include <Assets/AssetFolder.h>
+#include <AI/AIWorld.h>
 #include <Assets/BuiltinAssets.h>
 #include <Engine/Engine.h>
 #include <Engine/ReleaseTier.h>
@@ -171,7 +172,8 @@ int main(int argc, char** argv) {
                 "--release-info",
                 "--asset-dependencies",
                 "--cook",
-                "--sequences"};
+                "--sequences",
+                "--ai-report"};
             mode(tool.mode != Tool::Mode::Play, toolNames[int(tool.mode)]);
             mode(package.requested, "--package");
             mode(!tool.screenshot.empty(), "--screenshot");
@@ -682,6 +684,7 @@ int main(int argc, char** argv) {
         config.lowLatency = tool.graphics.lowLatency;
         if (vsyncOverride >= 0) config.window.vsync = vsyncOverride == 1;
         config.maxFrames = frames;
+        if (tool.mode == Tool::Mode::AIReport && frames) tool.aiFrames = frames;
         if (tool.fixedStep) config.simulationTime = shockwave::SimulationTime::Fixed;
         if (size.first) config.window.width = size.first, config.window.height = size.second;
         if (!tool.screenshot.empty()) {
@@ -744,6 +747,9 @@ int main(int argc, char** argv) {
         config.pipelineCache = !noPipelineCache;
         config.pipelineWarmup = project.pipelineWarmup && !noPipelineWarmup;
         config.cosmeticBodies = uint32_t(state.cosmeticBodies >= 0 ? state.cosmeticBodies : project.cosmeticBodies);
+        // AI (docs/AI.md): the project's settings, or off with --no-ai.
+        shockwave::aiDefaults().enabled = project.aiEnabled && !state.noAI;
+        shockwave::aiDefaults().raysPerTick = project.aiRaysPerTick;
         if (tool.userPaths) {
             config.pipelineCacheFolder = (tool.userPaths->cache() / "pipeline-cache").string() + "/";
             config.guiSettingsFile = (tool.userPaths->config() / "imgui.ini").string();

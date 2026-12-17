@@ -16,6 +16,7 @@
 #include <GameFramework/NetworkPump.h>
 #include <GameUI/GameUI.h>
 #include <Multiplayer/NetworkComponents.h>
+#include <AI/AIComponents.h>
 #include <Navigation/Navigation.h>
 #include <Physics/Physics.h>
 #include <UI/Gui.h>
@@ -49,6 +50,7 @@ void Editor::onStart() {
     shockwave::registerAudioComponents();
     shockwave::registerGameUIComponents();
     shockwave::registerNavigationComponents();
+    shockwave::registerAIComponents();
     shockwave::registerAnimationComponents();
     shockwave::registerSequencerComponents();
     shockwave::registerCircuitComponents();

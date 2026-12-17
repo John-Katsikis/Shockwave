@@ -224,6 +224,39 @@ No fields; the component's presence is what matters.
 | `fourth` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
 | `wait` | number; range 0 to 60 | `1` |
 
+#### AIPerceivable
+
+| Field | Value | Default |
+|---|---|---|
+| `team` | whole number | `0` |
+| `height` | number; range 0.05 to 20 | `1.7` |
+| `visibility` | number; range 0 to 10 | `1` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
+#### AISenses
+
+| Field | Value | Default |
+|---|---|---|
+| `team` | whole number | `1` |
+| `eye_height` | number; range 0 to 20 | `1.6` |
+| `sight_range` | number; range 0.1 to 1000 | `30` |
+| `sight_angle` | number; range 1 to 360 | `110` |
+| `near_range` | number; range 0 to 100 | `2.5` |
+| `hearing_range` | number; range 0 to 1000 | `20` |
+| `notice_time` | number; range 0.01 to 60 | `0.6` |
+| `forget_time` | number; range 0.1 to 3600 | `12` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
+#### AIMemory
+
+| Field | Value | Default |
+|---|---|---|
+| `target` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `last_known` | x y z | `0 0 0` |
+| `seconds_since_seen` | number | `0` |
+| `awareness` | number; range 0 to 1 | `0` |
+| `state` | one of: Unaware, Suspicious, Alerted (or its number, counting from 0) | `Unaware` |
+
 #### Circuit
 
 | Field | Value | Default |

@@ -23,6 +23,7 @@
 #include <Input/InputBinding.h>
 #include <Multiplayer/NetworkComponents.h>
 #include <Multiplayer/Replication.h>
+#include <AI/AIComponents.h>
 #include <Navigation/Navigation.h>
 #include <Physics/Physics.h>
 #include <Projects/Project.h>
@@ -42,6 +43,7 @@ void Player::onStart() {
     shockwave::registerAudioComponents();
     shockwave::registerGameUIComponents();
     shockwave::registerNavigationComponents();
+    shockwave::registerAIComponents();
     shockwave::setAudioSettings(
         {.hrtf = m_tool.audioHrtf >= 0 ? m_tool.audioHrtf == 1 : m_project.audioHrtf,
          .hrtfBilinear = m_project.audioHrtfHigh});
@@ -109,6 +111,7 @@ void Player::onStart() {
                      : m_tool.mode == Tool::Mode::AssetDependencies ? assetDependencies()
                      : m_tool.mode == Tool::Mode::Cook              ? cook()
                      : m_tool.mode == Tool::Mode::Sequences         ? listSequences()
+                     : m_tool.mode == Tool::Mode::AIReport          ? aiReport()
                                                                     : schema();
         engine().quit();
         return;

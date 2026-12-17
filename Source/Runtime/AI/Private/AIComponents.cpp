@@ -1,0 +1,44 @@
+#include <AI/AIComponents.h>
+
+#include <Engine/Components.h>
+
+namespace shockwave {
+
+void registerAIComponents() {
+    registerComponent<AIPerceivable>(
+        "AIPerceivable",
+        {
+            field("team", &AIPerceivable::team),
+            field("height", &AIPerceivable::height, 0.01f, 0.05f, 20.0f),
+            field("visibility", &AIPerceivable::visibility, 0.01f, 0.0f, 10.0f),
+            field("enabled", &AIPerceivable::enabled),
+        },
+        "Gameplay");
+    registerComponent<AISenses>(
+        "AISenses",
+        {
+            field("team", &AISenses::team),
+            field("eye_height", &AISenses::eyeHeight, 0.01f, 0.0f, 20.0f),
+            field("sight_range", &AISenses::sightRange, 0.1f, 0.1f, 1000.0f),
+            field("sight_angle", &AISenses::sightAngle, 1.0f, 1.0f, 360.0f),
+            field("near_range", &AISenses::nearRange, 0.05f, 0.0f, 100.0f),
+            field("hearing_range", &AISenses::hearingRange, 0.1f, 0.0f, 1000.0f),
+            field("notice_time", &AISenses::noticeTime, 0.01f, 0.01f, 60.0f),
+            field("forget_time", &AISenses::forgetTime, 0.1f, 0.1f, 3600.0f),
+            field("enabled", &AISenses::enabled),
+        },
+        "Gameplay");
+    // Saved: what matters after a load. `visible` is worked out again on the next tick.
+    registerComponent<AIMemory>(
+        "AIMemory",
+        {
+            field("target", &AIMemory::target),
+            field("last_known", &AIMemory::lastKnown, 0.05f),
+            field("seconds_since_seen", &AIMemory::secondsSinceSeen, 0.01f),
+            field("awareness", &AIMemory::awareness, 0.01f, 0.0f, 1.0f),
+            enumField("state", &AIMemory::state, {"Unaware", "Suspicious", "Alerted"}),
+        },
+        "Gameplay");
+}
+
+}   // namespace shockwave

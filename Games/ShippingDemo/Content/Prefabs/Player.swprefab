@@ -10,6 +10,9 @@ entity "Player"
     sensitivity 0.12
     stick_speed 150
     eye_height 1.55
+  AIPerceivable
+    team 0
+    height 1.72
   CharacterController
     radius 0.35
     half_height 0.5

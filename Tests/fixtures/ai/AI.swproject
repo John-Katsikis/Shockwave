@@ -1,0 +1,10 @@
+# The AI fixtures (docs/AI.md): small scenes for player --ai-report and the AI tests. It
+# borrows the Sample game's module for its component types.
+shockwave_project 1
+name "AI fixtures"
+game_module "sample"
+startup_scene "Scenes/guards.swscene"
+assets "Content"
+tick_rate 60
+window_size 640 360
+vsync false

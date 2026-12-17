@@ -484,6 +484,13 @@ target_link_libraries(navigation_test PRIVATE Shockwave::GameFramework)
 shockwave_warnings(navigation_test)
 add_test(NAME navigation COMMAND navigation_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(navigation PROPERTIES TIMEOUT 60 LABELS unit)
+# AI perception and memory without a GPU (AI1, docs/AI.md): sight, walls, hearing, the ray
+# budget, determinism and the off switch.
+add_executable(ai_perception_test AIPerceptionTest.cpp)
+target_link_libraries(ai_perception_test PRIVATE Shockwave::GameFramework)
+shockwave_warnings(ai_perception_test)
+add_test(NAME ai_perception COMMAND ai_perception_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(ai_perception PROPERTIES TIMEOUT 120 LABELS unit)
 add_executable(effects_test EffectsTest.cpp)
 target_link_libraries(effects_test PRIVATE Shockwave::Effects)
 shockwave_warnings(effects_test)

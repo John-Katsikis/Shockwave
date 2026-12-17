@@ -215,6 +215,7 @@ private:
     // AudioPanel.cpp: spatial audio (docs/SpatialAudio.md).
     void drawAudioCreateItems(shockwave::Entity parent);
     void drawAudioIcons(const ImVec2& pos, const ImVec2& size);
+    void drawAISenses(const ImVec2& pos, const ImVec2& size);
     void drawSpatialAudioNotes(const shockwave::ComponentInfo& info, shockwave::Entity e);
     void drawAudioStats();
     void drawAudioProjectSettings();   // rows inside the Project settings grid

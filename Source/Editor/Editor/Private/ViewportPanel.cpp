@@ -137,6 +137,7 @@ void Editor::drawViewport() {
             drawCameraIcons(pos, size);
             drawLightIcons(pos, size);
             drawAudioIcons(pos, size);
+            drawAISenses(pos, size);
         }
         drawSkeletons(pos, size);
         drawIKTargets(pos, size);
