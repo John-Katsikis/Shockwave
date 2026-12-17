@@ -389,10 +389,17 @@ TileResult buildTile(
     std::vector<unsigned short> linkFlags;
     std::vector<unsigned char> linkAreas, linkDirs;
     std::vector<unsigned int> linkIds;
+    // Detour keeps a link only in the tile whose bounds hold its start, tested with its own
+    // float arithmetic: a start exactly on a tile border (z = 0 with 9.6 m tiles, say) could
+    // land in neither tile. So the start moves at most 1 cm into the tile chosen for it.
+    const float tileMinX = layout.origin[0] + static_cast<float>(tx) * layout.tileWorld;
+    const float tileMinZ = layout.origin[2] + static_cast<float>(tz) * layout.tileWorld;
+    constexpr float kInside = 0.01f;
     for (int index : links) {
         const NavGeometry::Link& link = geometry.links[static_cast<size_t>(index)];
-        linkVerts.insert(
-            linkVerts.end(), {link.start.x, link.start.y, link.start.z, link.end.x, link.end.y, link.end.z});
+        const float x = std::clamp(link.start.x, tileMinX + kInside, tileMinX + layout.tileWorld - kInside);
+        const float z = std::clamp(link.start.z, tileMinZ + kInside, tileMinZ + layout.tileWorld - kInside);
+        linkVerts.insert(linkVerts.end(), {x, link.start.y, z, link.end.x, link.end.y, link.end.z});
         linkRadii.push_back(s.agentRadius);
         linkFlags.push_back(kWalkFlag);
         linkAreas.push_back(0);
