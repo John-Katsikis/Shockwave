@@ -479,6 +479,45 @@ std::vector<NavMeshLink> NavMesh::links() const {
     return out;
 }
 
+std::vector<NavWallSegment> NavMesh::wallSegments() const {
+    std::vector<NavWallSegment> out;
+    const dtNavMesh* nav = m_impl->nav;
+    if (!nav) return out;
+    for (int i = 0; i < nav->getMaxTiles(); ++i) {
+        const dtMeshTile* tile = nav->getTile(i);
+        if (!tile || !tile->header) continue;
+        for (int p = 0; p < tile->header->polyCount; ++p) {
+            const dtPoly& poly = tile->polys[p];
+            if (poly.getType() == DT_POLYTYPE_OFFMESH_CONNECTION) continue;
+            auto vertex = [&](int v) {
+                const float* f = &tile->verts[poly.verts[v] * 3];
+                return glm::vec3(f[0], f[1], f[2]);
+            };
+            glm::vec3 centre(0.0f);
+            for (int v = 0; v < poly.vertCount; ++v) centre += vertex(v);
+            centre /= static_cast<float>(poly.vertCount);
+            for (int e = 0; e < poly.vertCount; ++e) {
+                // An edge with a link leads to another polygon (in this tile or the next).
+                bool linked = false;
+                for (unsigned k = poly.firstLink; k != DT_NULL_LINK; k = tile->links[k].next)
+                    linked |= tile->links[k].edge == e;
+                if (linked) continue;
+                NavWallSegment w;
+                w.a = vertex(e);
+                w.b = vertex((e + 1) % poly.vertCount);
+                glm::vec3 across(-(w.b.z - w.a.z), 0.0f, w.b.x - w.a.x);
+                const float length = glm::length(across);
+                if (length < 1e-4f) continue;
+                across /= length;
+                if (glm::dot(across, centre - w.a) < 0.0f) across = -across;
+                w.inward = across;
+                out.push_back(w);
+            }
+        }
+    }
+    return out;
+}
+
 bool NavMesh::findPath(
     const glm::vec3& start, const glm::vec3& end, std::vector<glm::vec3>& points, bool* partial) const {
     points.clear();

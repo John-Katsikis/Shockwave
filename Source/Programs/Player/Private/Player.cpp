@@ -2,6 +2,7 @@
 // and take the screenshot asked for.
 #include "Player.h"
 
+#include <AI/AITactics.h>
 #include <Platform/SystemInfo.h>
 
 #include <AI/AIOverlay.h>
@@ -114,6 +115,7 @@ void Player::onStart() {
                      : m_tool.mode == Tool::Mode::Sequences         ? listSequences()
                      : m_tool.mode == Tool::Mode::AIReport          ? aiReport()
                      : m_tool.mode == Tool::Mode::AITree            ? aiTree()
+                     : m_tool.mode == Tool::Mode::BakeCover         ? bakeCover()
                                                                     : schema();
         engine().quit();
         return;
@@ -192,6 +194,9 @@ void Player::onStart() {
     // A navigation mesh saved next to the scene saves baking it when Play starts.
     if (shockwave::loadSceneNavMesh(m_project.startupScene, error); !error.empty())
         SW_LOG(shockwave::LogNavigation, Warning, "{}; baking instead", error);
+    // AI cover baked next to it (AI3), found by Play through the mesh it was baked for.
+    if (shockwave::loadSceneCover(m_project.startupScene, error); !error.empty())
+        SW_LOG(shockwave::LogNavigation, Warning, "{}; no baked cover", error);
     m_world.each<const shockwave::AudioSource>([&](shockwave::Entity entity, const shockwave::AudioSource& source) {
         const auto problems = shockwave::validateAudioSource(source, engine().assets());
         if (!problems.empty()) throw std::runtime_error(problems.front());

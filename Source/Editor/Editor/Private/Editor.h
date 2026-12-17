@@ -216,6 +216,7 @@ private:
     void drawAudioCreateItems(shockwave::Entity parent);
     void drawAudioIcons(const ImVec2& pos, const ImVec2& size);
     void drawAISenses(const ImVec2& pos, const ImVec2& size);
+    void bakeAICover();   // Navigation panel > Bake cover (AI3)
     void drawAIWindow();   // Window > AI (AIPanel.cpp)
     void drawSpatialAudioNotes(const shockwave::ComponentInfo& info, shockwave::Entity e);
     void drawAudioStats();

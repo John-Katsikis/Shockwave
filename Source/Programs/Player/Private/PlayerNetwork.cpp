@@ -5,6 +5,7 @@
 // and the game's own Host / Find / Invite menus through OnlineMatch.
 #include "Player.h"
 
+#include <AI/AITactics.h>
 #include <Core/Log.h>
 #include <Engine/Prefab.h>
 #include <Engine/SceneFile.h>
@@ -615,6 +616,8 @@ void Player::playScene(const fs::path& scene, const net::NetworkStart* start) {
     m_world = std::move(world);
     if (shockwave::loadSceneNavMesh(scene, error); !error.empty())
         SW_LOG(shockwave::LogNavigation, Warning, "{}; baking instead", error);
+    if (shockwave::loadSceneCover(scene, error); !error.empty())
+        SW_LOG(shockwave::LogNavigation, Warning, "{}; no baked cover", error);
     m_levelNetworkStart.reset();
     m_levelServices = nullptr;
     if (start) {

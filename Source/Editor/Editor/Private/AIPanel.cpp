@@ -15,7 +15,9 @@
 
 #include <AI/AIBrain.h>
 #include <AI/AIComponents.h>
+#include <AI/AITactics.h>
 #include <AI/AIWorld.h>
+#include <Navigation/NavMesh.h>
 #include <AI/BehaviorTree.h>
 #include <Engine/Components.h>
 #include <Engine/Hierarchy.h>
@@ -69,6 +71,29 @@ void Editor::drawAISenses(const ImVec2& pos, const ImVec2& size) {
     // the selected agents' senses, in the theme's colour.
     shockwave::AIWorld* ai = session() ? session()->ai() : nullptr;
     shockwave::AIWorld::BrainView brain;
+    if (m_showAIView) {
+        // Cover (AI3): a short tick out of each point the way it faces, taller for standing
+        // cover. During Play, the session's points; while editing, the baked file's for the
+        // mesh on show and the CoverPoint entities.
+        std::vector<shockwave::AICover> cover;
+        if (ai) {
+            cover = ai->coverPoints();
+        } else {
+            if (m_navMesh)
+                if (const auto baked = shockwave::aicover::find(m_navMesh->inputHash())) cover = *baked;
+            m_world.each<const shockwave::CoverPoint, const Transform>(
+                [&](Entity e, const shockwave::CoverPoint& p, const Transform&) {
+                    if (!p.enabled) return;
+                    const glm::mat4 m = shockwave::worldMatrix(m_world, e);
+                    cover.push_back({glm::vec3(m[3]), glm::vec3(m * glm::vec4(p.normal, 0.0f)), p.height});
+                });
+        }
+        for (const shockwave::AICover& c : cover) {
+            const glm::vec3 base = c.position + glm::vec3(0, 0.05f, 0);
+            line(base, base + glm::vec3(0, c.height >= 1.8f ? 0.6f : 0.3f, 0), aiColor(0.8f));
+            line(base, base + c.normal * 0.4f, aiColor(0.8f));
+        }
+    }
     m_world.each<const shockwave::AISenses, const Transform>([&](Entity e, const shockwave::AISenses& senses,
                                                                  const Transform&) {
         const bool everyone = m_showAIView;

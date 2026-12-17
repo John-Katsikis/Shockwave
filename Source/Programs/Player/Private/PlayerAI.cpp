@@ -8,7 +8,9 @@
 #include <AI/AIWorld.h>
 #include <Engine/Components.h>
 #include <Engine/SceneFile.h>
+#include <GameFramework/CoverBake.h>
 #include <GameFramework/PlaySession.h>
+#include <Navigation/NavMesh.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -53,12 +55,13 @@ int Player::aiReport() {
     session.start();
     shockwave::AIWorld& ai = *session.ai();
     const double tick = 1.0 / engine().tickRate();
-    int peakRays = 0;
+    int peakRays = 0, peakQueries = 0;
     double peakMs = 0;
     std::vector<std::pair<std::string, int>> eventCounts;
     for (int i = 0; i < m_tool.aiFrames; ++i) {
         session.update(tick);
         peakRays = std::max(peakRays, ai.stats().rays);
+        peakQueries = std::max(peakQueries, ai.stats().queries);
         peakMs = std::max(peakMs, ai.stats().lastTickMs);
         for (const auto& e : ai.events()) {
             const std::string kind = shockwave::aiEventKindName(e.kind);
@@ -122,7 +125,8 @@ int Player::aiReport() {
     }
     json << (agents.empty() ? "]" : "\n  ]") << ",\n  \"rays_last_tick\": " << stats.rays
          << ",\n  \"rays_budget\": " << stats.raysBudget << ",\n  \"rays_peak\": " << peakRays
-         << ",\n  \"rays_total\": " << stats.raysTotal << ",\n  \"ai_ms_average\": " << stats.averageTickMs
+         << ",\n  \"rays_total\": " << stats.raysTotal << ",\n  \"queries_budget\": " << stats.queriesBudget
+         << ",\n  \"queries_peak\": " << peakQueries << ",\n  \"ai_ms_average\": " << stats.averageTickMs
          << ",\n  \"ai_ms_peak\": " << peakMs << ",\n  \"events\": {";
     for (size_t i = 0; i < eventCounts.size(); ++i)
         json << (i ? ", " : "") << "\"" << eventCounts[i].first << "\": " << eventCounts[i].second;
@@ -197,6 +201,45 @@ void Player::checkAITreeFiles(std::vector<std::string>& problems) {
         for (const auto& d : found) problems.push_back(d.text());
         if (found.empty()) std::printf("ok %s\n", (folder + path).c_str());
     }
+}
+
+int Player::bakeCover() {
+    int failures = 0;
+    std::vector<fs::path> scenes = m_tool.scene.empty() ? projectScenes() : std::vector<fs::path>{m_tool.scene};
+    for (const fs::path& scene : scenes) {
+        const std::string shown = m_project.relative(scene);
+        shockwave::World world;
+        std::string error;
+        shockwave::SceneFileHooks hooks;
+        hooks.readHeader = [](const std::string&, std::istream&) {};
+        if (!shockwave::loadScene(world, engine().assets(), scene.string(), error, hooks)) {
+            std::printf("%s: %s\n", shown.c_str(), error.c_str());
+            ++failures;
+            continue;
+        }
+        if (!shockwave::sceneUsesNavigation(world)) {
+            std::printf("%s: no NavMeshSettings or NavAgent; skipped\n", shown.c_str());
+            continue;
+        }
+        (void)shockwave::loadSceneNavMesh(scene, error);   // a saved mesh with the same inputs isn't baked again
+        shockwave::CoverBakeResult result;
+        if (!shockwave::bakeCover(world, engine().jobs(), &engine().assets(), result, error)) {
+            std::printf("%s: %s\n", shown.c_str(), error.c_str());
+            ++failures;
+            continue;
+        }
+        std::printf(
+            "%s: %zu cover points (%d crouch, %d standing) in %.1f ms\n", shown.c_str(), result.points.size(),
+            result.crouch, result.standing, result.ms);
+        const fs::path file = shockwave::coverPathFor(scene);
+        if (shockwave::writeCoverFile(file, result.points, result.navMeshHash, error)) {
+            std::printf("  wrote %s\n", m_project.relative(file).c_str());
+        } else {
+            std::printf("  %s\n", error.c_str());
+            ++failures;
+        }
+    }
+    return failures ? 1 : 0;
 }
 
 }   // namespace player

@@ -77,3 +77,4 @@ player_cli linux
 # AI (docs/AI.md).
 ai_perception
 ai_behavior
+ai_tactics

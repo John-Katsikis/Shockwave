@@ -614,6 +614,8 @@ void Editor::drawStatsWindow() {
             ImGui::Text("%d", stats.agents);
             gui::propertyLabel("Sight rays");
             ImGui::Text("%d of %d last tick", stats.rays, stats.raysBudget);
+            gui::propertyLabel("Cover and position searches");
+            ImGui::Text("%d of %d last tick", stats.queries, stats.queriesBudget);
             gui::propertyLabel("Tick (last / average)");
             ImGui::Text("%.3f / %.3f ms", stats.lastTickMs, stats.averageTickMs);
             ImGui::EndTable();

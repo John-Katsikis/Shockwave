@@ -1,6 +1,7 @@
 // Play in the editor: Play, Pause and Stop on the open scene through a PlaySession.
 #include "Editor.h"
 
+#include <AI/AITactics.h>
 #include <AI/AIWorld.h>
 #include <Assets/BuiltinAssets.h>
 #include <Physics/Physics.h>
@@ -71,6 +72,7 @@ void Editor::play() {
             engine().setCosmeticBodies(uint32_t(m_project.cosmeticBodies));   // cosmetic_bodies (PX1)
             shockwave::aiDefaults().enabled = m_project.aiEnabled;   // ai_enabled, ai_rays_per_tick
             shockwave::aiDefaults().raysPerTick = m_project.aiRaysPerTick;
+            shockwave::aiDefaults().queriesPerTick = m_project.aiQueriesPerTick;
             std::string menu = m_playCatalog.entry;
             for (const shockwave::LevelEntry& entry : m_playCatalog.levels)
                 if (entry.kind == shockwave::LevelKind::Menu) {
@@ -180,6 +182,7 @@ shockwave::LevelHost::Hooks Editor::levelHooks() {
         }
         std::string navigation;
         (void)shockwave::loadSceneNavMesh(scene, navigation);   // or Play bakes it
+        (void)shockwave::loadSceneCover(scene, navigation);   // AI cover for that mesh (AI3)
         return true;
     };
     hooks.configure = [this](shockwave::PlaySession& session, const shockwave::LevelRequest& request) {

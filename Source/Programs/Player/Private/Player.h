@@ -69,7 +69,8 @@ struct Tool {
         Cook,   // --cook [--target t] [--release] [--json report] [--output file] (docs/Cooking.md)
         Sequences,   // --sequences [file...] [--json out] (docs/Sequences.md)
         AIReport,   // --ai-report [--scene file] [--frames N] [--json out] (docs/AI.md)
-        AITree   // --ai-tree <file.swbt> [--json out] (docs/AI.md)
+        AITree,   // --ai-tree <file.swbt> [--json out] (docs/AI.md)
+        BakeCover   // --bake-cover [scene.swscene...] (docs/AI.md#cover-and-positions)
     } mode = Mode::Play;
     // Cooking (PlayerCook.cpp): --target, and --release for --cook and --check.
     std::string cookTarget;
@@ -508,6 +509,9 @@ private:
     // --bake-navmesh: bakes each scene's navigation mesh, saves it next to the scene and
     // prints its size, bake time and what its agents cost per tick (PlayerNavigation.cpp).
     int bakeNavMeshes();
+    // --bake-cover: finds AI cover along each scene's navigation mesh walls and saves it
+    // next to the scene as .swcover (PlayerAI.cpp).
+    int bakeCover();
     std::vector<fs::path> projectScenes() const;
     // --audio-mix: plays the scene with an offline mixer, writes a .wav and prints levels
     // per channel and what each spatial source sounds like (PlayerAudio.cpp).

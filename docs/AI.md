@@ -189,6 +189,7 @@ This one rule replaces the many abort settings other engines have.
 | `arrived` | Its `NavAgent` has arrived. |
 | `value_set <value>` | The value has been given one (a default, `set` or `store`). |
 | `chance <0..1>` | A deterministic random draw (the agent's own random state) is under it. |
+| `in_cover` | The agent stands within 0.6 m of the cover point it holds (`find_cover`). |
 
 | Action | What it does |
 |---|---|
@@ -200,6 +201,8 @@ This one rule replaces the many abort settings other engines have.
 | `patrol` | Walks between the entities named in the agent's `AIPatrol.points`, in order, waiting `AIPatrol.wait` seconds at each; always Running. |
 | `set <value> <argument>` | Stores the argument (a number, `true`/`false`, a position, `target` or `self` for an entity value); Success. |
 | `emit <name>` | Adds an AI event of kind `Custom` with that name, for game code; Success. |
+| `find_cover <radius> store <vec3 value>` | Finds cover from the target (or where it was last known) within the radius, holds it and stores it; Success, or Failure when there's none. Running while this tick's searches are spent. See [Cover and positions](#cover-and-positions). |
+| `find_position flank\|retreat\|search store <vec3 value>` | Finds a place to flank the target, retreat out of its sight, or search where it was last known; Success with the point stored, or Failure. Running while this tick's searches are spent. |
 
 `move_to`, `patrol` and `stop` need a `NavAgent` on the agent and a navigation mesh in the
 scene ([Navigation](Navigation.md)).
@@ -250,6 +253,94 @@ game's `demo_ready`, `demo_advance` and `demo_fire` (`Source/DemoRules.cpp`).
 Trees are read again when their file changes (checked every half second of play); agents
 using one restart from its root. Values are saved in `AIBrain.values`. Running state is
 not: after a load, every agent restarts its tree from the root with its saved values.
+
+## Cover and positions
+
+### Cover points
+
+A cover point is a place to stand with a wall between the agent and a threat. Its
+`normal` is the way the cover faces, away from the wall. Height 1.0 is crouch cover; 1.8
+standing cover.
+
+- **By hand:** add a `CoverPoint` to an entity where the agent should stand.
+
+  | Field | Scene key | Meaning |
+  |---|---|---|
+  | Height | `height` | 1.0 crouch, 1.8 or more standing. |
+  | Normal | `normal` | The way the cover faces, in the entity's space (default +Z). |
+  | Enabled | `enabled` | Off: agents ignore it. |
+
+- **Baked:** `player --bake-cover` (or **Bake cover** in a navigation entity's Inspector)
+  walks the navigation mesh's outer edges. Every 1.5 m it puts a candidate 0.4 m in from
+  the edge and casts two physics rays toward the wall, 1 m long, at 0.6 m and 1.5 m. A hit
+  low only is crouch cover; both, standing cover; no low hit (an open drop) is no cover.
+  Candidates within 1 m of one already kept are dropped. The points are written next to the
+  scene:
+
+  ```sh
+  build/bin/player --bake-cover                      # every scene that uses navigation
+  build/bin/player --bake-cover --scene Scenes/yard.swscene
+  ```
+
+  ```text
+  swcover 1
+  navmesh caded1ee0503c26b
+  point 4.400 0.100 -6.200 0.000 0.000 -1.000 1.8
+  ```
+
+  `navmesh` is the navigation mesh the points were baked from: Play uses the file only with
+  that mesh, so bake cover again after changing the level. `player --check` warns when the
+  file was baked for another mesh, or is older than the saved `.swnavmesh`.
+
+Play uses both: the baked file's points and every enabled `CoverPoint`.
+
+### Finding cover
+
+`game.ai().findCover(agent, threat, radius)` (and the `find_cover` action) looks at the 12
+nearest points within the radius that no other agent holds, and drops a point when:
+
+- the threat isn't behind the cover (the cover's normal points at it, or along the wall);
+- the threat is closer than 4 m to it;
+- the agent can't walk there.
+
+Of the rest it takes the highest score: 1 minus the walk there over twice the radius, plus
+0.3 when the cover blocks a ray from it toward the threat's chest. The winner is held for
+the agent until it takes another, dies, or stays more than 3 m from it for 5 seconds, so
+two agents never share a point.
+
+### Position queries
+
+`game.ai().findPosition(query)` scores points on a ring (`radius`, `count` up to 32) or a grid
+(`size`, `spacing`, up to 6 x 6) around a centre, snapped to the navigation mesh, leaving out
+those the agent can't walk to. Scorers (`AITactics.h`) add up:
+
+| Scorer | Adds |
+|---|---|
+| `DistanceTo(point, preferred)` | `weight`, less the further the distance is from `preferred` |
+| `VisibleFrom(point)` | `weight` when a ray at 1.5 m from the candidate to the point is clear |
+| `HiddenFrom(point)` | `weight` when that ray is blocked |
+| `PathLength` | `weight`, less the longer the walk from the agent |
+
+`find_position` has three presets (`AIBuiltinLeaves.cpp`):
+
+| Preset | Points | Scored by |
+|---|---|---|
+| `flank` | a 10 m ring round the threat | sees the threat (1.0), about 10 m from the agent (0.5), a short walk (0.5) |
+| `retreat` | a 12 m ring round the agent | hidden from the threat (1.0), about 20 m from it (0.5), a short walk (0.3) |
+| `search` | a 12 m grid round where the threat was last known | about 3 m from that spot (1.0), a short walk (0.3) |
+
+### The budget
+
+Cover and position searches cost paths and rays, so the world runs at most
+`ai_queries_per_tick` of them a tick (default 4). Past that, `findCover` and `findPosition`
+return nothing, `queryBudgetLeft()` is false, and the actions stay Running and try again next
+tick. The AI report and the Stats window count them.
+
+```cpp
+// A guard that waits its turn, then runs for cover.
+if (game.ai().queryBudgetLeft())
+    if (auto spot = game.ai().findCover(guard, threat, 15.0f)) game.navigation().setDestination(guard, *spot);
+```
 
 ## Plug in your own AI
 
@@ -306,6 +397,7 @@ In the `.swproject` file ([Projects](Projects.md)):
 |---|---|---|
 | `ai_enabled` | `true` | `false` turns the AI off. Agents keep their components but notice nothing. |
 | `ai_rays_per_tick` | `64` | Sight rays the whole world casts per tick, 0 to 4096. |
+| `ai_queries_per_tick` | `4` | Cover and position searches the whole world runs per tick, 0 to 256. |
 
 `player --no-ai` turns the AI off for one run.
 
@@ -325,7 +417,8 @@ Trees are edited in their `.swbt` file.
 
 The AI view draws every agent at once: its sight cone coloured by what it knows (grey
 unaware, yellow suspicious, red alerted), a line to its target while it can see it, and a
-post at the last place it saw or heard it.
+post at the last place it saw or heard it. Cover points show as short ticks facing out
+from their wall, taller for standing cover.
 
 - In the editor: the viewport's **View > AI**. During Play it also shows each brain's Running
   path ("root > engage > demo_fire") over the agent's head, or why the brain does nothing.
@@ -339,7 +432,7 @@ build/bin/player --project Tests/fixtures/ai --scene Tests/fixtures/ai/Scenes/gu
 
 The editor's **Stats** window has an AI section during Play: agents, sight rays cast last
 tick against the budget, and the AI's milliseconds last tick and on average over 120 ticks.
-`--ai-report --json` carries the same numbers. Performance records (`--perf-record`) don't
+`--ai-report --json` carries the same numbers (and the peak searches in a tick). Performance records (`--perf-record`) don't
 include AI time: their format rejects keys it doesn't know, so an older engine couldn't
 read a newer record.
 

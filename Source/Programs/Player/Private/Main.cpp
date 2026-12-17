@@ -130,7 +130,8 @@ int main(int argc, char** argv) {
             if (tool.mode == Tool::Mode::Check && std::filesystem::path(arg).extension() == ".swsave") {
                 tool.scenes.push_back(std::filesystem::absolute(arg).lexically_normal());
             } else if (!arg.empty() && arg[0] != '-') {
-                if ((tool.mode == Tool::Mode::Check || tool.mode == Tool::Mode::BakeNavMesh) &&
+                if ((tool.mode == Tool::Mode::Check || tool.mode == Tool::Mode::BakeNavMesh ||
+                     tool.mode == Tool::Mode::BakeCover) &&
                     std::filesystem::path(arg).extension() == ".swscene")
                     tool.scenes.push_back(std::filesystem::absolute(arg).lexically_normal());
                 else
@@ -174,7 +175,8 @@ int main(int argc, char** argv) {
                 "--cook",
                 "--sequences",
                 "--ai-report",
-                "--ai-tree"};
+                "--ai-tree",
+                "--bake-cover"};
             mode(tool.mode != Tool::Mode::Play, toolNames[int(tool.mode)]);
             mode(package.requested, "--package");
             mode(!tool.screenshot.empty(), "--screenshot");
@@ -751,6 +753,7 @@ int main(int argc, char** argv) {
         // AI (docs/AI.md): the project's settings, or off with --no-ai.
         shockwave::aiDefaults().enabled = project.aiEnabled && !state.noAI;
         shockwave::aiDefaults().raysPerTick = project.aiRaysPerTick;
+        shockwave::aiDefaults().queriesPerTick = project.aiQueriesPerTick;
         if (tool.userPaths) {
             config.pipelineCacheFolder = (tool.userPaths->cache() / "pipeline-cache").string() + "/";
             config.guiSettingsFile = (tool.userPaths->config() / "imgui.ini").string();

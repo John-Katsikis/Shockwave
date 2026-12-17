@@ -59,6 +59,14 @@ void registerAIComponents() {
             field("enabled", &AIPatrol::enabled),
         },
         "Gameplay");
+    registerComponent<CoverPoint>(
+        "CoverPoint",
+        {
+            field("height", &CoverPoint::height, 0.05f, 0.1f, 5.0f),
+            field("normal", &CoverPoint::normal, 0.05f),
+            field("enabled", &CoverPoint::enabled),
+        },
+        "Gameplay");
 }
 
 }   // namespace shockwave

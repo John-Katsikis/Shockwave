@@ -5,6 +5,8 @@
 // See docs/Navigation.md.
 #include "Editor.h"
 
+#include <AI/AITactics.h>
+#include <GameFramework/CoverBake.h>
 #include <Engine/Components.h>
 #include <Navigation/Navigation.h>
 #include <UI/Gui.h>
@@ -45,6 +47,7 @@ void Editor::updateNavigation(double dt) {
             std::string err;
             m_navMesh = shockwave::loadSceneNavMesh(m_scenePath, err);
             if (!err.empty()) warn(err);
+            if (shockwave::loadSceneCover(m_scenePath, err); !err.empty()) warn(err);
         }
     }
     if (playing()) return;
@@ -102,6 +105,32 @@ bool Editor::bakeNavigation() {
         error(err);
     }
     return true;
+}
+
+void Editor::bakeAICover() {
+    if (playing()) {
+        warn("Stop playing before baking: the scene is mid-simulation");
+        return;
+    }
+    shockwave::CoverBakeResult result;
+    std::string err;
+    if (!shockwave::bakeCover(m_world, engine().jobs(), &engine().assets(), result, err)) {
+        error("Cover bake failed: " + err);
+        return;
+    }
+    log(std::format(
+        "Found {} cover points ({} crouch, {} standing) in {:.1f} ms", result.points.size(), result.crouch,
+        result.standing, result.ms));
+    if (m_scenePath.empty()) {
+        shockwave::aicover::put(
+            result.navMeshHash, std::make_shared<const std::vector<shockwave::AICover>>(std::move(result.points)));
+        log("Save the scene to keep the cover next to it");
+    } else if (const fs::path file = shockwave::coverPathFor(m_scenePath);
+               shockwave::writeCoverFile(file, result.points, result.navMeshHash, err)) {
+        log("Saved " + m_project.relative(file));
+    } else {
+        error(err);
+    }
 }
 
 void Editor::renderNavigation(shockwave::Renderer& renderer) {
@@ -211,6 +240,10 @@ void Editor::drawNavigationNotes(const shockwave::ComponentInfo& info, Entity e)
     if (gui::button(m_navStale ? "Bake (out of date)" : "Bake")) bakeNavigation();
     ImGui::EndDisabled();
     ImGui::SetItemTooltip("Bake the walkable area from the scene's static geometry and save it next to the scene");
+    gui::toolbarNext(gui::buttonWidth("Bake cover"));
+    if (gui::button("Bake cover")) bakeAICover();
+    ImGui::SetItemTooltip(
+        "Find places AI can take cover along the navigation mesh's walls, and save them next to the scene (.swcover)");
     gui::toolbarNext(gui::buttonWidth("Show mesh"));
     if (gui::toolButton(
             "Show mesh", m_showNavMesh,

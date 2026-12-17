@@ -105,6 +105,7 @@ void AIWorld::afterLoad() {
     m->pairs.clear();
     m->cursor = 0;
     m->noises.clear();
+    m->claims.clear();
 }
 
 AIState::Agent& AIState::agentFor(Entity e) {
@@ -153,6 +154,8 @@ void AIWorld::fixedTick(double dt, uint64_t tick) {
     m->stats.rays = 0;
     m->stats.noises = 0;
     m->stats.raysBudget = m->settings.raysPerTick;
+    m->stats.queries = 0;
+    m->stats.queriesBudget = m->settings.queriesPerTick;
     if (!m->settings.enabled) {
         m->noises.clear();
         return;
@@ -397,7 +400,8 @@ void AIWorld::fixedTick(double dt, uint64_t tick) {
         st.lastVisible = out.visible;
     }
 
-    // ---- Brains: behaviour trees and registered brains, after perception ----
+    // ---- Cover claims (AI3), then brains: behaviour trees and registered brains ----
+    m->tickCover(dt);
     m->tickBrains(*this, dt);
 
     m->stats.raysTotal += uint64_t(m->stats.rays);

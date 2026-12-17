@@ -61,6 +61,14 @@ struct NavMeshLink {
     bool bidirectional = true;
 };
 
+// An outer edge of the mesh: a polygon edge with no neighbour, where the walkable surface
+// stops at a wall or a drop. `inward` is the unit direction (in the ground plane) from the
+// edge into the mesh.
+struct NavWallSegment {
+    glm::vec3 a{0.0f}, b{0.0f};
+    glm::vec3 inward{0.0f};
+};
+
 struct NavMeshStats {
     int tiles = 0;   // tiles that hold polygons
     int tilesRebuilt = 0;   // tiles baked this time; the rest were reused from the last bake
@@ -101,6 +109,9 @@ public:
 
     // Every navigation link baked into the mesh.
     std::vector<NavMeshLink> links() const;
+    // Every outer edge of the mesh, tile by tile, polygon by polygon (a fixed order). AI
+    // cover generation walks these (docs/AI.md).
+    std::vector<NavWallSegment> wallSegments() const;
 
     // The mesh as triangles for drawing: each polygon a slightly varied shade of color,
     // with darker outer edges, lifted a little off the ground. Built on first use.

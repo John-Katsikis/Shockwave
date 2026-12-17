@@ -19,6 +19,7 @@
 // physics or navigation.
 
 #include <AI/AIComponents.h>
+#include <AI/AITactics.h>
 #include <AI/BehaviorTree.h>
 
 #include <Engine/Subsystem.h>
@@ -43,6 +44,7 @@ class NavigationWorld;
 struct AISettings {
     bool enabled = true;   // ai_enabled; player --no-ai turns it off for a run
     int raysPerTick = 64;   // ai_rays_per_tick, 0..4096: sight rays the whole world casts in a tick
+    int queriesPerTick = 4;   // ai_queries_per_tick, 0..256: cover and position searches in a tick (AI3)
     uint32_t seed = 0;   // the session's seed for agents' random choices
 };
 // What the next Play session uses. The player and the editor set it from the project.
@@ -67,11 +69,6 @@ struct AIEvent {
     std::string name;   // Custom only
 };
 
-struct AIRayHit {
-    Entity entity;
-    float distance = 0;
-};
-
 class AIWorld final : public Subsystem {
 public:
     AIWorld(World& world, NavigationWorld* navigation = nullptr, AISettings settings = aiDefaults());
@@ -81,8 +78,7 @@ public:
 
     // How sight rays reach the physics world: the first thing hit from origin along a
     // unit direction within distance, not counting `ignore`. Without one nothing blocks.
-    using Raycast = std::function<std::optional<AIRayHit>(
-        const glm::vec3& origin, const glm::vec3& direction, float distance, Entity ignore)>;
+    using Raycast = AIRaycast;
     void setRaycast(Raycast raycast);
 
     // One fixed tick: noises, sight, memory. tick: the session's fixed tick count.
@@ -131,6 +127,28 @@ public:
     NavigationWorld* navigation() const;
     uint64_t tick() const;   // fixed ticks so far
 
+    // ---- Cover and positions (AI3, AITactics.h) ----
+
+    // Every cover point an agent may use: the baked ones (the .swcover of this mesh, or
+    // setCover's) and each enabled CoverPoint entity, in world space.
+    std::vector<AICover> coverPoints() const;
+    // Replaces the baked cover points (tests and tools; Play reads the scene's .swcover).
+    void setCover(std::vector<AICover> points);
+    // The best cover within radius of agent from threat (a position), claimed for agent
+    // until it claims another, dies, or stays 3 m from it for 5 s. Looks at the 12 nearest
+    // unclaimed points: the threat must be beyond the cover (dot(normal, to threat) <= -0.3)
+    // and at least 4 m off; score = 1 - path length / (2 radius), + 0.3 when the cover
+    // blocks a ray toward the threat's chest. Empty when nothing fits, or when
+    // ai_queries_per_tick searches already ran this tick (see queryBudgetLeft).
+    std::optional<glm::vec3> findCover(Entity agent, const glm::vec3& threat, float radius = 15.0f);
+    // The best scoring reachable point of the query; empty when none, or out of budget.
+    std::optional<glm::vec3> findPosition(const AIPositionQuery& query);
+    // Whether another cover or position search may run this tick.
+    bool queryBudgetLeft() const;
+    // The cover point the agent holds, if it holds one.
+    std::optional<glm::vec3> claimedCover(Entity agent) const;
+    void releaseCover(Entity agent);
+
     const AISettings& settings() const;
     void setSettings(const AISettings& settings);   // from the next tick
 
@@ -140,6 +158,8 @@ public:
         int raysBudget = 0;
         uint64_t raysTotal = 0;
         int noises = 0;   // processed last tick
+        int queries = 0;   // cover and position searches last tick
+        int queriesBudget = 0;
         double lastTickMs = 0;
         double averageTickMs = 0;   // over the last 120 ticks
         uint64_t ticks = 0;

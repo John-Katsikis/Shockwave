@@ -138,6 +138,7 @@ renderer "vulkan"    # optional: the renderer plugin the player starts with
 | `cosmetic_bodies` | no | `256` | The most cosmetic physics bodies (debris, ragdolls) at once, 0 to 4096. `0` turns cosmetic physics off. `player --cosmetic-bodies N` overrides it for a run. See [Physics](Physics.md#cosmetic-physics-debris-and-ragdolls). |
 | `ai_enabled` | no | `true` | `false` turns the AI off: agents notice nothing. `player --no-ai` does the same for a run. See [AI](AI.md). |
 | `ai_rays_per_tick` | no | `64` | Sight rays all AI agents together cast per tick, 0 to 4096. See [AI](AI.md#how-an-agent-sees). |
+| `ai_queries_per_tick` | no | `4` | Cover and position searches all AI agents together run per tick, 0 to 256. See [AI](AI.md#the-budget). |
 | `pipeline_warmup` | no | `true` | Glass and skin pipelines are built when their materials load, on the loading screen. `false` builds them the first time one is drawn, as before S10; `player --no-pipeline-warmup` does the same for a run. See [Release tier](ReleaseTier.md#pipeline-warm-up). |
 | `asset_loading` | no | `all` | `all` imports every asset when the player starts. `levels` imports each level's assets when it needs them and unloads them when no level holds them. See [Asset residency](AssetResidency.md). |
 | `mesh_lods` | no | `4` | Simpler levels of detail per model mesh, `0` to `7`. |

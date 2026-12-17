@@ -627,6 +627,11 @@ bool resolveAITree(AITree& tree, std::vector<Diagnostic>& problems) {
                               aiArgumentKindName(leaf.args[i]) + ": " + usage);
             }
         }
+        if (ok && leaf.builtin && n.label == "find_position" && n.args[0].text != "flank" &&
+            n.args[0].text != "retreat" && n.args[0].text != "search") {
+            ok = false;
+            problem(n, "AITreeArguments", "find_position takes flank, retreat or search, not '" + n.args[0].text + "'");
+        }
         if (!ok) continue;
         n.action = leaf.action;
         n.condition = leaf.condition;

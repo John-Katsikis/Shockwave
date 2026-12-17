@@ -63,7 +63,18 @@ struct AIPatrol {
     bool enabled = true;
 };
 
-// Registers AIPerceivable, AISenses, AIMemory, AIBrain and AIPatrol (category "Gameplay").
+// A place an agent can take cover (AI3): stand here and the wall is behind `normal`'s back.
+// `normal` is the direction the cover faces, away from the wall, in the entity's space.
+// Height 1.0 is crouch cover; 1.8 or more is standing cover. Placed by hand, or baked into
+// the scene's .swcover by player --bake-cover (docs/AI.md#cover).
+struct CoverPoint {
+    float height = 1.0f;
+    glm::vec3 normal{0.0f, 0.0f, 1.0f};
+    bool enabled = true;
+};
+
+// Registers AIPerceivable, AISenses, AIMemory, AIBrain, AIPatrol and CoverPoint (category
+// "Gameplay").
 void registerAIComponents();
 
 }   // namespace shockwave

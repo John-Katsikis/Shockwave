@@ -3065,6 +3065,109 @@ Sets the entity's ColorPulse strength.
 - In `target` Entity, default self
 - In `strength` Float, required
 
+### Component.CoverPoint.Add
+
+Gives the entity a CoverPoint with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.CoverPoint.Get
+
+Every field of the entity's CoverPoint; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `height` Float
+- Out `normal` Vec3
+- Out `enabled` Bool
+
+### Component.CoverPoint.Get.enabled
+
+The entity's CoverPoint enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.CoverPoint.Get.height
+
+The entity's CoverPoint height.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `height` Float
+
+### Component.CoverPoint.Get.normal
+
+The entity's CoverPoint normal.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `normal` Vec3
+
+### Component.CoverPoint.Has
+
+The entity has a CoverPoint.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.CoverPoint.Remove
+
+Takes the CoverPoint off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.CoverPoint.Set
+
+Sets the fields given (connected or written) of the entity's CoverPoint; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `height` Float
+- In `normal` Vec3
+- In `enabled` Bool
+
+### Component.CoverPoint.Set.enabled
+
+Sets the entity's CoverPoint enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.CoverPoint.Set.height
+
+Sets the entity's CoverPoint height.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `height` Float, required
+
+### Component.CoverPoint.Set.normal
+
+Sets the entity's CoverPoint normal.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `normal` Vec3, required
+
 ### Component.Decal.Add
 
 Gives the entity a Decal with default values, if it has none.

@@ -2,6 +2,7 @@
 // --check that follows links between levels.
 #include "Player.h"
 
+#include <AI/AITactics.h>
 #include <Engine/Levels.h>
 #include <Engine/SceneFile.h>
 #include <Projects/Diagnostic.h>
@@ -256,6 +257,8 @@ shockwave::LevelHost::Hooks Player::levelHooks() {
         std::string navError;
         if (shockwave::loadSceneNavMesh(scene, navError); !navError.empty())
             SW_LOG(shockwave::LogNavigation, Warning, "{}; baking instead", navError);
+        if (shockwave::loadSceneCover(scene, navError); !navError.empty())
+            SW_LOG(shockwave::LogNavigation, Warning, "{}; no baked cover", navError);
         return true;
     };
     hooks.configure = [this](shockwave::PlaySession& session, const shockwave::LevelRequest& request) {

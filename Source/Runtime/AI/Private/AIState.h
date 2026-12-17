@@ -103,6 +103,22 @@ struct AIWorld::State {
     void dropCustomBrains(AIWorld& self, std::string_view name);
     AIWorld* owner = nullptr;
 
+    // ---- Cover and positions (AI3, AITactics.cpp) ----
+    std::shared_ptr<const std::vector<AICover>> baked;   // the mesh's .swcover, or setCover's
+    bool bakedSet = false;   // setCover was called: don't look the mesh's up
+    uint64_t bakedFor = 0;   // the mesh hash `baked` was looked up for
+    // A cover point's identity: baked index, or (1 << 63) | the CoverPoint entity.
+    struct Claim {
+        Entity agent;
+        uint64_t point = 0;
+        glm::vec3 position{0.0f};
+        float away = 0;   // seconds more than 3 m from it
+    };
+    std::unordered_map<uint32_t, Claim> claims;   // by agent index
+    void tickCover(double dt);
+    void resolveBaked();
+    bool spendQuery();
+
     std::vector<AIEvent> events;
     Stats stats;
     std::array<double, 120> tickMs{};

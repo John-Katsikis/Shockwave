@@ -104,6 +104,9 @@ bool loadProject(const std::filesystem::path& path, Project& project, std::strin
             } else if (key == "ai_rays_per_tick") {
                 if (!(row >> result.aiRaysPerTick) || result.aiRaysPerTick < 0 || result.aiRaysPerTick > 4096)
                     return fail("ai_rays_per_tick must be a whole number from 0 to 4096");
+            } else if (key == "ai_queries_per_tick") {
+                if (!(row >> result.aiQueriesPerTick) || result.aiQueriesPerTick < 0 || result.aiQueriesPerTick > 256)
+                    return fail("ai_queries_per_tick must be a whole number from 0 to 256");
             } else if (key == "level_travel") {
                 row >> result.levelTravel;
                 if (result.levelTravel != "staged" && result.levelTravel != "instant")
@@ -256,6 +259,7 @@ bool saveProject(const Project& project, std::string& error) {
     if (!project.pipelineWarmup) out << "pipeline_warmup false\n";
     if (!project.aiEnabled) out << "ai_enabled false\n";
     if (project.aiRaysPerTick != 64) out << "ai_rays_per_tick " << project.aiRaysPerTick << "\n";
+    if (project.aiQueriesPerTick != 4) out << "ai_queries_per_tick " << project.aiQueriesPerTick << "\n";
     if (project.appShell != "loading error") out << "app_shell " << project.appShell << "\n";
     if (project.defaultLanguage != "en") out << "default_language " << project.defaultLanguage << "\n";
     if (project.saveSchema != 1) out << "save_schema " << project.saveSchema << "\n";

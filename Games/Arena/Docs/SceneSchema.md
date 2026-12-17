@@ -287,6 +287,14 @@ No fields; the component's presence is what matters.
 | `wait` | number; range 0 to 600 | `0` |
 | `enabled` | 1 or 0 (true/false also accepted) | `1` |
 
+#### CoverPoint
+
+| Field | Value | Default |
+|---|---|---|
+| `height` | number; range 0.1 to 5 | `1` |
+| `normal` | x y z | `0 0 1` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
 #### Circuit
 
 | Field | Value | Default |

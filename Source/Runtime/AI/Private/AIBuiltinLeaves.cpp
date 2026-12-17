@@ -286,6 +286,102 @@ AIStatus set(AIActionCall& c) {
     return AIStatus::Success;
 }
 
+// ---- Cover and positions (AI3) ----
+
+// Where the threat is: the target while it's alive, else where it was last known.
+std::optional<glm::vec3> threatOf(const AIActionCall& c) {
+    const AIMemory* m = memoryOf(c);
+    if (!m || !m->target.valid()) return std::nullopt;
+    if (c.world.alive(m->target) && c.world.has<Transform>(m->target)) return positionOf(c.world, m->target);
+    return m->lastKnown;
+}
+
+bool inCover(AIActionCall& c) {
+    const auto at = c.ai.claimedCover(c.agent);
+    return at && c.world.has<Transform>(c.agent) && glm::length(positionOf(c.world, c.agent) - *at) <= 0.6f;
+}
+
+AIStatus findCover(AIActionCall& c) {
+    if (c.aborting) return AIStatus::Failure;
+    if (!c.ai.queryBudgetLeft()) return AIStatus::Running;   // the tick's searches are spent: next tick
+    const auto threat = threatOf(c);
+    if (!threat) return AIStatus::Failure;
+    const auto spot = c.ai.findCover(c.agent, *threat, float(c.number(0)));
+    if (!spot) return AIStatus::Failure;
+    c.storePosition(*spot);
+    return AIStatus::Success;
+}
+
+// find_position's presets. Each row: where the points are, their shape, and how they score.
+enum class Around { Threat, Agent };
+struct PositionScore {
+    AIPositionScorer::Kind kind;
+    Around from;
+    float preferred, weight;
+};
+struct PositionPreset {
+    const char* name;
+    Around around;
+    AIPositionQuery::Shape shape;
+    float extent;   // ring radius or grid size
+    std::vector<PositionScore> scores;
+};
+const std::vector<PositionPreset>& positionPresets() {
+    using K = AIPositionScorer::Kind;
+    static const std::vector<PositionPreset> presets = {
+        // flank: a ring 10 m round the threat; somewhere that sees it, about 10 m from where
+        // the agent stands (so off to the side rather than straight in), not a long walk.
+        {"flank",
+         Around::Threat,
+         AIPositionQuery::Shape::Ring,
+         10.0f,
+         {{K::VisibleFrom, Around::Threat, 0.0f, 1.0f},
+          {K::DistanceTo, Around::Agent, 10.0f, 0.5f},
+          {K::PathLength, Around::Agent, 0.0f, 0.5f}}},
+        // retreat: a ring 12 m round the agent; out of the threat's sight first, then about
+        // 20 m from it, then a short walk.
+        {"retreat",
+         Around::Agent,
+         AIPositionQuery::Shape::Ring,
+         12.0f,
+         {{K::HiddenFrom, Around::Threat, 0.0f, 1.0f},
+          {K::DistanceTo, Around::Threat, 20.0f, 0.5f},
+          {K::PathLength, Around::Agent, 0.0f, 0.3f}}},
+        // search: a 12 m grid round where the threat was last known; about 3 m from that
+        // spot, a short walk.
+        {"search",
+         Around::Threat,
+         AIPositionQuery::Shape::Grid,
+         12.0f,
+         {{K::DistanceTo, Around::Threat, 3.0f, 1.0f}, {K::PathLength, Around::Agent, 0.0f, 0.3f}}},
+    };
+    return presets;
+}
+
+AIStatus findPosition(AIActionCall& c) {
+    if (c.aborting) return AIStatus::Failure;
+    const PositionPreset* preset = nullptr;
+    for (const PositionPreset& p : positionPresets())
+        if (c.text(0) == p.name) preset = &p;
+    if (!preset || !c.world.has<Transform>(c.agent)) return AIStatus::Failure;
+    if (!c.ai.queryBudgetLeft()) return AIStatus::Running;
+    const auto threat = threatOf(c);
+    if (!threat) return AIStatus::Failure;
+    const glm::vec3 self = positionOf(c.world, c.agent);
+    AIPositionQuery q;
+    q.agent = c.agent;
+    q.centre = preset->around == Around::Threat ? *threat : self;
+    q.shape = preset->shape;
+    q.radius = preset->extent;
+    q.size = preset->extent;
+    for (const PositionScore& s : preset->scores)
+        q.scorers.push_back({s.kind, s.from == Around::Threat ? *threat : self, s.preferred, s.weight});
+    const auto spot = c.ai.findPosition(q);
+    if (!spot) return AIStatus::Failure;
+    c.storePosition(*spot);
+    return AIStatus::Success;
+}
+
 AIStatus emit(AIActionCall& c) {
     if (c.aborting) return AIStatus::Failure;
     c.ai.emit(c.agent, std::string(c.text(0)));
@@ -314,6 +410,9 @@ void forEachBuiltinLeaf(
     add("patrol", {}, patrol, nullptr);
     add("set", {Kind::Value, Kind::Any}, set, nullptr);
     add("emit", {Kind::Text}, emit, nullptr);
+    add("in_cover", {}, nullptr, inCover);
+    add("find_cover", {Kind::Number}, findCover, nullptr);
+    add("find_position", {Kind::Text}, findPosition, nullptr);
 }
 
 }   // namespace shockwave::ai

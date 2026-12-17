@@ -21,6 +21,7 @@
 #include <Input/Input.h>
 #include <Input/InputBinding.h>
 #include <Navigation/Navigation.h>
+#include <AI/AITactics.h>
 #include <Navigation/NavComponents.h>
 #include <Physics/Physics.h>
 #include <Projects/Project.h>
@@ -269,6 +270,32 @@ int Player::check(const std::vector<std::string>& importProblems) {
                 m_project.relative(shockwave::navMeshPathFor(scene)) +
                 ": out of date, so Play bakes the navigation mesh again; run player --bake-navmesh or Bake in the "
                 "editor");
+        if (!navError.empty()) report(navError);
+        // AI cover (AI3): Play uses a .swcover only with the mesh it was baked for.
+        if (const auto cover = shockwave::loadSceneCover(scene, navError); cover) {
+            const fs::path coverFile = shockwave::coverPathFor(scene), meshFile = shockwave::navMeshPathFor(scene);
+            std::ifstream in(coverFile, std::ios::binary);
+            std::stringstream text;
+            text << in.rdbuf();
+            std::vector<shockwave::AICover> points;
+            uint64_t hash = 0;
+            std::string ignored;
+            std::error_code ec1, ec2;
+            const bool sameMesh =
+                shockwave::parseCover(text.str(), points, hash, ignored) &&
+                hash == shockwave::navInputHash(world, &engine().assets(), shockwave::findNavMeshSettings(world));
+            if (!sameMesh)
+                std::printf(
+                    "warning %s: baked for another navigation mesh, so Play doesn't use it; run player --bake-cover "
+                    "or Bake cover in the editor\n",
+                    m_project.relative(coverFile).c_str());
+            else if (
+                fs::exists(meshFile, ec1) && fs::last_write_time(coverFile, ec1) < fs::last_write_time(meshFile, ec2) &&
+                !ec1 && !ec2)
+                std::printf(
+                    "warning %s: older than the navigation mesh; run player --bake-cover\n",
+                    m_project.relative(coverFile).c_str());
+        }
         if (!navError.empty()) report(navError);
         settle(ProblemKind::Navigation);
 

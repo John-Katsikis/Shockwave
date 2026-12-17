@@ -45,9 +45,11 @@ struct Project {
     // their materials load. false builds them at first draw, as before S10.
     bool pipelineWarmup = true;
     // AI (docs/AI.md): ai_enabled turns the AI module off for the whole game;
-    // ai_rays_per_tick caps sight rays in a fixed tick, 0..4096.
+    // ai_rays_per_tick caps sight rays in a fixed tick, 0..4096; ai_queries_per_tick caps
+    // cover and position searches (AI3), 0..256.
     bool aiEnabled = true;
     int aiRaysPerTick = 64;
+    int aiQueriesPerTick = 4;
     // Presentation physics (PX1, cosmetic_bodies, docs/Physics.md): the most debris and
     // ragdoll bodies at once, 0..4096. 0 turns cosmetic physics off.
     int cosmeticBodies = 256;
