@@ -116,9 +116,11 @@ void Editor::renderNavigation(shockwave::Renderer& renderer) {
     const shockwave::NavigationWorld* navigation = session() ? session()->navigation() : nullptr;
     if (navigation && playing()) {
         m_navOverlay.drawMesh(renderer, navigation->sharedNavMesh(), style);
+        m_navOverlay.drawLinks(renderer, engine().assets(), navigation->sharedNavMesh(), style);
         m_navOverlay.drawPaths(renderer, engine().assets(), *navigation, m_world, style);
     } else {
         m_navOverlay.drawMesh(renderer, m_navMesh, style);
+        m_navOverlay.drawLinks(renderer, engine().assets(), m_navMesh, style);
     }
 }
 

@@ -47,8 +47,37 @@ void registerNavigationComponents() {
             field("enabled", &NavAgent::enabled),
         },
         "Navigation");
+    registerComponent<NavLink>(
+        "NavLink",
+        {
+            field("end", &NavLink::end),
+            field("bidirectional", &NavLink::bidirectional),
+            field("cost", &NavLink::cost, 0.05f, 0.0f, 1000.0f),
+            field("kind", &NavLink::kind, 1.0f, 0.0f, 1000.0f),
+            field("enabled", &NavLink::enabled),
+        },
+        "Navigation");
     registerComponent<NavModifier>(
         "NavModifier", {enumField("mode", &NavModifier::mode, {"Walkable", "Not walkable", "Ignore"})}, "Navigation");
+}
+
+std::vector<std::string> navLinkProblems(const World& world) {
+    std::vector<std::string> out;
+    world.forEachEntity([&](Entity e) {
+        const NavLink* link = world.get<NavLink>(e);
+        if (!link) return;
+        const Name* name = world.get<Name>(e);
+        const std::string who = "entity '" + (name ? name->value : std::to_string(e.index)) + "': ";
+        if (!world.has<Transform>(e)) out.push_back(who + "NavLink needs a Transform: it is where the link starts");
+        if (!link->end.valid() || !world.alive(link->end))
+            out.push_back(who + "NavLink has no end: set end to the entity where the link lands");
+        else if (link->end == e)
+            out.push_back(who + "NavLink ends where it starts: set end to another entity");
+        else if (!world.has<Transform>(link->end))
+            out.push_back(who + "NavLink's end has no Transform, so there is nowhere to land");
+        if (!(link->cost > 0.0f)) out.push_back(who + "NavLink cost must be positive");
+    });
+    return out;
 }
 
 }   // namespace shockwave

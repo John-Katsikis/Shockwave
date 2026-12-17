@@ -5873,6 +5873,149 @@ Sets the entity's NavAgent target.
 - In `target` Entity, default self
 - In `target` Entity, required
 
+### Component.NavLink.Add
+
+Gives the entity a NavLink with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.NavLink.Get
+
+Every field of the entity's NavLink; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `end` Entity
+- Out `bidirectional` Bool
+- Out `cost` Float
+- Out `kind` Int
+- Out `enabled` Bool
+
+### Component.NavLink.Get.bidirectional
+
+The entity's NavLink bidirectional.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `bidirectional` Bool
+
+### Component.NavLink.Get.cost
+
+The entity's NavLink cost.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `cost` Float
+
+### Component.NavLink.Get.enabled
+
+The entity's NavLink enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.NavLink.Get.end
+
+The entity's NavLink end.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `end` Entity
+
+### Component.NavLink.Get.kind
+
+The entity's NavLink kind.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `kind` Int
+
+### Component.NavLink.Has
+
+The entity has a NavLink.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.NavLink.Remove
+
+Takes the NavLink off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.NavLink.Set
+
+Sets the fields given (connected or written) of the entity's NavLink; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `end` Entity
+- In `bidirectional` Bool
+- In `cost` Float
+- In `kind` Int
+- In `enabled` Bool
+
+### Component.NavLink.Set.bidirectional
+
+Sets the entity's NavLink bidirectional.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `bidirectional` Bool, required
+
+### Component.NavLink.Set.cost
+
+Sets the entity's NavLink cost.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `cost` Float, required
+
+### Component.NavLink.Set.enabled
+
+Sets the entity's NavLink enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.NavLink.Set.end
+
+Sets the entity's NavLink end.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `end` Entity, required
+
+### Component.NavLink.Set.kind
+
+Sets the entity's NavLink kind.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `kind` Int, required
+
 ### Component.NavMeshSettings.Add
 
 Gives the entity a NavMeshSettings with default values, if it has none.

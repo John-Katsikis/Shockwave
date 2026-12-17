@@ -63,31 +63,79 @@ void Editor::drawAISenses(const ImVec2& pos, const ImVec2& size) {
         ImVec2 sa, sb;
         if (worldToScreen(a, pos, size, sa) && worldToScreen(b, pos, size, sb)) draw->AddLine(sa, sb, color, 1.5f);
     };
-    m_world.each<const shockwave::AISenses, const Transform>(
-        [&](Entity e, const shockwave::AISenses& senses, const Transform&) {
-            if (!isSelected(e)) return;
-            const glm::mat4 world = shockwave::worldMatrix(m_world, e);
-            const glm::vec3 eyes = glm::vec3(world[3]) + glm::vec3(0, senses.eyeHeight, 0);
-            const float alpha = senses.enabled ? 1.0f : 0.4f;
-            arc(eyes, senses.hearingRange, 0, glm::two_pi<float>(), aiColor(0.25f * alpha), 1.0f);
-            arc(eyes, senses.nearRange, 0, glm::two_pi<float>(), aiColor(alpha), 1.5f);
-            // The cone: forward is -Z flattened onto the ground plane.
+    // The AI view (View > AI): every agent, coloured by what it knows during Play (grey
+    // unaware, yellow suspicious, red alerted), with a line to a target in sight, a post at
+    // the last known position, and the brain's Running path over its head. Without it, only
+    // the selected agents' senses, in the theme's colour.
+    shockwave::AIWorld* ai = session() ? session()->ai() : nullptr;
+    shockwave::AIWorld::BrainView brain;
+    m_world.each<const shockwave::AISenses, const Transform>([&](Entity e, const shockwave::AISenses& senses,
+                                                                 const Transform&) {
+        const bool everyone = m_showAIView;
+        if (!everyone && !isSelected(e)) return;
+        const glm::mat4 world = shockwave::worldMatrix(m_world, e);
+        const glm::vec3 eyes = glm::vec3(world[3]) + glm::vec3(0, senses.eyeHeight, 0);
+        const float alpha = senses.enabled ? 1.0f : 0.4f;
+        const shockwave::AIMemory* memory = m_world.get<shockwave::AIMemory>(e);
+        auto stateColor = [&](float a) {
+            if (!everyone) return aiColor(a);
+            const shockwave::AIAwareness state = memory ? memory->state : shockwave::AIAwareness::Unaware;
+            const ImVec4 c = state == shockwave::AIAwareness::Alerted      ? ImVec4(1.0f, 0.25f, 0.2f, a)
+                             : state == shockwave::AIAwareness::Suspicious ? ImVec4(1.0f, 0.8f, 0.15f, a)
+                                                                           : ImVec4(0.7f, 0.7f, 0.7f, a);
+            return ImGui::GetColorU32(c);
+        };
+        if (everyone && memory && memory->target.valid()) {
+            if (memory->visible && m_world.has<Transform>(memory->target))
+                line(
+                    eyes, glm::vec3(shockwave::worldMatrix(m_world, memory->target)[3]) + glm::vec3(0, 1.0f, 0),
+                    stateColor(alpha));
+            else
+                line(memory->lastKnown, memory->lastKnown + glm::vec3(0, 0.8f, 0), stateColor(alpha));
+        }
+        if (everyone && ai && ai->brainView(e, brain)) {
+            const std::string& text = brain.problem.empty() ? brain.running : brain.problem;
+            ImVec2 at;
+            if (!text.empty() && worldToScreen(eyes + glm::vec3(0, 0.5f, 0), pos, size, at)) {
+                const ImVec2 extent = ImGui::CalcTextSize(text.c_str());
+                draw->AddText(ImVec2(at.x - extent.x * 0.5f, at.y - extent.y), stateColor(1.0f), text.c_str());
+            }
+        }
+        if (everyone && !isSelected(e)) {
+            // Others: just the cone, so a crowd stays readable.
             glm::vec3 ahead = -glm::vec3(world[2]);
             ahead.y = 0;
             if (glm::dot(ahead, ahead) < 1e-8f) ahead = glm::vec3(0, 0, -1);
             ahead = glm::normalize(ahead);
             const float facing = std::atan2(ahead.z, ahead.x);
             const float half = glm::radians(std::clamp(senses.sightAngle, 0.0f, 360.0f)) * 0.5f;
-            if (half >= glm::pi<float>() - 1e-4f) {
-                arc(eyes, senses.sightRange, 0, glm::two_pi<float>(), aiColor(0.7f * alpha), 1.5f);
-                return;
-            }
-            arc(eyes, senses.sightRange, facing - half, facing + half, aiColor(0.7f * alpha), 1.5f);
-            for (float side : {-half, half}) {
-                const glm::vec3 edge(std::cos(facing + side), 0, std::sin(facing + side));
-                line(eyes, eyes + edge * senses.sightRange, aiColor(0.7f * alpha));
-            }
-        });
+            arc(eyes, senses.sightRange, facing - half, facing + half, stateColor(0.7f * alpha), 1.5f);
+            if (half < glm::pi<float>() - 1e-4f)
+                for (float side : {-half, half})
+                    line(
+                        eyes, eyes + glm::vec3(std::cos(facing + side), 0, std::sin(facing + side)) * senses.sightRange,
+                        stateColor(0.7f * alpha));
+            return;
+        }
+        arc(eyes, senses.hearingRange, 0, glm::two_pi<float>(), aiColor(0.25f * alpha), 1.0f);
+        arc(eyes, senses.nearRange, 0, glm::two_pi<float>(), aiColor(alpha), 1.5f);
+        // The cone: forward is -Z flattened onto the ground plane.
+        glm::vec3 ahead = -glm::vec3(world[2]);
+        ahead.y = 0;
+        if (glm::dot(ahead, ahead) < 1e-8f) ahead = glm::vec3(0, 0, -1);
+        ahead = glm::normalize(ahead);
+        const float facing = std::atan2(ahead.z, ahead.x);
+        const float half = glm::radians(std::clamp(senses.sightAngle, 0.0f, 360.0f)) * 0.5f;
+        if (half >= glm::pi<float>() - 1e-4f) {
+            arc(eyes, senses.sightRange, 0, glm::two_pi<float>(), stateColor(0.7f * alpha), 1.5f);
+            return;
+        }
+        arc(eyes, senses.sightRange, facing - half, facing + half, stateColor(0.7f * alpha), 1.5f);
+        for (float side : {-half, half}) {
+            const glm::vec3 edge(std::cos(facing + side), 0, std::sin(facing + side));
+            line(eyes, eyes + edge * senses.sightRange, stateColor(0.7f * alpha));
+        }
+    });
 }
 
 void Editor::drawAIWindow() {

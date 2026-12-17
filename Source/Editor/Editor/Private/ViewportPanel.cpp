@@ -137,8 +137,8 @@ void Editor::drawViewport() {
             drawCameraIcons(pos, size);
             drawLightIcons(pos, size);
             drawAudioIcons(pos, size);
-            drawAISenses(pos, size);
         }
+        if (m_prefs.showCameraIcons || m_showAIView) drawAISenses(pos, size);
         drawSkeletons(pos, size);
         drawIKTargets(pos, size);
 
@@ -288,6 +288,10 @@ void Editor::drawViewportToolbar() {
         ImGui::SetItemTooltip("The scene's UIDocuments, drawn over it as the game shows them");
         ImGui::MenuItem("Navigation mesh", nullptr, &m_showNavMesh);
         ImGui::SetItemTooltip("Where agents can walk, and during Play the path each one is taking");
+        ImGui::MenuItem("AI", nullptr, &m_showAIView);
+        ImGui::SetItemTooltip(
+            "Every AI agent's sight cone, coloured by what it knows during Play, its target and its brain's "
+            "Running path");
         ImGui::MenuItem("Particle effects", nullptr, &m_showEffects);
         ImGui::SetItemTooltip("Play the scene's ParticleEffects in the viewport");
         ImGui::MenuItem("Preview animations", nullptr, &m_previewAnimation);

@@ -92,6 +92,9 @@ public:
     // The path an agent is walking, from where it is to its goal, into points (cleared
     // first). Main thread, between ticks. False when it isn't walking anywhere.
     bool agentPath(Entity agent, std::vector<glm::vec3>& points) const;
+    // True while the agent is crossing a navigation link (NavLink), with that link's kind,
+    // so the game can play a jump, a climb or a vault.
+    bool onLink(Entity agent, int& kind) const;
 
 private:
     struct Impl;
@@ -106,6 +109,7 @@ public:
     struct Style {
         glm::vec4 mesh{0.0f, 0.55f, 0.75f, 0.45f};
         glm::vec4 path{1.0f, 0.55f, 0.05f, 1.0f};
+        glm::vec4 link{0.75f, 0.35f, 1.0f, 1.0f};
     };
     NavMeshOverlay() = default;
     ~NavMeshOverlay();
@@ -118,6 +122,9 @@ public:
     void drawPaths(
         Renderer& renderer, const Assets& assets, const NavigationWorld& navigation, const World& world,
         const Style& style);
+    // The mesh's navigation links (NavLink), as arcs over their gaps.
+    void
+    drawLinks(Renderer& renderer, const Assets& assets, const std::shared_ptr<const NavMesh>& mesh, const Style& style);
     // Frees the GPU copy. Call before the renderer goes away.
     void release(Renderer& renderer);
 

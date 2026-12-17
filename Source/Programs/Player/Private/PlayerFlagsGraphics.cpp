@@ -320,10 +320,12 @@ void addGraphicsFlags(std::vector<Flag>& flags) {
             s.tool.view = shockwave::DebugView::ScreenReflections;
         else if (view == "navmesh")
             s.tool.showNavMesh = true;
+        else if (view == "ai")
+            s.tool.showAIView = true;
         else
             throw std::runtime_error("--view takes lit, unlit, normals, lighting, cascades, ao, indirect, "
                                      "reflections, decals, motion, reactive, clusters, fog, transmission, "
-                                     "shading, contact_shadows, screen_reflections or navmesh");
+                                     "shading, contact_shadows, screen_reflections, navmesh or ai");
 
         return {};
     });

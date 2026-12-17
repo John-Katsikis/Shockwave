@@ -4,6 +4,8 @@
 #include "GpuPanel.h"
 #include "GraphicsGuide.h"
 
+#include <AI/AIWorld.h>
+#include <GameFramework/PlaySession.h>
 #include <Physics/Physics.h>
 #include <Projects/ReleaseSettings.h>
 #include <UI/Gui.h>
@@ -603,6 +605,20 @@ void Editor::drawStatsWindow() {
     drawAudioStats();
     drawEffectsStats();
     drawAnimationStats();
+    // AI (AI6): the cost of perception and brains during Play (docs/AI.md).
+    if (const shockwave::AIWorld* ai = session() ? session()->ai() : nullptr) {
+        ImGui::SeparatorText("AI");
+        const shockwave::AIWorld::Stats& stats = ai->stats();
+        if (gui::beginPropertyGrid("ai")) {
+            gui::propertyLabel("Agents");
+            ImGui::Text("%d", stats.agents);
+            gui::propertyLabel("Sight rays");
+            ImGui::Text("%d of %d last tick", stats.rays, stats.raysBudget);
+            gui::propertyLabel("Tick (last / average)");
+            ImGui::Text("%.3f / %.3f ms", stats.lastTickMs, stats.averageTickMs);
+            ImGui::EndTable();
+        }
+    }
 
     ImGui::SeparatorText("Plugins");
     ImGui::Text("Renderer: %s, %s", renderer.backendName().c_str(), renderer.backendDescription());

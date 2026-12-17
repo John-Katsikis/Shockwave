@@ -456,6 +456,16 @@ No fields; the component's presence is what matters.
 | `face_movement` | 1 or 0 (true/false also accepted) | `1` |
 | `enabled` | 1 or 0 (true/false also accepted) | `1` |
 
+#### NavLink
+
+| Field | Value | Default |
+|---|---|---|
+| `end` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `bidirectional` | 1 or 0 (true/false also accepted) | `1` |
+| `cost` | number; range 0 to 1000 | `1` |
+| `kind` | whole number; range 0 to 1000 | `0` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
 #### NavModifier
 
 | Field | Value | Default |

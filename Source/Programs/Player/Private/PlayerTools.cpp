@@ -21,6 +21,7 @@
 #include <Input/Input.h>
 #include <Input/InputBinding.h>
 #include <Navigation/Navigation.h>
+#include <Navigation/NavComponents.h>
 #include <Physics/Physics.h>
 #include <Projects/Project.h>
 #include <Projects/ReleaseSettings.h>
@@ -244,6 +245,7 @@ int Player::check(const std::vector<std::string>& importProblems) {
         checkSequences(world, scene.string(), problems);
         settle(ProblemKind::Content);
         checkAI(world, shown, problems);
+        for (const std::string& problem : shockwave::navLinkProblems(world)) problems.push_back(shown + ": " + problem);
         settle(ProblemKind::Gameplay);
         checkCircuits(world, scene.string(), problems, usedCircuits);
         settle(ProblemKind::Circuit);

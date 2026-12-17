@@ -14,7 +14,7 @@ void printHelp() {
         "                                    create an independent C++ starter in an empty folder\n"
         "       [--size WxH] [--view "
         "lit|unlit|normals|lighting|cascades|ao|indirect|reflections|decals|motion|reactive|clusters|"
-        "navmesh] "
+        "navmesh|ai] "
         "[--print-frame]\n"
         "       [--graphics file.swgraphics] [--no-user-graphics] [--render-scale 0.25..2]\n"
         "       [--graphics-info [--json file]] [--graphics-schema file|-]\n"

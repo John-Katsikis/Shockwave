@@ -321,6 +321,28 @@ Success, Failure, or not reached), with the Running path, the tree's values, wha
 agent knows, and the AI's rays and time per tick. "Reload trees" reads every tree again.
 Trees are edited in their `.swbt` file.
 
+## Debug view
+
+The AI view draws every agent at once: its sight cone coloured by what it knows (grey
+unaware, yellow suspicious, red alerted), a line to its target while it can see it, and a
+post at the last place it saw or heard it.
+
+- In the editor: the viewport's **View > AI**. During Play it also shows each brain's Running
+  path ("root > engage > demo_fire") over the agent's head, or why the brain does nothing.
+- From the command line: `player --view ai`, for screenshots and CI. The Running path is
+  editor-only, since the player has no text in the scene.
+
+```sh
+build/bin/player --project Tests/fixtures/ai --scene Tests/fixtures/ai/Scenes/guards.swscene \
+    --view ai --fixed-step --frames 60 --screenshot ai.png
+```
+
+The editor's **Stats** window has an AI section during Play: agents, sight rays cast last
+tick against the budget, and the AI's milliseconds last tick and on average over 120 ticks.
+`--ai-report --json` carries the same numbers. Performance records (`--perf-record`) don't
+include AI time: their format rejects keys it doesn't know, so an older engine couldn't
+read a newer record.
+
 ## Checking a scene
 
 `player --check` reports:

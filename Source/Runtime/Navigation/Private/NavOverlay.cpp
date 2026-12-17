@@ -24,9 +24,55 @@ DrawMaterial overlayMaterial(const glm::vec4& color) {
     return material;
 }
 
+// A unit cube stretched from a to b: x across, y up, z along it.
+void drawSegment(
+    Renderer& renderer, MeshHandle cube, const glm::vec3& a, const glm::vec3& b, float width, const glm::vec4& color,
+    const DrawMaterial& material) {
+    const glm::vec3 d = b - a;
+    const float length = glm::length(d);
+    if (length < 1e-3f) return;
+    const glm::vec3 forward = d / length;
+    const glm::vec3 side =
+        glm::normalize(glm::cross(std::abs(forward.y) > 0.99f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0), forward));
+    const glm::vec3 up = glm::cross(forward, side);
+    glm::mat4 m(1.0f);
+    m[0] = glm::vec4(side * width, 0.0f);
+    m[1] = glm::vec4(up * width, 0.0f);
+    m[2] = glm::vec4(forward * length, 0.0f);
+    m[3] = glm::vec4((a + b) * 0.5f, 1.0f);
+    renderer.drawMesh(cube, m, {}, color, material);
+}
+
 }   // namespace
 
 NavMeshOverlay::~NavMeshOverlay() = default;
+
+void NavMeshOverlay::drawLinks(
+    Renderer& renderer, const Assets& assets, const std::shared_ptr<const NavMesh>& mesh, const Style& style) {
+    const MeshHandle cube = assets.findMesh("cube");
+    if (!cube.valid() || !mesh) return;
+    const DrawMaterial material = overlayMaterial(style.link);
+    // Each link as an arc of eight segments over its gap, with a post at the start (and the
+    // end too when it goes both ways).
+    for (const NavMeshLink& link : mesh->links()) {
+        const float rise = 0.25f + 0.25f * glm::length(link.end - link.start);
+        glm::vec3 previous = link.start;
+        for (int i = 1; i <= 8; ++i) {
+            const float t = static_cast<float>(i) / 8.0f;
+            const glm::vec3 p = glm::mix(link.start, link.end, t) + glm::vec3(0, rise * 4.0f * t * (1.0f - t), 0);
+            drawSegment(renderer, cube, previous, p, 0.05f, style.link, material);
+            previous = p;
+        }
+        auto post = [&](const glm::vec3& at) {
+            renderer.drawMesh(
+                cube,
+                glm::scale(glm::translate(glm::mat4(1.0f), at + glm::vec3(0, 0.2f, 0)), glm::vec3(0.1f, 0.4f, 0.1f)),
+                {}, style.link, material);
+        };
+        post(link.start);
+        if (link.bidirectional) post(link.end);
+    }
+}
 
 void NavMeshOverlay::release(Renderer& renderer) {
     renderer.destroyMesh(m_mesh);

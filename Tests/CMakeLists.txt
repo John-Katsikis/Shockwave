@@ -746,6 +746,15 @@ if(TARGET game_sample)
         -P ${CMAKE_CURRENT_SOURCE_DIR}/SequenceRenderCheck.cmake)
     set_tests_properties(sequence_render PROPERTIES
                          ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
+    # player --view ai (AI6, Tests/AIViewCheck.cmake): the AI debug view draws, and the
+    # same each run.
+    add_test(NAME ai_view_render COMMAND ${CMAKE_COMMAND}
+        -DPLAYER=$<TARGET_FILE:player>
+        -DPROJECT=${CMAKE_SOURCE_DIR}/Tests/fixtures/ai
+        -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/AIViewRender
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/AIViewCheck.cmake)
+    set_tests_properties(ai_view_render PROPERTIES
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
     # Pipeline warm-up and the fallback tier's pictures (S10 part 2).
     set(release_tier_demo "")
     if(TARGET game_shippingdemo)

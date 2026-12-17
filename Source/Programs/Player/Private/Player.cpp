@@ -4,6 +4,7 @@
 
 #include <Platform/SystemInfo.h>
 
+#include <AI/AIOverlay.h>
 #include <Animation/AnimationWorld.h>
 #include <Assets/AssetFolder.h>
 #include <Assets/BuiltinAssets.h>
@@ -524,8 +525,10 @@ void Player::onRender(shockwave::Renderer& renderer, double alpha) {
     if (m_tool.showNavMesh && session() && session()->navigation()) {
         const shockwave::NavMeshOverlay::Style style;
         m_navOverlay.drawMesh(renderer, session()->navigation()->sharedNavMesh(), style);
+        m_navOverlay.drawLinks(renderer, engine().assets(), session()->navigation()->sharedNavMesh(), style);
         m_navOverlay.drawPaths(renderer, engine().assets(), *session()->navigation(), m_world, style);
     }
+    if (m_tool.showAIView && session()) shockwave::drawAIOverlay(renderer, engine().assets(), m_world);
 }
 
 void Player::onShutdown() {

@@ -43,6 +43,22 @@ struct NavGeometry {
     Bounds bounds;   // of every vertex
     uint64_t inputHash = 0;   // navInputHash of the scene it came from
     size_t sources = 0;   // entities that contributed
+    // NavLinks, in world space: each becomes an off-mesh connection in the tile that holds
+    // its start.
+    struct Link {
+        glm::vec3 start{0.0f}, end{0.0f};
+        bool bidirectional = true;
+        float cost = 1.0f;
+        int kind = 0;
+    };
+    std::vector<Link> links;
+};
+
+// The links baked into a mesh, read back from its tiles (start, end, kind).
+struct NavMeshLink {
+    glm::vec3 start{0.0f}, end{0.0f};
+    int kind = 0;
+    bool bidirectional = true;
 };
 
 struct NavMeshStats {
@@ -82,6 +98,9 @@ public:
     std::optional<glm::vec3> raycast(const glm::vec3& start, const glm::vec3& end) const;
     // True when end can be walked to from start (both snapped to the mesh first).
     bool reachable(const glm::vec3& start, const glm::vec3& end) const;
+
+    // Every navigation link baked into the mesh.
+    std::vector<NavMeshLink> links() const;
 
     // The mesh as triangles for drawing: each polygon a slightly varied shade of color,
     // with darker outer edges, lifted a little off the ground. Built on first use.

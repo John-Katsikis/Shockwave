@@ -824,6 +824,7 @@ private:
     shockwave::ReflectionProbesRuntime m_reflections;   // the scene's captured reflection probes (G07)
     std::filesystem::path m_navScene;   // the scene m_navMesh belongs to
     bool m_showNavMesh = false, m_navStale = false, m_navUsed = false;
+    bool m_showAIView = false;   // View > AI (AI6)
     double m_navCheckTimer = 0.0;
     bool m_gameModuleMatches = false;   // the project's game module is loaded, so Play can run it
     bool m_viewThroughCamera = false;   // render from the scene's Camera instead of the editor's

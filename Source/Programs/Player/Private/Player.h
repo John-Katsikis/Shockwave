@@ -105,6 +105,7 @@ struct Tool {
     bool fixedStep = false;   // --fixed-step: every frame advances exactly one tick (reproducible motion)
     shockwave::DebugView view = shockwave::DebugView::Lit;   // --view
     bool showNavMesh = false;   // --view navmesh: the lit scene with the navigation mesh and agents' paths
+    bool showAIView = false;   // --view ai: the lit scene with each AI agent's senses and target (AI6)
     shockwave::GraphicsSettings graphics, graphicsDefaults;
     fs::path graphicsFile;
     // Player preferences (docs/Preferences.md): the profile's file (empty: not read or

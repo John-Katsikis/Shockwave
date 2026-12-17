@@ -8,6 +8,9 @@
 
 #include <glm/glm.hpp>
 
+#include <string>
+#include <vector>
+
 namespace shockwave {
 
 // Scene-wide bake settings. Give one entity one; without it the defaults below apply
@@ -62,6 +65,23 @@ struct NavAgent {
     bool arrived = false;
     bool onNavMesh = false;
 };
+
+// A navigation link (AI6): a way across that isn't walked, such as a jump down, a ladder or
+// a vault. Its Transform is the start; `end` is the entity at the other end. Each becomes
+// a Detour off-mesh connection when the mesh is baked, so paths and agents use it;
+// NavigationWorld::onLink says when an agent is on one (and which `kind`, for the game to
+// play a climb or a vault).
+struct NavLink {
+    Entity end;
+    bool bidirectional = true;   // false: only from the start to the end (a drop)
+    float cost = 1.0f;   // kept for path costs; Detour's default filter walks links at cost 1
+    int kind = 0;   // the game's own number: 0 a jump, 1 a ladder ... whatever it plays
+    bool enabled = true;
+};
+
+// player --check's NavLink rules: a link needs a Transform, an end entity that has one and
+// isn't itself, and a positive cost. Each problem as "entity 'name': message".
+std::vector<std::string> navLinkProblems(const World& world);
 
 // Changes how one entity's geometry takes part in the bake.
 struct NavModifier {
