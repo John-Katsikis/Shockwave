@@ -73,6 +73,19 @@ void Editor::play() {
             shockwave::aiDefaults().enabled = m_project.aiEnabled;   // ai_enabled, ai_rays_per_tick
             shockwave::aiDefaults().raysPerTick = m_project.aiRaysPerTick;
             shockwave::aiDefaults().queriesPerTick = m_project.aiQueriesPerTick;
+            shockwave::aiDefaults().attackTokens = m_project.aiAttackTokens;
+            {
+                // Difficulty (AI4): Config/AI.swai, starting at "normal" when it has one.
+                std::vector<shockwave::Diagnostic> aiProblems;
+                shockwave::AISettings& ai = shockwave::aiDefaults();
+                if (!shockwave::loadAIDifficulties(m_project.root, ai.difficulties, aiProblems)) {
+                    ai.difficulties.clear();
+                    for (const auto& d : aiProblems) warn("Config/AI.swai: " + d.text());
+                }
+                ai.difficulty.clear();
+                for (const shockwave::AIDifficulty& d : ai.difficulties)
+                    if (d.name == "normal") ai.difficulty = d.name;
+            }
             std::string menu = m_playCatalog.entry;
             for (const shockwave::LevelEntry& entry : m_playCatalog.levels)
                 if (entry.kind == shockwave::LevelKind::Menu) {

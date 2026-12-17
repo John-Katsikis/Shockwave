@@ -176,7 +176,8 @@ int main(int argc, char** argv) {
                 "--sequences",
                 "--ai-report",
                 "--ai-tree",
-                "--bake-cover"};
+                "--bake-cover",
+                "--ai-schema"};
             mode(tool.mode != Tool::Mode::Play, toolNames[int(tool.mode)]);
             mode(package.requested, "--package");
             mode(!tool.screenshot.empty(), "--screenshot");
@@ -754,6 +755,17 @@ int main(int argc, char** argv) {
         shockwave::aiDefaults().enabled = project.aiEnabled && !state.noAI;
         shockwave::aiDefaults().raysPerTick = project.aiRaysPerTick;
         shockwave::aiDefaults().queriesPerTick = project.aiQueriesPerTick;
+        shockwave::aiDefaults().attackTokens = project.aiAttackTokens;
+        // Difficulty (AI4): Config/AI.swai, starting at "normal" when it has one. A file
+        // with problems is left out here; --check reports them.
+        {
+            std::vector<shockwave::Diagnostic> aiProblems;
+            shockwave::AISettings& ai = shockwave::aiDefaults();
+            if (!shockwave::loadAIDifficulties(project.root, ai.difficulties, aiProblems)) ai.difficulties.clear();
+            ai.difficulty.clear();
+            for (const shockwave::AIDifficulty& d : ai.difficulties)
+                if (d.name == "normal") ai.difficulty = d.name;
+        }
         if (tool.userPaths) {
             config.pipelineCacheFolder = (tool.userPaths->cache() / "pipeline-cache").string() + "/";
             config.guiSettingsFile = (tool.userPaths->config() / "imgui.ini").string();

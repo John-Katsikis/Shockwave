@@ -10,6 +10,7 @@
 #include <glm/mat4x4.hpp>
 
 #include <algorithm>
+#include <map>
 #include <chrono>
 #include <cmath>
 #include <unordered_map>
@@ -67,6 +68,7 @@ void trackWorld(AIWorld::State* state, bool live);   // AIBrains.cpp
 AIWorld::AIWorld(World& world, NavigationWorld* navigation, AISettings settings) : m(std::make_unique<State>(world)) {
     m->navigation = navigation;
     m->settings = settings;
+    m->applyDifficulty(m->settings.difficulty);
     m->owner = this;
     ai::trackWorld(m.get(), true);
 }
@@ -79,7 +81,11 @@ AIWorld::~AIWorld() {
 void AIWorld::setRaycast(Raycast raycast) { m->raycast = std::move(raycast); }
 std::span<const AIEvent> AIWorld::events() const { return m->events; }
 const AISettings& AIWorld::settings() const { return m->settings; }
-void AIWorld::setSettings(const AISettings& settings) { m->settings = settings; }
+void AIWorld::setSettings(const AISettings& settings) {
+    m->settings = settings;
+    m->pendingDifficulty = settings.difficulty;
+    m->difficultyPending = true;
+}
 const AIWorld::Stats& AIWorld::stats() const { return m->stats; }
 
 int AIWorld::raysUsed(Entity agent) const {
@@ -106,6 +112,9 @@ void AIWorld::afterLoad() {
     m->cursor = 0;
     m->noises.clear();
     m->claims.clear();
+    m->aims.clear();
+    m->tokens.clear();
+    m->squads.clear();
 }
 
 AIState::Agent& AIState::agentFor(Entity e) {
@@ -156,6 +165,11 @@ void AIWorld::fixedTick(double dt, uint64_t tick) {
     m->stats.raysBudget = m->settings.raysPerTick;
     m->stats.queries = 0;
     m->stats.queriesBudget = m->settings.queriesPerTick;
+    if (m->difficultyPending) {
+        m->applyDifficulty(m->pendingDifficulty);
+        m->difficultyPending = false;
+    }
+    m->dt = dt;
     if (!m->settings.enabled) {
         m->noises.clear();
         return;
@@ -174,6 +188,7 @@ void AIWorld::fixedTick(double dt, uint64_t tick) {
     std::vector<AgentView> agents;
     world.each<const AISenses, const Transform>([&](Entity e, const AISenses& s, const Transform&) {
         if (s.enabled) agents.push_back({e, s, {}, {}, {}, nullptr});
+        if (s.enabled) agents.back().senses.noticeTime *= m->current.notice;   // the difficulty (AI4)
     });
     std::sort(
         agents.begin(), agents.end(), [](const AgentView& a, const AgentView& b) { return a.e.index < b.e.index; });
@@ -192,7 +207,7 @@ void AIWorld::fixedTick(double dt, uint64_t tick) {
     // Agents that are gone, or lost their senses, forget; brains keep their random state.
     std::erase_if(m->agents, [&](const auto& entry) {
         const Entity e = entry.second.entity;
-        return !world.alive(e) || (!world.has<AISenses>(e) && !world.has<AIBrain>(e));
+        return !world.alive(e) || (!world.has<AISenses>(e) && !world.has<AIBrain>(e) && !world.has<AIAim>(e));
     });
     for (auto& [index, a] : m->agents)
         if (!world.has<AISenses>(a.entity)) a.memory.clear();
@@ -337,6 +352,31 @@ void AIWorld::fixedTick(double dt, uint64_t tick) {
         if (mem.awareness >= 1.0f - 1e-4f) mem.awareness = 1.0f;
         mem.updated = true;
     }
+    // ---- Squads (AI4): what one member sees, every other member at least suspects ----
+    {
+        std::map<std::string, std::vector<size_t>> squads;
+        for (size_t i = 0; i < agents.size(); ++i)
+            if (const AISquad* sq = world.get<AISquad>(agents[i].e); sq && !sq->id.empty()) squads[sq->id].push_back(i);
+        for (const auto& [id, members] : squads) {
+            for (size_t seer : members) {
+                for (const AIState::Memory& seen : agents[seer].state->memory) {
+                    if (!seen.updated || !seen.visible || !seen.entity.valid() || seen.awareness < 0.3f) continue;
+                    const Entity target = seen.entity;
+                    const glm::vec3 at = seen.lastKnown;
+                    for (size_t other : members) {
+                        if (other == seer) continue;
+                        bool added = false;
+                        AIState::Memory& mem = agents[other].state->remember(target, added);
+                        if (mem.updated) continue;   // it sees it itself
+                        mem.awareness = std::max(mem.awareness, 0.5f);
+                        mem.lastKnown = at;
+                        mem.sinceSeen = 0;
+                        mem.heardThisTick = true;
+                    }
+                }
+            }
+        }
+    }
     for (AgentView& a : agents) {
         AIState::Agent& st = *a.state;
         const AISenses& s = a.senses;
@@ -402,6 +442,7 @@ void AIWorld::fixedTick(double dt, uint64_t tick) {
 
     // ---- Cover claims (AI3), then brains: behaviour trees and registered brains ----
     m->tickCover(dt);
+    m->tickCombat(dt);
     m->tickBrains(*this, dt);
 
     m->stats.raysTotal += uint64_t(m->stats.rays);

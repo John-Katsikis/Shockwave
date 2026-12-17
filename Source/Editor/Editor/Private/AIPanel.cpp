@@ -178,6 +178,19 @@ void Editor::drawAIWindow() {
         ImGui::SameLine();
         if (ImGui::SmallButton("Reload trees")) ai->reloadTrees();
         ImGui::SetItemTooltip("Read every behaviour tree again; agents restart from the root");
+        // Difficulty (AI4): the project's Config/AI.swai levels, from the next tick.
+        if (!ai->settings().difficulties.empty()) {
+            const std::string current = ai->difficulty();
+            ImGui::SetNextItemWidth(160.0f * ImGui::GetStyle().FontScaleDpi);
+            if (ImGui::BeginCombo("Difficulty", current.empty() ? "(none)" : current.c_str())) {
+                if (ImGui::Selectable("(none)", current.empty())) ai->setDifficulty("");
+                for (const shockwave::AIDifficulty& d : ai->settings().difficulties)
+                    if (ImGui::Selectable(d.name.c_str(), d.name == current)) ai->setDifficulty(d.name);
+                ImGui::EndCombo();
+            }
+            ImGui::SetItemTooltip(
+                "Config/AI.swai: multiplies reaction, spread and notice times, and sets attack tokens");
+        }
     } else {
         ImGui::TextDisabled("Not playing: trees are shown as written");
     }

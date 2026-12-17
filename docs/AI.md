@@ -190,6 +190,7 @@ This one rule replaces the many abort settings other engines have.
 | `value_set <value>` | The value has been given one (a default, `set` or `store`). |
 | `chance <0..1>` | A deterministic random draw (the agent's own random state) is under it. |
 | `in_cover` | The agent stands within 0.6 m of the cover point it holds (`find_cover`). |
+| `role assault\|flank\|cover` | The agent's squad gave it that role. See [Combat](#combat). |
 
 | Action | What it does |
 |---|---|
@@ -202,6 +203,7 @@ This one rule replaces the many abort settings other engines have.
 | `set <value> <argument>` | Stores the argument (a number, `true`/`false`, a position, `target` or `self` for an entity value); Success. |
 | `emit <name>` | Adds an AI event of kind `Custom` with that name, for game code; Success. |
 | `find_cover <radius> store <vec3 value>` | Finds cover from the target (or where it was last known) within the radius, holds it and stores it; Success, or Failure when there's none. Running while this tick's searches are spent. See [Cover and positions](#cover-and-positions). |
+| `fire burst <shots>` | Takes an attack token for the visible target, waits out the reaction time, then holds `AIFire.wants_fire` until the game has fired the burst (`burst_left` 0): Success. Failure when the target isn't visible or no token is free. See [Combat](#combat). |
 | `find_position flank\|retreat\|search store <vec3 value>` | Finds a place to flank the target, retreat out of its sight, or search where it was last known; Success with the point stored, or Failure. Running while this tick's searches are spent. |
 
 `move_to`, `patrol` and `stop` need a `NavAgent` on the agent and a navigation mesh in the
@@ -342,6 +344,77 @@ if (game.ai().queryBudgetLeft())
     if (auto spot = game.ai().findCover(guard, threat, 15.0f)) game.navigation().setDestination(guard, *spot);
 ```
 
+## Combat
+
+### Aim
+
+Give an agent an `AIAim` and every tick it turns toward its target's chest (three quarters
+of `AIPerceivable.height`) at up to `turn_speed`, then adds an error inside a spread cone.
+The error is a point drawn evenly from a disc, from the agent's own random state, every
+0.25 s, blended from the last one. The game fires along `AIAim.yaw` and `pitch`: bots
+miss because of the aim, never because of a dice roll on damage.
+
+| Field | Scene key | Default | Meaning |
+|---|---|---|---|
+| Reaction time | `reaction_time` | 0.35 | Seconds of unbroken sight before `fire` shoots. |
+| Turn speed | `turn_speed` | 240 | Degrees per second. |
+| Spread near / far | `spread_near`, `spread_far` | 1, 4 | Degrees of error at 5 m and 40 m, straight in between. |
+| Moving penalty | `moving_penalty` | 1.5 | Multiplies the spread while the target moves faster than 2 m/s. |
+| Settle time | `settle_time` | 1 | Seconds of unbroken sight over which the spread shrinks to 60%. |
+
+`yaw` (around +Y, 0 looking down -Z), `pitch` (up) and `on_target` (the aim has turned to
+within the spread) are written each tick. `game.ai().aimSpread(agent)` is the cone's
+radius in degrees right now.
+
+### Firing and attack tokens
+
+`fire burst <shots>` sets `AIFire { wants_fire, burst_left }`. Read `wants_fire` where you
+read a player's fire button, and take one off `burst_left` for each shot fired; the burst
+ends at 0.
+
+So that six enemies don't all shoot at once, each target has `ai_attack_tokens` tokens
+(default 2). `fire` needs one; it goes back when the burst ends, after a 0.5 s cool-off.
+Tokens go to whoever asks first, and in one tick that's the lowest entity index, since
+agents think in that order. An agent without one falls through to the tree's next branch:
+
+```text
+swbt 1
+value spot vec3
+root selector
+  action fire burst 3                 # a token: shoot
+  sequence "reposition"               # no token: find cover and wait there
+    action find_cover 15 store spot
+    action move_to spot
+```
+
+### Squads
+
+Agents whose `AISquad.id` matches share what they see: when one sees a target it is at
+least suspicious of, every other member is at least suspicious of it too, with the same
+last known position, from the same tick. When a member is alerted, the squad gets roles:
+the nearest member to the target that holds a token is `assault` (the nearest of all when
+none does), the next nearest `flank`, the rest `cover`. Roles are dealt again when a member
+joins or dies, and cleared when no member is alerted any more. Read them with the `role`
+condition or `game.ai().role(agent)`.
+
+### Difficulty
+
+`Config/AI.swai` lists difficulty levels; the game picks one with
+`game.ai().setDifficulty("hard")` (from the next tick), and Play starts at `normal` when the
+file has one. In the editor, Window > AI has a Difficulty list during Play. The format is in
+[AISchema.md](AISchema.md) (`player --ai-schema docs/AISchema.md`):
+
+```text
+swai 1
+difficulty easy   reaction 0.7  spread 1.6 tokens 1 notice 1.4
+difficulty normal reaction 0.35 spread 1.0 tokens 2 notice 1.0
+difficulty hard   reaction 0.2  spread 0.7 tokens 3 notice 0.7
+```
+
+`reaction` is seconds before the first shot and `tokens` a count, both in place of the
+agent's and project's own; `spread` and `notice` multiply `AIAim`'s spreads and
+`AISenses.notice_time`. `player --check` checks the file.
+
 ## Plug in your own AI
 
 The behaviour tree is one brain. Any other is registered by name, by your game module or a
@@ -397,6 +470,7 @@ In the `.swproject` file ([Projects](Projects.md)):
 |---|---|---|
 | `ai_enabled` | `true` | `false` turns the AI off. Agents keep their components but notice nothing. |
 | `ai_rays_per_tick` | `64` | Sight rays the whole world casts per tick, 0 to 4096. |
+| `ai_attack_tokens` | `2` | Agents that may shoot at one target at once, 0 to 64. |
 | `ai_queries_per_tick` | `4` | Cover and position searches the whole world runs per tick, 0 to 256. |
 
 `player --no-ai` turns the AI off for one run.

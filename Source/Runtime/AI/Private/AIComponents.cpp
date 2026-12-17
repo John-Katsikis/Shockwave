@@ -59,6 +59,22 @@ void registerAIComponents() {
             field("enabled", &AIPatrol::enabled),
         },
         "Gameplay");
+    registerComponent<AIAim>(
+        "AIAim",
+        {
+            field("reaction_time", &AIAim::reactionTime, 0.01f, 0.0f, 10.0f),
+            field("turn_speed", &AIAim::turnSpeed, 1.0f, 1.0f, 3600.0f),
+            field("spread_near", &AIAim::spreadNear, 0.05f, 0.0f, 45.0f),
+            field("spread_far", &AIAim::spreadFar, 0.05f, 0.0f, 45.0f),
+            field("moving_penalty", &AIAim::movingPenalty, 0.05f, 1.0f, 10.0f),
+            field("settle_time", &AIAim::settleTime, 0.05f, 0.0f, 30.0f),
+        },
+        "Gameplay");
+    registerComponent<AIFire>(
+        "AIFire",
+        {field("wants_fire", &AIFire::wantsFire), field("burst_left", &AIFire::burstLeft, 1.0f, 0.0f, 1000.0f)},
+        "Gameplay");
+    registerComponent<AISquad>("AISquad", {field("id", &AISquad::id)}, "Gameplay");
     registerComponent<CoverPoint>(
         "CoverPoint",
         {

@@ -274,6 +274,30 @@ No fields; the component's presence is what matters.
 | `wait` | number; range 0 to 600 | `0` |
 | `enabled` | 1 or 0 (true/false also accepted) | `1` |
 
+#### AIAim
+
+| Field | Value | Default |
+|---|---|---|
+| `reaction_time` | number; range 0 to 10 | `0.35` |
+| `turn_speed` | number; range 1 to 3600 | `240` |
+| `spread_near` | number; range 0 to 45 | `1` |
+| `spread_far` | number; range 0 to 45 | `4` |
+| `moving_penalty` | number; range 1 to 10 | `1.5` |
+| `settle_time` | number; range 0 to 30 | `1` |
+
+#### AIFire
+
+| Field | Value | Default |
+|---|---|---|
+| `wants_fire` | 1 or 0 (true/false also accepted) | `0` |
+| `burst_left` | whole number; range 0 to 1000 | `0` |
+
+#### AISquad
+
+| Field | Value | Default |
+|---|---|---|
+| `id` | quoted text | `""` |
+
 #### CoverPoint
 
 | Field | Value | Default |

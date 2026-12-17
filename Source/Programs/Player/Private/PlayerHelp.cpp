@@ -126,6 +126,8 @@ void printHelp() {
         "                                    and print each agent's state, target, awareness and rays\n"
         "player --ai-tree <file.swbt> [--json out]\n"
         "                                    print a behaviour tree as parsed, and its problems\n"
+        "player --ai-schema file.md          write the Config/AI.swai and behaviour tree leaf reference\n"
+        "                                    (- for stdout)\n"
         "player --bake-cover [scene.swscene...] [--scene file]\n"
         "                                    find AI cover along each scene's navigation mesh walls and\n"
         "                                    save it next to the scene (.swcover)\n"

@@ -201,6 +201,13 @@ void Player::checkAITreeFiles(std::vector<std::string>& problems) {
         for (const auto& d : found) problems.push_back(d.text());
         if (found.empty()) std::printf("ok %s\n", (folder + path).c_str());
     }
+    // Difficulty levels (AI4): Config/AI.swai, when there is one.
+    std::vector<shockwave::AIDifficulty> difficulties;
+    std::vector<shockwave::Diagnostic> found;
+    if (!shockwave::loadAIDifficulties(m_project.root, difficulties, found))
+        for (const auto& d : found) problems.push_back(d.text());
+    else if (fs::exists(shockwave::aiDifficultyPath(m_project.root)))
+        std::printf("ok Config/AI.swai (%zu difficulties)\n", difficulties.size());
 }
 
 int Player::bakeCover() {
@@ -240,6 +247,21 @@ int Player::bakeCover() {
         }
     }
     return failures ? 1 : 0;
+}
+
+int Player::aiSchema() {
+    const std::string text = shockwave::aiSchemaText();
+    if (m_tool.schemaOut == "-") {
+        std::fputs(text.c_str(), stdout);
+        return 0;
+    }
+    std::ofstream file(m_tool.schemaOut, std::ios::binary | std::ios::trunc);
+    if (!file || !(file << text)) {
+        std::fprintf(stderr, "Player: can't write %s\n", m_tool.schemaOut.string().c_str());
+        return 1;
+    }
+    std::printf("Wrote %s\n", m_tool.schemaOut.string().c_str());
+    return 0;
 }
 
 }   // namespace player

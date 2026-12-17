@@ -50,6 +50,7 @@ struct Project {
     bool aiEnabled = true;
     int aiRaysPerTick = 64;
     int aiQueriesPerTick = 4;
+    int aiAttackTokens = 2;   // agents that may shoot at one target at once (AI4), 0..64
     // Presentation physics (PX1, cosmetic_bodies, docs/Physics.md): the most debris and
     // ragdoll bodies at once, 0..4096. 0 turns cosmetic physics off.
     int cosmeticBodies = 256;

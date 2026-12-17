@@ -99,6 +99,169 @@ Queue a named command for a target. accepted means queued, not completed.
 
 ## Component
 
+### Component.AIAim.Add
+
+Gives the entity a AIAim with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIAim.Get
+
+Every field of the entity's AIAim; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `reaction_time` Float
+- Out `turn_speed` Float
+- Out `spread_near` Float
+- Out `spread_far` Float
+- Out `moving_penalty` Float
+- Out `settle_time` Float
+
+### Component.AIAim.Get.moving_penalty
+
+The entity's AIAim moving_penalty.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `moving_penalty` Float
+
+### Component.AIAim.Get.reaction_time
+
+The entity's AIAim reaction_time.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `reaction_time` Float
+
+### Component.AIAim.Get.settle_time
+
+The entity's AIAim settle_time.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `settle_time` Float
+
+### Component.AIAim.Get.spread_far
+
+The entity's AIAim spread_far.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `spread_far` Float
+
+### Component.AIAim.Get.spread_near
+
+The entity's AIAim spread_near.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `spread_near` Float
+
+### Component.AIAim.Get.turn_speed
+
+The entity's AIAim turn_speed.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `turn_speed` Float
+
+### Component.AIAim.Has
+
+The entity has a AIAim.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.AIAim.Remove
+
+Takes the AIAim off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIAim.Set
+
+Sets the fields given (connected or written) of the entity's AIAim; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `reaction_time` Float
+- In `turn_speed` Float
+- In `spread_near` Float
+- In `spread_far` Float
+- In `moving_penalty` Float
+- In `settle_time` Float
+
+### Component.AIAim.Set.moving_penalty
+
+Sets the entity's AIAim moving_penalty.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `moving_penalty` Float, required
+
+### Component.AIAim.Set.reaction_time
+
+Sets the entity's AIAim reaction_time.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `reaction_time` Float, required
+
+### Component.AIAim.Set.settle_time
+
+Sets the entity's AIAim settle_time.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `settle_time` Float, required
+
+### Component.AIAim.Set.spread_far
+
+Sets the entity's AIAim spread_far.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `spread_far` Float, required
+
+### Component.AIAim.Set.spread_near
+
+Sets the entity's AIAim spread_near.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `spread_near` Float, required
+
+### Component.AIAim.Set.turn_speed
+
+Sets the entity's AIAim turn_speed.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `turn_speed` Float, required
+
 ### Component.AIBrain.Add
 
 Gives the entity a AIBrain with default values, if it has none.
@@ -221,6 +384,89 @@ Sets the entity's AIBrain values.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `values` String, required
+
+### Component.AIFire.Add
+
+Gives the entity a AIFire with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIFire.Get
+
+Every field of the entity's AIFire; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `wants_fire` Bool
+- Out `burst_left` Int
+
+### Component.AIFire.Get.burst_left
+
+The entity's AIFire burst_left.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `burst_left` Int
+
+### Component.AIFire.Get.wants_fire
+
+The entity's AIFire wants_fire.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `wants_fire` Bool
+
+### Component.AIFire.Has
+
+The entity has a AIFire.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.AIFire.Remove
+
+Takes the AIFire off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIFire.Set
+
+Sets the fields given (connected or written) of the entity's AIFire; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `wants_fire` Bool
+- In `burst_left` Int
+
+### Component.AIFire.Set.burst_left
+
+Sets the entity's AIFire burst_left.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `burst_left` Int, required
+
+### Component.AIFire.Set.wants_fire
+
+Sets the entity's AIFire wants_fire.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `wants_fire` Bool, required
 
 ### Component.AIMemory.Add
 
@@ -813,6 +1059,69 @@ Sets the entity's AISenses team.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `team` Int, required
+
+### Component.AISquad.Add
+
+Gives the entity a AISquad with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AISquad.Get
+
+Every field of the entity's AISquad; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `id` String
+
+### Component.AISquad.Get.id
+
+The entity's AISquad id.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `id` String
+
+### Component.AISquad.Has
+
+The entity has a AISquad.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.AISquad.Remove
+
+Takes the AISquad off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AISquad.Set
+
+Sets the fields given (connected or written) of the entity's AISquad; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `id` String
+
+### Component.AISquad.Set.id
+
+Sets the entity's AISquad id.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `id` String, required
 
 ### Component.AnimationGraph.Add
 

@@ -197,6 +197,13 @@ void addProjectFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--ai-schema"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::AISchema;
+        s.tool.schemaOut = a.next();
+
+        return {};
+    });
+
     add(flags, {"--bake-cover"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
         s.tool.mode = Tool::Mode::BakeCover;
 

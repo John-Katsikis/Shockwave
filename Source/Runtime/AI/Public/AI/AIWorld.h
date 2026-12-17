@@ -18,6 +18,7 @@
 // different "brain" (a learned one, say) can replace any part of it without touching
 // physics or navigation.
 
+#include <AI/AICombat.h>
 #include <AI/AIComponents.h>
 #include <AI/AITactics.h>
 #include <AI/BehaviorTree.h>
@@ -45,6 +46,9 @@ struct AISettings {
     bool enabled = true;   // ai_enabled; player --no-ai turns it off for a run
     int raysPerTick = 64;   // ai_rays_per_tick, 0..4096: sight rays the whole world casts in a tick
     int queriesPerTick = 4;   // ai_queries_per_tick, 0..256: cover and position searches in a tick (AI3)
+    int attackTokens = 2;   // ai_attack_tokens, 0..64: agents that may shoot at one target at once (AI4)
+    std::vector<AIDifficulty> difficulties;   // the project's Config/AI.swai
+    std::string difficulty;   // the one in force ("" none: every multiplier 1)
     uint32_t seed = 0;   // the session's seed for agents' random choices
 };
 // What the next Play session uses. The player and the editor set it from the project.
@@ -148,6 +152,28 @@ public:
     // The cover point the agent holds, if it holds one.
     std::optional<glm::vec3> claimedCover(Entity agent) const;
     void releaseCover(Entity agent);
+
+    // ---- Combat (AI4, AICombat.h) ----
+
+    // Picks a difficulty from AISettings::difficulties, from the next tick. False when
+    // there's none of that name ("" turns difficulty off).
+    bool setDifficulty(std::string_view name);
+    const std::string& difficulty() const;
+    // The multipliers in force (all 1 with no difficulty).
+    const AIDifficulty& difficultyValues() const;
+    // Attack tokens: at most ai_attack_tokens (or the difficulty's tokens) agents hold one
+    // for the same target. Given to whoever asks first; an agent holding one keeps it.
+    bool requestAttackToken(Entity agent, Entity target);
+    // Gives it back after a 0.5 s cool-off.
+    void releaseAttackToken(Entity agent);
+    bool holdsAttackToken(Entity agent) const;
+    int attackTokensTaken(Entity target) const;   // held or cooling off
+    // Seconds the agent's target has been in its sight without a break (AIAim agents).
+    float aimSeenSeconds(Entity agent) const;
+    // The current spread cone of an AIAim agent, in degrees (radius).
+    float aimSpread(Entity agent) const;
+    // The agent's squad role: "assault", "flank", "cover", or "" when it has none.
+    std::string_view role(Entity agent) const;
 
     const AISettings& settings() const;
     void setSettings(const AISettings& settings);   // from the next tick

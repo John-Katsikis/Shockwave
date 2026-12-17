@@ -632,6 +632,15 @@ bool resolveAITree(AITree& tree, std::vector<Diagnostic>& problems) {
             ok = false;
             problem(n, "AITreeArguments", "find_position takes flank, retreat or search, not '" + n.args[0].text + "'");
         }
+        if (ok && leaf.builtin && n.label == "fire" && n.args[0].text != "burst") {
+            ok = false;
+            problem(n, "AITreeArguments", "fire takes 'burst <shots>', not '" + n.args[0].text + "'");
+        }
+        if (ok && leaf.builtin && n.label == "role" && n.args[0].text != "assault" && n.args[0].text != "flank" &&
+            n.args[0].text != "cover") {
+            ok = false;
+            problem(n, "AITreeArguments", "role takes assault, flank or cover, not '" + n.args[0].text + "'");
+        }
         if (!ok) continue;
         n.action = leaf.action;
         n.condition = leaf.condition;

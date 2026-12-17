@@ -73,8 +73,37 @@ struct CoverPoint {
     bool enabled = true;
 };
 
-// Registers AIPerceivable, AISenses, AIMemory, AIBrain, AIPatrol and CoverPoint (category
-// "Gameplay").
+// How an agent aims (AI4, docs/AI.md#combat). Each tick AIWorld turns yaw and pitch toward
+// its target's chest at up to turn_speed, then adds an error inside the spread cone, drawn
+// from the agent's random state every 0.25 s and blended between draws. The game fires
+// along yaw and pitch: bots miss because of this, never because of a dice roll on damage.
+struct AIAim {
+    float reactionTime = 0.35f;   // seconds of sight before the first shot
+    float turnSpeed = 240.0f;   // degrees per second
+    float spreadNear = 1.0f;   // degrees of error at 5 m
+    float spreadFar = 4.0f;   // degrees at 40 m, linear in between
+    float movingPenalty = 1.5f;   // multiplies the spread while the target moves faster than 2 m/s
+    float settleTime = 1.0f;   // seconds of continuous sight over which the spread shrinks to 60%
+    // Written by AIWorld each tick:
+    float yaw = 0, pitch = 0;   // radians: where it aims now (yaw around +Y from -Z, pitch up)
+    bool onTarget = false;   // the aim has turned to within the current spread of the target
+};
+
+// What a behaviour tree's `fire` asks of the game, read where it reads a player's fire
+// button. The game takes one off burstLeft per shot; the burst ends at 0.
+struct AIFire {
+    bool wantsFire = false;
+    int burstLeft = 0;
+};
+
+// Agents with the same id are a squad: they share what one of them sees, and get roles
+// (assault, flank, cover) when the squad is alerted.
+struct AISquad {
+    std::string id;
+};
+
+// Registers AIPerceivable, AISenses, AIMemory, AIBrain, AIPatrol, CoverPoint, AIAim, AIFire
+// and AISquad (category "Gameplay").
 void registerAIComponents();
 
 }   // namespace shockwave

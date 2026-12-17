@@ -382,6 +382,41 @@ AIStatus findPosition(AIActionCall& c) {
     return AIStatus::Success;
 }
 
+// ---- Combat (AI4) ----
+
+bool roleIs(AIActionCall& c) { return c.ai.role(c.agent) == c.text(0); }
+
+// fire burst <n>: asks for an attack token on the visible target, waits out the reaction
+// time, then holds AIFire.wantsFire until the game has fired the burst (burstLeft 0).
+AIStatus fire(AIActionCall& c) {
+    auto stopFiring = [&](AIStatus status) {
+        if (AIFire* f = c.world.get<AIFire>(c.agent)) *f = AIFire{};
+        if (c.state != 0) c.ai.releaseAttackToken(c.agent);
+        return status;
+    };
+    if (c.aborting) return stopFiring(AIStatus::Failure);
+    const AIMemory* m = memoryOf(c);
+    if (!m || !m->visible || !m->target.valid() || !c.world.alive(m->target)) return stopFiring(AIStatus::Failure);
+    if (c.state == 0) {
+        if (!c.ai.requestAttackToken(c.agent, m->target)) return AIStatus::Failure;
+        c.state = 1;
+        AIFire start;
+        start.burstLeft = std::max(1, static_cast<int>(std::lround(c.number(1))));
+        if (AIFire* f = c.world.get<AIFire>(c.agent))
+            *f = start;
+        else
+            c.world.add<AIFire>(c.agent, start);
+    }
+    AIFire* f = c.world.get<AIFire>(c.agent);
+    if (!f) return stopFiring(AIStatus::Failure);
+    if (f->burstLeft <= 0) return stopFiring(AIStatus::Success);
+    const AIAim* aim = c.world.get<AIAim>(c.agent);
+    const float difficulty = c.ai.difficultyValues().reaction;
+    const float reaction = !aim ? 0.0f : difficulty >= 0 ? difficulty : aim->reactionTime;
+    f->wantsFire = c.ai.aimSeenSeconds(c.agent) >= reaction - 1e-5f || !aim;
+    return AIStatus::Running;
+}
+
 AIStatus emit(AIActionCall& c) {
     if (c.aborting) return AIStatus::Failure;
     c.ai.emit(c.agent, std::string(c.text(0)));
@@ -411,6 +446,8 @@ void forEachBuiltinLeaf(
     add("set", {Kind::Value, Kind::Any}, set, nullptr);
     add("emit", {Kind::Text}, emit, nullptr);
     add("in_cover", {}, nullptr, inCover);
+    add("role", {Kind::Text}, nullptr, roleIs);
+    add("fire", {Kind::Text, Kind::Number}, fire, nullptr);
     add("find_cover", {Kind::Number}, findCover, nullptr);
     add("find_position", {Kind::Text}, findPosition, nullptr);
 }

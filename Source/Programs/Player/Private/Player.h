@@ -70,13 +70,14 @@ struct Tool {
         Sequences,   // --sequences [file...] [--json out] (docs/Sequences.md)
         AIReport,   // --ai-report [--scene file] [--frames N] [--json out] (docs/AI.md)
         AITree,   // --ai-tree <file.swbt> [--json out] (docs/AI.md)
-        BakeCover   // --bake-cover [scene.swscene...] (docs/AI.md#cover-and-positions)
+        BakeCover,   // --bake-cover [scene.swscene...] (docs/AI.md#cover-and-positions)
+        AISchema   // --ai-schema file.md (docs/AISchema.md)
     } mode = Mode::Play;
     // Cooking (PlayerCook.cpp): --target, and --release for --cook and --check.
     std::string cookTarget;
     bool release = false;
     std::vector<fs::path> scenes;   // --check, --bake-navmesh: empty means every scene in the project
-    fs::path schemaOut;   // --schema, --node-schema: "-" is standard output
+    fs::path schemaOut;   // --schema, --node-schema, --ai-schema: "-" is standard output
     std::string circuitMessage;
     int circuitTicks = 1, circuitSteps = 0;
     std::string circuitBreakpoint;
@@ -512,6 +513,8 @@ private:
     // --bake-cover: finds AI cover along each scene's navigation mesh walls and saves it
     // next to the scene as .swcover (PlayerAI.cpp).
     int bakeCover();
+    // --ai-schema: the Config/AI.swai and behaviour tree leaf reference (PlayerAI.cpp).
+    int aiSchema();
     std::vector<fs::path> projectScenes() const;
     // --audio-mix: plays the scene with an offline mixer, writes a .wav and prints levels
     // per channel and what each spatial source sounds like (PlayerAudio.cpp).

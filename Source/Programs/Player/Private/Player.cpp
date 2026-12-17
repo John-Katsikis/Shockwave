@@ -116,6 +116,7 @@ void Player::onStart() {
                      : m_tool.mode == Tool::Mode::AIReport          ? aiReport()
                      : m_tool.mode == Tool::Mode::AITree            ? aiTree()
                      : m_tool.mode == Tool::Mode::BakeCover         ? bakeCover()
+                     : m_tool.mode == Tool::Mode::AISchema          ? aiSchema()
                                                                     : schema();
         engine().quit();
         return;

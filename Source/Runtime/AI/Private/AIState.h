@@ -6,6 +6,8 @@
 #include <AI/AIWorld.h>
 #include <AI/BehaviorTree.h>
 
+#include <glm/vec2.hpp>
+
 #include <array>
 #include <filesystem>
 #include <map>
@@ -118,6 +120,38 @@ struct AIWorld::State {
     void tickCover(double dt);
     void resolveBaked();
     bool spendQuery();
+
+    // ---- Combat (AI4, AICombat.cpp) ----
+    AIDifficulty current{"", -1, 1, -1, 1};   // reaction -1: AIAim's; tokens -1: ai_attack_tokens
+    std::string pendingDifficulty;
+    bool difficultyPending = false;
+    void applyDifficulty(const std::string& name);
+    double dt = 1.0 / 60.0;
+    double time = 0;   // seconds of fixed ticks
+    struct Aim {
+        Entity entity, target;
+        float seen = 0;   // seconds of unbroken sight
+        float spread = 0;   // degrees, this tick
+        float baseYaw = 0, basePitch = 0;   // turned toward the target, before the error
+        glm::vec2 from{0.0f}, to{0.0f};   // unit-disc error draws, blended from -> to
+        int window = 0;   // ticks into the current draw
+        glm::vec3 lastTarget{0.0f};
+        bool hasLast = false, started = false;
+    };
+    std::unordered_map<uint32_t, Aim> aims;
+    struct Token {
+        Entity agent, target;
+        double coolUntil = -1;   // -1 while held
+    };
+    std::vector<Token> tokens;   // in the order given
+    struct Squad {
+        std::vector<Entity> members;   // when roles were dealt
+        std::map<uint32_t, std::string> roles;   // by agent index
+        bool dealt = false;
+    };
+    std::map<std::string, Squad> squads;
+    void tickCombat(double dt);
+    int tokensPerTarget() const;
 
     std::vector<AIEvent> events;
     Stats stats;
