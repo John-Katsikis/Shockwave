@@ -197,6 +197,13 @@ void addProjectFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--ai-tree"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::AITree;
+        s.tool.aiTree = a.next();
+
+        return {};
+    });
+
     add(flags, {"--no-ai"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
         s.noAI = true;
 

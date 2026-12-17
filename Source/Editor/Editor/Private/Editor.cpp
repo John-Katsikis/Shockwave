@@ -267,6 +267,7 @@ void Editor::onGui() {
     if (m_showPlayerSettings) drawPlayerSettingsWindow();
     if (m_showCircuits) drawCircuitsWindow();
     if (m_showMaterialGraph) drawMaterialGraphWindow();
+    if (m_showAI) drawAIWindow();
     if (m_sequencer.open)
         drawSequencerWindow();
     else if (m_sequencer.previewing)

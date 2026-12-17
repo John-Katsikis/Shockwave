@@ -3,6 +3,8 @@
 #include "Player.h"
 
 #include <AI/AICheck.h>
+#include <AI/BehaviorTree.h>
+#include <Core/SafePath.h>
 #include <AI/AIWorld.h>
 #include <Engine/Components.h>
 #include <Engine/SceneFile.h>
@@ -17,9 +19,12 @@ namespace player {
 
 void Player::checkAI(shockwave::World& world, const std::string& scene, std::vector<std::string>& problems) {
     std::vector<shockwave::Diagnostic> found;
-    shockwave::validateAI(world, scene, found);
+    shockwave::validateAI(world, scene, found, m_project.assetFolder);
     for (const auto& d : found) {
-        const std::string text = (d.object.empty() ? "" : "entity '" + d.object + "': ") + d.message;
+        const std::string at = d.file != scene && !d.file.empty()
+                                   ? d.file + (d.line ? ":" + std::to_string(d.line) : std::string()) + ": "
+                                   : "";
+        const std::string text = (d.object.empty() ? "" : "entity '" + d.object + "': ") + at + d.message;
         if (d.error())
             problems.push_back(scene + ": " + text);
         else
@@ -71,8 +76,9 @@ int Player::aiReport() {
         return n ? n->value : "#" + std::to_string(e.index);
     };
     std::vector<shockwave::Entity> agents;
-    m_world.each<const shockwave::AISenses>(
-        [&](shockwave::Entity e, const shockwave::AISenses&) { agents.push_back(e); });
+    m_world.forEachEntity([&](shockwave::Entity e) {
+        if (m_world.has<shockwave::AISenses>(e) || m_world.has<shockwave::AIBrain>(e)) agents.push_back(e);
+    });
     std::sort(agents.begin(), agents.end(), [](auto a, auto b) { return a.index < b.index; });
     const auto& stats = ai.stats();
     // Times vary from run to run, so they're only in the JSON; the text stays comparable.
@@ -95,7 +101,24 @@ int Player::aiReport() {
         json << (i ? ",\n    " : "\n    ") << "{\"name\": " << shockwave::diagnosticJsonString(name(e))
              << ", \"state\": \"" << state << "\", \"target\": " << shockwave::diagnosticJsonString(target)
              << ", \"awareness\": " << awareness << ", \"visible\": " << (m && m->visible ? "true" : "false")
-             << ", \"rays\": " << ai.raysUsed(e) << "}";
+             << ", \"rays\": " << ai.raysUsed(e);
+        // Its brain: the Running path of its tree, or what a registered brain says it's doing.
+        if (shockwave::AIWorld::BrainView brain; ai.brainView(e, brain)) {
+            std::string doing = "running " + brain.running;
+            if (brain.running.empty() && brain.tree && !brain.status.empty())
+                doing = brain.status[0] == uint8_t(shockwave::AIStatus::Success)   ? "root succeeded last tick"
+                        : brain.status[0] == uint8_t(shockwave::AIStatus::Failure) ? "root failed last tick"
+                                                                                   : "not run yet";
+            else if (brain.running.empty())
+                doing = "nothing running";
+            std::printf(
+                "  brain %s: %s%s\n", brain.brain.c_str(), doing.c_str(),
+                brain.problem.empty() ? "" : (" (" + brain.problem + ")").c_str());
+            json << ", \"brain\": " << shockwave::diagnosticJsonString(brain.brain)
+                 << ", \"running\": " << shockwave::diagnosticJsonString(brain.running)
+                 << ", \"brain_problem\": " << shockwave::diagnosticJsonString(brain.problem);
+        }
+        json << "}";
     }
     json << (agents.empty() ? "]" : "\n  ]") << ",\n  \"rays_last_tick\": " << stats.rays
          << ",\n  \"rays_budget\": " << stats.raysBudget << ",\n  \"rays_peak\": " << peakRays
@@ -113,6 +136,67 @@ int Player::aiReport() {
             std::ofstream(m_tool.benchmarkJson) << json.str();
     }
     return problems.empty() ? 0 : 1;
+}
+
+}   // namespace player
+
+namespace player {
+
+// --ai-tree <file.swbt> [--json out]: the tree as parsed, its values and its problems.
+int Player::aiTree() {
+    const fs::path content = m_project.assetFolder;
+    std::string path = m_tool.aiTree;
+    fs::path file = content / path;
+    std::string why;
+    if (!shockwave::checkRelativePath(path, why)) {
+        // A path outside Content, as given.
+        file = path;
+        path = fs::path(path).filename().generic_string();
+    }
+    shockwave::AITree tree;
+    std::vector<shockwave::Diagnostic> problems;
+    shockwave::loadAITree(file, path, tree, problems);
+    std::printf(
+        "tree %s: %zu node%s, %zu value%s\n", path.c_str(), tree.nodes.size(), tree.nodes.size() == 1 ? "" : "s",
+        tree.values.size(), tree.values.size() == 1 ? "" : "s");
+    std::fputs(shockwave::describeAITree(tree).c_str(), stdout);
+    for (const auto& d : problems) std::printf("%s %s\n", d.error() ? "problem" : "warning", d.text().c_str());
+    if (problems.empty()) std::printf("ok %s\n", path.c_str());
+    if (!m_tool.benchmarkJson.empty()) {
+        std::ostringstream json;
+        json << "{\n  \"tree\": " << shockwave::diagnosticJsonString(path) << ",\n  \"values\": [";
+        for (size_t i = 0; i < tree.values.size(); ++i)
+            json << (i ? ", " : "") << "{\"name\": " << shockwave::diagnosticJsonString(tree.values[i].name)
+                 << ", \"type\": \"" << shockwave::aiValueTypeName(tree.values[i].initial.type) << "\"}";
+        json << "],\n  \"nodes\": [";
+        for (size_t i = 0; i < tree.nodes.size(); ++i) {
+            const auto& n = tree.nodes[i];
+            json << (i ? ",\n    " : "\n    ") << "{\"line\": " << n.line << ", \"depth\": " << n.depth
+                 << ", \"kind\": \"" << shockwave::aiNodeKindName(n.kind)
+                 << "\", \"text\": " << shockwave::diagnosticJsonString(shockwave::describeAINode(tree, n)) << "}";
+        }
+        json << (tree.nodes.empty() ? "]" : "\n  ]") << ",\n  \"problems\": [";
+        for (size_t i = 0; i < problems.size(); ++i) json << (i ? ", " : "") << shockwave::diagnosticJson(problems[i]);
+        json << "]\n}\n";
+        if (m_tool.benchmarkJson == "-")
+            std::fputs(json.str().c_str(), stdout);
+        else
+            std::ofstream(m_tool.benchmarkJson) << json.str();
+    }
+    return shockwave::hasErrors(problems) ? 1 : 0;
+}
+
+// Every .swbt in Content by itself (--check).
+void Player::checkAITreeFiles(std::vector<std::string>& problems) {
+    const fs::path content = m_project.assetFolder;
+    const std::string folder = m_project.relative(content) + "/";
+    for (const std::string& path : shockwave::aiTreeFiles(content)) {
+        shockwave::AITree tree;
+        std::vector<shockwave::Diagnostic> found;
+        shockwave::loadAITree(content / path, folder + path, tree, found);
+        for (const auto& d : found) problems.push_back(d.text());
+        if (found.empty()) std::printf("ok %s\n", (folder + path).c_str());
+    }
 }
 
 }   // namespace player

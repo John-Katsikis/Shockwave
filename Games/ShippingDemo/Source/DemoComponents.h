@@ -96,8 +96,10 @@ struct InteractionTarget {
     bool used = false;   // saved
 };
 
-// A simple enemy: it walks straight at the player while its AISenses see them (AIMemory,
-// docs/AI.md) until `stopDistance`, and fires on a fixed interval. No navigation mesh.
+// A simple enemy: it walks straight at the player while its AISenses see them until
+// `stopDistance`, and fires on a fixed interval. It thinks in the engine's AI: its AIBrain
+// runs Content/AI/guard.swbt, whose demo_ actions (DemoRules.cpp) set `move` and `fire`
+// (docs/AI.md). No navigation mesh.
 struct DemoEnemy {
     float speed = 2.2f;
     float sight = 20;
@@ -107,7 +109,7 @@ struct DemoEnemy {
     float eyeHeight = 1.5f;
     int cooldownTicks = 0;
     bool alerted = false;   // has seen the player
-    // Runtime, from the "Demo enemies" system for this tick:
+    // Runtime, from guard.swbt's actions this tick:
     glm::vec3 move{0};
     bool fire = false;
 };

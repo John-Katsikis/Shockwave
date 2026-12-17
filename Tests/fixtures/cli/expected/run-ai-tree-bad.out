@@ -1,0 +1,11 @@
+tree bad.swbt: 6 nodes, 0 values
+root selector
+  invert
+    action wait 1
+    action stop
+  action fly_away
+  action set ammo 3
+problem bad.swbt:6: indentation is two spaces per level
+problem bad.swbt:7: invert needs exactly one child, indented under it (it has 2)
+problem bad.swbt:10: unknown action 'fly_away'
+problem bad.swbt:11: set: no value named 'ammo' (declare it: value ammo <type>)

@@ -1,8 +1,8 @@
 # AI
 
 Shockwave's AI lets characters notice the player and other enemies, remember them, and
-(in later parts) decide what to do about it. It lives in the `AI` module and runs as a
-subsystem of each Play session, `game.ai()`.
+decide what to do about it with behaviour trees, or with a brain of your own. It lives in
+the `AI` module and runs as a subsystem of each Play session, `game.ai()`.
 
 The AI decides and never moves or shoots by itself: it writes components that game code,
 behaviour trees and Circuits read. Every part of it can be switched off, and any part can
@@ -104,7 +104,7 @@ handled at the start of the next tick, in the order reported.
 | `LostSight` | Its target went out of sight. |
 | `Forgot` | It forgot something. |
 | `HeardNoise` | A reported noise reached it. |
-| `Custom` | A behaviour tree's `emit` (from AI2). |
+| `Custom` | A behaviour tree's `emit`; `name` says which. |
 
 ```cpp
 for (const AIEvent& e : game.ai().events())
@@ -112,6 +112,191 @@ for (const AIEvent& e : game.ai().events())
 ```
 
 `game.ai().sees(agent, other)` says whether the agent's last ray to `other` got through.
+
+
+## Behaviour trees
+
+An agent with an `AIBrain` runs a behaviour tree every fixed tick, after perception. A tree
+is a text file in Content, `AI/<name>.swbt`:
+
+```
+swbt 1
+
+value cover vec3            # per-agent variables the tree can read and write
+value shots int 0
+
+root selector
+  sequence "fight"
+    condition alerted
+    selector
+      sequence "shoot"
+        condition target_visible
+        action face_target
+        cooldown 1.2
+          action wait 0.2
+  sequence "search"
+    condition suspicious
+    action move_to last_known
+    action look_around 3
+  action patrol
+```
+
+The first line is `swbt 1`. `value` lines come next, then one `root` line. Every other
+line is a node, indented two spaces per level under its parent. `#` starts a comment.
+
+| Line | Meaning |
+|---|---|
+| `selector ["label"]` | Runs its children in order until one returns Success or Running. Fails if all fail. |
+| `sequence ["label"]` | Runs its children in order until one returns Failure or Running. Succeeds if all succeed. |
+| `parallel ["label"]` | Runs every child each tick. Succeeds when all have succeeded (a child that succeeded isn't run again); fails as soon as one fails. |
+| `invert` | One child; swaps Success and Failure. |
+| `cooldown <seconds>` | One child; after it finishes, returns Failure without running it until the time has passed. |
+| `repeat [<count>]` | One child; runs it again each time it succeeds, for ever or `count` times. |
+| `timeout <seconds>` | One child; returns Failure if the child is still Running after the time. |
+| `condition [not] <name> [args...]` | Returns Success or Failure at once. |
+| `action <name> [args...] [store <value>]` | Returns Success, Failure or Running. `store` names a value the action writes its result to. |
+| `value <name> int\|float\|bool\|vec3\|entity [default]` | A per-agent variable, before `root`. Without a default it starts unset. |
+
+An argument is a number, a quoted string, a bare word, the name of a value, or one of
+`target` (where the agent's target is now), `last_known` (where it was last seen or heard)
+and `self`. Times count fixed ticks, never the wall clock. A tree has at most 512 nodes,
+32 levels and 32 values.
+
+### Which branch runs: the one rule
+
+Every tick the tree runs from the root:
+
+- **A selector checks its earlier children again every tick.** When a higher branch
+  becomes possible, the Running lower branch is cut off: each Running action in it gets one
+  abort call (so `move_to` stops walking). In the example, an agent patrolling that becomes
+  alerted leaves `patrol` at once for `fight`.
+- **A sequence resumes at its Running child** and does not run the children before it
+  again. A condition at the top of a sequence is checked when the sequence starts, not
+  while its later children are Running. To keep checking, put the condition in a selector
+  above (as `fight` is checked against `search` and `patrol`), or wrap the Running part in a
+  `timeout`.
+
+This one rule replaces the many abort settings other engines have.
+
+### Built-in conditions and actions
+
+| Condition | True when |
+|---|---|
+| `alerted`, `suspicious`, `unaware` | The agent's `AIMemory.state` is that. |
+| `has_target` | It knows of a target that still exists. |
+| `target_visible` | Its target is in sight this tick. |
+| `target_within <metres>` | Its target is that close. |
+| `arrived` | Its `NavAgent` has arrived. |
+| `value_set <value>` | The value has been given one (a default, `set` or `store`). |
+| `chance <0..1>` | A deterministic random draw (the agent's own random state) is under it. |
+
+| Action | What it does |
+|---|---|
+| `move_to <vec3 or entity value, last_known, target or self>` | Sets the `NavAgent` goal; Running until it arrives, then Success. Failure at once when the point is off the navigation mesh or no path reaches it, or later if the agent leaves the mesh. Following a moving target, it sets the goal again when the target has moved half a metre. Cut off, it stops the agent. |
+| `stop` | Clears the `NavAgent` goal; Success. |
+| `wait <seconds>` | Running until the time has passed. |
+| `face_target`, `face <position>` | Turns the agent toward it at up to 360 degrees a second; Success within 3 degrees. |
+| `look_around <seconds>` | Turns 60 degrees left, then right, then back; Success after the time. |
+| `patrol` | Walks between the entities named in the agent's `AIPatrol.points`, in order, waiting `AIPatrol.wait` seconds at each; always Running. |
+| `set <value> <argument>` | Stores the argument (a number, `true`/`false`, a position, `target` or `self` for an entity value); Success. |
+| `emit <name>` | Adds an AI event of kind `Custom` with that name, for game code; Success. |
+
+`move_to`, `patrol` and `stop` need a `NavAgent` on the agent and a navigation mesh in the
+scene ([Navigation](Navigation.md)).
+
+### Components
+
+| Component | Field | Meaning |
+|---|---|---|
+| `AIBrain` | `tree` | The `.swbt` in Content. |
+| | `brain` | Empty for the tree, or the name of a registered brain (see [Plug in your own AI](#plug-in-your-own-ai)). |
+| | `enabled` | Off: the agent's brain does nothing. |
+| | `values` | The tree's values, written by the AI so saves keep them. You don't edit it. |
+| `AIPatrol` | `points` | Entity names separated by commas: `"Post A, Post B"`. |
+| | `wait` | Seconds to stand at each point. |
+
+### Your game's own conditions and actions
+
+Register them in your game module. Each gets an `AIActionCall` with the world, the agent,
+`ai`, `dt`, its arguments (`number(i)`, `text(i)`, `position(i)`, `value(i)`), a `state`
+word it keeps while Running (0 when it starts) and `aborting`, true for the one call made
+when it is cut off:
+
+```cpp
+#include <AI/AIBrain.h>
+
+AIStatus fireBurst(AIActionCall& c) {
+    if (c.aborting) return AIStatus::Failure;   // tidy up here
+    if (c.state++ >= c.number(0)) return AIStatus::Success;
+    shoot(c.world, c.agent);
+    return AIStatus::Running;
+}
+bool lowHealth(AIActionCall& c) { return c.world.get<Health>(c.agent)->current < 30; }
+
+SW_AI_ACTION("fire_burst", fireBurst, AIArgumentKind::Number);
+SW_AI_CONDITION("low_health", lowHealth);
+```
+
+Argument kinds are `Number`, `Text`, `Position`, `Value` (a value the leaf writes) and
+`Any`. The macros register while the module is loaded and unregister when it unloads, so
+hot reload swaps them; trees look their leaves up again. Without the macros, use
+`registerAIAction`, `registerAICondition` and the token they return.
+
+Reactor Run's sentries are an example: `Games/ShippingDemo/Content/AI/guard.swbt` runs the
+game's `demo_ready`, `demo_advance` and `demo_fire` (`Source/DemoRules.cpp`).
+
+### Reloading and saves
+
+Trees are read again when their file changes (checked every half second of play); agents
+using one restart from its root. Values are saved in `AIBrain.values`. Running state is
+not: after a load, every agent restarts its tree from the root with its saved values.
+
+## Plug in your own AI
+
+The behaviour tree is one brain. Any other is registered by name, by your game module or a
+library of your own (a state machine, utility AI, a policy trained by reinforcement
+learning), and an agent picks it with `AIBrain.brain`:
+
+```cpp
+#include <AI/AIBrain.h>
+
+class Policy final : public AICustomBrain {
+public:
+    void tick(AIBrainContext& c) override {
+        const AIMemory* seen = c.world.get<AIMemory>(c.agent);   // perception, if you want it
+        glm::vec3 goal = decide(seen);
+        c.ai.navigation()->setDestination(c.agent, goal);   // or write any component
+    }
+    void stop(AIBrainContext& c) override { c.ai.navigation()->stop(c.agent); }
+    std::string describe() const override { return "chasing"; }   // shown in Window > AI
+};
+
+SW_AI_BRAIN("my_policy", [](World&, Entity) -> std::unique_ptr<AICustomBrain> {
+    return std::make_unique<Policy>();
+});
+```
+
+```
+entity "Grunt"
+  AIBrain
+    brain my_policy
+```
+
+- A brain gets the same inputs as a tree (`AIMemory` from perception, `game.ai()`'s
+  `sees`, `events` and `random`) and gives the same outputs (navigation goals, components
+  your game reads).
+- One instance per agent, made the first tick the agent uses it. `stop` is called when the
+  agent stops using it: the brain changes, `AIBrain.enabled` goes off, the agent goes, or
+  a save loads.
+- It runs on the fixed tick, in ascending entity order, only where the game has authority,
+  so keep it deterministic (use `game.ai().random(agent)` for chance).
+- Registering the same name again (a hot reload) replaces every instance at once, and
+  unregistering stops them, so the old module's code is never called after it goes.
+- Perception is optional: an agent without `AISenses` gets no `AIMemory` from the AI, and
+  your brain can add and write its own.
+
+`player --check` warns (`AIBrainUnknown`) about a brain nothing has registered, since a
+library may register it at run time.
 
 ## Settings
 
@@ -130,6 +315,12 @@ Select an agent and the viewport shows its senses: the sight cone at eye height,
 range as a bright ring and the hearing range as a faint one. They show with the camera
 and light icons (the viewport menu's "Camera and light icons").
 
+**Window > AI** shows the selected agent's brain. Outside Play it lists its tree as written,
+with any problems. During Play each node is coloured by its status last tick (Running,
+Success, Failure, or not reached), with the Running path, the tree's values, what the
+agent knows, and the AI's rays and time per tick. "Reload trees" reads every tree again.
+Trees are edited in their `.swbt` file.
+
 ## Checking a scene
 
 `player --check` reports:
@@ -140,6 +331,21 @@ and light icons (the viewport menu's "Camera and light icons").
 | `AISightAngle` | error | `sight_angle` outside 1 to 360. |
 | `AISenseRange` | error | `sight_range` or `forget_time` not positive. |
 | `AINothingToNotice` | warning | Agents, but no `AIPerceivable` on another team in the scene. Fine when game code adds one, such as a spawned player. |
+| `AIBrainNoTree` | error | An `AIBrain` with neither a tree nor a brain. |
+| `AIBrainNeedsNavAgent` | error | Its tree uses `move_to`, `patrol` or `stop`, but the agent has no `NavAgent`. |
+| `AIBrainUnknown` | warning | `AIBrain.brain` names a brain nothing has registered. |
+| `AIPatrolPoint` | error | An `AIPatrol` point no entity is named, or no points. |
+| `AITreeMissing` | error | The tree file can't be read. |
+| `AITreeHeader`, `AITreeNoRoot`, `AITreeIndent`, `AITreeSyntax`, `AITreeUnknownKind` | error | The file isn't a tree as written above, with the line. |
+| `AITreeChildren` | error | A decorator without exactly one child, a composite without children, or a leaf with them. |
+| `AITreeUnknownAction`, `AITreeUnknownCondition`, `AITreeArguments`, `AITreeUnknownValue` | error | A leaf nothing has registered, the wrong number or kind of arguments, or a value that isn't declared. |
+| `AITreeDuplicateValue`, `AITreeLimit` | error | A value declared twice, or more than 512 nodes, 32 levels or 32 values. |
+
+Every `.swbt` in Content is checked by itself too (`ok Content/AI/guard.swbt`).
+
+`player --ai-tree <file.swbt> [--json out]` prints a tree as parsed, and its problems with
+their lines; it exits with 1 when there are any. The file is a Content path, or a path to
+a file elsewhere.
 
 ## The AI report
 
@@ -151,13 +357,21 @@ player --ai-report --project Tests/fixtures/ai --frames 120 --renderer null
 ```
 
 ```
-ai report: Scenes/guards.swscene, 120 ticks, AI on, 3 agents, rays 2/64 last tick (peak 2), 240 in all
+ai report: Scenes/guards.swscene, 120 ticks, AI on, 4 agents, rays 2/64 last tick (peak 2), 225 in all
 agent 'Guard A': alerted, target Intruder, awareness 1.00, in sight, rays 1 last tick
+  brain tree: root succeeded last tick
 agent 'Guard B': unaware, target none, awareness 0.00, rays 1 last tick
 agent 'Guard C': unaware, target none, awareness 0.00, rays 0 last tick
+agent 'Walker': unaware, target none, awareness 0.00, rays 0 last tick
+  brain tree: running root
 events noticed: 1
+events lost_sight: 1
 events alerted: 1
 ```
+
+An agent with an `AIBrain` gets a second line: its tree's Running path (the Walker's tree
+is a single `patrol`, so just `root`; a deeper one reads like `root > fight > shoot > wait`),
+how the root ended last tick, or what a registered brain says it's doing.
 
 With `--json FILE` it also writes the numbers, including how long the AI's ticks
 took, as JSON.
@@ -165,15 +379,19 @@ took, as JSON.
 ## Saves
 
 `AIMemory` is saved with the scene's other components (except `visible`), so a loaded
-game's guards still know what they knew. Everything else the AI keeps (which rays it was
-due to cast, partial awareness of things other than the target) starts afresh after a
-load.
+game's guards still know what they knew, and `AIBrain.values` keeps their trees' values.
+Everything else the AI keeps (which rays it was due to cast, partial awareness of things
+other than the target, which nodes were Running) starts afresh after a load.
 
 ## Example
 
 The ShippingDemo's sentries use it: they have `AISenses` and the player has
-`AIPerceivable`, and a sentry shoots only while its `AIMemory` says the player is its
-target and in sight.
+`AIPerceivable`, and each sentry's `AIBrain` runs `AI/guard.swbt`, which walks at the
+player and fires only while its `AIMemory` says the player is in sight.
+`Tests/fixtures/ai` has a guard with a small tree and a walker on patrol.
 
 The test `ai_perception` (Tests/AIPerceptionTest.cpp) checks open ground, walls, the cone,
-near range, forgetting, hearing, the ray budget and determinism.
+near range, forgetting, hearing, the ray budget and determinism. `ai_behavior`
+(Tests/AIBehaviorTest.cpp) checks parse errors, every node kind's truth table, the
+re-evaluation rule, values and saves, `move_to` on a navigation mesh, reloading,
+determinism and a registered brain.

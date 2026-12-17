@@ -173,7 +173,8 @@ int main(int argc, char** argv) {
                 "--asset-dependencies",
                 "--cook",
                 "--sequences",
-                "--ai-report"};
+                "--ai-report",
+                "--ai-tree"};
             mode(tool.mode != Tool::Mode::Play, toolNames[int(tool.mode)]);
             mode(package.requested, "--package");
             mode(!tool.screenshot.empty(), "--screenshot");

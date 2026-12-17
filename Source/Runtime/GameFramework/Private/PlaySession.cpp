@@ -2,6 +2,7 @@
 #include <GameFramework/PlaySession.h>
 
 #include <AI/AIWorld.h>
+#include <Assets/Assets.h>
 #include <Animation/AnimationGraph.h>
 #include <Animation/AnimationWorld.h>
 #include <Audio/Audio.h>
@@ -218,6 +219,9 @@ void PlaySession::start() {
                     return AIRayHit{hit->entity, hit->distance};
                 return std::nullopt;
             });
+        // Behaviour trees (AIBrain.tree) are read from Content.
+        if (const Assets* assets = m_context.engine ? &m_context.engine->assets() : m_assets)
+            ai()->setContentRoot(assets->contentRoot());
         audio()->synchronize();
         m_subsystems.add<EffectsWorld>(world, Effects::forEngine(m_context.engine));
         m_subsystems.add<UIWorld>(world, GameUI::forEngine(m_context.engine));

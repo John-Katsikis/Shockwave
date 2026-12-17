@@ -1,8 +1,14 @@
 # Shockwave scene
 shockwave_scene 2
 
-# Two guards and an intruder (docs/AI.md). "Guard A" looks straight at the intruder;
-# "Guard B" has a wall between them; "Guard C" looks the other way.
+# Three guards, an intruder and a walker (docs/AI.md). "Guard A" looks straight at the
+# intruder and runs AI/watch.swbt; "Guard B" has a wall between them; "Guard C" looks the
+# other way. "Walker" patrols between two posts with AI/patrol.swbt.
+
+entity "Navigation"
+  NavMeshSettings
+    tile_size 48
+end
 
 entity "Floor"
   Transform
@@ -34,6 +40,8 @@ entity "Guard A"
     position 2 0 0
   AISenses
     team 1
+  AIBrain
+    tree AI/watch.swbt
 end
 
 entity "Guard B"
@@ -49,6 +57,26 @@ entity "Guard C"
     rotation 0 180 0
   AISenses
     team 1
+end
+
+entity "Walker"
+  Transform
+    position -8 0 6
+  NavAgent
+  AIPatrol
+    points "Post A, Post B"
+  AIBrain
+    tree AI/patrol.swbt
+end
+
+entity "Post A"
+  Transform
+    position -8 0 8
+end
+
+entity "Post B"
+  Transform
+    position 8 0 8
 end
 
 entity "Camera"

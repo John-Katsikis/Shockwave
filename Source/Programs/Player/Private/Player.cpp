@@ -112,6 +112,7 @@ void Player::onStart() {
                      : m_tool.mode == Tool::Mode::Cook              ? cook()
                      : m_tool.mode == Tool::Mode::Sequences         ? listSequences()
                      : m_tool.mode == Tool::Mode::AIReport          ? aiReport()
+                     : m_tool.mode == Tool::Mode::AITree            ? aiTree()
                                                                     : schema();
         engine().quit();
         return;

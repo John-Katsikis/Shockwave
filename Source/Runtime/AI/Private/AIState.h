@@ -2,9 +2,15 @@
 
 // AIWorld's insides, shared by its .cpp files.
 
+#include <AI/AIBrain.h>
 #include <AI/AIWorld.h>
+#include <AI/BehaviorTree.h>
 
 #include <array>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <string>
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
@@ -61,6 +67,41 @@ struct AIWorld::State {
         int team;
     };
     std::vector<Noise> noises;   // reported since the last tick
+
+    // ---- Brains (AI2) ----
+    std::filesystem::path contentRoot;
+    std::map<std::string, std::string> treeSources;   // trees given as text (tests, tools)
+    struct CachedTree {
+        std::shared_ptr<const AITree> tree;   // null when it didn't load
+        std::vector<Diagnostic> problems;
+        std::filesystem::file_time_type modified{};
+        uint64_t registryVersion = 0;
+    };
+    std::map<std::string, CachedTree> trees;
+    double pollTimer = 0;
+    static constexpr uint8_t kNotReached = 3;
+    struct BrainRun {
+        Entity entity;
+        std::string treePath;
+        std::shared_ptr<const AITree> tree;
+        std::vector<AIValue> values, savedValues;
+        std::vector<uint8_t> status, last;   // AIStatus, or kNotReached
+        std::vector<uint32_t> actionState;
+        std::vector<uint64_t> word;   // composites' and decorators' own state
+        std::string customName;
+        uint64_t customGeneration = 0;
+        std::unique_ptr<AICustomBrain> custom;
+        std::string problem;   // why it does nothing, when it doesn't
+        std::string runningPath;
+        bool valuesRead = false;
+    };
+    std::unordered_map<uint32_t, BrainRun> brains;   // by entity index
+    std::shared_ptr<const AITree> treeFor(const std::string& path, std::string& problem);
+    void tickBrains(AIWorld& self, double dt);
+    void restart(AIWorld& self, BrainRun& run, bool callAborts);
+    void stopCustom(AIWorld& self, BrainRun& run);
+    void dropCustomBrains(AIWorld& self, std::string_view name);
+    AIWorld* owner = nullptr;
 
     std::vector<AIEvent> events;
     Stats stats;

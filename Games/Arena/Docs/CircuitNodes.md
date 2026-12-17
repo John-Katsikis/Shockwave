@@ -99,6 +99,129 @@ Queue a named command for a target. accepted means queued, not completed.
 
 ## Component
 
+### Component.AIBrain.Add
+
+Gives the entity a AIBrain with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIBrain.Get
+
+Every field of the entity's AIBrain; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `tree` String
+- Out `brain` String
+- Out `enabled` Bool
+- Out `values` String
+
+### Component.AIBrain.Get.brain
+
+The entity's AIBrain brain.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `brain` String
+
+### Component.AIBrain.Get.enabled
+
+The entity's AIBrain enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.AIBrain.Get.tree
+
+The entity's AIBrain tree.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `tree` String
+
+### Component.AIBrain.Get.values
+
+The entity's AIBrain values.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `values` String
+
+### Component.AIBrain.Has
+
+The entity has a AIBrain.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.AIBrain.Remove
+
+Takes the AIBrain off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIBrain.Set
+
+Sets the fields given (connected or written) of the entity's AIBrain; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `tree` String
+- In `brain` String
+- In `enabled` Bool
+- In `values` String
+
+### Component.AIBrain.Set.brain
+
+Sets the entity's AIBrain brain.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `brain` String, required
+
+### Component.AIBrain.Set.enabled
+
+Sets the entity's AIBrain enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.AIBrain.Set.tree
+
+Sets the entity's AIBrain tree.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `tree` String, required
+
+### Component.AIBrain.Set.values
+
+Sets the entity's AIBrain values.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `values` String, required
+
 ### Component.AIMemory.Add
 
 Gives the entity a AIMemory with default values, if it has none.
@@ -241,6 +364,109 @@ Sets the entity's AIMemory target.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `target` Entity, required
+
+### Component.AIPatrol.Add
+
+Gives the entity a AIPatrol with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIPatrol.Get
+
+Every field of the entity's AIPatrol; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `points` String
+- Out `wait` Float
+- Out `enabled` Bool
+
+### Component.AIPatrol.Get.enabled
+
+The entity's AIPatrol enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.AIPatrol.Get.points
+
+The entity's AIPatrol points.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `points` String
+
+### Component.AIPatrol.Get.wait
+
+The entity's AIPatrol wait.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `wait` Float
+
+### Component.AIPatrol.Has
+
+The entity has a AIPatrol.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.AIPatrol.Remove
+
+Takes the AIPatrol off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIPatrol.Set
+
+Sets the fields given (connected or written) of the entity's AIPatrol; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `points` String
+- In `wait` Float
+- In `enabled` Bool
+
+### Component.AIPatrol.Set.enabled
+
+Sets the entity's AIPatrol enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.AIPatrol.Set.points
+
+Sets the entity's AIPatrol points.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `points` String, required
+
+### Component.AIPatrol.Set.wait
+
+Sets the entity's AIPatrol wait.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `wait` Float, required
 
 ### Component.AIPerceivable.Add
 

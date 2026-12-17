@@ -15,11 +15,12 @@ level training: 14 assets, CPU 80.5 KiB, GPU 41.4 KiB, closure 0b0eff72ac6c992b
   ui document Content/UI/results.rml (498 B)
   texture Content/UI/training-badge.png (282 B, GPU 21.3 KiB)
   scene Scenes/training.swscene (5.5 KiB)
-level factory: 13 assets, CPU 112.0 KiB, GPU 24.6 KiB, closure 2438a2a70ebba008
+level factory: 14 assets, CPU 112.6 KiB, GPU 24.6 KiB, closure eda7dca4da804e06
+  file Content/AI/guard.swbt (570 B)
   audio Content/Audio/factory-alarm.wav (93.8 KiB)
   model Content/Models/factory-crate.glb (2.8 KiB, GPU 3.3 KiB)
   prefab Content/Prefabs/Console.swprefab (820 B)
-  prefab Content/Prefabs/Enemy.swprefab (1.6 KiB)
+  prefab Content/Prefabs/Enemy.swprefab (1.7 KiB)
   prefab Content/Prefabs/Health pickup.swprefab (693 B)
   prefab Content/Prefabs/Player.swprefab (630 B)
   ui document Content/UI/badge-factory.rml (180 B)

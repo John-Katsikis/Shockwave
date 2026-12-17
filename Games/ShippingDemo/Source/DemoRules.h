@@ -80,10 +80,6 @@ public:
     void scan(const Remembered& remembered = {});
     TickEvents tick(const PlayerCommand& command);
 
-    // The "Demo enemies" system: works out each enemy's move and whether it fires this
-    // tick from where the player stood after the last one. Any thread, between steps.
-    void think(shockwave::Entity enemy, DemoEnemy& ai, const shockwave::Transform& at, const Health& health) const;
-
     shockwave::Entity player() const { return m_player; }
     shockwave::Entity level() const { return m_level; }
     CampaignProgress* progress() const;
@@ -119,7 +115,6 @@ private:
     shockwave::PhysicsWorld* m_physics;
     float m_tickRate;
     shockwave::Entity m_player = shockwave::kNullEntity, m_level = shockwave::kNullEntity;
-    glm::vec3 m_playerEye{0};   // as of the last tick, for think()
     bool m_useHandled = false;
     std::vector<shockwave::Entity> m_dead;   // this tick's
     shockwave::Entity m_killedBy = shockwave::kNullEntity;

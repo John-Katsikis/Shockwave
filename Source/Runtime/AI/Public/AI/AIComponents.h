@@ -7,6 +7,8 @@
 
 #include <glm/vec3.hpp>
 
+#include <string>
+
 namespace shockwave {
 
 // Something AI can notice. Put it on players, enemies, and anything worth reacting to.
@@ -43,7 +45,25 @@ struct AIMemory {
     bool visible = false;   // the target is in sight this tick (not saved)
 };
 
-// Registers AIPerceivable, AISenses and AIMemory (category "Gameplay").
+// What drives an agent (AI2). By default the behaviour tree `tree` (a .swbt in Content);
+// `brain` names another brain a game or library registered instead (registerAIBrain,
+// AIBrain.h): a learned policy, a state machine, anything. docs/AI.md.
+struct AIBrain {
+    std::string tree;   // Content path of a .swbt, such as AI/guard.swbt
+    std::string brain;   // empty: the behaviour tree; else a registered brain's name
+    bool enabled = true;
+    std::string values;   // the tree's values, kept here so saves have them (written by AIWorld)
+};
+
+// The points the patrol action walks between, in order, then from the first again:
+// entity names separated by commas, such as "Post A, Post B, Post C".
+struct AIPatrol {
+    std::string points;
+    float wait = 0.0f;   // seconds to stand at each point
+    bool enabled = true;
+};
+
+// Registers AIPerceivable, AISenses, AIMemory, AIBrain and AIPatrol (category "Gameplay").
 void registerAIComponents();
 
 }   // namespace shockwave

@@ -257,6 +257,23 @@ No fields; the component's presence is what matters.
 | `awareness` | number; range 0 to 1 | `0` |
 | `state` | one of: Unaware, Suspicious, Alerted (or its number, counting from 0) | `Unaware` |
 
+#### AIBrain
+
+| Field | Value | Default |
+|---|---|---|
+| `tree` | quoted text | `""` |
+| `brain` | quoted text | `""` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+| `values` | quoted text | `""` |
+
+#### AIPatrol
+
+| Field | Value | Default |
+|---|---|---|
+| `points` | quoted text | `""` |
+| `wait` | number; range 0 to 600 | `0` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
 #### Circuit
 
 | Field | Value | Default |

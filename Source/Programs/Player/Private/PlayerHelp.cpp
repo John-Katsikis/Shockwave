@@ -124,6 +124,8 @@ void printHelp() {
         "player --ai-report [--scene file] [--frames N] [--json out]\n"
         "                                    run the scene's AI N fixed ticks (default 300) with no window\n"
         "                                    and print each agent's state, target, awareness and rays\n"
+        "player --ai-tree <file.swbt> [--json out]\n"
+        "                                    print a behaviour tree as parsed, and its problems\n"
         "player --no-ai                      the AI module does nothing this run\n"
         "player --audio-volume 0..1          master playback volume (default 1)\n"
         "player --audio-hrtf on|off          headphone (HRTF) or speaker spatial audio\n"

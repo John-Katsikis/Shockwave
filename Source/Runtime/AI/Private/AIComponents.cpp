@@ -1,5 +1,7 @@
 #include <AI/AIComponents.h>
 
+#include <Assets/AssetGraph.h>
+#include <Engine/AssetReferences.h>
 #include <Engine/Components.h>
 
 namespace shockwave {
@@ -37,6 +39,24 @@ void registerAIComponents() {
             field("seconds_since_seen", &AIMemory::secondsSinceSeen, 0.01f),
             field("awareness", &AIMemory::awareness, 0.01f, 0.0f, 1.0f),
             enumField("state", &AIMemory::state, {"Unaware", "Suspicious", "Alerted"}),
+        },
+        "Gameplay");
+    registerComponent<AIBrain>(
+        "AIBrain",
+        {
+            field("tree", &AIBrain::tree),
+            field("brain", &AIBrain::brain),
+            field("enabled", &AIBrain::enabled),
+            field("values", &AIBrain::values),
+        },
+        "Gameplay");
+    registerAssetPathField("AIBrain", "tree", AssetKind::Other);
+    registerComponent<AIPatrol>(
+        "AIPatrol",
+        {
+            field("points", &AIPatrol::points),
+            field("wait", &AIPatrol::wait, 0.05f, 0.0f, 600.0f),
+            field("enabled", &AIPatrol::enabled),
         },
         "Gameplay");
 }

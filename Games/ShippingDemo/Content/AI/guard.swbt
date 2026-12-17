@@ -1,0 +1,10 @@
+swbt 1
+# Reactor Run's sentry (Prefabs/Enemy.swprefab, docs/AI.md). While its AISenses see the
+# player, it walks straight at them until its DemoEnemy.stop_distance and fires on its
+# interval. The demo_ leaves are the game's own (Source/DemoRules.cpp).
+
+root sequence "engage"
+  condition demo_ready        # this sentry and the player are up; the player within its sight
+  condition target_visible    # its AISenses see the player this tick
+  action demo_advance         # a tick's walk toward the player
+  action demo_fire            # fires when its interval allows

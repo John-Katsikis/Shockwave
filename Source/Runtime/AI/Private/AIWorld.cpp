@@ -60,12 +60,21 @@ glm::vec3 worldPosition(const World& world, Entity e) { return glm::vec3(worldMa
 
 }   // namespace
 
+namespace ai {
+void trackWorld(AIWorld::State* state, bool live);   // AIBrains.cpp
+}
+
 AIWorld::AIWorld(World& world, NavigationWorld* navigation, AISettings settings) : m(std::make_unique<State>(world)) {
     m->navigation = navigation;
     m->settings = settings;
+    m->owner = this;
+    ai::trackWorld(m.get(), true);
 }
 
-AIWorld::~AIWorld() = default;
+AIWorld::~AIWorld() {
+    ai::trackWorld(m.get(), false);
+    m->brains.clear();   // registered brains' instances go while their code is loaded
+}
 
 void AIWorld::setRaycast(Raycast raycast) { m->raycast = std::move(raycast); }
 std::span<const AIEvent> AIWorld::events() const { return m->events; }
@@ -90,6 +99,8 @@ void AIWorld::reportNoise(const glm::vec3& position, float radius, Entity source
 }
 
 void AIWorld::afterLoad() {
+    // Brains restart from the root with AIBrain.values; registered brains start afresh.
+    m->brains.clear();
     m->agents.clear();
     m->pairs.clear();
     m->cursor = 0;
@@ -175,10 +186,13 @@ void AIWorld::fixedTick(double dt, uint64_t tick) {
         for (AIState::Memory& mem : a.state->memory) mem.visible = false;
         if (!world.has<AIMemory>(a.e)) world.add<AIMemory>(a.e);
     }
-    // Agents that are gone, or lost their senses, are forgotten.
+    // Agents that are gone, or lost their senses, forget; brains keep their random state.
     std::erase_if(m->agents, [&](const auto& entry) {
-        return !world.alive(entry.second.entity) || !world.has<AISenses>(entry.second.entity);
+        const Entity e = entry.second.entity;
+        return !world.alive(e) || (!world.has<AISenses>(e) && !world.has<AIBrain>(e));
     });
+    for (auto& [index, a] : m->agents)
+        if (!world.has<AISenses>(a.entity)) a.memory.clear();
     m->stats.agents = int(agents.size());
 
     // ---- What can be noticed ----
@@ -382,6 +396,9 @@ void AIWorld::fixedTick(double dt, uint64_t tick) {
         st.lastState = out.state;
         st.lastVisible = out.visible;
     }
+
+    // ---- Brains: behaviour trees and registered brains, after perception ----
+    m->tickBrains(*this, dt);
 
     m->stats.raysTotal += uint64_t(m->stats.rays);
     ++m->stats.ticks;

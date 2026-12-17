@@ -1,11 +1,25 @@
-// AI in the editor (docs/AI.md): a selected agent's senses drawn in the viewport. The sight
-// range is a solid ring, the near range (noticed at once, whatever the angle) a brighter one,
-// the hearing range a faint one (where a noise of 20 m loudness reaches), and the sight cone
-// two lines from the eyes with an arc. Drawn with the camera and light icons.
+// AI in the editor (docs/AI.md): Window > AI, and a selected agent's senses drawn in the
+// viewport.
+//
+// Window > AI shows the selected agent's brain: its behaviour tree as an indented list, each
+// node coloured by its status last tick during Play (Running, Success, Failure, not
+// reached), with the tree's values, what the agent knows (AIMemory) and the AI's cost.
+// Outside Play it shows the tree as written, with its problems. Trees are edited in their
+// .swbt text file; Play picks changes up as they're saved.
+//
+// The viewport: a selected agent's sight range is a solid ring, the near range (noticed at
+// once, whatever the angle) a brighter one, the hearing range a faint one (where a noise of
+// 20 m loudness reaches), and the sight cone two lines from the eyes with an arc. Drawn with
+// the camera and light icons.
 #include "Editor.h"
 
+#include <AI/AIBrain.h>
 #include <AI/AIComponents.h>
+#include <AI/AIWorld.h>
+#include <AI/BehaviorTree.h>
+#include <Engine/Components.h>
 #include <Engine/Hierarchy.h>
+#include <GameFramework/PlaySession.h>
 #include <UI/Gui.h>
 
 #include <glm/gtc/constants.hpp>
@@ -74,6 +88,136 @@ void Editor::drawAISenses(const ImVec2& pos, const ImVec2& size) {
                 line(eyes, eyes + edge * senses.sightRange, aiColor(0.7f * alpha));
             }
         });
+}
+
+void Editor::drawAIWindow() {
+    ImGui::SetNextWindowSize(ImVec2(420, 520), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("AI", &m_showAI)) {
+        ImGui::End();
+        return;
+    }
+    shockwave::AIWorld* ai = session() ? session()->ai() : nullptr;
+    if (ai) {
+        const shockwave::AIWorld::Stats& stats = ai->stats();
+        ImGui::TextDisabled(
+            "%d agent%s, %d/%d sight rays last tick, %.3f ms a tick", stats.agents, stats.agents == 1 ? "" : "s",
+            stats.rays, stats.raysBudget, stats.averageTickMs);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Reload trees")) ai->reloadTrees();
+        ImGui::SetItemTooltip("Read every behaviour tree again; agents restart from the root");
+    } else {
+        ImGui::TextDisabled("Not playing: trees are shown as written");
+    }
+    ImGui::Separator();
+
+    const Entity e = selected();
+    const shockwave::AIBrain* brain = e.valid() ? m_world.get<shockwave::AIBrain>(e) : nullptr;
+    if (!brain) {
+        ImGui::TextDisabled("Select an entity with an AIBrain to see its behaviour tree");
+        const std::vector<std::string> brains = shockwave::aiBrainNames();
+        if (!brains.empty()) {
+            std::string names;
+            for (const std::string& n : brains) names += (names.empty() ? "" : ", ") + n;
+            ImGui::TextDisabled("Registered brains: %s", names.c_str());
+        }
+        ImGui::End();
+        return;
+    }
+
+    // What the agent knows.
+    if (const auto* memory = m_world.get<shockwave::AIMemory>(e)) {
+        const shockwave::Name* target = memory->target.valid() && m_world.alive(memory->target)
+                                            ? m_world.get<shockwave::Name>(memory->target)
+                                            : nullptr;
+        ImGui::Text(
+            "%s, awareness %.2f%s", shockwave::aiAwarenessName(memory->state), double(memory->awareness),
+            memory->visible ? ", target in sight" : "");
+        ImGui::TextDisabled(
+            "Target: %s", target                   ? target->value.c_str()
+                          : memory->target.valid() ? "(unnamed)"
+                                                   : "none");
+    }
+
+    const ImVec4 colors[4] = {
+        ImGui::GetStyleColorVec4(ImGuiCol_Text),   // Success
+        gui::semanticColor(gui::currentTheme().error),   // Failure
+        gui::semanticColor(gui::currentTheme().accent),   // Running
+        ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled),   // not reached
+    };
+    shockwave::AIWorld::BrainView view;
+    const bool live = ai && ai->brainView(e, view);
+    if (live && view.brain != "tree") {
+        ImGui::Text("Brain: %s", view.brain.c_str());
+        ImGui::TextWrapped(
+            "%s", view.running.empty() ? "(it says nothing about what it's doing)" : view.running.c_str());
+        if (!view.problem.empty()) ImGui::TextColored(colors[1], "%s", view.problem.c_str());
+        ImGui::End();
+        return;
+    }
+    if (!brain->brain.empty() && brain->brain != "tree") {
+        ImGui::Text(
+            "Brain: %s%s", brain->brain.c_str(), shockwave::aiBrainRegistered(brain->brain) ? "" : " (not registered)");
+        ImGui::End();
+        return;
+    }
+
+    // The tree: during Play the one running; otherwise read from Content.
+    std::shared_ptr<const shockwave::AITree> tree = live ? view.tree : nullptr;
+    std::vector<shockwave::Diagnostic> problems;
+    if (!tree && !brain->tree.empty()) {
+        auto parsed = std::make_shared<shockwave::AITree>();
+        shockwave::loadAITree(m_project.assetFolder / brain->tree, brain->tree, *parsed, problems);
+        tree = parsed;
+    }
+    ImGui::Text("Tree: %s", brain->tree.empty() ? "(none)" : brain->tree.c_str());
+    if (live && !view.problem.empty()) ImGui::TextColored(colors[1], "%s", view.problem.c_str());
+    for (const shockwave::Diagnostic& d : problems) ImGui::TextColored(colors[1], "%s", d.text().c_str());
+    if (live && !view.running.empty()) ImGui::TextDisabled("Running: %s", view.running.c_str());
+    if (!tree || tree->nodes.empty()) {
+        ImGui::End();
+        return;
+    }
+    if (live) {
+        ImGui::TextColored(colors[2], "Running");
+        ImGui::SameLine();
+        ImGui::TextColored(colors[0], "Success");
+        ImGui::SameLine();
+        ImGui::TextColored(colors[1], "Failure");
+        ImGui::SameLine();
+        ImGui::TextColored(colors[3], "not reached");
+    }
+    if (ImGui::BeginChild("tree", ImVec2(0, ImGui::GetContentRegionAvail().y * 0.65f), ImGuiChildFlags_Borders)) {
+        for (size_t i = 0; i < tree->nodes.size(); ++i) {
+            const shockwave::AINode& n = tree->nodes[i];
+            const uint8_t status = live && i < view.status.size() ? view.status[i] : 3;
+            ImGui::TextColored(
+                live ? colors[std::min<uint8_t>(status, 3)] : colors[0], "%*s%s%s", n.depth * 2, "",
+                i == 0 ? "root " : "", shockwave::describeAINode(*tree, n).c_str());
+            ImGui::SetItemTooltip("%s line %d", tree->path.c_str(), n.line);
+        }
+    }
+    ImGui::EndChild();
+    if (!tree->values.empty() && gui::beginPropertyGrid("values")) {
+        for (size_t i = 0; i < tree->values.size(); ++i) {
+            const shockwave::AIValue& v = live && i < view.values.size() ? view.values[i] : tree->values[i].initial;
+            gui::propertyLabel(tree->values[i].name.c_str());
+            if (!v.set) {
+                ImGui::TextDisabled("unset (%s)", shockwave::aiValueTypeName(v.type));
+            } else if (v.type == shockwave::AIValueType::Vec3) {
+                ImGui::Text("%.2f %.2f %.2f", double(v.vector.x), double(v.vector.y), double(v.vector.z));
+            } else if (v.type == shockwave::AIValueType::Entity) {
+                const shockwave::Name* name =
+                    m_world.alive(v.entity) ? m_world.get<shockwave::Name>(v.entity) : nullptr;
+                ImGui::Text("%s", name ? name->value.c_str() : "(entity)");
+            } else if (v.type == shockwave::AIValueType::Bool) {
+                ImGui::Text("%s", v.number != 0 ? "true" : "false");
+            } else {
+                ImGui::Text("%g", v.number);
+            }
+        }
+        ImGui::EndTable();
+    }
+    ImGui::End();
 }
 
 }   // namespace editor

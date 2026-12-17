@@ -207,7 +207,7 @@ struct Rig {
     World world;
     JobSystem jobs{2};
     std::unique_ptr<PhysicsWorld> physics;
-    std::unique_ptr<AIWorld> ai;   // the enemies' sight (docs/AI.md), as PlaySession runs it
+    std::unique_ptr<AIWorld> ai;   // the enemies' sight and guard.swbt (docs/AI.md), as PlaySession runs them
     std::unique_ptr<DemoRules> rules;
     float rate = 60;
     uint64_t ticks = 0;
@@ -225,6 +225,7 @@ struct Rig {
     }
     void startAI() {
         ai = std::make_unique<AIWorld>(world);
+        ai->setContentRoot(game / "Content");
         ai->setRaycast(
             [this](const glm::vec3& o, const glm::vec3& d, float distance, Entity ignore) -> std::optional<AIRayHit> {
                 if (const auto hit = physics->raycast(o, d, distance, ignore))
@@ -234,8 +235,6 @@ struct Rig {
     }
     TickEvents tick(const PlayerCommand& c = {}) {
         if (!ai) startAI();
-        world.each<DemoEnemy, const Transform, const Health>(
-            [&](Entity e, DemoEnemy& enemy, const Transform& at, const Health& h) { rules->think(e, enemy, at, h); });
         ai->fixedTick(1.0 / rate, ticks++);   // after game systems, before physics: PlaySession's order
         physics->synchronize();
         physics->step(1.0 / rate);
@@ -458,6 +457,9 @@ void deathBeatsVictory() {
     seen.awareness = 1;
     seen.state = AIAwareness::Alerted;
     rig.world.add<AIMemory>(sentry, seen);
+    AIBrain brain;
+    brain.tree = "AI/guard.swbt";
+    rig.world.add<AIBrain>(sentry, brain);
     rig.world.add<Health>(sentry, Health{100, 100, "enemies"});
     Collider body;
     body.halfExtents = {0.35f, 0.85f, 0.3f};

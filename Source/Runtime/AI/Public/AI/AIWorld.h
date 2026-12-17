@@ -19,6 +19,7 @@
 // physics or navigation.
 
 #include <AI/AIComponents.h>
+#include <AI/BehaviorTree.h>
 
 #include <Engine/Subsystem.h>
 #include <Engine/World.h>
@@ -26,6 +27,7 @@
 #include <glm/vec3.hpp>
 
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -101,6 +103,34 @@ public:
     // seed is the entity index plus AISettings::seed.
     uint32_t random(Entity agent);
 
+    // ---- Brains (AI2): behaviour trees, or registered brains (AIBrain.h) ----
+
+    // Where AIBrain.tree paths are read from (PlaySession sets the project's Content).
+    void setContentRoot(std::filesystem::path root);
+    // A tree given as text, in place of the file at `path` (tests and tools).
+    void addTreeSource(std::string path, std::string text);
+    // Reads every tree again; agents restart from the root. Trees are also re-read when
+    // their file changes (checked every 0.5 s of play).
+    void reloadTrees();
+    // Problems loading the trees used so far.
+    std::vector<Diagnostic> treeProblems() const;
+
+    // What an agent's brain is doing, for the AI panel and --ai-report.
+    struct BrainView {
+        std::shared_ptr<const AITree> tree;   // null for a registered brain or a tree that didn't load
+        std::vector<uint8_t> status;   // per node: AIStatus, or 3 when not reached last tick
+        std::vector<AIValue> values;
+        std::string brain;   // "tree" or the registered brain's name
+        std::string running;   // the Running path ("root > fight > shoot > fire"), or what the brain says
+        std::string problem;   // why it does nothing, when it doesn't
+    };
+    bool brainView(Entity agent, BrainView& out) const;
+
+    // A behaviour tree's emit: an AIEvent of kind Custom with that name.
+    void emit(Entity agent, std::string name);
+    NavigationWorld* navigation() const;
+    uint64_t tick() const;   // fixed ticks so far
+
     const AISettings& settings() const;
     void setSettings(const AISettings& settings);   // from the next tick
 
@@ -119,7 +149,8 @@ public:
     int raysUsed(Entity agent) const;
 
     // The world was replaced (a save was loaded): what agents remember besides AIMemory's
-    // target is gone; each agent picks up from AIMemory.
+    // target is gone; each agent picks up from AIMemory. Trees restart from the root, with
+    // their values from AIBrain.values.
     void afterLoad();
 
     struct State;

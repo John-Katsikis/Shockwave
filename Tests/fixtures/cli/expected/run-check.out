@@ -10,7 +10,8 @@ ok Content/Prefabs/Health pickup.swprefab (3 entities)
 ok Content/Prefabs/Player.swprefab (1 entities)
 ok Content/Prefabs/Target.swprefab (3 entities)
 ok Content/Circuits/TrainingExit.swcircuit (entity circuit, 4 nodes)
-ok asset dependencies (32 assets)
+ok asset dependencies (33 assets)
+ok Content/AI/guard.swbt
 ok Config/Input.swinput (20 bindings)
 ok Config/Package.swpackage
 warning: Content/Localization/fr.swstrings: 12 keys not translated yet (hud.progress_count, ...); they show in en

@@ -216,6 +216,7 @@ private:
     void drawAudioCreateItems(shockwave::Entity parent);
     void drawAudioIcons(const ImVec2& pos, const ImVec2& size);
     void drawAISenses(const ImVec2& pos, const ImVec2& size);
+    void drawAIWindow();   // Window > AI (AIPanel.cpp)
     void drawSpatialAudioNotes(const shockwave::ComponentInfo& info, shockwave::Entity e);
     void drawAudioStats();
     void drawAudioProjectSettings();   // rows inside the Project settings grid
@@ -385,6 +386,7 @@ private:
     void releaseMaterialGraphPreview();
     void runMaterialGraphTest();   // --material-graph-test
     bool m_showMaterialGraph = false;
+    bool m_showAI = false;   // Window > AI
     // Window > Sequencer (SequencerPanel.cpp, CN4, docs/Sequences.md#the-sequencer-panel): a
     // .swsequence on a timeline. Scrubbing previews it in m_world; the authored scene waits
     // in `previewBase` and is put back when the preview ends, before a save, Play, undo or

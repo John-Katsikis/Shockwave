@@ -1,7 +1,7 @@
 shockwave_prefab 1
 # A factory sentry: walks straight at the player once it sees them and fires on a fixed
-# interval. What it sees comes from the engine's AI (AISenses, docs/AI.md): all round, as far
-# as DemoEnemy.sight. Three hits. Health.group "enemies" is what the first room's objective counts;
+# interval. What it sees and does comes from the engine's AI (docs/AI.md): its AISenses see
+# all round, as far as DemoEnemy.sight, and its AIBrain runs AI/guard.swbt. Three hits. Health.group "enemies" is what the first room's objective counts;
 # a copy can change it (the reactor room's guard is "guards").
 
 entity "Enemy"
@@ -18,6 +18,8 @@ entity "Enemy"
     eye_height 1.5
     sight_range 20
     sight_angle 360
+  AIBrain
+    tree AI/guard.swbt
   Health
     max 100
     current 100
