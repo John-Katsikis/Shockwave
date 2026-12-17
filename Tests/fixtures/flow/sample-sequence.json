@@ -1,0 +1,20 @@
+{
+    "format": 1,
+    "name": "the Sample's sequence: the fox reaches the door and it opens",
+    "timeout": 60,
+    "steps": [
+        {
+            "wait_value": "game.door_event",
+            "equals": "door_open",
+            "timeout": 10
+        },
+        {
+            "wait_value": "game.door_event",
+            "equals": "finished",
+            "timeout": 10
+        },
+        {
+            "quit": true
+        }
+    ]
+}

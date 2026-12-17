@@ -526,21 +526,26 @@ void CircuitWorld::travelFinished(
     });
 }
 
-void CircuitWorld::animationEvent(Entity e, const std::string& name) {
+void CircuitWorld::entityEvent(CircuitEvent event, Entity e, const std::string& name) {
     if (!m_playing || m_debugPaused) return;
     auto data = [&](const CircuitProgram::CallSite& site, std::vector<Value>& regs) {
         const Value values[] = {Value::entityValue(e), Value::string(name)};
         for (size_t i = 0; i < site.outputs.size() && i < std::size(values); ++i) regs[site.outputs[i]] = values[i];
     };
-    if (m_game.program && m_game.program->handles(CircuitEvent::AnimationEvent))
-        dispatch(m_game, kNullEntity, CircuitEvent::AnimationEvent, {}, data);
+    if (m_game.program && m_game.program->handles(event)) dispatch(m_game, kNullEntity, event, {}, data);
     if (!m_world.alive(e)) return;
     Instance* instance = instanceOf(e);
-    if (!instance || !instance->begun || !instance->program ||
-        !instance->program->handles(CircuitEvent::AnimationEvent))
-        return;
-    dispatch(*instance, e, CircuitEvent::AnimationEvent, {}, data);
+    if (!instance || !instance->begun || !instance->program || !instance->program->handles(event)) return;
+    dispatch(*instance, e, event, {}, data);
     if ((instance = instanceOf(e))) storeVars(*instance, e);
+}
+
+void CircuitWorld::animationEvent(Entity e, const std::string& name) {
+    entityEvent(CircuitEvent::AnimationEvent, e, name);
+}
+
+void CircuitWorld::sequenceEvent(Entity player, const std::string& name) {
+    entityEvent(CircuitEvent::SequenceEvent, player, name);
 }
 
 void CircuitWorld::fixedTick(double dt) {

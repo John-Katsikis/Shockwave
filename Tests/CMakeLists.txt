@@ -511,6 +511,11 @@ target_link_libraries(animation_stairs_test PRIVATE Shockwave::Physics Shockwave
 shockwave_warnings(animation_stairs_test)
 add_test(NAME animation_stairs COMMAND animation_stairs_test ${CMAKE_SOURCE_DIR})
 set_tests_properties(animation_stairs PROPERTIES TIMEOUT 120 LABELS unit)
+add_executable(sequence_test SequenceTest.cpp)
+target_link_libraries(sequence_test PRIVATE Shockwave::GameFramework)
+shockwave_warnings(sequence_test)
+add_test(NAME sequence COMMAND sequence_test)
+set_tests_properties(sequence PROPERTIES TIMEOUT 120 LABELS unit)
 
 if(TARGET game_sample)
 add_test(NAME circuits_cli COMMAND ${CMAKE_COMMAND}
@@ -720,6 +725,15 @@ if(TARGET game_sample)
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsDecalsCheck.cmake)
     set_tests_properties(graphics_decals_render PROPERTIES
                          ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS gpu)
+    # --render-sequence (CN3, Tests/SequenceRenderCheck.cmake): two renders give the same
+    # frames, and the frame after a camera cut is the new camera's clean view.
+    add_test(NAME sequence_render COMMAND ${CMAKE_COMMAND}
+        -DPLAYER=$<TARGET_FILE:player>
+        -DPROJECT=${CMAKE_SOURCE_DIR}/Tests/fixtures/sequence
+        -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/SequenceRender
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/SequenceRenderCheck.cmake)
+    set_tests_properties(sequence_render PROPERTIES
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
     # Pipeline warm-up and the fallback tier's pictures (S10 part 2).
     set(release_tier_demo "")
     if(TARGET game_shippingdemo)
@@ -1040,6 +1054,34 @@ add_test(NAME game_flow_vulkan COMMAND ${CMAKE_COMMAND}
 set_tests_properties(game_flow_vulkan PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 300 LABELS gpu)
 endif()
+# The Sample's sequence (CN1, docs/Sequences.md): the fox reaches the door, the sequence
+# fires door_open and finished, and the door's circuit hears both.
+if(TARGET game_sample)
+add_test(NAME sample_sequence_flow COMMAND $<TARGET_FILE:player>
+    --project ${CMAKE_SOURCE_DIR}/Games/Sample/Sample.swproject
+    --scene ${CMAKE_SOURCE_DIR}/Games/Sample/Scenes/sequence.swscene --renderer null
+    --flow-test ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/flow/sample-sequence.json)
+set_tests_properties(sample_sequence_flow PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
+                     TIMEOUT 120 LABELS integration)
+# CN3: while it plays gameplay input waits (Space doesn't pulse); holding Space skips it to
+# its end (every event fired), then input works again.
+add_test(NAME sample_sequence_skip_flow COMMAND $<TARGET_FILE:player>
+    --project ${CMAKE_SOURCE_DIR}/Games/Sample/Sample.swproject
+    --scene ${CMAKE_SOURCE_DIR}/Games/Sample/Scenes/sequence.swscene --renderer null
+    --flow-test ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/flow/sample-sequence-skip.json)
+set_tests_properties(sample_sequence_skip_flow PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
+                     TIMEOUT 120 LABELS integration)
+endif()
+# Sequences on the command line (CN3, Tests/SequenceCliCheck.cmake): --sequences and --check
+# on good, broken and unbound sequences, and --render-sequence's usage errors.
+if(TARGET game_sample)
+add_test(NAME sequence_cli COMMAND ${CMAKE_COMMAND}
+    -DPLAYER=$<TARGET_FILE:player>
+    -DPROJECT=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/sequence
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/SequenceCLI
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/SequenceCliCheck.cmake)
+set_tests_properties(sequence_cli PROPERTIES TIMEOUT 120 LABELS integration)
+endif()
 # Recovering from failures (S12, Tests/RecoveryCheck.cmake): a lost GPU device (injected),
 # the recovery page after it and after a crash, safe graphics and the last save.
 if(TARGET game_sample)
@@ -1103,6 +1145,18 @@ add_test(NAME material_graph_editor COMMAND ${CMAKE_COMMAND}
     -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/MaterialGraphEditor
     -P ${CMAKE_CURRENT_SOURCE_DIR}/MaterialGraphEditorCheck.cmake)
 set_tests_properties(material_graph_editor PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
+                     TIMEOUT 300 LABELS gpu)
+endif()
+# The Sequencer panel (CN4, Tests/SequencerEditorCheck.cmake): scrub, bind, track, keys, an
+# event, undo, redo, preview restored, save. Draws its interface: gpu.
+if(TARGET editor)
+add_test(NAME sequencer_editor COMMAND ${CMAKE_COMMAND}
+    -DEDITOR=$<TARGET_FILE:editor>
+    -DPLAYER=$<TARGET_FILE:player>
+    -DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/sequence
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/SequencerEditor
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/SequencerEditorCheck.cmake)
+set_tests_properties(sequencer_editor PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 300 LABELS gpu)
 endif()
 # The editor's Player Settings previews (S08): the game's text in French at 1.5x, from the

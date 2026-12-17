@@ -96,7 +96,9 @@ public:
     void frame(GameContext& game, double dt) override {
         m_time += dt;
         if (game.input().wasActionPressed("menu")) game.ui().toggle("PauseMenu");
-        if (game.input().wasActionPressed("pulse") && !game.ui().capturesInput()) pulse(game);
+        // Gameplay input: not while a menu or a cutscene (a sequence with lock_input) has it.
+        if (game.input().wasActionPressed("pulse") && !game.ui().capturesInput() && game.input().gameplayFocused())
+            pulse(game);
         if (game.input().wasActionPressed("quick_save")) game.saves().save("quicksave", "Quick save");
         if (game.input().wasActionPressed("quick_load")) game.saves().load("quicksave");
     }

@@ -2,6 +2,7 @@
 
 #include <Assets/Assets.h>
 #include <Engine/BakedLighting.h>
+#include <Engine/CameraRig.h>
 #include <Engine/Camera.h>
 #include <Engine/Decals.h>
 #include <Engine/Foliage.h>
@@ -12,6 +13,7 @@
 
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -46,6 +48,8 @@ void addBuiltinSystems(Schedule& schedule) {
     Schedule::Access lifetimes;
     lifetimes.exclusive = true;
     schedule.add("DecalLifetime", lifetimes, [](const SystemContext& ctx) { updateDecalLifetimes(ctx.world, ctx.dt); });
+    // CameraTarget and CameraShake (Engine/CameraRig.h).
+    addCameraRigSystems(schedule);
 }
 
 void storePreviousTransforms(World& world, JobSystem& jobs) {
@@ -409,6 +413,13 @@ bool cameraMatrices(const World& world, Entity e, float aspect, glm::mat4& view,
         rigid[i] = glm::vec4(length > 1e-8f ? axis / length : glm::vec3(i == 0, i == 1, i == 2), 0.0f);
     }
     rigid[3] = m[3];
+    // Shake (CameraRig.h) moves only what is drawn. Skipped when still, so a camera without
+    // shake gives exactly the same matrix.
+    if (const CameraShake* shake = world.get<CameraShake>(e);
+        shake && (shake->offsetNow != glm::vec3(0.0f) || shake->anglesNow != glm::vec3(0.0f))) {
+        const glm::quat turn = glm::quat(glm::radians(shake->anglesNow));
+        rigid = rigid * glm::translate(glm::mat4(1.0f), shake->offsetNow) * glm::mat4_cast(turn);
+    }
     view = glm::inverse(rigid);
     projection = perspectiveReverseZ(
         glm::radians(glm::clamp(camera->fov, 1.0f, 170.0f)), aspect, std::max(camera->nearPlane, 0.001f));

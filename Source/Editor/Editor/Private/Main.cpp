@@ -143,12 +143,17 @@ int main(int argc, char** argv) {
                 options.materialGraphOnStart = value();
             else if (arg == "--material-graph-test")
                 options.materialGraphTest = true;
+            else if (arg == "--sequencer")
+                options.sequencerOnStart = value();
+            else if (arg == "--sequencer-test")
+                options.sequencerTest = true;
             else if (arg == "--help") {
                 std::puts("editor [project folder | project.swproject | scene.swscene | prefab.swprefab]\n"
                           "       [--project path] [--assets folder] [--content-folder path] [--preferences]\n"
                           "       [--theme file] [--uncapped] [--renderer name] [--gpu name|number] [--prefs file]\n"
                           "       [--play] [--select N] [--circuit path] [--level-cycles N] [--level-authoring]\n"
                           "       [--foliage-stroke] [--material-graph path] [--material-graph-test]\n"
+                          "       [--sequencer path] [--sequencer-test]\n"
                           "       [--graphics-guide] [--graphics-guide-path] [--network] [--lighting] [--release]\n"
                           "       [--levels] [--residency] [--runtime-flow] [--diagnostics] [--no-crash-handler] "
                           "[--frames N]");

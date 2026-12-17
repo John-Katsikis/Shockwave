@@ -170,10 +170,12 @@ int main(int argc, char** argv) {
                 "--levels",
                 "--release-info",
                 "--asset-dependencies",
-                "--cook"};
+                "--cook",
+                "--sequences"};
             mode(tool.mode != Tool::Mode::Play, toolNames[int(tool.mode)]);
             mode(package.requested, "--package");
             mode(!tool.screenshot.empty(), "--screenshot");
+            mode(!tool.renderSequence.empty(), "--render-sequence");
             mode(tool.captureReflections, "--capture-reflections");
             mode(tool.benchmarkSeconds > 0, "--benchmark");
             mode(tool.perfRun, "--perf-run");
@@ -265,6 +267,10 @@ int main(int argc, char** argv) {
                 throw player::UsageError("--quality goes with --bake-lighting");
             if (tool.assetLoading == "levels" && !tool.assetResidency)
                 throw player::UsageError("--asset-loading levels needs level leases: drop --no-asset-residency");
+            if (!tool.renderSequence.empty() && tool.renderOut.empty())
+                throw player::UsageError("--render-sequence needs --out <folder> for its frames");
+            if (!tool.renderOut.empty() && tool.renderSequence.empty())
+                throw player::UsageError("--out goes with --render-sequence");
             if (!tool.perfRecord.empty() && !tool.perfRun) throw player::UsageError("--perf-record goes with --perf-run");
             if (tool.perfLaps != 1 && !tool.perfRun && tool.flowTest.empty())
                 throw player::UsageError("--laps goes with --flow-test or --perf-run");
@@ -564,7 +570,18 @@ int main(int argc, char** argv) {
             }
             if (!found) throw std::runtime_error("--graphics-preset takes low, medium, high, ultra or fallback");
         }
-        if (fpsOverride >= 0) tool.graphics.frameLimit = fpsOverride;
+        if (!tool.renderSequence.empty()) {
+            // --fps is the frame rate of the pictures, not a limit on drawing.
+            if (fpsOverride > 0) tool.renderFps = int(fpsOverride);
+            if (fpsOverride >= 0 && (fpsOverride == 0 || fpsOverride != double(tool.renderFps)))
+                throw player::UsageError("--render-sequence --fps takes a whole frame rate, like 30");
+            if (const double ticks = project.tickRate / tool.renderFps; ticks < 1 || ticks != std::floor(ticks))
+                throw player::UsageError(
+                    "--render-sequence --fps " + std::to_string(tool.renderFps) + ": the tick rate (" +
+                    std::to_string(int(project.tickRate)) + ") must be a whole multiple of it");
+        } else if (fpsOverride >= 0) {
+            tool.graphics.frameLimit = fpsOverride;
+        }
         if (vsyncOverride >= 0) tool.graphics.vsync = vsyncOverride == 1;
         if (lowLatency) tool.graphics.lowLatency = true;
         if (tool.shadows >= 0) tool.graphics.shadows = static_cast<shockwave::ShadowQuality>(tool.shadows);
@@ -671,6 +688,13 @@ int main(int argc, char** argv) {
             // Runs hidden until the frame is saved; maxFrames is only a safety net.
             if (frames) tool.screenshotFrame = frames;
             config.maxFrames = tool.screenshotFrame + 120;
+            config.window.hidden = true;
+            config.window.vsync = false;
+        }
+        if (!tool.renderSequence.empty()) {
+            // Hidden, one tick a frame, until the sequence has ended (an hour at most).
+            config.simulationTime = shockwave::SimulationTime::Fixed;
+            config.maxFrames = int(3600 * std::max(project.tickRate, 1.0) * 2);
             config.window.hidden = true;
             config.window.vsync = false;
         }

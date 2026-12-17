@@ -1,5 +1,6 @@
 #include <Engine/Components.h>
 #include <Engine/AssetReferences.h>
+#include <Engine/CameraRig.h>
 #include <Engine/Levels.h>
 
 #include <Engine/PostProcess.h>
@@ -323,6 +324,7 @@ void registerBuiltins() {
             field("phase", &Bob::phase, 0.01f),
         },
         "Motion");
+    registerCameraRigComponents();
     registerPostProcessComponents();
     registerTerrainComponents();
     registerFoliageComponents();

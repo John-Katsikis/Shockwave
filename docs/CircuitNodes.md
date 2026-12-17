@@ -1286,6 +1286,292 @@ Sets the entity's Camera primary.
 - In `target` Entity, default self
 - In `primary` Bool, required
 
+### Component.CameraShake.Add
+
+Gives the entity a CameraShake with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.CameraShake.Get
+
+Every field of the entity's CameraShake; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `trauma` Float
+- Out `decay` Float
+- Out `max_angle` Float
+- Out `max_offset` Float
+- Out `frequency` Float
+
+### Component.CameraShake.Get.decay
+
+The entity's CameraShake decay.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `decay` Float
+
+### Component.CameraShake.Get.frequency
+
+The entity's CameraShake frequency.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `frequency` Float
+
+### Component.CameraShake.Get.max_angle
+
+The entity's CameraShake max_angle.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `max_angle` Float
+
+### Component.CameraShake.Get.max_offset
+
+The entity's CameraShake max_offset.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `max_offset` Float
+
+### Component.CameraShake.Get.trauma
+
+The entity's CameraShake trauma.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `trauma` Float
+
+### Component.CameraShake.Has
+
+The entity has a CameraShake.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.CameraShake.Remove
+
+Takes the CameraShake off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.CameraShake.Set
+
+Sets the fields given (connected or written) of the entity's CameraShake; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `trauma` Float
+- In `decay` Float
+- In `max_angle` Float
+- In `max_offset` Float
+- In `frequency` Float
+
+### Component.CameraShake.Set.decay
+
+Sets the entity's CameraShake decay.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `decay` Float, required
+
+### Component.CameraShake.Set.frequency
+
+Sets the entity's CameraShake frequency.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `frequency` Float, required
+
+### Component.CameraShake.Set.max_angle
+
+Sets the entity's CameraShake max_angle.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `max_angle` Float, required
+
+### Component.CameraShake.Set.max_offset
+
+Sets the entity's CameraShake max_offset.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `max_offset` Float, required
+
+### Component.CameraShake.Set.trauma
+
+Sets the entity's CameraShake trauma.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `trauma` Float, required
+
+### Component.CameraTarget.Add
+
+Gives the entity a CameraTarget with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.CameraTarget.Get
+
+Every field of the entity's CameraTarget; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `look_at` Entity
+- Out `follow` Entity
+- Out `offset` Vec3
+- Out `damping` Float
+- Out `enabled` Bool
+
+### Component.CameraTarget.Get.damping
+
+The entity's CameraTarget damping.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `damping` Float
+
+### Component.CameraTarget.Get.enabled
+
+The entity's CameraTarget enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.CameraTarget.Get.follow
+
+The entity's CameraTarget follow.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `follow` Entity
+
+### Component.CameraTarget.Get.look_at
+
+The entity's CameraTarget look_at.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `look_at` Entity
+
+### Component.CameraTarget.Get.offset
+
+The entity's CameraTarget offset.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `offset` Vec3
+
+### Component.CameraTarget.Has
+
+The entity has a CameraTarget.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.CameraTarget.Remove
+
+Takes the CameraTarget off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.CameraTarget.Set
+
+Sets the fields given (connected or written) of the entity's CameraTarget; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `look_at` Entity
+- In `follow` Entity
+- In `offset` Vec3
+- In `damping` Float
+- In `enabled` Bool
+
+### Component.CameraTarget.Set.damping
+
+Sets the entity's CameraTarget damping.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `damping` Float, required
+
+### Component.CameraTarget.Set.enabled
+
+Sets the entity's CameraTarget enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.CameraTarget.Set.follow
+
+Sets the entity's CameraTarget follow.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `follow` Entity, required
+
+### Component.CameraTarget.Set.look_at
+
+Sets the entity's CameraTarget look_at.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `look_at` Entity, required
+
+### Component.CameraTarget.Set.offset
+
+Sets the entity's CameraTarget offset.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `offset` Vec3, required
+
 ### Component.CharacterController.Add
 
 Gives the entity a CharacterController with default values, if it has none.
@@ -6914,6 +7200,458 @@ Sets the entity's RigidBody sensor.
 - In `target` Entity, default self
 - In `sensor` Bool, required
 
+### Component.SequenceBlend.Add
+
+Gives the entity a SequenceBlend with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.SequenceBlend.Get
+
+Every field of the entity's SequenceBlend; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `from_position` Vec3
+- Out `from_rotation` Rotation
+- Out `from_fov` Float
+
+### Component.SequenceBlend.Get.from_fov
+
+The entity's SequenceBlend from_fov.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `from_fov` Float
+
+### Component.SequenceBlend.Get.from_position
+
+The entity's SequenceBlend from_position.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `from_position` Vec3
+
+### Component.SequenceBlend.Get.from_rotation
+
+The entity's SequenceBlend from_rotation.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `from_rotation` Rotation
+
+### Component.SequenceBlend.Has
+
+The entity has a SequenceBlend.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.SequenceBlend.Remove
+
+Takes the SequenceBlend off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.SequenceBlend.Set
+
+Sets the fields given (connected or written) of the entity's SequenceBlend; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `from_position` Vec3
+- In `from_rotation` Rotation
+- In `from_fov` Float
+
+### Component.SequenceBlend.Set.from_fov
+
+Sets the entity's SequenceBlend from_fov.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `from_fov` Float, required
+
+### Component.SequenceBlend.Set.from_position
+
+Sets the entity's SequenceBlend from_position.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `from_position` Vec3, required
+
+### Component.SequenceBlend.Set.from_rotation
+
+Sets the entity's SequenceBlend from_rotation.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `from_rotation` Rotation, required
+
+### Component.SequenceCameraRestore.Add
+
+Gives the entity a SequenceCameraRestore with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.SequenceCameraRestore.Get
+
+Every field of the entity's SequenceCameraRestore; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `player` Entity
+- Out `primary` Bool
+
+### Component.SequenceCameraRestore.Get.player
+
+The entity's SequenceCameraRestore player.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `player` Entity
+
+### Component.SequenceCameraRestore.Get.primary
+
+The entity's SequenceCameraRestore primary.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `primary` Bool
+
+### Component.SequenceCameraRestore.Has
+
+The entity has a SequenceCameraRestore.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.SequenceCameraRestore.Remove
+
+Takes the SequenceCameraRestore off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.SequenceCameraRestore.Set
+
+Sets the fields given (connected or written) of the entity's SequenceCameraRestore; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `player` Entity
+- In `primary` Bool
+
+### Component.SequenceCameraRestore.Set.player
+
+Sets the entity's SequenceCameraRestore player.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `player` Entity, required
+
+### Component.SequenceCameraRestore.Set.primary
+
+Sets the entity's SequenceCameraRestore primary.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `primary` Bool, required
+
+### Component.SequencePlayer.Add
+
+Gives the entity a SequencePlayer with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.SequencePlayer.Get
+
+Every field of the entity's SequencePlayer; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `sequence` String
+- Out `play_on_start` Bool
+- Out `loop` Bool
+- Out `skippable` Bool
+- Out `lock_input` Bool
+- Out `playing` Bool
+- Out `tick` Int
+
+### Component.SequencePlayer.Get.lock_input
+
+The entity's SequencePlayer lock_input.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `lock_input` Bool
+
+### Component.SequencePlayer.Get.loop
+
+The entity's SequencePlayer loop.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `loop` Bool
+
+### Component.SequencePlayer.Get.play_on_start
+
+The entity's SequencePlayer play_on_start.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `play_on_start` Bool
+
+### Component.SequencePlayer.Get.playing
+
+The entity's SequencePlayer playing.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `playing` Bool
+
+### Component.SequencePlayer.Get.sequence
+
+The entity's SequencePlayer sequence.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `sequence` String
+
+### Component.SequencePlayer.Get.skippable
+
+The entity's SequencePlayer skippable.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `skippable` Bool
+
+### Component.SequencePlayer.Get.tick
+
+The entity's SequencePlayer tick.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `tick` Int
+
+### Component.SequencePlayer.Has
+
+The entity has a SequencePlayer.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.SequencePlayer.Remove
+
+Takes the SequencePlayer off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.SequencePlayer.Set
+
+Sets the fields given (connected or written) of the entity's SequencePlayer; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `sequence` String
+- In `play_on_start` Bool
+- In `loop` Bool
+- In `skippable` Bool
+- In `lock_input` Bool
+- In `playing` Bool
+- In `tick` Int
+
+### Component.SequencePlayer.Set.lock_input
+
+Sets the entity's SequencePlayer lock_input.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `lock_input` Bool, required
+
+### Component.SequencePlayer.Set.loop
+
+Sets the entity's SequencePlayer loop.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `loop` Bool, required
+
+### Component.SequencePlayer.Set.play_on_start
+
+Sets the entity's SequencePlayer play_on_start.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `play_on_start` Bool, required
+
+### Component.SequencePlayer.Set.playing
+
+Sets the entity's SequencePlayer playing.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `playing` Bool, required
+
+### Component.SequencePlayer.Set.sequence
+
+Sets the entity's SequencePlayer sequence.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `sequence` String, required
+
+### Component.SequencePlayer.Set.skippable
+
+Sets the entity's SequencePlayer skippable.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `skippable` Bool, required
+
+### Component.SequencePlayer.Set.tick
+
+Sets the entity's SequencePlayer tick.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `tick` Int, required
+
+### Component.SequenceSpawned.Add
+
+Gives the entity a SequenceSpawned with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.SequenceSpawned.Get
+
+Every field of the entity's SequenceSpawned; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `player` Entity
+- Out `alias` String
+
+### Component.SequenceSpawned.Get.alias
+
+The entity's SequenceSpawned alias.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `alias` String
+
+### Component.SequenceSpawned.Get.player
+
+The entity's SequenceSpawned player.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `player` Entity
+
+### Component.SequenceSpawned.Has
+
+The entity has a SequenceSpawned.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.SequenceSpawned.Remove
+
+Takes the SequenceSpawned off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.SequenceSpawned.Set
+
+Sets the fields given (connected or written) of the entity's SequenceSpawned; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `player` Entity
+- In `alias` String
+
+### Component.SequenceSpawned.Set.alias
+
+Sets the entity's SequenceSpawned alias.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `alias` String, required
+
+### Component.SequenceSpawned.Set.player
+
+Sets the entity's SequenceSpawned player.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `player` Entity, required
+
 ### Component.Spin.Add
 
 Gives the entity a Spin with default values, if it has none.
@@ -8203,6 +8941,18 @@ A rotation's Euler angles in degrees.
 - Changes: presentation
 - In `rotation` Rotation
 - Out `result` Vec3
+
+## Sequence
+
+### Sequence.OnEvent
+
+A sequence passed one of its event lines (docs/Sequences.md). Entity circuits on the SequencePlayer hear their own sequence's; the game circuit hears every sequence's.
+
+- Event: SequenceEvent (entity and game circuits)
+- Changes: authority
+- Exec out: `then`
+- Out `player` Entity
+- Out `name` String
 
 ## Text
 

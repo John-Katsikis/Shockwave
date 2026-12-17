@@ -13,6 +13,7 @@
 #include <Engine/Levels.h>
 #include <Multiplayer/NetworkComponents.h>
 #include <Physics/Physics.h>
+#include <Sequencer/SequenceWorld.h>
 #include <UI/Gui.h>
 
 #include <imgui_stdlib.h>
@@ -244,6 +245,7 @@ void Editor::drawComponentNotes(const ComponentInfo& info, Entity e) {
         info.id == shockwave::componentId<shockwave::LookAt>())
         drawIKNotes(e);
     if (info.id == shockwave::componentId<shockwave::Ragdoll>()) drawRagdollNotes(e);
+    if (info.id == shockwave::componentId<shockwave::SequencePlayer>()) drawSequencePlayerNotes(e);
     if (info.id == shockwave::componentId<shockwave::net::NetworkObject>()) drawNetworkObjectNotes(e);
     if (info.id == shockwave::componentId<shockwave::Circuit>()) {
         const auto& circuit = *m_world.get<shockwave::Circuit>(e);

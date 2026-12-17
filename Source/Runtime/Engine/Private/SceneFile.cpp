@@ -318,6 +318,23 @@ void copyFieldValue(const Field& f, void* to, const void* from, const Assets* as
 
 }   // namespace detail
 
+std::string fieldValueText(const Field& f, const void* data, const Assets* assets) {
+    std::string text = detail::fieldText(f, data, assets);
+    if (!text.empty() && text.front() == ' ') text.erase(0, 1);
+    return text;
+}
+
+bool parseFieldValue(
+    const Field& f, std::string_view text, void* data, const Assets& assets, std::vector<std::string>& warnings) {
+    std::istringstream in{std::string(text)};
+    if (!readField(in, f, data, assets, warnings)) return false;
+    if (f.type == FieldType::MaterialOverrides) return true;   // reads to the end itself
+    in.clear();
+    return restIsEmpty(in);
+}
+
+void copyFieldValue(const Field& f, void* to, const void* from) { detail::copyFieldValue(f, to, from, nullptr); }
+
 void writeScene(std::ostream& out, const World& world, const Assets& assets, const SceneFileHooks& hooks) {
     const uint32_t nameId = componentId<Name>();
     const uint32_t instanceId = componentId<PrefabInstance>();

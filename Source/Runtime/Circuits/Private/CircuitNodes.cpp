@@ -63,6 +63,7 @@ const char* circuitEventName(CircuitEvent event) {
     case CircuitEvent::GameEvent: return "GameEvent";
     case CircuitEvent::TravelFinished: return "TravelFinished";
     case CircuitEvent::AnimationEvent: return "AnimationEvent";
+    case CircuitEvent::SequenceEvent: return "SequenceEvent";
     }
     return "?";
 }
@@ -183,6 +184,11 @@ void addBuiltins(std::map<std::string, std::shared_ptr<const NodeDesc>>& nodes) 
         "An animation graph's clip passed one of its event lines (a footstep, say). Entity circuits hear "
         "their own entity's; the game circuit hears every entity's.",
         {pin("entity", E), pin("name", S)}));
+    list.push_back(event(
+        "Sequence.OnEvent", CircuitEvent::SequenceEvent,
+        "A sequence passed one of its event lines (docs/Sequences.md). Entity circuits on the SequencePlayer "
+        "hear their own sequence's; the game circuit hears every sequence's.",
+        {pin("player", E), pin("name", S)}));
     list.push_back(event(
         "Event.BeforeSave", CircuitEvent::BeforeSave,
         "The game circuit: a save game is about to be written. Its variables are saved right after.", {}));

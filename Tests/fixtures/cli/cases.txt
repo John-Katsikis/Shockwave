@@ -18,6 +18,8 @@ missing--inject-device-lost: --inject-device-lost
 missing--symbolize: --symbolize
 missing--symbols: --symbols
 missing--graph: --graph
+missing--render-sequence: --render-sequence
+missing--out: --out
 missing--log-file: --log-file
 missing--target: --target
 missing--cook-info: --cook-info
@@ -218,6 +220,9 @@ run-animations: --animations models/Fox.glb --project {SOURCE}/Games/Sample --re
 run-animation-graph: --animations --graph Content/Animation/fox.swanim --project {SOURCE}/Games/Sample --renderer null
 run-animation-graph-missing: --animations --graph Animation/none.swanim --project {SOURCE}/Games/Sample --renderer null
 run-animation-ik-scene: --animations --scene {SOURCE}/Games/Sample/Scenes/animation_graph.swscene --project {SOURCE}/Games/Sample --renderer null
+run-sequences: --sequences --project {SOURCE}/Games/Sample --renderer null
+run-sequences-missing: --sequences Sequences/none.swsequence --project {SOURCE}/Games/Sample --renderer null
+run-render-sequence-no-out: --render-sequence Door --project {SOURCE}/Games/Sample --renderer null
 run-network-manifest: --network-manifest --output {TEMP}/m.swnetmanifest --project {SOURCE}/Games/Arena --renderer null
 run-saves: --saves --user-dir {TEMP}/user --project {SOURCE}/Games/ShippingDemo --renderer null
 run-user-paths: --user-paths --user-dir {TEMP}/user --project {SOURCE}/Games/ShippingDemo --renderer null

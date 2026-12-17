@@ -1,0 +1,112 @@
+# Shockwave scene
+shockwave_scene 2
+
+# A cinematic sequence (docs/Sequences.md): press Play and a fox walks up to a door, stops
+# while it swings open, then walks through. "Door sequence" plays
+# Sequences/door.swsequence when Play starts; its circuit turns each event the sequence
+# fires into the game value door_event. It cuts to "Door camera", which keeps the fox in
+# view with a CameraTarget, then blends back to the main camera. Gameplay input waits
+# while it plays (Space doesn't pulse); hold Space, Enter or the pad's East to skip it. player --sequences lists the sequence.
+
+entity "Environment"
+  Environment
+    sky_color 0.5 0.6 0.75 1
+    ground_color 0.22 0.19 0.15 1
+    ambient_intensity 0.45
+    shadow_distance 30
+end
+
+entity "Ground"
+  Transform
+    scale 40 1 40
+  MeshRenderer
+    mesh floor
+    texture grid
+    tint 0.75 0.8 0.7 1
+end
+
+entity "Main Camera"
+  Transform
+    position 0 2.2 7.5
+    rotation -12 0 0
+  Camera
+    fov 55
+    near_plane 0.05
+    primary 1
+end
+
+entity "Sun"
+  Transform
+    position 0 10 0
+    rotation -45 30 0
+  Light
+    type Directional
+    color 1 0.92 0.8 1
+    intensity 3
+end
+
+entity "Wall left"
+  Transform
+    position 2 1.5 -3.4
+    scale 0.3 3 5
+  MeshRenderer
+    mesh cube
+    texture textures/bricks.png
+end
+
+entity "Wall right"
+  Transform
+    position 2 1.5 3.4
+    scale 0.3 3 5
+  MeshRenderer
+    mesh cube
+    texture textures/bricks.png
+end
+
+entity "Door hinge"
+  Transform
+    position 2 0 -0.9
+end
+
+entity "Door"
+  Transform
+    position 0 1.2 0.9
+    scale 0.12 2.4 1.8
+  Parent
+    entity "Door hinge"
+  MeshRenderer
+    mesh cube
+    texture textures/wood.png
+end
+
+entity "Fox"
+  Transform
+    position -5 0 0
+    rotation 0 90 0
+    scale 0.012 0.012 0.012
+  ModelRenderer
+    model models/Fox.glb
+  Animator
+    clip Walk
+end
+
+entity "Door camera"
+  Transform
+    position 4.5 1.6 3.5
+  Camera
+    fov 45
+    near_plane 0.05
+    primary 0
+  CameraTarget
+    look_at "Fox"
+    offset 0 0 0
+    damping 6
+end
+
+entity "Door sequence"
+  SequencePlayer
+    sequence "Sequences/door.swsequence"
+    play_on_start 1
+  Circuit
+    circuit "Circuits/DoorSequence.swcircuit"
+end

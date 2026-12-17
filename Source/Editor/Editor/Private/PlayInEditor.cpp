@@ -30,6 +30,7 @@ using shockwave::Transform;
 
 void Editor::play() {
     stopAudioPreview();
+    if (!playing()) endSequencePreview();   // Play starts from the scene as authored
     if (!m_runtimeLevels || playState() == PlayState::Playing) return;
     if (!m_gameModuleMatches) {
         warn(

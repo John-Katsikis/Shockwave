@@ -184,6 +184,25 @@ void addProjectFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--sequences"}, 0, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::Sequences;
+        while (a.more() && a.peek()[0] != '-') s.tool.sequenceFiles.push_back(a.next());
+
+        return {};
+    });
+
+    add(flags, {"--render-sequence"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.tool.renderSequence = a.next();
+
+        return {};
+    });
+
+    add(flags, {"--out"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.tool.renderOut = a.next();
+
+        return {};
+    });
+
     add(flags, {"--graph"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
         s.tool.mode = Tool::Mode::Animations;
         s.tool.animationGraph = a.next();

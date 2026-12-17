@@ -69,7 +69,10 @@ struct FlowStep {
         WaitValue,
         Unplug,
         Cancel,   // S16: cancel the last travel asked for
-        DiskFull   // S16: every save write fails (on) or works again (off)
+        DiskFull,   // S16: every save write fails (on) or works again (off)
+        WaitSequence,   // CN3: waits until a SequencePlayer has finished (or is playing)
+        SkipSequence,   // CN3: skips it, as holding the skip action would
+        AssertSequenceTime   // CN3: how far into its sequence it is
     };
     Kind kind = Kind::Quit;
     std::string target;   // the level, element, phase, value name or slot
@@ -86,6 +89,8 @@ struct FlowStep {
     double seconds = 0;   // hold: game seconds (0: until); wait
     float lookX = 0, lookY = 0;   // look: pixels
     int frames = 1;   // look: spread over this many frames
+    std::string sequenceState = "finished";   // wait_sequence: "finished" or "playing"
+    double atLeast = -1, atMost = -1;   // assert_sequence_time: seconds; negative: no bound
     double timeout = 10;   // seconds
 };
 const char* flowStepKindName(FlowStep::Kind kind);   // "travel", "click", "wait_phase", ...
@@ -119,6 +124,14 @@ public:
         std::function<void()> unplug;
         // {"disk_full": true}: every save write fails as a full disk would, until false.
         std::function<void(bool full)> diskFull;
+        // A SequencePlayer by its entity's name: whether it plays and its time in seconds;
+        // nullopt when the level has none of that name. skipSequence skips it.
+        struct SequenceState {
+            bool playing = false;
+            float time = 0;
+        };
+        std::function<std::optional<SequenceState>(std::string_view name)> sequence;
+        std::function<bool(std::string_view name)> skipSequence;
     };
     enum class State { Running, Passed, Failed };
 

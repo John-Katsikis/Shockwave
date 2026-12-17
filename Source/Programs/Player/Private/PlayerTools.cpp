@@ -241,6 +241,7 @@ int Player::check(const std::vector<std::string>& importProblems) {
             problems.push_back(shown + ": " + problem);
         checkLighting(world, shown, problems);
         checkAnimators(world, scene.string(), problems);
+        checkSequences(world, scene.string(), problems);
         settle(ProblemKind::Content);
         checkCircuits(world, scene.string(), problems, usedCircuits);
         settle(ProblemKind::Circuit);
@@ -375,6 +376,7 @@ int Player::check(const std::vector<std::string>& importProblems) {
     if (m_tool.scenes.empty()) checkMaterialFiles();
     if (m_tool.scenes.empty()) checkPostProcessFiles(checkedProfiles, problems);
     if (m_tool.scenes.empty()) checkAnimationGraphFiles(problems);
+    if (m_tool.scenes.empty()) checkSequenceFiles(problems);
     settle(ProblemKind::Content);
     // Input bindings: optional, but a broken file means broken controls.
     const fs::path inputFile = shockwave::inputBindingsPath(m_project.root);

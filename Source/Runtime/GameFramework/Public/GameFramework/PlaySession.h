@@ -105,6 +105,7 @@ public:
     AudioWorld* audio() const;   // null while editing
     EffectsWorld* effects() const;   // null while editing
     AnimationWorld* animation() const;   // null while editing
+    SequenceWorld* sequences() const;   // null while editing
     PhysicsWorld* physics() const;   // null while editing
     SaveGames* saves() const;   // null while editing
     // Where game.saves() keeps its slots (usually <project>/Saved/SaveGames), and the
@@ -134,6 +135,10 @@ public:
 private:
     void applyVolumes();   // the engine's master and category volumes to the mixer
     void dispatchAnimationEvents();   // Animation.OnEvent after the frame's animation update
+    void dispatchSequenceEvents();   // Sequence.OnEvent after the sequences' fixed tick
+    void showLetterbox();   // a sequence's letterbox bars, after the frame's game code
+    void publishSequenceText();   // sequence_subtitle and sequence_skip for the HUD
+    void lockInputForSequences();   // the Menu input layer while a lock_input sequence plays
     void tearDown();
     void applyLoadedSave();
     void applySave(SaveRestore restore);
@@ -156,6 +161,13 @@ private:
     Schedule m_schedule;
     State m_state = State::Editing;
     uint64_t m_ticks = 0;
+    // Sequences (docs/Sequences.md): events already sent to circuits this tick, the input
+    // lock, and the HUD values last set.
+    size_t m_sequenceEventsSent = 0;
+    bool m_sequenceInputLocked = false;
+    std::string m_sequenceSubtitle;
+    float m_sequenceSkip = 0;
+    bool m_sequenceTextSet = false;
     bool m_audioDevice = true;
     const Assets* m_assets = nullptr;
     uint32_t m_cosmeticBodies = 256;

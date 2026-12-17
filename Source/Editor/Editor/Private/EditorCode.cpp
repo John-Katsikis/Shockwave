@@ -88,6 +88,7 @@ void Editor::loadGameModule(const std::string& id) {
 
 void Editor::reloadGameCode() {
     if (!m_hasProject) return;
+    endSequencePreview();
     if (!m_gameModule) {   // first build since the project opened
         const std::string id = m_project.gameModule;
         // A newly scaffolded project can already have edits before its first build.

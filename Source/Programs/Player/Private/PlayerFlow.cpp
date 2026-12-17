@@ -1,6 +1,7 @@
 // The application shell (docs/AppShell.md) and --flow-test (docs/FlowTest.md).
 #include "Player.h"
 
+#include <Engine/EntityRef.h>
 #include <GameFramework/SaveGame.h>
 #include <GameUI/UIWorld.h>
 #include <Input/Input.h>
@@ -9,6 +10,7 @@
 #include <Platform/SystemInfo.h>
 #include <Renderer/GpuSelection.h>
 #include <Renderer/Renderer.h>
+#include <Sequencer/SequenceWorld.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -141,6 +143,26 @@ void Player::startFlowTest() {
         const shockwave::UIValue& v = m_ui->value(name);
         if (v.kind() == shockwave::UIValue::Kind::Unset) return std::nullopt;
         return v.toText();
+    };
+    // CN3: wait_sequence, skip_sequence and assert_sequence_time, by the player entity's name.
+    auto sequencePlayer = [this](std::string_view name, shockwave::SequenceWorld*& sequences) {
+        sequences = session() ? session()->sequences() : nullptr;
+        const shockwave::EntityRef e = shockwave::findEntity(m_world, std::string(name));
+        return sequences && e && m_world.has<shockwave::SequencePlayer>(e.entity()) ? e.entity()
+                                                                                    : shockwave::kNullEntity;
+    };
+    hooks.sequence =
+        [sequencePlayer](std::string_view name) -> std::optional<shockwave::FlowTest::Hooks::SequenceState> {
+        shockwave::SequenceWorld* sequences = nullptr;
+        const shockwave::Entity e = sequencePlayer(name, sequences);
+        if (!e.valid()) return std::nullopt;
+        return shockwave::FlowTest::Hooks::SequenceState{sequences->playing(e), sequences->time(e)};
+    };
+    hooks.skipSequence = [this, sequencePlayer](std::string_view name) {
+        shockwave::SequenceWorld* sequences = nullptr;
+        const shockwave::Entity e = sequencePlayer(name, sequences);
+        const auto* player = e.valid() ? m_world.get<shockwave::SequencePlayer>(e) : nullptr;
+        return player && player->skippable && sequences->skip(e);
     };
     auto saves = [this](std::string& error) -> shockwave::SaveGames* {
         shockwave::SaveGames* s = session() ? session()->saves() : nullptr;

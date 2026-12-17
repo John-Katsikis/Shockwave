@@ -66,6 +66,9 @@ public:
     // Animation.OnEvent: in e's own circuit and the game circuit. The host calls it after
     // the frame's animation update, once per event.
     void animationEvent(Entity e, const std::string& name);
+    // Sequence.OnEvent: in the player entity's own circuit and the game circuit. The host
+    // calls it after the sequences' fixed tick, once per event, in time order.
+    void sequenceEvent(Entity player, const std::string& name);
     // Game circuit values for save games: BeforeSave runs, then they're written with set.
     void beforeSave(const std::function<void(const std::string& key, const std::string& value)>& set);
     // After a save game replaced the world: variables come back from the entities'
@@ -107,6 +110,8 @@ public:
     void debugContinue(bool singleStep = false);
 
 private:
+    // An event with (entity, name) outputs: in e's own circuit and the game circuit.
+    void entityEvent(CircuitEvent event, Entity e, const std::string& name);
     struct Instance {
         std::shared_ptr<const CircuitProgram> program;
         std::string path;

@@ -489,6 +489,8 @@ void Editor::trackEdit() {
 
 void Editor::pushUndo(shockwave::World before) {
     if (playing()) return;   // play-mode changes are thrown away on Stop anyway
+    // The Sequencer's preview is thrown away when it ends; never an undo step.
+    if (m_sequencer.previewing || m_sequencer.noSceneUndo) return;
     constexpr size_t kMaxUndo = 200;
     m_undo.push_back(std::move(before));
     m_undoOrder.push_back(UndoKind::World);
@@ -508,6 +510,7 @@ void Editor::pushUndo(shockwave::World before) {
 // happened last.
 void Editor::undo() {
     if (m_undoOrder.empty() || playing()) return;
+    endSequencePreview();
     const UndoKind kind = m_undoOrder.back();
     m_undoOrder.pop_back();
     if (kind == UndoKind::Terrain) {
@@ -526,6 +529,7 @@ void Editor::undo() {
 
 void Editor::redo() {
     if (m_redoOrder.empty() || playing()) return;
+    endSequencePreview();
     const UndoKind kind = m_redoOrder.back();
     m_redoOrder.pop_back();
     if (kind == UndoKind::Terrain) {
@@ -547,12 +551,14 @@ void Editor::handleShortcuts() {
     const ImGuiInputFlags global = ImGuiInputFlags_RouteGlobal;
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_N, global)) requestAction(PendingAction::NewBasicScene);
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_O, global)) requestAction(PendingAction::OpenSceneDialog);
-    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S, global)) saveScene();
+    // With the Sequencer focused, save, undo and redo act on its sequence.
+    const bool sequencer = m_sequencer.open && m_sequencer.focused;
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S, global)) sequencer ? void(saveSequence()) : void(saveScene());
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_S, global)) showSaveSceneDialog();
-    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z, global)) undo();
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z, global)) sequencer ? sequencerUndo(false) : undo();
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Y, global) ||
         ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, global)) {
-        redo();
+        sequencer ? sequencerUndo(true) : redo();
     }
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_P, global)) playState() == PlayState::Playing ? stop() : play();
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_P, global)) pause();
@@ -583,7 +589,7 @@ void Editor::handleShortcuts() {
     if (ImGui::IsKeyPressed(ImGuiKey_F, false)) focusSelected();
     if (ImGui::IsKeyPressed(ImGuiKey_F2, false)) beginRename(selected());
     if (ImGui::IsKeyPressed(ImGuiKey_F8, false)) m_viewThroughCamera = !m_viewThroughCamera;
-    if (ImGui::IsKeyPressed(ImGuiKey_Delete, false)) deleteSelected();
+    if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) && !sequencer) deleteSelected();   // the Sequencer deletes keys
     if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) m_showControls = !m_showControls;
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup)) {
         select(kNullEntity);
