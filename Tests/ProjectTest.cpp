@@ -11,9 +11,9 @@
 using namespace shockwave;
 namespace {
 int failures = 0;
-void check(bool value, const char* message) {
+void check(bool value, const std::string& message) {
     if (!value) {
-        std::fprintf(stderr, "FAIL: %s\n", message);
+        std::fprintf(stderr, "FAIL: %s\n", message.c_str());
         ++failures;
     }
 }
@@ -133,17 +133,35 @@ void manifests() {
     check(
         p.startupScene == root / "scenes with spaces/main.swscene" && p.assetFolder == root / "Content",
         "Paths resolve against manifest from another working directory");
+    // The game's own keys (AI5's arena_smart_bots): named after game_module, kept in order,
+    // written back; any other unknown key is still an error.
+    write("shockwave_project 1\ntest_smart_bots true\n" + valid.substr(valid.find('\n') + 1) + "test_level 3\n");
+    check(loadProject(file, p, error), "Game keys load, before or after game_module: " + error);
+    check(
+        p.gameKeys.size() == 2 && p.gameKeys[0] == std::pair<std::string, std::string>{"test_smart_bots", "true"} &&
+            p.gameKeys[1].second == "3",
+        "Game keys are kept in order");
+    check(saveProject(p, error), "A project with game keys saves");
+    {
+        Project again;
+        check(loadProject(file, again, error) && again.gameKeys == p.gameKeys, "Game keys survive a save");
+    }
+    write(valid + "arena_smart_bots true\n");
+    check(
+        !loadProject(file, p, error) && error.find("game.swproject:8") != std::string::npos &&
+            error.find("test_...") != std::string::npos,
+        "Another game's key is an unknown key, on its own line: " + error);
+    write(valid);
+    check(loadProject(file, p, error), "The plain manifest loads again");
     const auto original = p.name;
     for (const auto& invalid :
-         {valid + "tick_rate 30\n", valid + "unknown 1\n",
-          std::string(
-              "shockwave_project 1\nname Test\ngame_module test\nstartup_scene \"scenes with "
-              "spaces/main.swscene\"\nwindow_size 1 1\n"),
+         {valid + "tick_rate 30\n", valid + "unknown 1\n", valid + "test_flag\n", valid + "test_a 1\ntest_a 2\n",
+          std::string("shockwave_project 1\nname Test\ngame_module test\nstartup_scene \"scenes with "
+                      "spaces/main.swscene\"\nwindow_size 1 1\n"),
           std::string("shockwave_project 99\n"), std::string("shockwave_project 1\nname \"Missing scene\"\n"),
           std::string("shockwave_project 1\nname Test\ngame_module test\nstartup_scene missing.swscene\n"),
-          std::string(
-              "shockwave_project 1\nname Test\ngame_module test\nstartup_scene \"scenes with "
-              "spaces/main.swscene\"\ntick_rate 0\n")}) {
+          std::string("shockwave_project 1\nname Test\ngame_module test\nstartup_scene \"scenes with "
+                      "spaces/main.swscene\"\ntick_rate 0\n")}) {
         write(invalid);
         check(
             !loadProject(file, p, error) && p.name == original && !error.empty(),

@@ -2,8 +2,10 @@
 // and take the screenshot asked for.
 #include "Player.h"
 
+#include <AI/AITactics.h>
 #include <Platform/SystemInfo.h>
 
+#include <AI/AIOverlay.h>
 #include <Animation/AnimationWorld.h>
 #include <Assets/AssetFolder.h>
 #include <Assets/BuiltinAssets.h>
@@ -23,6 +25,7 @@
 #include <Input/InputBinding.h>
 #include <Multiplayer/NetworkComponents.h>
 #include <Multiplayer/Replication.h>
+#include <AI/AIComponents.h>
 #include <Navigation/Navigation.h>
 #include <Physics/Physics.h>
 #include <Projects/Project.h>
@@ -42,6 +45,7 @@ void Player::onStart() {
     shockwave::registerAudioComponents();
     shockwave::registerGameUIComponents();
     shockwave::registerNavigationComponents();
+    shockwave::registerAIComponents();
     shockwave::setAudioSettings(
         {.hrtf = m_tool.audioHrtf >= 0 ? m_tool.audioHrtf == 1 : m_project.audioHrtf,
          .hrtfBilinear = m_project.audioHrtfHigh});
@@ -109,6 +113,10 @@ void Player::onStart() {
                      : m_tool.mode == Tool::Mode::AssetDependencies ? assetDependencies()
                      : m_tool.mode == Tool::Mode::Cook              ? cook()
                      : m_tool.mode == Tool::Mode::Sequences         ? listSequences()
+                     : m_tool.mode == Tool::Mode::AIReport          ? aiReport()
+                     : m_tool.mode == Tool::Mode::AITree            ? aiTree()
+                     : m_tool.mode == Tool::Mode::BakeCover         ? bakeCover()
+                     : m_tool.mode == Tool::Mode::AISchema          ? aiSchema()
                                                                     : schema();
         engine().quit();
         return;
@@ -187,6 +195,9 @@ void Player::onStart() {
     // A navigation mesh saved next to the scene saves baking it when Play starts.
     if (shockwave::loadSceneNavMesh(m_project.startupScene, error); !error.empty())
         SW_LOG(shockwave::LogNavigation, Warning, "{}; baking instead", error);
+    // AI cover baked next to it (AI3), found by Play through the mesh it was baked for.
+    if (shockwave::loadSceneCover(m_project.startupScene, error); !error.empty())
+        SW_LOG(shockwave::LogNavigation, Warning, "{}; no baked cover", error);
     m_world.each<const shockwave::AudioSource>([&](shockwave::Entity entity, const shockwave::AudioSource& source) {
         const auto problems = shockwave::validateAudioSource(source, engine().assets());
         if (!problems.empty()) throw std::runtime_error(problems.front());
@@ -520,8 +531,10 @@ void Player::onRender(shockwave::Renderer& renderer, double alpha) {
     if (m_tool.showNavMesh && session() && session()->navigation()) {
         const shockwave::NavMeshOverlay::Style style;
         m_navOverlay.drawMesh(renderer, session()->navigation()->sharedNavMesh(), style);
+        m_navOverlay.drawLinks(renderer, engine().assets(), session()->navigation()->sharedNavMesh(), style);
         m_navOverlay.drawPaths(renderer, engine().assets(), *session()->navigation(), m_world, style);
     }
+    if (m_tool.showAIView && session()) shockwave::drawAIOverlay(renderer, engine().assets(), m_world);
 }
 
 void Player::onShutdown() {

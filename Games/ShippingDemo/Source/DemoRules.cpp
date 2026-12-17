@@ -1,6 +1,8 @@
 // Reactor Run's rules: see DemoRules.h for the order of a tick and what wins when.
 #include "DemoRules.h"
 
+#include <AI/AIBrain.h>
+#include <AI/AIComponents.h>
 #include <Engine/Hierarchy.h>
 #include <Engine/Levels.h>
 #include <Engine/PhysicsComponents.h>
@@ -35,6 +37,61 @@ void setSolid(World& world, Entity e, bool solid) {
     if (auto* m = world.get<ModelRenderer>(e)) m->visible = solid;
     for (const Entity child : childrenOf(world, e)) setSolid(world, child, solid);
 }
+
+// ---- The sentries' behaviour tree leaves (Content/AI/guard.swbt, docs/AI.md) ----
+// What a sentry sees comes from its AISenses; these say what it does about it. They write
+// DemoEnemy.move and .fire, which DemoRules::enemies applies after physics.
+
+Entity demoPlayer(World& world) {
+    Entity found;
+    world.each<const DemoPlayer>([&](Entity e, const DemoPlayer&) {
+        if (!found.valid()) found = e;
+    });
+    return found;
+}
+
+glm::vec3 eyeOf(const World& world, Entity player) {
+    const auto* p = world.get<DemoPlayer>(player);
+    return glm::vec3(worldMatrix(world, player)[3]) + glm::vec3(0, p ? p->eyeHeight : 1.55f, 0);
+}
+
+// The sentry and the player are both up, and the player is within the sentry's sight.
+bool demoReady(AIActionCall& c) {
+    const auto* ai = c.world.get<DemoEnemy>(c.agent);
+    const auto* health = c.world.get<Health>(c.agent);
+    const Entity player = demoPlayer(c.world);
+    if (!ai || !health || health->current <= 0 || !player.valid()) return false;
+    const auto* life = c.world.get<Health>(player);
+    if (!life || life->current <= 0) return false;
+    const glm::vec3 from = glm::vec3(worldMatrix(c.world, c.agent)[3]) + glm::vec3(0, ai->eyeHeight, 0);
+    const float distance = glm::length(eyeOf(c.world, player) - from);
+    return distance >= 1e-3f && distance <= ai->sight;
+}
+
+// This tick's walk straight at the player, stopping at stop_distance.
+AIStatus demoAdvance(AIActionCall& c) {
+    auto* ai = c.world.get<DemoEnemy>(c.agent);
+    const Entity player = demoPlayer(c.world);
+    if (c.aborting || !ai || !player.valid()) return AIStatus::Failure;
+    ai->alerted = true;
+    const glm::vec3 to = eyeOf(c.world, player) - glm::vec3(worldMatrix(c.world, c.agent)[3]);
+    const glm::vec3 flat(to.x, 0, to.z);
+    const float length = glm::length(flat);
+    if (length > ai->stopDistance && length > 1e-3f) ai->move = flat / length * ai->speed;
+    return AIStatus::Success;
+}
+
+// Fires when its interval allows.
+AIStatus demoFire(AIActionCall& c) {
+    auto* ai = c.world.get<DemoEnemy>(c.agent);
+    if (c.aborting || !ai) return AIStatus::Failure;
+    ai->fire = ai->cooldownTicks <= 0;
+    return AIStatus::Success;
+}
+
+SW_AI_CONDITION("demo_ready", demoReady);
+SW_AI_ACTION("demo_advance", demoAdvance);
+SW_AI_ACTION("demo_fire", demoFire);
 
 }   // namespace
 
@@ -177,7 +234,6 @@ void DemoRules::scan(const Remembered& remembered) {
         }
     });
     applyGates(nullptr);
-    m_playerEye = eye();
 }
 
 CampaignProgress* DemoRules::progress() const {
@@ -268,26 +324,6 @@ Entity DemoRules::aimedAt(float yaw, float pitch) const {
     return hit ? healthOwner(hit->entity) : kNullEntity;
 }
 
-void DemoRules::think(Entity self, DemoEnemy& ai, const Transform& at, const Health& health) const {
-    ai.move = glm::vec3(0);
-    ai.fire = false;
-    if (health.current <= 0 || !m_player.valid() || !m_physics) return;
-    const auto* life = m_world.get<Health>(m_player);
-    if (!life || life->current <= 0) return;
-    const glm::vec3 from = at.position + glm::vec3(0, ai.eyeHeight, 0);
-    const glm::vec3 to = m_playerEye - from;
-    const float distance = glm::length(to);
-    if (distance < 1e-3f || distance > ai.sight) return;
-    const glm::vec3 dir = to / distance;
-    const auto hit = m_physics->raycast(from, dir, distance + 0.5f, self);
-    const bool sees = hit && healthOwner(hit->entity) == m_player;
-    if (!sees) return;
-    ai.alerted = true;
-    glm::vec3 flat(to.x, 0, to.z);
-    if (glm::length(flat) > ai.stopDistance && glm::length(flat) > 1e-3f) ai.move = glm::normalize(flat) * ai.speed;
-    ai.fire = ai.cooldownTicks <= 0;
-}
-
 TickEvents DemoRules::tick(const PlayerCommand& c) {
     TickEvents events;
     CampaignProgress* level = progress();
@@ -313,7 +349,6 @@ TickEvents DemoRules::tick(const PlayerCommand& c) {
         objectivesStep(events);
         if (c.use && !m_useHandled) useExit(events);
     }
-    m_playerEye = eye();
     return events;
 }
 

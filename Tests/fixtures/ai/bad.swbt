@@ -1,0 +1,11 @@
+swbt 1
+# Deliberately broken, for player --ai-tree's error output (Tests/fixtures/cli/cases.txt).
+# It lives outside Content so --check doesn't read it.
+
+root selector
+   action wait 1
+  invert
+    action wait 1
+    action stop
+  action fly_away
+  action set ammo 3

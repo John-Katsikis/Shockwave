@@ -63,8 +63,9 @@ struct ArenaSim {
     float time = 0;   // seconds of play, for the bots' patrol
 
     ArenaRules& match() const { return *world.get<ArenaRules>(rules); }
-    // A pawn is a fighter a player controls (the offline player, or a network player).
-    static bool isPawn(const ArenaFighter& f) { return f.player || f.slot != 0; }
+    // A pawn is a fighter moved by an input command: the offline player, a network player,
+    // or a smart bot (AI5) filling a player's place. The old patrolling bots aren't.
+    static bool isPawn(const ArenaFighter& f) { return f.player || f.slot != 0 || f.bot; }
     // How a command moves a pawn: its desired velocity. A client predicts its own pawn
     // with the same function the authority moves it with.
     static glm::vec3 pawnVelocity(const ArenaFighter& f, const shockwave::net::InputCommand& c);

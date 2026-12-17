@@ -6,6 +6,7 @@ entity "Match"
     score_limit 20
     round_seconds 180
     auto_play 0
+    match_bots 5
   NetworkObject
     key "match"
     profile "arena.rules.v1"
@@ -21,6 +22,14 @@ entity "Environment"
   PhysicsSettings
     gravity 0 -9.81 0
     collision_steps 1
+  NavMeshSettings
+    geometry "Static colliders"
+    agent_radius 0.4
+    agent_height 1.8
+    max_climb 0.4
+    max_slope 45
+    cell_size 0.2
+    cell_height 0.1
 end
 
 entity "Sun"

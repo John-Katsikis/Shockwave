@@ -275,8 +275,8 @@ struct TileResult {
 // One tile, the way RecastDemo's Sample_TileMesh builds it. Runs on any thread: every
 // Recast object here is its own.
 TileResult buildTile(
-    const NavGeometry& geometry, const std::vector<int>& tris, const Layout& layout, const NavMeshSettings& s, int tx,
-    int tz) {
+    const NavGeometry& geometry, const std::vector<int>& tris, const std::vector<int>& links, const Layout& layout,
+    const NavMeshSettings& s, int tx, int tz) {
     TileResult result;
     rcContext ctx(false);
     rcConfig cfg = layout.config;
@@ -384,6 +384,37 @@ TileResult buildTile(
     params.cs = cfg.cs;
     params.ch = cfg.ch;
     params.buildBvTree = true;
+    // Navigation links that start in this tile, as off-mesh connections.
+    std::vector<float> linkVerts, linkRadii;
+    std::vector<unsigned short> linkFlags;
+    std::vector<unsigned char> linkAreas, linkDirs;
+    std::vector<unsigned int> linkIds;
+    // Detour keeps a link only in the tile whose bounds hold its start, tested with its own
+    // float arithmetic: a start exactly on a tile border (z = 0 with 9.6 m tiles, say) could
+    // land in neither tile. So the start moves at most 1 cm into the tile chosen for it.
+    const float tileMinX = layout.origin[0] + static_cast<float>(tx) * layout.tileWorld;
+    const float tileMinZ = layout.origin[2] + static_cast<float>(tz) * layout.tileWorld;
+    constexpr float kInside = 0.01f;
+    for (int index : links) {
+        const NavGeometry::Link& link = geometry.links[static_cast<size_t>(index)];
+        const float x = std::clamp(link.start.x, tileMinX + kInside, tileMinX + layout.tileWorld - kInside);
+        const float z = std::clamp(link.start.z, tileMinZ + kInside, tileMinZ + layout.tileWorld - kInside);
+        linkVerts.insert(linkVerts.end(), {x, link.start.y, z, link.end.x, link.end.y, link.end.z});
+        linkRadii.push_back(s.agentRadius);
+        linkFlags.push_back(kWalkFlag);
+        linkAreas.push_back(0);
+        linkDirs.push_back(link.bidirectional ? DT_OFFMESH_CON_BIDIR : 0);
+        linkIds.push_back(static_cast<unsigned int>(link.kind));
+    }
+    if (!links.empty()) {
+        params.offMeshConVerts = linkVerts.data();
+        params.offMeshConRad = linkRadii.data();
+        params.offMeshConFlags = linkFlags.data();
+        params.offMeshConAreas = linkAreas.data();
+        params.offMeshConDir = linkDirs.data();
+        params.offMeshConUserID = linkIds.data();
+        params.offMeshConCount = static_cast<int>(links.size());
+    }
     if (!dtCreateNavMeshData(&params, &result.data, &result.size)) return fail("couldn't create the Detour tile");
     return result;
 }
@@ -434,6 +465,65 @@ const NavMeshSettings& NavMesh::settings() const { return m_impl->settings; }
 const NavMeshStats& NavMesh::stats() const { return m_impl->stats; }
 bool NavMesh::empty() const { return m_impl->stats.polygons == 0; }
 dtNavMesh* NavMesh::detour() const { return m_impl->nav; }
+
+std::vector<NavMeshLink> NavMesh::links() const {
+    std::vector<NavMeshLink> out;
+    const dtNavMesh* nav = m_impl->nav;
+    if (!nav) return out;
+    for (int i = 0; i < nav->getMaxTiles(); ++i) {
+        const dtMeshTile* tile = nav->getTile(i);
+        if (!tile || !tile->header) continue;
+        for (int c = 0; c < tile->header->offMeshConCount; ++c) {
+            const dtOffMeshConnection& con = tile->offMeshCons[c];
+            NavMeshLink link;
+            link.start = {con.pos[0], con.pos[1], con.pos[2]};
+            link.end = {con.pos[3], con.pos[4], con.pos[5]};
+            link.kind = static_cast<int>(con.userId);
+            link.bidirectional = (con.flags & DT_OFFMESH_CON_BIDIR) != 0;
+            out.push_back(link);
+        }
+    }
+    return out;
+}
+
+std::vector<NavWallSegment> NavMesh::wallSegments() const {
+    std::vector<NavWallSegment> out;
+    const dtNavMesh* nav = m_impl->nav;
+    if (!nav) return out;
+    for (int i = 0; i < nav->getMaxTiles(); ++i) {
+        const dtMeshTile* tile = nav->getTile(i);
+        if (!tile || !tile->header) continue;
+        for (int p = 0; p < tile->header->polyCount; ++p) {
+            const dtPoly& poly = tile->polys[p];
+            if (poly.getType() == DT_POLYTYPE_OFFMESH_CONNECTION) continue;
+            auto vertex = [&](int v) {
+                const float* f = &tile->verts[poly.verts[v] * 3];
+                return glm::vec3(f[0], f[1], f[2]);
+            };
+            glm::vec3 centre(0.0f);
+            for (int v = 0; v < poly.vertCount; ++v) centre += vertex(v);
+            centre /= static_cast<float>(poly.vertCount);
+            for (int e = 0; e < poly.vertCount; ++e) {
+                // An edge with a link leads to another polygon (in this tile or the next).
+                bool linked = false;
+                for (unsigned k = poly.firstLink; k != DT_NULL_LINK; k = tile->links[k].next)
+                    linked |= tile->links[k].edge == e;
+                if (linked) continue;
+                NavWallSegment w;
+                w.a = vertex(e);
+                w.b = vertex((e + 1) % poly.vertCount);
+                glm::vec3 across(-(w.b.z - w.a.z), 0.0f, w.b.x - w.a.x);
+                const float length = glm::length(across);
+                if (length < 1e-4f) continue;
+                across /= length;
+                if (glm::dot(across, centre - w.a) < 0.0f) across = -across;
+                w.inward = across;
+                out.push_back(w);
+            }
+        }
+    }
+    return out;
+}
 
 bool NavMesh::findPath(
     const glm::vec3& start, const glm::vec3& end, std::vector<glm::vec3>& points, bool* partial) const {
@@ -661,6 +751,30 @@ std::shared_ptr<const NavMesh> NavMesh::load(const std::filesystem::path& file, 
 
 // ---- Scene inputs -----------------------------------------------------------------------------
 
+namespace {
+
+// Enabled NavLinks with a Transform and a live end, in entity order.
+std::vector<NavGeometry::Link> collectLinks(const World& world) {
+    std::vector<NavGeometry::Link> links;
+    const auto* pool = world.pool<NavLink>();
+    if (!pool || pool->size() == 0) return links;
+    world.forEachEntity([&](Entity e) {
+        const NavLink* link = world.get<NavLink>(e);
+        if (!link || !link->enabled || !world.has<Transform>(e)) return;
+        if (!link->end.valid() || !world.alive(link->end) || !world.has<Transform>(link->end)) return;
+        NavGeometry::Link out;
+        out.start = glm::vec3(worldMatrix(world, e)[3]);
+        out.end = glm::vec3(worldMatrix(world, link->end)[3]);
+        out.bidirectional = link->bidirectional;
+        out.cost = link->cost;
+        out.kind = link->kind;
+        links.push_back(out);
+    });
+    return links;
+}
+
+}   // namespace
+
 NavMeshSettings findNavMeshSettings(const World& world) {
     const auto* pool = world.pool<NavMeshSettings>();
     if (pool)
@@ -700,6 +814,12 @@ uint64_t navInputHash(const World& world, const Assets* assets, const NavMeshSet
         }
         if (s.model) h.add(s.model->data.triangles), h.add(s.model->data.bounds.min), h.add(s.model->data.bounds.max);
     });
+    // Links only change the hash when there are some, so meshes saved before links existed
+    // stay up to date.
+    for (const NavGeometry::Link& link : collectLinks(world)) {
+        h.add(link.start), h.add(link.end), h.add(link.bidirectional), h.add(link.cost);
+        h.add(link.kind);
+    }
     return h.value;
 }
 
@@ -707,6 +827,7 @@ NavGeometry collectNavGeometry(const World& world, const Assets* assets, const N
     SW_PROFILE_SCOPE("collectNavGeometry");
     NavGeometry out;
     out.inputHash = navInputHash(world, assets, settings);
+    out.links = collectLinks(world);
     forEachSource(world, assets, settings, [&](const Source& s) {
         ++out.sources;
         switch (s.kind) {
@@ -883,6 +1004,15 @@ std::shared_ptr<const NavMesh> bakeNavMesh(
     impl->inputHash = geometry.inputHash;
     impl->layoutHash = layout.hash;
     impl->stats.inputTriangles = triangleCount;
+    // Links by the tile their start is in.
+    std::vector<std::vector<int>> tileLinks(static_cast<size_t>(tileCount));
+    for (size_t i = 0; i < geometry.links.size(); ++i) {
+        const glm::vec3 p = geometry.links[i].start;
+        const int x = static_cast<int>(std::floor((p.x - layout.origin[0]) / layout.tileWorld));
+        const int z = static_cast<int>(std::floor((p.z - layout.origin[2]) / layout.tileWorld));
+        if (x >= 0 && z >= 0 && x < layout.tilesX && z < layout.tilesZ)
+            tileLinks[static_cast<size_t>(z) * layout.tilesX + x].push_back(static_cast<int>(i));
+    }
     const NavMesh::Impl* reuse = previous && previous->impl().layoutHash == layout.hash ? &previous->impl() : nullptr;
     struct Job {
         int x, z;
@@ -904,6 +1034,10 @@ std::shared_ptr<const NavMesh> bakeNavMesh(
                         &geometry.vertices[static_cast<size_t>(geometry.triangles[t * 3 + k]) * 3], sizeof(float) * 3);
                 h.add(geometry.walkable[t]);
             }
+            for (int l : tileLinks[static_cast<size_t>(z) * layout.tilesX + x]) {
+                const NavGeometry::Link& link = geometry.links[static_cast<size_t>(l)];
+                h.add(link.start), h.add(link.end), h.add(link.bidirectional), h.add(link.kind);
+            }
             Job job{x, z, h.value, nullptr, {}};
             if (reuse) {
                 const auto found = reuse->tileHashes.find(tileKey(x, z));
@@ -923,8 +1057,8 @@ std::shared_ptr<const NavMesh> bakeNavMesh(
     jobs.parallelFor(dirty.size(), 1, [&](size_t begin, size_t end) {
         for (size_t i = begin; i < end; ++i) {
             Job& job = work[dirty[i]];
-            job.result = buildTile(
-                geometry, tileTris[static_cast<size_t>(job.z) * layout.tilesX + job.x], layout, s, job.x, job.z);
+            const size_t tile = static_cast<size_t>(job.z) * layout.tilesX + job.x;
+            job.result = buildTile(geometry, tileTris[tile], tileLinks[tile], layout, s, job.x, job.z);
         }
     });
 

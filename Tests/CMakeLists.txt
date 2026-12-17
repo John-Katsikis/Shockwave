@@ -484,6 +484,28 @@ target_link_libraries(navigation_test PRIVATE Shockwave::GameFramework)
 shockwave_warnings(navigation_test)
 add_test(NAME navigation COMMAND navigation_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(navigation PROPERTIES TIMEOUT 60 LABELS unit)
+# AI perception and memory without a GPU (AI1, docs/AI.md): sight, walls, hearing, the ray
+# budget, determinism and the off switch.
+add_executable(ai_perception_test AIPerceptionTest.cpp)
+target_link_libraries(ai_perception_test PRIVATE Shockwave::GameFramework)
+shockwave_warnings(ai_perception_test)
+add_test(NAME ai_perception COMMAND ai_perception_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(ai_perception PROPERTIES TIMEOUT 120 LABELS unit)
+add_executable(ai_behavior_test AIBehaviorTest.cpp)
+target_link_libraries(ai_behavior_test PRIVATE Shockwave::GameFramework)
+shockwave_warnings(ai_behavior_test)
+add_test(NAME ai_behavior COMMAND ai_behavior_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(ai_behavior PROPERTIES TIMEOUT 120 LABELS unit)
+add_executable(ai_tactics_test AITacticsTest.cpp)
+target_link_libraries(ai_tactics_test PRIVATE Shockwave::GameFramework)
+shockwave_warnings(ai_tactics_test)
+add_test(NAME ai_tactics COMMAND ai_tactics_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(ai_tactics PROPERTIES TIMEOUT 120 LABELS unit)
+add_executable(ai_combat_test AICombatTest.cpp)
+target_link_libraries(ai_combat_test PRIVATE Shockwave::AI)
+shockwave_warnings(ai_combat_test)
+add_test(NAME ai_combat COMMAND ai_combat_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(ai_combat PROPERTIES TIMEOUT 120 LABELS unit)
 add_executable(effects_test EffectsTest.cpp)
 target_link_libraries(effects_test PRIVATE Shockwave::Effects)
 shockwave_warnings(effects_test)
@@ -733,6 +755,15 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/SequenceRender
         -P ${CMAKE_CURRENT_SOURCE_DIR}/SequenceRenderCheck.cmake)
     set_tests_properties(sequence_render PROPERTIES
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
+    # player --view ai (AI6, Tests/AIViewCheck.cmake): the AI debug view draws, and the
+    # same each run.
+    add_test(NAME ai_view_render COMMAND ${CMAKE_COMMAND}
+        -DPLAYER=$<TARGET_FILE:player>
+        -DPROJECT=${CMAKE_SOURCE_DIR}/Tests/fixtures/ai
+        -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/AIViewRender
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/AIViewCheck.cmake)
+    set_tests_properties(ai_view_render PROPERTIES
                          ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
     # Pipeline warm-up and the fallback tier's pictures (S10 part 2).
     set(release_tier_demo "")

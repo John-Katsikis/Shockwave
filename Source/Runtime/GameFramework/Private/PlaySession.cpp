@@ -1,6 +1,8 @@
 #include <GameFramework/CosmeticRagdollPhysics.h>
 #include <GameFramework/PlaySession.h>
 
+#include <AI/AIWorld.h>
+#include <Assets/Assets.h>
 #include <Animation/AnimationGraph.h>
 #include <Animation/AnimationWorld.h>
 #include <Audio/Audio.h>
@@ -26,6 +28,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <set>
 #include <stdexcept>
 
 namespace shockwave {
@@ -49,12 +52,36 @@ UIWorld& GameContext::ui() const { return subsystems.get<UIWorld>(); }
 UIWorld* PlaySession::ui() const { return m_subsystems.find<UIWorld>(); }
 NavigationWorld& GameContext::navigation() const { return subsystems.get<NavigationWorld>(); }
 NavigationWorld* PlaySession::navigation() const { return m_subsystems.find<NavigationWorld>(); }
+AIWorld& GameContext::ai() const { return subsystems.get<AIWorld>(); }
+AIWorld* PlaySession::ai() const { return m_subsystems.find<AIWorld>(); }
 CircuitWorld* PlaySession::circuits() const { return m_subsystems.find<CircuitWorld>(); }
 net::NetworkWorld& GameContext::network() const { return subsystems.get<net::NetworkWorld>(); }
 net::NetworkWorld* PlaySession::network() const { return m_subsystems.find<net::NetworkWorld>(); }
 bool PlaySession::online() const {
     const net::NetworkWorld* network = this->network();
     return network && network->online();
+}
+
+std::vector<std::pair<std::string, std::string>>& gameKeys() {
+    static std::vector<std::pair<std::string, std::string>> keys;
+    return keys;
+}
+
+std::string GameContext::gameKey(std::string_view name, std::string_view fallback) const {
+    for (const auto& [key, value] : gameKeys())
+        if (key == name) return value;
+    return std::string(fallback);
+}
+
+bool GameContext::gameFlag(std::string_view name, bool fallback) const {
+    const std::string value = gameKey(name);
+    if (value.empty()) return fallback;
+    if (value == "true") return true;
+    if (value == "false") return false;
+    static std::set<std::string, std::less<>> warned;
+    if (warned.insert(std::string(name)).second)
+        SW_LOG(LogGame, Warning, "{} must be true or false, not '{}'; using {}", name, value, fallback);
+    return fallback;
 }
 
 const PlayerPreferences& GameContext::preferences() const {
@@ -205,6 +232,19 @@ void PlaySession::start() {
         // Finds or bakes the navigation mesh, when the scene has NavAgents or NavMeshSettings.
         m_subsystems.add<NavigationWorld>(
             world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : m_assets);
+        // AI (docs/AI.md): sight rays hit the physics world's colliders, looked up per ray
+        // as audio's are. With no AISenses in the scene it does nothing.
+        m_subsystems.add<AIWorld>(world, navigation());
+        ai()->setRaycast(
+            [this](const glm::vec3& origin, const glm::vec3& direction, float distance, Entity ignore)
+                -> std::optional<AIRayHit> {
+                if (const auto hit = physics()->raycast(origin, direction, distance, ignore))
+                    return AIRayHit{hit->entity, hit->distance};
+                return std::nullopt;
+            });
+        // Behaviour trees (AIBrain.tree) are read from Content.
+        if (const Assets* assets = m_context.engine ? &m_context.engine->assets() : m_assets)
+            ai()->setContentRoot(assets->contentRoot());
         audio()->synchronize();
         m_subsystems.add<EffectsWorld>(world, Effects::forEngine(m_context.engine));
         m_subsystems.add<UIWorld>(world, GameUI::forEngine(m_context.engine));
@@ -387,6 +427,9 @@ void PlaySession::update(double dt) {
     lockInputForSequences();
     m_schedule.run(m_context.world, m_context.jobs, dt);
     if (animation()) applyRootMotion(m_context.world, *animation(), dt);
+    // AI decides where agents go before navigation steers them, where the game has
+    // authority: a network client's AI does nothing (docs/AI.md).
+    if (network()->role() != net::NetworkRole::Client) ai()->fixedTick(dt, m_ticks);
     navigation()->step(dt);   // agents steer first, so physics moves their characters
     network()->prepareStep();   // which characters move as clients predict them
     physics()->step(dt);
@@ -592,6 +635,7 @@ void PlaySession::applySave(SaveRestore restore) {
     circuits()->setPhysics(physics());
     audio()->synchronize();
     sequences()->afterLoad();   // picks each player up from its saved tick
+    ai()->afterLoad();   // each agent picks up from its AIMemory
     storePreviousTransforms(world, m_context.jobs);
     m_mode->afterLoad(m_context);
     circuits()->afterLoad([saves](const std::string& key, std::string& value) {

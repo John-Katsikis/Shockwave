@@ -1,6 +1,8 @@
 // Play in the editor: Play, Pause and Stop on the open scene through a PlaySession.
 #include "Editor.h"
 
+#include <AI/AITactics.h>
+#include <AI/AIWorld.h>
 #include <Assets/BuiltinAssets.h>
 #include <Physics/Physics.h>
 #include <UI/Gui.h>
@@ -68,6 +70,23 @@ void Editor::play() {
             // Travel as the player does it (level_travel), and where Return to menu goes.
             m_runtimeLevels->setStaged(m_project.levelTravel != "instant");
             engine().setCosmeticBodies(uint32_t(m_project.cosmeticBodies));   // cosmetic_bodies (PX1)
+            shockwave::gameKeys() = m_project.gameKeys;   // the game's own keys (arena_smart_bots)
+            shockwave::aiDefaults().enabled = m_project.aiEnabled;   // ai_enabled, ai_rays_per_tick
+            shockwave::aiDefaults().raysPerTick = m_project.aiRaysPerTick;
+            shockwave::aiDefaults().queriesPerTick = m_project.aiQueriesPerTick;
+            shockwave::aiDefaults().attackTokens = m_project.aiAttackTokens;
+            {
+                // Difficulty (AI4): Config/AI.swai, starting at "normal" when it has one.
+                std::vector<shockwave::Diagnostic> aiProblems;
+                shockwave::AISettings& ai = shockwave::aiDefaults();
+                if (!shockwave::loadAIDifficulties(m_project.root, ai.difficulties, aiProblems)) {
+                    ai.difficulties.clear();
+                    for (const auto& d : aiProblems) warn("Config/AI.swai: " + d.text());
+                }
+                ai.difficulty.clear();
+                for (const shockwave::AIDifficulty& d : ai.difficulties)
+                    if (d.name == "normal") ai.difficulty = d.name;
+            }
             std::string menu = m_playCatalog.entry;
             for (const shockwave::LevelEntry& entry : m_playCatalog.levels)
                 if (entry.kind == shockwave::LevelKind::Menu) {
@@ -177,6 +196,7 @@ shockwave::LevelHost::Hooks Editor::levelHooks() {
         }
         std::string navigation;
         (void)shockwave::loadSceneNavMesh(scene, navigation);   // or Play bakes it
+        (void)shockwave::loadSceneCover(scene, navigation);   // AI cover for that mesh (AI3)
         return true;
     };
     hooks.configure = [this](shockwave::PlaySession& session, const shockwave::LevelRequest& request) {

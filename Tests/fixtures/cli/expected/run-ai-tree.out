@@ -1,0 +1,10 @@
+tree AI/watch.swbt: 7 nodes, 1 value
+value seen int 0
+root selector
+  sequence "watch"
+    condition alerted
+    action set seen 1
+    action face_target
+  cooldown 3
+    action look_around 2
+ok AI/watch.swbt

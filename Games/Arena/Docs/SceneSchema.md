@@ -148,6 +148,7 @@ end
 | `score_limit` | whole number; range 1 to 200 | `20` |
 | `round_seconds` | number; range 10 to 3600 | `180` |
 | `auto_play` | 1 or 0 (true/false also accepted) | `0` |
+| `match_bots` | whole number; range 0 to 11 | `0` |
 
 #### ArenaFighter
 
@@ -236,6 +237,96 @@ No fields; the component's presence is what matters.
 | `sorting` | one of: whole, parts (or its number, counting from 0) | `whole` |
 
 ### Gameplay
+
+#### AIPerceivable
+
+| Field | Value | Default |
+|---|---|---|
+| `team` | whole number | `0` |
+| `height` | number; range 0.05 to 20 | `1.7` |
+| `visibility` | number; range 0 to 10 | `1` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
+#### AISenses
+
+| Field | Value | Default |
+|---|---|---|
+| `team` | whole number | `1` |
+| `eye_height` | number; range 0 to 20 | `1.6` |
+| `sight_range` | number; range 0.1 to 1000 | `30` |
+| `sight_angle` | number; range 1 to 360 | `110` |
+| `near_range` | number; range 0 to 100 | `2.5` |
+| `hearing_range` | number; range 0 to 1000 | `20` |
+| `notice_time` | number; range 0.01 to 60 | `0.6` |
+| `forget_time` | number; range 0.1 to 3600 | `12` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
+#### AIMemory
+
+| Field | Value | Default |
+|---|---|---|
+| `target` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `last_known` | x y z | `0 0 0` |
+| `seconds_since_seen` | number | `0` |
+| `awareness` | number; range 0 to 1 | `0` |
+| `state` | one of: Unaware, Suspicious, Alerted (or its number, counting from 0) | `Unaware` |
+
+#### AIBrain
+
+| Field | Value | Default |
+|---|---|---|
+| `tree` | quoted text | `""` |
+| `brain` | quoted text | `""` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+| `values` | quoted text | `""` |
+
+#### AIPatrol
+
+| Field | Value | Default |
+|---|---|---|
+| `points` | quoted text | `""` |
+| `wait` | number; range 0 to 600 | `0` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
+#### AIAim
+
+| Field | Value | Default |
+|---|---|---|
+| `reaction_time` | number; range 0 to 10 | `0.35` |
+| `turn_speed` | number; range 1 to 3600 | `240` |
+| `spread_near` | number; range 0 to 45 | `1` |
+| `spread_far` | number; range 0 to 45 | `4` |
+| `moving_penalty` | number; range 1 to 10 | `1.5` |
+| `settle_time` | number; range 0 to 30 | `1` |
+
+#### AIFire
+
+| Field | Value | Default |
+|---|---|---|
+| `wants_fire` | 1 or 0 (true/false also accepted) | `0` |
+| `burst_left` | whole number; range 0 to 1000 | `0` |
+
+#### AISquad
+
+| Field | Value | Default |
+|---|---|---|
+| `id` | quoted text | `""` |
+
+#### AIBot
+
+| Field | Value | Default |
+|---|---|---|
+| `arrive_radius` | number; range 0.1 to 10 | `0.6` |
+| `sprint_distance` | number; range 0 to 1000 | `12` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
+#### CoverPoint
+
+| Field | Value | Default |
+|---|---|---|
+| `height` | number; range 0.1 to 5 | `1` |
+| `normal` | x y z | `0 0 1` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
 
 #### Circuit
 
@@ -404,6 +495,16 @@ No fields; the component's presence is what matters.
 | `avoidance` | one of: None, Low, Medium, High (or its number, counting from 0) | `Medium` |
 | `separation` | number; range 0 to 20 | `1` |
 | `face_movement` | 1 or 0 (true/false also accepted) | `1` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
+#### NavLink
+
+| Field | Value | Default |
+|---|---|---|
+| `end` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `bidirectional` | 1 or 0 (true/false also accepted) | `1` |
+| `cost` | number; range 0 to 1000 | `1` |
+| `kind` | whole number; range 0 to 1000 | `0` |
 | `enabled` | 1 or 0 (true/false also accepted) | `1` |
 
 #### NavModifier

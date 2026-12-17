@@ -215,6 +215,9 @@ private:
     // AudioPanel.cpp: spatial audio (docs/SpatialAudio.md).
     void drawAudioCreateItems(shockwave::Entity parent);
     void drawAudioIcons(const ImVec2& pos, const ImVec2& size);
+    void drawAISenses(const ImVec2& pos, const ImVec2& size);
+    void bakeAICover();   // Navigation panel > Bake cover (AI3)
+    void drawAIWindow();   // Window > AI (AIPanel.cpp)
     void drawSpatialAudioNotes(const shockwave::ComponentInfo& info, shockwave::Entity e);
     void drawAudioStats();
     void drawAudioProjectSettings();   // rows inside the Project settings grid
@@ -384,6 +387,7 @@ private:
     void releaseMaterialGraphPreview();
     void runMaterialGraphTest();   // --material-graph-test
     bool m_showMaterialGraph = false;
+    bool m_showAI = false;   // Window > AI
     // Window > Sequencer (SequencerPanel.cpp, CN4, docs/Sequences.md#the-sequencer-panel): a
     // .swsequence on a timeline. Scrubbing previews it in m_world; the authored scene waits
     // in `previewBase` and is put back when the preview ends, before a save, Play, undo or
@@ -821,6 +825,7 @@ private:
     shockwave::ReflectionProbesRuntime m_reflections;   // the scene's captured reflection probes (G07)
     std::filesystem::path m_navScene;   // the scene m_navMesh belongs to
     bool m_showNavMesh = false, m_navStale = false, m_navUsed = false;
+    bool m_showAIView = false;   // View > AI (AI6)
     double m_navCheckTimer = 0.0;
     bool m_gameModuleMatches = false;   // the project's game module is loaded, so Play can run it
     bool m_viewThroughCamera = false;   // render from the scene's Camera instead of the editor's

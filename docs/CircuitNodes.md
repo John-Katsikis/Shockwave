@@ -99,6 +99,1133 @@ Queue a named command for a target. accepted means queued, not completed.
 
 ## Component
 
+### Component.AIAim.Add
+
+Gives the entity a AIAim with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIAim.Get
+
+Every field of the entity's AIAim; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `reaction_time` Float
+- Out `turn_speed` Float
+- Out `spread_near` Float
+- Out `spread_far` Float
+- Out `moving_penalty` Float
+- Out `settle_time` Float
+
+### Component.AIAim.Get.moving_penalty
+
+The entity's AIAim moving_penalty.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `moving_penalty` Float
+
+### Component.AIAim.Get.reaction_time
+
+The entity's AIAim reaction_time.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `reaction_time` Float
+
+### Component.AIAim.Get.settle_time
+
+The entity's AIAim settle_time.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `settle_time` Float
+
+### Component.AIAim.Get.spread_far
+
+The entity's AIAim spread_far.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `spread_far` Float
+
+### Component.AIAim.Get.spread_near
+
+The entity's AIAim spread_near.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `spread_near` Float
+
+### Component.AIAim.Get.turn_speed
+
+The entity's AIAim turn_speed.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `turn_speed` Float
+
+### Component.AIAim.Has
+
+The entity has a AIAim.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.AIAim.Remove
+
+Takes the AIAim off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIAim.Set
+
+Sets the fields given (connected or written) of the entity's AIAim; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `reaction_time` Float
+- In `turn_speed` Float
+- In `spread_near` Float
+- In `spread_far` Float
+- In `moving_penalty` Float
+- In `settle_time` Float
+
+### Component.AIAim.Set.moving_penalty
+
+Sets the entity's AIAim moving_penalty.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `moving_penalty` Float, required
+
+### Component.AIAim.Set.reaction_time
+
+Sets the entity's AIAim reaction_time.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `reaction_time` Float, required
+
+### Component.AIAim.Set.settle_time
+
+Sets the entity's AIAim settle_time.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `settle_time` Float, required
+
+### Component.AIAim.Set.spread_far
+
+Sets the entity's AIAim spread_far.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `spread_far` Float, required
+
+### Component.AIAim.Set.spread_near
+
+Sets the entity's AIAim spread_near.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `spread_near` Float, required
+
+### Component.AIAim.Set.turn_speed
+
+Sets the entity's AIAim turn_speed.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `turn_speed` Float, required
+
+### Component.AIBot.Add
+
+Gives the entity a AIBot with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIBot.Get
+
+Every field of the entity's AIBot; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `arrive_radius` Float
+- Out `sprint_distance` Float
+- Out `enabled` Bool
+
+### Component.AIBot.Get.arrive_radius
+
+The entity's AIBot arrive_radius.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `arrive_radius` Float
+
+### Component.AIBot.Get.enabled
+
+The entity's AIBot enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.AIBot.Get.sprint_distance
+
+The entity's AIBot sprint_distance.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `sprint_distance` Float
+
+### Component.AIBot.Has
+
+The entity has a AIBot.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.AIBot.Remove
+
+Takes the AIBot off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIBot.Set
+
+Sets the fields given (connected or written) of the entity's AIBot; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `arrive_radius` Float
+- In `sprint_distance` Float
+- In `enabled` Bool
+
+### Component.AIBot.Set.arrive_radius
+
+Sets the entity's AIBot arrive_radius.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `arrive_radius` Float, required
+
+### Component.AIBot.Set.enabled
+
+Sets the entity's AIBot enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.AIBot.Set.sprint_distance
+
+Sets the entity's AIBot sprint_distance.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `sprint_distance` Float, required
+
+### Component.AIBrain.Add
+
+Gives the entity a AIBrain with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIBrain.Get
+
+Every field of the entity's AIBrain; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `tree` String
+- Out `brain` String
+- Out `enabled` Bool
+- Out `values` String
+
+### Component.AIBrain.Get.brain
+
+The entity's AIBrain brain.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `brain` String
+
+### Component.AIBrain.Get.enabled
+
+The entity's AIBrain enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.AIBrain.Get.tree
+
+The entity's AIBrain tree.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `tree` String
+
+### Component.AIBrain.Get.values
+
+The entity's AIBrain values.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `values` String
+
+### Component.AIBrain.Has
+
+The entity has a AIBrain.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.AIBrain.Remove
+
+Takes the AIBrain off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIBrain.Set
+
+Sets the fields given (connected or written) of the entity's AIBrain; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `tree` String
+- In `brain` String
+- In `enabled` Bool
+- In `values` String
+
+### Component.AIBrain.Set.brain
+
+Sets the entity's AIBrain brain.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `brain` String, required
+
+### Component.AIBrain.Set.enabled
+
+Sets the entity's AIBrain enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.AIBrain.Set.tree
+
+Sets the entity's AIBrain tree.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `tree` String, required
+
+### Component.AIBrain.Set.values
+
+Sets the entity's AIBrain values.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `values` String, required
+
+### Component.AIFire.Add
+
+Gives the entity a AIFire with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIFire.Get
+
+Every field of the entity's AIFire; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `wants_fire` Bool
+- Out `burst_left` Int
+
+### Component.AIFire.Get.burst_left
+
+The entity's AIFire burst_left.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `burst_left` Int
+
+### Component.AIFire.Get.wants_fire
+
+The entity's AIFire wants_fire.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `wants_fire` Bool
+
+### Component.AIFire.Has
+
+The entity has a AIFire.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.AIFire.Remove
+
+Takes the AIFire off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIFire.Set
+
+Sets the fields given (connected or written) of the entity's AIFire; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `wants_fire` Bool
+- In `burst_left` Int
+
+### Component.AIFire.Set.burst_left
+
+Sets the entity's AIFire burst_left.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `burst_left` Int, required
+
+### Component.AIFire.Set.wants_fire
+
+Sets the entity's AIFire wants_fire.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `wants_fire` Bool, required
+
+### Component.AIMemory.Add
+
+Gives the entity a AIMemory with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIMemory.Get
+
+Every field of the entity's AIMemory; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `target` Entity
+- Out `last_known` Vec3
+- Out `seconds_since_seen` Float
+- Out `awareness` Float
+- Out `state` Int
+
+### Component.AIMemory.Get.awareness
+
+The entity's AIMemory awareness.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `awareness` Float
+
+### Component.AIMemory.Get.last_known
+
+The entity's AIMemory last_known.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `last_known` Vec3
+
+### Component.AIMemory.Get.seconds_since_seen
+
+The entity's AIMemory seconds_since_seen.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `seconds_since_seen` Float
+
+### Component.AIMemory.Get.state
+
+The entity's AIMemory state.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `state` Int
+
+### Component.AIMemory.Get.target
+
+The entity's AIMemory target.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `target` Entity
+
+### Component.AIMemory.Has
+
+The entity has a AIMemory.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.AIMemory.Remove
+
+Takes the AIMemory off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIMemory.Set
+
+Sets the fields given (connected or written) of the entity's AIMemory; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `target` Entity
+- In `last_known` Vec3
+- In `seconds_since_seen` Float
+- In `awareness` Float
+- In `state` Int, options 0=Unaware; 1=Suspicious; 2=Alerted
+
+### Component.AIMemory.Set.awareness
+
+Sets the entity's AIMemory awareness.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `awareness` Float, required
+
+### Component.AIMemory.Set.last_known
+
+Sets the entity's AIMemory last_known.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `last_known` Vec3, required
+
+### Component.AIMemory.Set.seconds_since_seen
+
+Sets the entity's AIMemory seconds_since_seen.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `seconds_since_seen` Float, required
+
+### Component.AIMemory.Set.state
+
+Sets the entity's AIMemory state.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `state` Int, options 0=Unaware; 1=Suspicious; 2=Alerted, required
+
+### Component.AIMemory.Set.target
+
+Sets the entity's AIMemory target.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `target` Entity, required
+
+### Component.AIPatrol.Add
+
+Gives the entity a AIPatrol with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIPatrol.Get
+
+Every field of the entity's AIPatrol; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `points` String
+- Out `wait` Float
+- Out `enabled` Bool
+
+### Component.AIPatrol.Get.enabled
+
+The entity's AIPatrol enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.AIPatrol.Get.points
+
+The entity's AIPatrol points.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `points` String
+
+### Component.AIPatrol.Get.wait
+
+The entity's AIPatrol wait.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `wait` Float
+
+### Component.AIPatrol.Has
+
+The entity has a AIPatrol.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.AIPatrol.Remove
+
+Takes the AIPatrol off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIPatrol.Set
+
+Sets the fields given (connected or written) of the entity's AIPatrol; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `points` String
+- In `wait` Float
+- In `enabled` Bool
+
+### Component.AIPatrol.Set.enabled
+
+Sets the entity's AIPatrol enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.AIPatrol.Set.points
+
+Sets the entity's AIPatrol points.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `points` String, required
+
+### Component.AIPatrol.Set.wait
+
+Sets the entity's AIPatrol wait.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `wait` Float, required
+
+### Component.AIPerceivable.Add
+
+Gives the entity a AIPerceivable with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIPerceivable.Get
+
+Every field of the entity's AIPerceivable; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `team` Int
+- Out `height` Float
+- Out `visibility` Float
+- Out `enabled` Bool
+
+### Component.AIPerceivable.Get.enabled
+
+The entity's AIPerceivable enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.AIPerceivable.Get.height
+
+The entity's AIPerceivable height.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `height` Float
+
+### Component.AIPerceivable.Get.team
+
+The entity's AIPerceivable team.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `team` Int
+
+### Component.AIPerceivable.Get.visibility
+
+The entity's AIPerceivable visibility.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `visibility` Float
+
+### Component.AIPerceivable.Has
+
+The entity has a AIPerceivable.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.AIPerceivable.Remove
+
+Takes the AIPerceivable off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AIPerceivable.Set
+
+Sets the fields given (connected or written) of the entity's AIPerceivable; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `team` Int
+- In `height` Float
+- In `visibility` Float
+- In `enabled` Bool
+
+### Component.AIPerceivable.Set.enabled
+
+Sets the entity's AIPerceivable enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.AIPerceivable.Set.height
+
+Sets the entity's AIPerceivable height.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `height` Float, required
+
+### Component.AIPerceivable.Set.team
+
+Sets the entity's AIPerceivable team.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `team` Int, required
+
+### Component.AIPerceivable.Set.visibility
+
+Sets the entity's AIPerceivable visibility.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `visibility` Float, required
+
+### Component.AISenses.Add
+
+Gives the entity a AISenses with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AISenses.Get
+
+Every field of the entity's AISenses; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `team` Int
+- Out `eye_height` Float
+- Out `sight_range` Float
+- Out `sight_angle` Float
+- Out `near_range` Float
+- Out `hearing_range` Float
+- Out `notice_time` Float
+- Out `forget_time` Float
+- Out `enabled` Bool
+
+### Component.AISenses.Get.enabled
+
+The entity's AISenses enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.AISenses.Get.eye_height
+
+The entity's AISenses eye_height.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `eye_height` Float
+
+### Component.AISenses.Get.forget_time
+
+The entity's AISenses forget_time.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `forget_time` Float
+
+### Component.AISenses.Get.hearing_range
+
+The entity's AISenses hearing_range.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `hearing_range` Float
+
+### Component.AISenses.Get.near_range
+
+The entity's AISenses near_range.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `near_range` Float
+
+### Component.AISenses.Get.notice_time
+
+The entity's AISenses notice_time.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `notice_time` Float
+
+### Component.AISenses.Get.sight_angle
+
+The entity's AISenses sight_angle.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `sight_angle` Float
+
+### Component.AISenses.Get.sight_range
+
+The entity's AISenses sight_range.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `sight_range` Float
+
+### Component.AISenses.Get.team
+
+The entity's AISenses team.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `team` Int
+
+### Component.AISenses.Has
+
+The entity has a AISenses.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.AISenses.Remove
+
+Takes the AISenses off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AISenses.Set
+
+Sets the fields given (connected or written) of the entity's AISenses; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `team` Int
+- In `eye_height` Float
+- In `sight_range` Float
+- In `sight_angle` Float
+- In `near_range` Float
+- In `hearing_range` Float
+- In `notice_time` Float
+- In `forget_time` Float
+- In `enabled` Bool
+
+### Component.AISenses.Set.enabled
+
+Sets the entity's AISenses enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.AISenses.Set.eye_height
+
+Sets the entity's AISenses eye_height.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `eye_height` Float, required
+
+### Component.AISenses.Set.forget_time
+
+Sets the entity's AISenses forget_time.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `forget_time` Float, required
+
+### Component.AISenses.Set.hearing_range
+
+Sets the entity's AISenses hearing_range.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `hearing_range` Float, required
+
+### Component.AISenses.Set.near_range
+
+Sets the entity's AISenses near_range.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `near_range` Float, required
+
+### Component.AISenses.Set.notice_time
+
+Sets the entity's AISenses notice_time.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `notice_time` Float, required
+
+### Component.AISenses.Set.sight_angle
+
+Sets the entity's AISenses sight_angle.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `sight_angle` Float, required
+
+### Component.AISenses.Set.sight_range
+
+Sets the entity's AISenses sight_range.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `sight_range` Float, required
+
+### Component.AISenses.Set.team
+
+Sets the entity's AISenses team.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `team` Int, required
+
+### Component.AISquad.Add
+
+Gives the entity a AISquad with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AISquad.Get
+
+Every field of the entity's AISquad; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `id` String
+
+### Component.AISquad.Get.id
+
+The entity's AISquad id.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `id` String
+
+### Component.AISquad.Has
+
+The entity has a AISquad.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.AISquad.Remove
+
+Takes the AISquad off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.AISquad.Set
+
+Sets the fields given (connected or written) of the entity's AISquad; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `id` String
+
+### Component.AISquad.Set.id
+
+Sets the entity's AISquad id.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `id` String, required
+
 ### Component.AnimationGraph.Add
 
 Gives the entity a AnimationGraph with default values, if it has none.
@@ -2349,6 +3476,109 @@ Sets the entity's ColorPulse strength.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `strength` Float, required
+
+### Component.CoverPoint.Add
+
+Gives the entity a CoverPoint with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.CoverPoint.Get
+
+Every field of the entity's CoverPoint; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `height` Float
+- Out `normal` Vec3
+- Out `enabled` Bool
+
+### Component.CoverPoint.Get.enabled
+
+The entity's CoverPoint enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.CoverPoint.Get.height
+
+The entity's CoverPoint height.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `height` Float
+
+### Component.CoverPoint.Get.normal
+
+The entity's CoverPoint normal.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `normal` Vec3
+
+### Component.CoverPoint.Has
+
+The entity has a CoverPoint.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.CoverPoint.Remove
+
+Takes the CoverPoint off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.CoverPoint.Set
+
+Sets the fields given (connected or written) of the entity's CoverPoint; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `height` Float
+- In `normal` Vec3
+- In `enabled` Bool
+
+### Component.CoverPoint.Set.enabled
+
+Sets the entity's CoverPoint enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.CoverPoint.Set.height
+
+Sets the entity's CoverPoint height.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `height` Float, required
+
+### Component.CoverPoint.Set.normal
+
+Sets the entity's CoverPoint normal.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `normal` Vec3, required
 
 ### Component.Decal.Add
 
@@ -5157,6 +6387,149 @@ Sets the entity's NavAgent target.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `target` Entity, required
+
+### Component.NavLink.Add
+
+Gives the entity a NavLink with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.NavLink.Get
+
+Every field of the entity's NavLink; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `end` Entity
+- Out `bidirectional` Bool
+- Out `cost` Float
+- Out `kind` Int
+- Out `enabled` Bool
+
+### Component.NavLink.Get.bidirectional
+
+The entity's NavLink bidirectional.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `bidirectional` Bool
+
+### Component.NavLink.Get.cost
+
+The entity's NavLink cost.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `cost` Float
+
+### Component.NavLink.Get.enabled
+
+The entity's NavLink enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.NavLink.Get.end
+
+The entity's NavLink end.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `end` Entity
+
+### Component.NavLink.Get.kind
+
+The entity's NavLink kind.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `kind` Int
+
+### Component.NavLink.Has
+
+The entity has a NavLink.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.NavLink.Remove
+
+Takes the NavLink off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.NavLink.Set
+
+Sets the fields given (connected or written) of the entity's NavLink; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `end` Entity
+- In `bidirectional` Bool
+- In `cost` Float
+- In `kind` Int
+- In `enabled` Bool
+
+### Component.NavLink.Set.bidirectional
+
+Sets the entity's NavLink bidirectional.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `bidirectional` Bool, required
+
+### Component.NavLink.Set.cost
+
+Sets the entity's NavLink cost.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `cost` Float, required
+
+### Component.NavLink.Set.enabled
+
+Sets the entity's NavLink enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.NavLink.Set.end
+
+Sets the entity's NavLink end.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `end` Entity, required
+
+### Component.NavLink.Set.kind
+
+Sets the entity's NavLink kind.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `kind` Int, required
 
 ### Component.NavMeshSettings.Add
 

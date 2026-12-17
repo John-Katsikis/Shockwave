@@ -22,17 +22,23 @@
 #include "ArenaPresentation.h"
 #include "ArenaSimulation.h"
 
+#include <AI/AIBrain.h>
+#include <AI/AIComponents.h>
+#include <AI/AIWorld.h>
+#include <GameFramework/AIController.h>
 #include <GameFramework/InputSampler.h>
 #include <Multiplayer/NetworkComponents.h>
 #include <Multiplayer/NetworkWorld.h>
 #include <Multiplayer/PresentationDedup.h>
 #include <Shockwave/Game.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace arena {
 using namespace shockwave;
@@ -42,7 +48,8 @@ void registerTypes() {
     registerComponent<ArenaRules>(
         "ArenaRules",
         {field("score_limit", &ArenaRules::scoreLimit, 1, 1, 200),
-         field("round_seconds", &ArenaRules::roundSeconds, 1, 10, 3600), field("auto_play", &ArenaRules::autoPlay)},
+         field("round_seconds", &ArenaRules::roundSeconds, 1, 10, 3600), field("auto_play", &ArenaRules::autoPlay),
+         field("match_bots", &ArenaRules::matchBots, 1, 0, 2 * kTeamSize - 1)},
         "Arena");
     registerComponent<ArenaFighter>(
         "ArenaFighter",
@@ -71,6 +78,7 @@ const char* teamName(int team) { return team == 0 ? "BLUE" : "ORANGE"; }
 std::string fighterName(World& world, Entity e) {
     const auto* f = world.get<ArenaFighter>(e);
     if (f && f->slot != 0) return "PLAYER " + std::to_string(f->slot);
+    if (f && f->bot) return "A BOT";
     const auto* name = world.get<Name>(e);
     return name ? name->value : "target";
 }
@@ -84,6 +92,44 @@ const char* connectingText(net::NetworkState state) {
     default: return nullptr;
     }
 }
+
+// The smart bots' behaviour tree (AI5): fight what they see, chase what they heard, else
+// push across to the other side with arena_push_point.
+constexpr const char* kBotTree = "AI/fighter.swbt";
+
+// arena_push_point store <vec3 value>: a spawn point on the other side of the map from the
+// bot: the other team's when it is nearer its own side, its own team's when it has
+// crossed. The match scene's NetworkSpawnPoints, or the fighters' own spawns without them.
+AIStatus pushPoint(AIActionCall& c) {
+    if (c.aborting) return AIStatus::Failure;
+    const auto* self = c.world.get<ArenaFighter>(c.agent);
+    const auto* at = c.world.get<Transform>(c.agent);
+    if (!self || !at) return AIStatus::Failure;
+    std::vector<glm::vec3> points[2];
+    c.world.each<const net::NetworkSpawnPoint, const Transform>(
+        [&](const net::NetworkSpawnPoint& p, const Transform& t) {
+            if (p.team == 0 || p.team == 1) points[p.team].push_back(t.position);
+        });
+    if (points[0].empty() || points[1].empty()) {
+        points[0].clear();
+        points[1].clear();
+        c.world.each<const ArenaFighter>([&](const ArenaFighter& f) {
+            if (f.team == 0 || f.team == 1) points[f.team].push_back(f.spawn);
+        });
+    }
+    const int own = std::clamp(self->team, 0, 1);
+    if (points[0].empty() || points[1].empty()) return AIStatus::Failure;
+    auto nearest = [&](const std::vector<glm::vec3>& list) {
+        float best = 1e9f;
+        for (const glm::vec3& p : list) best = std::min(best, glm::length(p - at->position));
+        return best;
+    };
+    const int side = nearest(points[own]) <= nearest(points[1 - own]) ? 1 - own : own;
+    const auto& list = points[side];
+    c.storePosition(list[c.ai.random(c.agent) % list.size()]);
+    return AIStatus::Success;
+}
+SW_AI_ACTION("arena_push_point", pushPoint);
 
 }   // namespace
 
@@ -106,6 +152,7 @@ public:
         game.world.each<ArenaRules>([&](Entity e, ArenaRules& rules) {
             range(float(rules.scoreLimit), 1, 200, "ArenaRules.score_limit");
             range(rules.roundSeconds, 10, 3600, "ArenaRules.round_seconds");
+            range(float(rules.matchBots), 0, 2 * kTeamSize - 1, "ArenaRules.match_bots");
             m_rules = e;
             ++rulesCount;
         });
@@ -191,12 +238,28 @@ public:
                 return move;
             });
         }
+        // Smart bots (AI5, docs/AI.md#bots): only where the rules run. In the offline scene
+        // each authored bot becomes a pawn the AI plays, at its place on its team.
+        m_smartBots = network.authority() && game.gameFlag("arena_smart_bots");
+        if (m_smartBots && !m_match) {
+            std::vector<std::pair<Entity, ArenaFighter>> authored;
+            game.world.each<const ArenaFighter>([&](Entity e, const ArenaFighter& f) {
+                if (!ArenaSim::isPawn(f)) authored.emplace_back(e, f);
+            });
+            for (const auto& [e, f] : authored) {
+                destroyWithChildren(game.world, e);
+                addBot(game, f.team, &f.spawn);
+            }
+            if (game.world.alive(m_player)) perceivable(game.world, m_player);
+        }
         m_view.begin(game, m_camera, m_gun, m_flash);
         if (!network.authority()) {
             // A client: everything comes from the host, starting with the baseline.
             m_sim->match().phase = ArenaRules::Waiting;
         } else if (m_match) {
             joinPlayer(game, 1);
+            if (m_smartBots)
+                for (int i = 0; i < m_sim->match().matchBots; ++i) addBot(game, -1, nullptr);
             if (network.online()) {
                 // Players gather first; the round starts when everyone is ready.
                 auto& r = m_sim->match();
@@ -330,6 +393,7 @@ private:
             [this,
              &game](Entity shooter, glm::vec3 origin, glm::vec3 end, Entity victim, float damage, uint32_t inputTick) {
                 m_view.shot(game, origin, end, shooter == localPawn(game), shooter);
+                if (auto* fire = game.world.get<AIFire>(shooter); fire && fire->burstLeft > 0) --fire->burstLeft;
                 net::NetworkWorld& network = game.network();
                 if (!network.online()) return;
                 const auto* id = network.identity(shooter);
@@ -409,9 +473,15 @@ private:
         }
         // One command per pawn per tick: the local one, or what its player sent.
         std::vector<std::pair<Entity, uint16_t>> remote;
+        if (m_smartBots) syncBots(game);
         game.world.each<ArenaFighter>([&](Entity e, ArenaFighter& f) {
             if (!ArenaSim::isPawn(f)) return;
-            if (f.player || f.slot == network.localPlayer())
+            if (f.bot) {
+                // Where a client's command would go: the one the AI made for it last tick.
+                const auto* w = game.world.get<ArenaWeapon>(e);
+                f.input = aiBotCommand(game.ai(), e, incarnation(game, e), w && w->ammo == 0);
+                f.input.targetTick = network.tick();
+            } else if (f.player || f.slot == network.localPlayer())
                 f.input = mine;
             else
                 remote.emplace_back(e, f.slot);
@@ -535,6 +605,7 @@ private:
     // A new player gets a pawn on the team with room, at a free spawn point.
     void joinPlayer(GameContext& game, uint16_t slot) {
         net::NetworkWorld& network = game.network();
+        if (teamWithRoom(game.world) < 0) dropBot(game);   // a bot gives its place up
         const int team = teamWithRoom(game.world);
         glm::vec3 at{0};
         if (team < 0 || !spawnPoint(game.world, team, kNullEntity, at)) {
@@ -568,7 +639,93 @@ private:
         f->health = f->maxHealth;
         f->protectionTicks = ticksFor(kProtectionSeconds, m_sim->tickRate);
         f->ready = false;
+        if (m_smartBots) perceivable(game.world, pawn);
         SW_LOG(LogGame, Info, "Arena: player {} joined {}", slot, teamName(team));
+    }
+
+    // ---- Smart bots (AI5) ----
+
+    // Something the bots can see: a pawn, on its team.
+    static void perceivable(World& world, Entity pawn) {
+        const auto* f = world.get<ArenaFighter>(pawn);
+        AIPerceivable p;
+        p.team = f ? f->team : 0;
+        p.height = 1.8f;
+        world.add(pawn, p);
+    }
+
+    // A pawn the AI plays, from the Net Player prefab like a person's: on `team` (-1: the
+    // one with room) at `place` (null: a free spawn point). Owned by nobody online.
+    void addBot(GameContext& game, int team, const glm::vec3* place) {
+        net::NetworkWorld& network = game.network();
+        if (team < 0) team = teamWithRoom(game.world);
+        glm::vec3 at{0};
+        if (place)
+            at = *place;
+        else if (team < 0 || !spawnPoint(game.world, team, kNullEntity, at)) {
+            SW_LOG(LogGame, Warning, "Arena: no room for a bot");
+            return;
+        }
+        Entity pawn;
+        if (network.online()) {
+            Transform t;
+            t.position = at;
+            auto spawned = network.spawn(m_prefabId, t, 0);
+            if (!spawned) {
+                SW_LOG(LogGame, Error, "Arena: couldn't spawn a bot: {}", spawned.error().message);
+                return;
+            }
+            pawn = spawned.value();
+        } else {
+            pawn = game.spawn(kNetPlayerPrefab, at).entity();
+        }
+        auto* f = game.world.alive(pawn) ? game.world.get<ArenaFighter>(pawn) : nullptr;
+        if (!f || !game.world.has<CharacterController>(pawn) || !game.world.has<ArenaWeapon>(pawn))
+            throw std::runtime_error(
+                std::string(kNetPlayerPrefab) + " needs ArenaFighter, CharacterController and ArenaWeapon");
+        if (auto* name = game.world.get<Name>(pawn)) name->value = "Bot " + std::to_string(++m_botsAdded);
+        f->team = std::clamp(team, 0, 1);
+        f->bot = true;
+        f->slot = 0;
+        f->spawn = at;
+        f->health = f->maxHealth;
+        f->protectionTicks = ticksFor(kProtectionSeconds, m_sim->tickRate);
+        AISenses senses;
+        senses.team = f->team;
+        senses.eyeHeight = kPlayerEye;
+        senses.sightRange = 40;
+        game.world.add(pawn, senses);
+        AIBrain brain;
+        brain.tree = kBotTree;
+        game.world.add(pawn, brain);
+        game.world.add(pawn, AIAim{});
+        game.world.add(pawn, AIFire{});
+        game.world.add(pawn, AIBot{});
+        perceivable(game.world, pawn);
+        SW_LOG(LogGame, Info, "Arena: a bot joined {}", teamName(f->team));
+    }
+
+    // Removes the newest bot of the larger team, so a joining player has a place.
+    void dropBot(GameContext& game) {
+        Entity drop;
+        const int team = teamCount(game.world, 1) > teamCount(game.world, 0) ? 1 : 0;
+        game.world.each<const ArenaFighter>([&](Entity e, const ArenaFighter& f) {
+            if (f.bot && f.team == team) drop = e;
+        });
+        if (!game.world.alive(drop)) return;
+        if (auto gone = game.network().despawn(drop); !gone) destroyWithChildren(game.world, drop);
+    }
+
+    // Teams and lives the AI goes by: a team change or a death shows at once.
+    void syncBots(GameContext& game) {
+        game.world.each<const ArenaFighter, AIPerceivable>([](const ArenaFighter& f, AIPerceivable& p) {
+            p.team = f.team;
+            p.enabled = f.health > 0;
+        });
+        game.world.each<const ArenaFighter, AISenses>([](const ArenaFighter& f, AISenses& s) {
+            s.team = f.team;
+            s.enabled = f.health > 0;
+        });
     }
 
     void leavePlayer(GameContext& game, uint16_t slot) {
@@ -725,6 +882,11 @@ private:
             rows[team][used[team]++] = (slot == me ? "> PLAYER " : "PLAYER ") + std::to_string(slot) + "  " +
                                        std::to_string(f.kills) + " / " + std::to_string(f.deaths);
         }
+        game.world.each<const ArenaFighter>([&](const ArenaFighter& f) {
+            const int team = std::clamp(f.team, 0, 1);
+            if (!f.bot || used[team] == kTeamSize) return;
+            rows[team][used[team]++] = "BOT  " + std::to_string(f.kills) + " / " + std::to_string(f.deaths);
+        });
         for (int team = 0; team < 2; ++team)
             for (int i = 0; i < kTeamSize; ++i)
                 game.ui().set(
@@ -750,6 +912,8 @@ private:
     uint32_t m_announcedSerial = 0;
     uint16_t m_prefabId = 0;
     bool m_match = false, m_paused = false, m_menuOpen = false;
+    bool m_smartBots = false;   // arena_smart_bots, where this machine runs the rules
+    int m_botsAdded = 0;
 };
 
 std::unique_ptr<GameMode> createGame() { return std::make_unique<ArenaGame>(); }

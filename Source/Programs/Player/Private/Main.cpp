@@ -5,6 +5,7 @@
 #include <Core/Diagnostics.h>
 
 #include <Assets/AssetFolder.h>
+#include <AI/AIWorld.h>
 #include <Assets/BuiltinAssets.h>
 #include <Engine/Engine.h>
 #include <Engine/ReleaseTier.h>
@@ -129,7 +130,8 @@ int main(int argc, char** argv) {
             if (tool.mode == Tool::Mode::Check && std::filesystem::path(arg).extension() == ".swsave") {
                 tool.scenes.push_back(std::filesystem::absolute(arg).lexically_normal());
             } else if (!arg.empty() && arg[0] != '-') {
-                if ((tool.mode == Tool::Mode::Check || tool.mode == Tool::Mode::BakeNavMesh) &&
+                if ((tool.mode == Tool::Mode::Check || tool.mode == Tool::Mode::BakeNavMesh ||
+                     tool.mode == Tool::Mode::BakeCover) &&
                     std::filesystem::path(arg).extension() == ".swscene")
                     tool.scenes.push_back(std::filesystem::absolute(arg).lexically_normal());
                 else
@@ -171,7 +173,11 @@ int main(int argc, char** argv) {
                 "--release-info",
                 "--asset-dependencies",
                 "--cook",
-                "--sequences"};
+                "--sequences",
+                "--ai-report",
+                "--ai-tree",
+                "--bake-cover",
+                "--ai-schema"};
             mode(tool.mode != Tool::Mode::Play, toolNames[int(tool.mode)]);
             mode(package.requested, "--package");
             mode(!tool.screenshot.empty(), "--screenshot");
@@ -682,6 +688,7 @@ int main(int argc, char** argv) {
         config.lowLatency = tool.graphics.lowLatency;
         if (vsyncOverride >= 0) config.window.vsync = vsyncOverride == 1;
         config.maxFrames = frames;
+        if (tool.mode == Tool::Mode::AIReport && frames) tool.aiFrames = frames;
         if (tool.fixedStep) config.simulationTime = shockwave::SimulationTime::Fixed;
         if (size.first) config.window.width = size.first, config.window.height = size.second;
         if (!tool.screenshot.empty()) {
@@ -744,6 +751,31 @@ int main(int argc, char** argv) {
         config.pipelineCache = !noPipelineCache;
         config.pipelineWarmup = project.pipelineWarmup && !noPipelineWarmup;
         config.cosmeticBodies = uint32_t(state.cosmeticBodies >= 0 ? state.cosmeticBodies : project.cosmeticBodies);
+        // The game's own keys (docs/Projects.md#game-keys), with --game-key overrides.
+        shockwave::gameKeys() = project.gameKeys;
+        for (const auto& [key, value] : state.gameKeys) {
+            auto& keys = shockwave::gameKeys();
+            auto it = std::find_if(keys.begin(), keys.end(), [&](const auto& k) { return k.first == key; });
+            if (it != keys.end())
+                it->second = value;
+            else
+                keys.emplace_back(key, value);
+        }
+        // AI (docs/AI.md): the project's settings, or off with --no-ai.
+        shockwave::aiDefaults().enabled = project.aiEnabled && !state.noAI;
+        shockwave::aiDefaults().raysPerTick = project.aiRaysPerTick;
+        shockwave::aiDefaults().queriesPerTick = project.aiQueriesPerTick;
+        shockwave::aiDefaults().attackTokens = project.aiAttackTokens;
+        // Difficulty (AI4): Config/AI.swai, starting at "normal" when it has one. A file
+        // with problems is left out here; --check reports them.
+        {
+            std::vector<shockwave::Diagnostic> aiProblems;
+            shockwave::AISettings& ai = shockwave::aiDefaults();
+            if (!shockwave::loadAIDifficulties(project.root, ai.difficulties, aiProblems)) ai.difficulties.clear();
+            ai.difficulty.clear();
+            for (const shockwave::AIDifficulty& d : ai.difficulties)
+                if (d.name == "normal") ai.difficulty = d.name;
+        }
         if (tool.userPaths) {
             config.pipelineCacheFolder = (tool.userPaths->cache() / "pipeline-cache").string() + "/";
             config.guiSettingsFile = (tool.userPaths->config() / "imgui.ini").string();

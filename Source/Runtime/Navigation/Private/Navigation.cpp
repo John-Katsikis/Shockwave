@@ -17,6 +17,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
+#include <limits>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -430,6 +431,31 @@ double NavigationWorld::averageStepMs() const {
     double sum = 0.0;
     for (size_t i = 0; i < n; ++i) sum += m_impl->stepTimes[i];
     return sum / static_cast<double>(n);
+}
+
+bool NavigationWorld::onLink(Entity entity, int& kind) const {
+    const Impl& m = *m_impl;
+    if (!m.crowd || !m.mesh) return false;
+    const auto found = m.agents.find(key(entity));
+    if (found == m.agents.end() || found->second.index < 0) return false;
+    const dtCrowdAgent* ca = m.crowd->getAgent(found->second.index);
+    if (!ca || ca->state != DT_CROWDAGENT_STATE_OFFMESH) return false;
+    // DetourCrowd keeps which connection privately: the link is the one whose segment the
+    // agent is nearest.
+    float best = std::numeric_limits<float>::max();
+    bool any = false;
+    const glm::vec3 at(ca->npos[0], ca->npos[1], ca->npos[2]);
+    for (const NavMeshLink& link : m.mesh->links()) {
+        const glm::vec3 d = link.end - link.start;
+        const float t = glm::clamp(glm::dot(at - link.start, d) / std::max(glm::dot(d, d), 1e-6f), 0.0f, 1.0f);
+        const float distance = glm::length(link.start + d * t - at);
+        if (distance < best) {
+            best = distance;
+            kind = link.kind;
+            any = true;
+        }
+    }
+    return any;
 }
 
 bool NavigationWorld::agentPath(Entity entity, std::vector<glm::vec3>& points) const {

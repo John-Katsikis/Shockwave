@@ -67,13 +67,17 @@ struct Tool {
         ReleaseInfo,   // --release-info, which loads every level to follow its links
         AssetDependencies,   // --asset-dependencies [--level id] [--json out] (docs/AssetResidency.md)
         Cook,   // --cook [--target t] [--release] [--json report] [--output file] (docs/Cooking.md)
-        Sequences   // --sequences [file...] [--json out] (docs/Sequences.md)
+        Sequences,   // --sequences [file...] [--json out] (docs/Sequences.md)
+        AIReport,   // --ai-report [--scene file] [--frames N] [--json out] (docs/AI.md)
+        AITree,   // --ai-tree <file.swbt> [--json out] (docs/AI.md)
+        BakeCover,   // --bake-cover [scene.swscene...] (docs/AI.md#cover-and-positions)
+        AISchema   // --ai-schema file.md (docs/AISchema.md)
     } mode = Mode::Play;
     // Cooking (PlayerCook.cpp): --target, and --release for --cook and --check.
     std::string cookTarget;
     bool release = false;
     std::vector<fs::path> scenes;   // --check, --bake-navmesh: empty means every scene in the project
-    fs::path schemaOut;   // --schema, --node-schema: "-" is standard output
+    fs::path schemaOut;   // --schema, --node-schema, --ai-schema: "-" is standard output
     std::string circuitMessage;
     int circuitTicks = 1, circuitSteps = 0;
     std::string circuitBreakpoint;
@@ -83,6 +87,8 @@ struct Tool {
     std::string renderSequence;
     fs::path renderOut;
     int renderFps = 30;
+    int aiFrames = 300;   // --ai-report --frames N: fixed ticks to run
+    std::string aiTree;   // --ai-tree: a .swbt inside Content, or a path to one
     std::vector<std::string> sequenceFiles;   // --sequences: Content paths; empty: every .swsequence
     std::string animationGraph;   // --animations --graph <Content path>: describe and check a .swanim
     // Save games (docs/SaveGames.md).
@@ -101,6 +107,7 @@ struct Tool {
     bool fixedStep = false;   // --fixed-step: every frame advances exactly one tick (reproducible motion)
     shockwave::DebugView view = shockwave::DebugView::Lit;   // --view
     bool showNavMesh = false;   // --view navmesh: the lit scene with the navigation mesh and agents' paths
+    bool showAIView = false;   // --view ai: the lit scene with each AI agent's senses and target (AI6)
     shockwave::GraphicsSettings graphics, graphicsDefaults;
     fs::path graphicsFile;
     // Player preferences (docs/Preferences.md): the profile's file (empty: not read or
@@ -487,6 +494,12 @@ private:
     // --sequences and --check for cinematic sequences (PlayerSequences.cpp).
     int listSequences();
     void checkSequences(shockwave::World& world, const std::string& scene, std::vector<std::string>& problems);
+    // PlayerAI.cpp (docs/AI.md): --ai-report runs a scene's AI for N fixed ticks without a
+    // window; --check's AI rules for one scene.
+    int aiReport();
+    int aiTree();
+    void checkAITreeFiles(std::vector<std::string>& problems);
+    void checkAI(shockwave::World& world, const std::string& scene, std::vector<std::string>& problems);
     void checkSequenceFiles(std::vector<std::string>& problems);
     void startRenderSequence();   // --render-sequence: plays it from the start
     void renderSequenceFrame();   // once a frame: a picture every tick rate / fps ticks
@@ -497,6 +510,11 @@ private:
     // --bake-navmesh: bakes each scene's navigation mesh, saves it next to the scene and
     // prints its size, bake time and what its agents cost per tick (PlayerNavigation.cpp).
     int bakeNavMeshes();
+    // --bake-cover: finds AI cover along each scene's navigation mesh walls and saves it
+    // next to the scene as .swcover (PlayerAI.cpp).
+    int bakeCover();
+    // --ai-schema: the Config/AI.swai and behaviour tree leaf reference (PlayerAI.cpp).
+    int aiSchema();
     std::vector<fs::path> projectScenes() const;
     // --audio-mix: plays the scene with an offline mixer, writes a .wav and prints levels
     // per channel and what each spatial source sounds like (PlayerAudio.cpp).

@@ -1,0 +1,4 @@
+swbt 1
+# The Walker in Scenes/guards.swscene (docs/AI.md): walks its AIPatrol points for ever.
+
+root action patrol

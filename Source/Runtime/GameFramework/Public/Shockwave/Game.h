@@ -9,6 +9,7 @@
 // audio, physics, game UI, navigation, network types (SW_NETWORK_TYPES), logging and
 // glm. See docs/Projects.md.
 
+#include <AI/AIWorld.h>
 #include <Animation/AnimationWorld.h>
 #include <Audio/Audio.h>
 #include <Core/Log.h>

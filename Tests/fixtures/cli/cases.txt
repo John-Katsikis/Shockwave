@@ -223,6 +223,12 @@ run-animation-ik-scene: --animations --scene {SOURCE}/Games/Sample/Scenes/animat
 run-sequences: --sequences --project {SOURCE}/Games/Sample --renderer null
 run-sequences-missing: --sequences Sequences/none.swsequence --project {SOURCE}/Games/Sample --renderer null
 run-render-sequence-no-out: --render-sequence Door --project {SOURCE}/Games/Sample --renderer null
+run-ai-report: --ai-report --project {SOURCE}/Tests/fixtures/ai --frames 120 --renderer null
+run-ai-report-off: --ai-report --no-ai --project {SOURCE}/Tests/fixtures/ai --frames 30 --renderer null
+run-ai-tree: --ai-tree AI/watch.swbt --project {SOURCE}/Tests/fixtures/ai --renderer null
+run-ai-tree-bad: --ai-tree {SOURCE}/Tests/fixtures/ai/bad.swbt --project {SOURCE}/Tests/fixtures/ai --renderer null
+run-ai-schema: --ai-schema - --project {SOURCE}/Tests/fixtures/ai --renderer null
+bad-game-key: --game-key arena_smart_bots --renderer null
 run-network-manifest: --network-manifest --output {TEMP}/m.swnetmanifest --project {SOURCE}/Games/Arena --renderer null
 run-saves: --saves --user-dir {TEMP}/user --project {SOURCE}/Games/ShippingDemo --renderer null
 run-user-paths: --user-paths --user-dir {TEMP}/user --project {SOURCE}/Games/ShippingDemo --renderer null

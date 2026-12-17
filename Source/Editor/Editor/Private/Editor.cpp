@@ -16,6 +16,7 @@
 #include <GameFramework/NetworkPump.h>
 #include <GameUI/GameUI.h>
 #include <Multiplayer/NetworkComponents.h>
+#include <AI/AIComponents.h>
 #include <Navigation/Navigation.h>
 #include <Physics/Physics.h>
 #include <UI/Gui.h>
@@ -49,6 +50,7 @@ void Editor::onStart() {
     shockwave::registerAudioComponents();
     shockwave::registerGameUIComponents();
     shockwave::registerNavigationComponents();
+    shockwave::registerAIComponents();
     shockwave::registerAnimationComponents();
     shockwave::registerSequencerComponents();
     shockwave::registerCircuitComponents();
@@ -265,6 +267,7 @@ void Editor::onGui() {
     if (m_showPlayerSettings) drawPlayerSettingsWindow();
     if (m_showCircuits) drawCircuitsWindow();
     if (m_showMaterialGraph) drawMaterialGraphWindow();
+    if (m_showAI) drawAIWindow();
     if (m_sequencer.open)
         drawSequencerWindow();
     else if (m_sequencer.previewing)

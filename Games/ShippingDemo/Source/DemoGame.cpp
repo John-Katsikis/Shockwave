@@ -111,14 +111,9 @@ std::string clock(int ticks, float rate) {
 class DemoGame final : public GameMode {
 public:
     void configureSystems(GameContext&, Schedule& schedule) override {
-        // Bulk work across cores: every enemy's sight and move for this tick, from where
-        // the player stood after the last one (DemoRules::think). Applied, in entity
-        // order, by the rules on the main thread after physics.
-        schedule.each<DemoEnemy, const Transform, const Health>(
-            "Demo enemies",
-            [this](const SystemContext&, Entity e, DemoEnemy& ai, const Transform& at, const Health& health) {
-                if (m_rules) m_rules->think(e, ai, at, health);
-            });
+        // The enemies think in the engine's AI: Content/AI/guard.swbt, run on the fixed tick
+        // (docs/AI.md). Its actions set DemoEnemy.move and .fire, which the rules apply, in
+        // entity order, on the main thread after physics.
         schedule.each<Health>("Demo hurt timers", [](const SystemContext&, Health& h) {
             if (h.hurtTicks < 1000) ++h.hurtTicks;
         });

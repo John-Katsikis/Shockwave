@@ -1,0 +1,12 @@
+swbt 1
+# Guard A in Scenes/guards.swscene (docs/AI.md): faces what it has seen, otherwise looks
+# around now and then.
+value seen int 0
+
+root selector
+  sequence "watch"
+    condition alerted
+    action set seen 1
+    action face_target
+  cooldown 3
+    action look_around 2

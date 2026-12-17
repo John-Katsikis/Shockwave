@@ -2,6 +2,8 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 #include <string_view>
 
 namespace shockwave {
@@ -44,6 +46,17 @@ struct Project {
     // Pipeline warm-up (S10, docs/ReleaseTier.md): glass and skin pipelines are built when
     // their materials load. false builds them at first draw, as before S10.
     bool pipelineWarmup = true;
+    // AI (docs/AI.md): ai_enabled turns the AI module off for the whole game;
+    // ai_rays_per_tick caps sight rays in a fixed tick, 0..4096; ai_queries_per_tick caps
+    // cover and position searches (AI3), 0..256.
+    bool aiEnabled = true;
+    int aiRaysPerTick = 64;
+    int aiQueriesPerTick = 4;
+    int aiAttackTokens = 2;   // agents that may shoot at one target at once (AI4), 0..64
+    // The game's own keys (docs/Projects.md#game-keys): lines named <game_module>_<name>, such
+    // as arena_smart_bots, kept in file order for the game (GameContext::gameKey). Any other
+    // unknown key is an error, so a mistyped engine key is still caught.
+    std::vector<std::pair<std::string, std::string>> gameKeys;
     // Presentation physics (PX1, cosmetic_bodies, docs/Physics.md): the most debris and
     // ragdoll bodies at once, 0..4096. 0 turns cosmetic physics off.
     int cosmeticBodies = 256;

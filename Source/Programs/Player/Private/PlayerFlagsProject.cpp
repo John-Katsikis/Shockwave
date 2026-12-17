@@ -191,6 +191,48 @@ void addProjectFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--ai-report"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::AIReport;
+
+        return {};
+    });
+
+    add(flags, {"--ai-schema"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::AISchema;
+        s.tool.schemaOut = a.next();
+
+        return {};
+    });
+
+    add(flags, {"--bake-cover"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::BakeCover;
+
+        return {};
+    });
+
+    add(flags, {"--ai-tree"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::AITree;
+        s.tool.aiTree = a.next();
+
+        return {};
+    });
+
+    add(flags, {"--no-ai"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.noAI = true;
+
+        return {};
+    });
+
+    add(flags, {"--game-key"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        const std::string arg = a.next();
+        const size_t eq = arg.find('=');
+        if (eq == 0 || eq == std::string::npos || eq + 1 == arg.size() || arg.find_first_of(" \t") != std::string::npos)
+            throw player::UsageError("--game-key takes name=value, such as arena_smart_bots=true");
+        s.gameKeys.emplace_back(arg.substr(0, eq), arg.substr(eq + 1));
+
+        return {};
+    });
+
     add(flags, {"--render-sequence"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
         s.tool.renderSequence = a.next();
 

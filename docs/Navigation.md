@@ -108,6 +108,30 @@ The agent's `Transform` position is its feet.
 | Face movement | `face_movement` | Turns the character to face where it walks. |
 | Enabled | `enabled` | Turn it off to take the agent out of the crowd. |
 
+## Navigation links: jumps, drops and ladders
+
+A `NavLink` joins two places the navmesh doesn't: a gap to jump, a ledge to drop off, a
+ladder. Put it on an entity at the start and set `end` to an entity where it lands. The
+bake turns it into a Detour off-mesh connection, so paths use it and agents walk over it.
+
+| Field | Scene key | What it does |
+|---|---|---|
+| End | `end` | The entity where the link lands. Both ends must be within an agent's radius of the navmesh. |
+| Both ways | `bidirectional` | Off for a drop agents can't climb back up. |
+| Cost | `cost` | Kept for path costs. Today paths walk every link at cost 1 (Detour's default filter). |
+| Kind | `kind` | Your game's own number for what the link is: 0 a jump, 1 a ladder, and so on. |
+| Enabled | `enabled` | Off leaves the link out of the bake. |
+
+While an agent crosses a link, `game.navigation().onLink(agent, kind)` is true and gives
+the link's `kind`, so the game can play a jump or a climb. Links show as purple arcs in the
+navmesh overlay (the editor's View > Navigation mesh, and `player --view navmesh`).
+
+Changing a link changes the scene's navmesh inputs, so `player --check` asks for a new bake
+like any other change. A scene without links bakes exactly as before.
+
+`player --check` reports a link without a `Transform`, without an `end` (or ending on
+itself, or on an entity without a `Transform`), and a cost that isn't positive.
+
 ## NavMeshSettings
 
 One entity per scene can have `NavMeshSettings`. A scene with agents and no settings
@@ -204,4 +228,5 @@ That's the same on every PC and Mac Shockwave runs on.
   rebaking parts of the level while playing, aren't supported yet.
 - There's one navmesh per scene, baked for one agent size. Agents much wider than
   `agent_radius` can brush through walls; `player --check` warns about them.
-- Off-mesh links, such as jumps, ladders and doors, aren't supported yet.
+- Navigation links can't open or close during Play (a door), and their `cost` doesn't
+  change paths yet.

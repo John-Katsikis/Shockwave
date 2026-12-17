@@ -13,6 +13,7 @@
 #include <cmath>
 #include <filesystem>
 #include <functional>
+#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -268,6 +269,110 @@ void terrainPaths(JobSystem& jobs) {
     check(navInputHash(world, &assets, settings) != before, "sculpting a terrain changes the input hash");
 }
 
+// Navigation links (AI6): two platforms with a gap a walker can't cross. A path exists
+// only with a NavLink over the gap; the link changes the input hash; an agent walks
+// across it, onLink reports its kind on the way, and it arrives.
+void links(JobSystem& jobs) {
+    auto build = [](World& world, bool withLink) {
+        box(world, {-4, -0.25f, 0}, {6, 0.5f, 6});   // platform A: x -7..-1
+        box(world, {4, -0.25f, 0}, {6, 0.5f, 6});   // platform B: x 1..7
+        const Entity settings = world.create();
+        NavMeshSettings s;
+        s.tileSize = 32;
+        world.add<NavMeshSettings>(settings, s);
+        if (!withLink) return kNullEntity;
+        const Entity end = world.create();
+        world.add<Transform>(end, {glm::vec3(1.8f, 0, 0)});
+        const Entity start = world.create();
+        world.add<Transform>(start, {glm::vec3(-1.8f, 0, 0)});
+        NavLink link;
+        link.end = end;
+        link.kind = 2;
+        world.add<NavLink>(start, link);
+        return start;
+    };
+    World without, with;
+    build(without, false);
+    const Entity link = build(with, true);
+    const NavMeshSettings settings = findNavMeshSettings(with);
+    check(
+        navInputHash(without, nullptr, settings) != navInputHash(with, nullptr, settings),
+        "a link changes the navigation input hash");
+    const uint64_t before = navInputHash(with, nullptr, settings);
+    with.get<NavLink>(link)->kind = 3;
+    check(navInputHash(with, nullptr, settings) != before, "changing a link changes the hash");
+    with.get<NavLink>(link)->kind = 2;
+
+    const glm::vec3 from(-5, 0, 0), to(5, 0, 0);
+    std::vector<glm::vec3> path;
+    bool partial = false;
+    const auto gap = bake(without, jobs);
+    check(!gap->reachable(from, to), "without a link the far platform can't be reached");
+    const auto linked = bake(with, jobs);
+    check(linked->links().size() == 1 && linked->links()[0].kind == 2, "the link is baked into the mesh");
+    check(linked->findPath(from, to, path, &partial) && !partial, "with the link a whole path exists");
+    check(linked->reachable(from, to), "and the far platform is reachable");
+
+    // An agent walks over it.
+    navcache::clear();
+    const Entity agent = with.create();
+    with.add<Transform>(agent, {from});
+    NavAgent a;
+    a.destination = to;
+    a.hasDestination = true;
+    with.add<NavAgent>(agent, a);
+    TestInstance instance;
+    PlaySession session(with, jobs, instance);
+    session.start();
+    NavigationWorld& navigation = *session.navigation();
+    bool crossed = false;
+    int kind = -1;
+    for (int i = 0; i < 60 * 20 && !with.get<NavAgent>(agent)->arrived; ++i) {
+        session.update(1.0 / 60);
+        int k = -1;
+        if (navigation.onLink(agent, k)) {
+            crossed = true;
+            kind = k;
+        }
+    }
+    check(crossed && kind == 2, "onLink reports the link's kind while the agent crosses");
+    check(with.get<NavAgent>(agent)->arrived, "the agent arrives on the far platform");
+    check(glm::length(with.get<Transform>(agent)->position - to) < 0.6f, "it ends at its destination");
+    session.stop();
+
+    // player --check's rules.
+    World bad;
+    const Entity good = bad.create();
+    bad.add<Transform>(good);
+    const Entity noEnd = bad.create();
+    bad.add<Name>(noEnd, Name{"No end"});
+    bad.add<Transform>(noEnd);
+    bad.add<NavLink>(noEnd);
+    const Entity self = bad.create();
+    bad.add<Name>(self, Name{"Self"});
+    bad.add<Transform>(self);
+    bad.add<NavLink>(self, NavLink{self});
+    const Entity fine = bad.create();
+    bad.add<Name>(fine, Name{"Fine"});
+    bad.add<Transform>(fine);
+    bad.add<NavLink>(fine, NavLink{good});
+    const Entity cost = bad.create();
+    bad.add<Name>(cost, Name{"Cost"});
+    bad.add<NavLink>(cost, NavLink{good, true, 0.0f});
+    const std::vector<std::string> problems = navLinkProblems(bad);
+    auto has = [&](const std::string& text) {
+        return std::any_of(problems.begin(), problems.end(), [&](const std::string& p) { return p.find(text) == 0; });
+    };
+    check(problems.size() == 4, "four NavLink problems, got " + std::to_string(problems.size()));
+    check(has("entity 'No end': NavLink has no end"), "a link without an end is reported");
+    check(has("entity 'Self': NavLink ends where it starts"), "a link to itself is reported");
+    check(
+        has("entity 'Cost': NavLink needs a Transform") && has("entity 'Cost': NavLink cost must be positive"),
+        "a link without a Transform and with cost 0 is reported");
+    check(!has("entity 'Fine'"), "a good link has no problems");
+    std::cout << "  links: a path only with the link, the hash follows it, an agent crosses it, --check rules\n";
+}
+
 int main() {
     try {
         registerNavigationComponents();
@@ -277,6 +382,7 @@ int main() {
         agentsWalk(jobs);
         noNavigation(jobs);
         terrainPaths(jobs);
+        links(jobs);
     } catch (const std::exception& e) {
         std::cerr << "navigation test failed: " << e.what() << '\n';
         return 1;

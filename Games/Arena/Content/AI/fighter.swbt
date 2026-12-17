@@ -1,0 +1,19 @@
+swbt 1
+# Arena's smart bot (AI5, docs/AI.md#bots), on when the project key arena_smart_bots is
+# true. It plays a player's pawn: the game turns what this decides into the same input
+# command a person's controller makes. It shoots what it sees when an attack token is free,
+# goes after what it lost sight of, and otherwise pushes across to the other side.
+
+value goal vec3
+
+root selector
+  sequence "fight"
+    condition target_visible
+    action fire burst 3
+  sequence "chase"
+    condition has_target
+    condition not target_visible
+    action move_to last_known
+  sequence "push"
+    action arena_push_point store goal    # Arena's own leaf (Source/ArenaGame.cpp)
+    action move_to goal

@@ -136,6 +136,10 @@ renderer "vulkan"    # optional: the renderer plugin the player starts with
 | `remember_destroyed` | no | `true` | Authored entities with a `PersistentIdentity` that were destroyed stay destroyed when their level is entered again, until Restart level or a New game. `false` brings every level back as authored. See [Save games](SaveGames.md#things-that-stay-gone). |
 | `level_travel` | no | `staged` | `staged` changes level over two frames: the next level is prepared, a frame renders (a loading screen can show, the travel can still be cancelled), then the current level ends and the next starts. `instant` does it all in one frame. See [Level lifetime](LevelLifetime.md). |
 | `cosmetic_bodies` | no | `256` | The most cosmetic physics bodies (debris, ragdolls) at once, 0 to 4096. `0` turns cosmetic physics off. `player --cosmetic-bodies N` overrides it for a run. See [Physics](Physics.md#cosmetic-physics-debris-and-ragdolls). |
+| `ai_enabled` | no | `true` | `false` turns the AI off: agents notice nothing. `player --no-ai` does the same for a run. See [AI](AI.md). |
+| `ai_rays_per_tick` | no | `64` | Sight rays all AI agents together cast per tick, 0 to 4096. See [AI](AI.md#how-an-agent-sees). |
+| `ai_queries_per_tick` | no | `4` | Cover and position searches all AI agents together run per tick, 0 to 256. See [AI](AI.md#the-budget). |
+| `ai_attack_tokens` | no | `2` | Agents that may shoot at one target at once, 0 to 64. See [AI](AI.md#firing-and-attack-tokens). |
 | `pipeline_warmup` | no | `true` | Glass and skin pipelines are built when their materials load, on the loading screen. `false` builds them the first time one is drawn, as before S10; `player --no-pipeline-warmup` does the same for a run. See [Release tier](ReleaseTier.md#pipeline-warm-up). |
 | `asset_loading` | no | `all` | `all` imports every asset when the player starts. `levels` imports each level's assets when it needs them and unloads them when no level holds them. See [Asset residency](AssetResidency.md). |
 | `mesh_lods` | no | `4` | Simpler levels of detail per model mesh, `0` to `7`. |
@@ -151,7 +155,27 @@ A few rules for the file:
 - Put names and paths that contain spaces in quotes.
 - `#` starts a comment, on its own line or at the end of one.
 - Unknown keys, repeated keys and invalid values are errors. The message names the file
-  and line.
+  and line. A game's own keys (below) are the exception.
+
+### Game keys
+
+A key whose name starts with the project's `game_module` and `_` belongs to the game: the
+engine keeps it, in file order, and the game reads it. Arena's `game_module` is `arena`, so
+it has `arena_smart_bots`:
+
+```text
+game_module "arena"
+arena_smart_bots true
+```
+
+```cpp
+if (game.gameFlag("arena_smart_bots")) ...           // true or false
+std::string mode = game.gameKey("arena_mode", "duel");   // any one word, with a fallback
+```
+
+Any other unknown key is still an error, so a mistyped engine key is caught. A game key
+takes one value, with no spaces. `player --game-key arena_smart_bots=true` sets one for a
+single run. Tests set `shockwave::gameKeys()` directly before Play.
 
 The editor uses its own window size and VSync setting, but it shares the project's tick
 rate. Scene, theme and asset folder options you pass to the editor on the command line
@@ -237,6 +261,7 @@ In `SW_GAME`, `Type` is either the `GameMode` every scene plays with, or your ow
 | `effects()` | The session's particle effects. See [Particle effects](Effects.md). |
 | `animation()` | Switch a character's animation clip, find its joints. See [Animation](Animation.md). |
 | `sequences()` | Play, stop and skip cinematic sequences; the events they fired this tick. See [Sequences](Sequences.md). |
+| `ai()` | What AI agents see, hear and remember; noises; AI events this tick. See [AI](AI.md). |
 | `engine` | The engine. Null in tools and tests that run without a window. |
 | `jobs` | The job system that runs work across threads. |
 | `subsystems`, `subsystem<T>()` | This Play session's services. See [Lifecycle](#lifecycle). |
