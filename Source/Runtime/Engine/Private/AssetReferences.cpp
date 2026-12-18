@@ -151,6 +151,8 @@ void registerEngineAssetProviders() {
     registerAssetPathField("PostProcessVolume", "profile", AssetKind::PostProcess);
     registerAssetPathField("Terrain", "asset", AssetKind::Terrain);
     registerAssetPathField("Foliage", "asset", AssetKind::Foliage);
+    registerAssetPathField("Destructible", "effect", AssetKind::Effect);
+    registerAssetPathField("Destructible", "sound", AssetKind::Audio);
     // Scenes and prefabs: what their fields name. A mesh, texture, model or material without
     // an extension is a built-in name.
     registerAssetProvider("scene", {".swscene", ".swprefab"}, [](AssetReader& r, std::string& error) {

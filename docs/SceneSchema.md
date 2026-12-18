@@ -507,6 +507,25 @@ No fields; the component's presence is what matters.
 |---|---|---|
 | `surface` | quoted text | `"default"` |
 
+#### Destructible
+
+| Field | Value | Default |
+|---|---|---|
+| `health` | number; range 0 to 100000 | `50` |
+| `pieces` | model path inside the asset folder, or none | `none` |
+| `impulse` | number; range 0 to 100 | `3` |
+| `piece_lifetime` | number; range 0 to 3600 | `10` |
+| `max_pieces` | whole number; range 1 to 128 | `24` |
+| `surface` | quoted text | `""` |
+| `effect` | quoted text | `""` |
+| `sound` | quoted text | `""` |
+| `broken` | 1 or 0 (true/false also accepted) | `0` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
+#### DestructiblePiece
+
+No fields; the component's presence is what matters.
+
 #### Collider
 
 | Field | Value | Default |

@@ -73,7 +73,8 @@ struct Tool {
         BakeCover,   // --bake-cover [scene.swscene...] (docs/AI.md#cover-and-positions)
         AISchema,   // --ai-schema file.md (docs/AISchema.md)
         Surfaces,   // --surfaces [--json out] (docs/Surfaces.md)
-        SurfaceSchema   // --surface-schema file.md (docs/SurfaceSchema.md)
+        SurfaceSchema,   // --surface-schema file.md (docs/SurfaceSchema.md)
+        Destructibles   // --destructibles [--scene file] [--json out] (docs/Destruction.md)
     } mode = Mode::Play;
     // Cooking (PlayerCook.cpp): --target, and --release for --cook and --check.
     std::string cookTarget;
@@ -521,6 +522,7 @@ private:
     int listSurfaces();
     int surfaceSchema();
     void checkSurfaceTable(std::vector<std::string>& problems);
+    int listDestructibles();   // --destructibles (DS2, PlayerDestruction.cpp)
     std::vector<fs::path> projectScenes() const;
     // --audio-mix: plays the scene with an offline mixer, writes a .wav and prints levels
     // per channel and what each spatial source sounds like (PlayerAudio.cpp).

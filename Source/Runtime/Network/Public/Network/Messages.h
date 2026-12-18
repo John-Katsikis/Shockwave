@@ -732,6 +732,11 @@ private:
 // 53-byte payload.
 inline constexpr uint16_t kProfilePose = 1;
 inline constexpr uint16_t kProfileRigidBody = 2;
+// Built-in profile 3 (engine.destructible.v1, DS2): a Destructible's broken flag, 1 byte.
+inline constexpr uint16_t kProfileDestructible = 3;
+// Built-in game event 1 (engine.destructible_broken, DS2): a prop broke; its hit point,
+// hit direction and where the prop stood (for props that aren't network objects).
+inline constexpr uint16_t kEventDestructibleBroken = 1;
 
 struct PoseState {
     NetVec3 position;

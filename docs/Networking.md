@@ -204,7 +204,9 @@ with ranges, which is at once the wire layout, the `--check` rules and the gener
 docs. Commands are what a client may ask the host; events are what the host tells
 clients happened. None of them is a way to call arbitrary code.
 
-The engine registers `engine.pose.v1` (ID 1) and `engine.rigidbody.v1` (ID 2). A game
+The engine registers `engine.pose.v1` (ID 1), `engine.rigidbody.v1` (ID 2) and
+`engine.destructible.v1` (ID 3, [Destruction.md](Destruction.md)), and one game event,
+`engine.destructible_broken` (ID 1). A game
 module adds its own with `SW_NETWORK_TYPES`:
 
 ```cpp

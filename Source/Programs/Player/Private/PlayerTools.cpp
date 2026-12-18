@@ -23,6 +23,8 @@
 #include <Navigation/Navigation.h>
 #include <AI/AITactics.h>
 #include <Navigation/NavComponents.h>
+#include <Engine/Destructible.h>
+#include <GameFramework/Destructibles.h>
 #include <Physics/Physics.h>
 #include <Projects/Project.h>
 #include <Projects/ReleaseSettings.h>
@@ -247,6 +249,16 @@ int Player::check(const std::vector<std::string>& importProblems) {
         settle(ProblemKind::Content);
         checkAI(world, shown, problems);
         for (const std::string& problem : shockwave::navLinkProblems(world)) problems.push_back(shown + ": " + problem);
+        // Destructible props (DS2): pieces, max_pieces, a Collider, NavModifier Ignore.
+        world.each<const shockwave::Destructible>([&](shockwave::Entity e, const shockwave::Destructible&) {
+            std::vector<shockwave::Diagnostic> found;
+            shockwave::checkDestructible(world, &engine().assets(), e, shown, entityName(e), found);
+            for (const auto& d : found)
+                if (d.error())
+                    problems.push_back(d.text());
+                else
+                    std::printf("warning %s\n", d.text().c_str());
+        });
         settle(ProblemKind::Gameplay);
         checkCircuits(world, scene.string(), problems, usedCircuits);
         settle(ProblemKind::Circuit);

@@ -210,6 +210,12 @@ void addProjectFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--destructibles"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::Destructibles;
+
+        return {};
+    });
+
     add(flags, {"--surface-schema"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
         s.tool.mode = Tool::Mode::SurfaceSchema;
         s.tool.schemaOut = a.next();

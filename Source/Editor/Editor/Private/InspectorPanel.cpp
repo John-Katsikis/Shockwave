@@ -10,7 +10,10 @@
 
 #include <Circuits/Circuit.h>
 #include <Engine/BakedLighting.h>
+#include <Engine/Destructible.h>
+#include <Engine/Hierarchy.h>
 #include <Engine/Levels.h>
+#include <GameFramework/Destructibles.h>
 #include <Multiplayer/NetworkComponents.h>
 #include <Physics/Physics.h>
 #include <Sequencer/SequenceWorld.h>
@@ -273,6 +276,25 @@ void Editor::drawComponentNotes(const ComponentInfo& info, Entity e) {
         if (gui::button("Stop preview")) stopAudioPreview();
         if (const auto clip = engine().assets().audioClip(source.clip))
             ImGui::TextDisabled("%.2f s | 48 kHz stereo", clip->duration());
+    }
+    if (info.id == shockwave::componentId<shockwave::Destructible>()) {
+        // DS2 (docs/Destruction.md): what --check says, and a break to try during Play.
+        std::vector<shockwave::Diagnostic> problems;
+        shockwave::checkDestructible(m_world, &engine().assets(), e, "", "this", problems);
+        for (const auto& p : problems)
+            ImGui::TextColored(
+                gui::semanticColor(p.error() ? gui::currentTheme().error : gui::currentTheme().warning), "%s",
+                p.message.c_str());
+        const auto& d = *m_world.get<shockwave::Destructible>(e);
+        ImGui::TextDisabled("%u pieces", shockwave::destructiblePieceCount(&engine().assets(), d));
+        shockwave::PlaySession* play = playing() ? session() : nullptr;
+        ImGui::BeginDisabled(!play || d.broken);
+        if (gui::button("Break (preview)") && play) {
+            const glm::vec3 at(shockwave::worldMatrix(m_world, e)[3]);
+            shockwave::breakDestructible(play->context(), e, at + glm::vec3(0, 0.5f, 0), glm::vec3(0, -1, 0));
+        }
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("During Play: break it now, as a hit from above would");
     }
     const bool physicsPart =
         info.id == shockwave::componentId<shockwave::Collider>() ||

@@ -30,6 +30,7 @@
 namespace shockwave {
 
 class CircuitWorld;
+class DestructibleWorld;
 class CircuitTravel;
 
 class PlaySession {
@@ -94,6 +95,7 @@ public:
     // world, values and campaign, then physics, GameMode::afterLoad and the circuits.
     void restore(SaveRestore restore);
     const GameContext& context() const { return m_context; }
+    GameContext& context() { return m_context; }   // tools acting as the game (the editor's Break preview)
     World& world() const { return m_context.world; }
 
     State state() const { return m_state; }
@@ -106,6 +108,7 @@ public:
     EffectsWorld* effects() const;   // null while editing
     AnimationWorld* animation() const;   // null while editing
     SequenceWorld* sequences() const;   // null while editing
+    DestructibleWorld* destructibles() const;   // null while editing (DS2)
     PhysicsWorld* physics() const;   // null while editing
     SaveGames* saves() const;   // null while editing
     // Where game.saves() keeps its slots (usually <project>/Saved/SaveGames), and the

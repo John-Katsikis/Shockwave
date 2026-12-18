@@ -121,6 +121,7 @@ void Player::onStart() {
                      : m_tool.mode == Tool::Mode::AISchema          ? aiSchema()
                      : m_tool.mode == Tool::Mode::Surfaces          ? listSurfaces()
                      : m_tool.mode == Tool::Mode::SurfaceSchema     ? surfaceSchema()
+                     : m_tool.mode == Tool::Mode::Destructibles     ? listDestructibles()
                                                                     : schema();
         engine().quit();
         return;

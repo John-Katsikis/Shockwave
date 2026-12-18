@@ -1,7 +1,9 @@
-// The engine's replication profiles: engine.pose.v1 and engine.rigidbody.v1.
+// The engine's replication profiles (engine.pose.v1, engine.rigidbody.v1,
+// engine.destructible.v1) and its game events (engine.destructible_broken).
 #include <Multiplayer/Replication.h>
 
 #include <Engine/Components.h>
+#include <Engine/Destructible.h>
 #include <Engine/PhysicsComponents.h>
 
 #include <cmath>
@@ -18,6 +20,19 @@ const char* capturePose(const World& world, Entity e, const ReplicationContext&,
 
 void applyPose(World& world, Entity e, const ReplicationContext&, const ProfileValue& value) {
     applyPoseFields(world, e, value);
+}
+
+// engine.destructible.v1 (DS2): only broken. The prop's own code hides it when it turns
+// true (DestructibleWorld); a client never breaks one itself.
+const char* captureDestructible(const World& world, Entity e, const ReplicationContext&, ProfileValue& out) {
+    const Destructible* d = world.get<Destructible>(e);
+    if (!d) return "the entity has no Destructible";
+    out.fields[0].u = d->broken ? 1 : 0;
+    return nullptr;
+}
+
+void applyDestructible(World& world, Entity e, const ReplicationContext&, const ProfileValue& value) {
+    if (Destructible* d = world.get<Destructible>(e)) d->broken = value.fields[0].u != 0;
 }
 
 }   // namespace
@@ -81,6 +96,24 @@ void registerEngineReplication(ReplicationRegistry& registry) {
     body.capture = capturePose;
     body.apply = applyPose;
     if (!registry.addProfile(std::move(body), why)) SW_LOG(LogNetwork, Error, "{}", why);
+
+    // Destructible props that matter to gameplay (DS2, docs/Destruction.md).
+    ReplicationProfile destructible;
+    destructible.id = kProfileDestructible;
+    destructible.name = "engine.destructible.v1";
+    destructible.fields = {netInt("broken", NetFieldType::Bool, 0, 1, NetFieldRole::State)};
+    destructible.requiredComponents = {"Transform", "Destructible"};
+    destructible.capture = captureDestructible;
+    destructible.apply = applyDestructible;
+    if (!registry.addProfile(std::move(destructible), why)) SW_LOG(LogNetwork, Error, "{}", why);
+
+    EventDesc broken;
+    broken.id = kEventDestructibleBroken;
+    broken.name = "engine.destructible_broken";
+    broken.payload = {
+        netVec3("point", 32768, NetFieldRole::Position), netVec3("direction", 2, NetFieldRole::None),
+        netVec3("position", 32768, NetFieldRole::Position)};
+    if (!registry.addEvent(std::move(broken), why)) SW_LOG(LogNetwork, Error, "{}", why);
 }
 
 }   // namespace shockwave::net

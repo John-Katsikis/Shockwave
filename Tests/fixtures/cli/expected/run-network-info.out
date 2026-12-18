@@ -2,7 +2,7 @@ project <SOURCE>/Games/Arena/Arena.swproject
 build steamworks no, loopback yes, wire protocol 2, up to 64 players
 network settings Config/Network.swnetwork: disabled, transport steam, 12 players, tick 60, snapshots 20/s
 manifest Config/NetworkManifest.swnetmanifest: game_protocol arena.v1, 2 scene(s), 1 prefab(s)
-registry: 4 profiles, 3 commands, 3 events
-schema digest cc716dee85c0cef123cd6695dcbcf22cd8bb0cda38d9e0c179b255223c944742
+registry: 5 profiles, 3 commands, 4 events
+schema digest 1d2fe09a48ab8cc0d265d5e1c6d3779db0a573344e590e5975f6412aa4f74bf2
 content digest f45dff73488c7801f8b4c6b0f12d15dc87f341ee31777786d207581061f12a83 (40 files, 2608879 bytes)
 player snapshots about 24320 bytes/s per peer

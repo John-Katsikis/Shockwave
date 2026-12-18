@@ -1,5 +1,5 @@
 manifest Config/NetworkManifest.swnetmanifest: 2 scenes, 1 prefabs
 candidate adds nothing: every network scene and prefab is listed
-schema digest cc716dee85c0cef123cd6695dcbcf22cd8bb0cda38d9e0c179b255223c944742
+schema digest 1d2fe09a48ab8cc0d265d5e1c6d3779db0a573344e590e5975f6412aa4f74bf2
 content digest f45dff73488c7801f8b4c6b0f12d15dc87f341ee31777786d207581061f12a83 (40 files, 2608879 bytes)
 Wrote <TEMP>/m.swnetmanifest

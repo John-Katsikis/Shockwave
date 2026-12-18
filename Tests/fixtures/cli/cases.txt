@@ -228,6 +228,7 @@ run-ai-report-off: --ai-report --no-ai --project {SOURCE}/Tests/fixtures/ai --fr
 run-ai-tree: --ai-tree AI/watch.swbt --project {SOURCE}/Tests/fixtures/ai --renderer null
 run-ai-tree-bad: --ai-tree {SOURCE}/Tests/fixtures/ai/bad.swbt --project {SOURCE}/Tests/fixtures/ai --renderer null
 run-ai-schema: --ai-schema - --project {SOURCE}/Tests/fixtures/ai --renderer null
+run-destructibles: --destructibles --project {SOURCE}/Tests/fixtures/ai --renderer null
 run-surfaces: --surfaces --project {SOURCE}/Games/Arena --renderer null
 run-surfaces-off: --surfaces --project {SOURCE}/Games/Sample --renderer null
 run-surface-schema: --surface-schema - --renderer null

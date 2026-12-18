@@ -180,7 +180,8 @@ int main(int argc, char** argv) {
                 "--bake-cover",
                 "--ai-schema",
                 "--surfaces",
-                "--surface-schema"};
+                "--surface-schema",
+                "--destructibles"};
             mode(tool.mode != Tool::Mode::Play, toolNames[int(tool.mode)]);
             mode(package.requested, "--package");
             mode(!tool.screenshot.empty(), "--screenshot");

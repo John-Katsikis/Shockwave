@@ -132,6 +132,8 @@ void printHelp() {
         "                                    find AI cover along each scene's navigation mesh walls and\n"
         "                                    save it next to the scene (.swcover)\n"
         "player --surfaces [--json out]      list Config/Surfaces.swsurfaces and the materials using each surface\n"
+        "player --destructibles [--scene file] [--json out]\n"
+        "                                    list destructible props: pieces, and whether each replicates\n"
         "player --surface-schema file.md     write the Config/Surfaces.swsurfaces reference (- for stdout)\n"
         "player --no-ai                      the AI module does nothing this run\n"
         "player --game-key name=value        set one of the game's own project keys for this run\n"

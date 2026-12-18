@@ -510,9 +510,11 @@ void testRegistry() {
     CHECK(r.profile(1) && r.profile(1)->name == "engine.pose.v1" && r.profile(1)->encodedBytes == 53);
     CHECK(r.profile(2) && r.profile(2)->name == "engine.rigidbody.v1");
     CHECK(r.profile("game.thing.v1") && r.profile("game.thing.v1")->encodedBytes == 2);
-    CHECK(!r.profile(3) && !r.profile(1023) && !r.profile(uint16_t(60000)) && !r.profile("nope"));
+    CHECK(r.profile(3) && r.profile(3)->name == "engine.destructible.v1" && r.profile(3)->encodedBytes == 1);
+    CHECK(!r.profile(4) && !r.profile(1023) && !r.profile(uint16_t(60000)) && !r.profile("nope"));
     CHECK(r.command(32) && r.command(32)->payloadBytes == 1 && !r.command(33) && !r.command(1));
     CHECK(r.event(32) && r.event(32)->payloadBytes == 12 && !r.event(31));
+    CHECK(r.event(1) && r.event(1)->name == "engine.destructible_broken" && r.event(1)->payloadBytes == 36);
     // The digest follows the catalog.
     ReplicationRegistry same;
     registerEngineReplication(same);
@@ -823,7 +825,7 @@ void testNoAllocations() {
     const uint64_t allocations = g_allocations.load() - before;
     if (allocations) std::fprintf(stderr, "  %llu allocations in 1000 ticks\n", (unsigned long long)allocations);
     CHECK(allocations == 0);
-    CHECK(checksum == 1000 * 54);
+    CHECK(checksum == 1000 * 55);   // 1 + 53 bytes, + the engine's event 1 (DS2)
     CHECK(world.get<Transform>(e)->position.x == 99.0f);
     CHECK(world.get<RigidBody>(e)->linearVelocity.y == 2.0f);
 }

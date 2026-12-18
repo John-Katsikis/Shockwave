@@ -79,4 +79,5 @@ ai_perception
 ai_behavior
 ai_tactics
 surfaces
+destructibles
 ai_combat
