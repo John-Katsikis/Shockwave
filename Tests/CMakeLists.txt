@@ -97,6 +97,17 @@ if(TARGET game_shippingdemo)
         -P ${CMAKE_CURRENT_SOURCE_DIR}/ReleaseTierCheck.cmake)
     set_tests_properties(release_tier_cli PROPERTIES TIMEOUT 300 LABELS integration)
 endif()
+# Input replays, the developer tool (docs/InputReplays.md, Tests/InputReplayCheck.cmake):
+# record a scripted 20 s run of Reactor Run's first room, replay it, checksums agree.
+if(TARGET game_shippingdemo)
+    add_test(NAME input_replay COMMAND ${CMAKE_COMMAND}
+        -DPLAYER=$<TARGET_FILE:player>
+        -DPROJECT=${CMAKE_SOURCE_DIR}/Games/ShippingDemo
+        -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/InputReplay
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/InputReplayCheck.cmake)
+    set_tests_properties(input_replay PROPERTIES
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS integration)
+endif()
 # Terrain in a real game (W1a, Tests/TerrainFlowCheck.cmake): Reactor Run's training level
 # with a terrain added, through --check, its dependencies and the game's whole-run flow.
 if(TARGET game_shippingdemo)

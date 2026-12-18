@@ -119,6 +119,19 @@ void addNetworkFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    // Input replays (docs/InputReplays.md): a developer tool, not a player feature.
+    add(flags, {"--record-inputs"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.tool.recordInputs = a.next();
+
+        return {};
+    });
+
+    add(flags, {"--replay-inputs"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.tool.replayInputs = a.next();
+
+        return {};
+    });
+
     add(flags, {"--at"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
         const std::string value = a.next();
         const auto [end, ec] = std::from_chars(value.data(), value.data() + value.size(), s.tool.replayAt);

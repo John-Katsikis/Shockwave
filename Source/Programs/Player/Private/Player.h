@@ -17,6 +17,7 @@
 #include <Effects/Effects.h>
 #include <Engine/PostProcess.h>
 #include <GameUI/GameUI.h>
+#include <Input/InputBinding.h>
 #include <Multiplayer/Replication.h>
 #include <Network/Loopback.h>
 #include <Network/LoopbackServices.h>
@@ -36,6 +37,7 @@
 #include <array>
 #include <map>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -154,6 +156,9 @@ struct Tool {
     fs::path playReplay;
     float replayAt = 0;
     int replayFollow = 0;
+    // --record-inputs / --replay-inputs <file> (docs/InputReplays.md): a developer tool for
+    // offline games, one fixed tick a frame.
+    fs::path recordInputs, replayInputs;
     // Baked lighting (PlayerLighting.cpp, docs/Lighting.md): --bake-lighting --quality
     // preview|final [--seed N], --lighting-info and --lighting-assign-ids, for --scene or
     // the startup scene.
@@ -650,6 +655,27 @@ private:
     // --flow-test: loads the scenario (throws a UsageError when it's bad), then each frame
     // runs it; writes the report and quits when it ends.
     void startFlowTest();
+    // Input replays (PlayerInputs.cpp, docs/InputReplays.md).
+    struct InputStep {
+        enum class Kind : uint8_t { Hold, Look, Check } kind = Kind::Hold;
+        uint64_t frame = 0;
+        shockwave::InputBinding binding;
+        float value = 0;
+        glm::vec2 look{0.0f};
+        std::string checksum;
+    };
+    static constexpr uint64_t kInputCheckFrames = 300;
+    void startInputs();
+    void recordInputsFrame();
+    void finishInputsFrame();
+    void injectInputs(uint64_t frame);
+    void endInputs();
+    std::string worldChecksum();
+    std::unique_ptr<std::ofstream> m_inputsOut;
+    std::map<std::string, float> m_inputsHeld;
+    std::vector<InputStep> m_inputSteps;
+    size_t m_inputCursor = 0;
+    uint64_t m_inputFrame = 0, m_inputsEnd = 0, m_inputChecksAgreed = 0;
     void driveFlowTest();
     void endFlowTest();
     std::string runJson();   // the flow report's "run": build, renderer, GPU

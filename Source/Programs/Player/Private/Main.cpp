@@ -151,6 +151,18 @@ int main(int argc, char** argv) {
         if (!tool.playReplay.empty() && (tool.online != Tool::Online::None || !tool.recordReplay.empty() ||
                                          !tool.netPreview.empty() || tool.mode != Tool::Mode::Play))
             throw player::UsageError("--play-replay plays on its own: no hosting, joining, --net-preview or tools");
+        // Input replays (docs/InputReplays.md): offline play, one fixed tick a frame.
+        if (!tool.recordInputs.empty() || !tool.replayInputs.empty()) {
+            if (!tool.recordInputs.empty() && !tool.replayInputs.empty())
+                throw player::UsageError("--record-inputs and --replay-inputs don't go together");
+            if (tool.online != Tool::Online::None || !tool.netPreview.empty() || !tool.playReplay.empty() ||
+                !tool.recordReplay.empty() || tool.mode != Tool::Mode::Play)
+                throw player::UsageError(
+                    "--record-inputs and --replay-inputs are for offline play: no hosting, joining, replays or tools");
+            if (!tool.replayInputs.empty() && !tool.flowTest.empty())
+                throw player::UsageError("--replay-inputs gives the input itself; it doesn't go with --flow-test");
+            tool.fixedStep = true;
+        }
         // --record-replay hosts (RP1): only the host records.
         if (!tool.recordReplay.empty()) {
             if (tool.online == Tool::Online::JoinLobby || tool.online == Tool::Online::JoinDirect)

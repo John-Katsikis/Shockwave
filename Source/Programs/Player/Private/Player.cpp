@@ -248,6 +248,7 @@ void Player::onStart() {
     if (!m_tool.playReplay.empty()) afterReplayStart();
     startShell();
     if (!m_tool.flowTest.empty()) startFlowTest();
+    if (!m_tool.recordInputs.empty() || !m_tool.replayInputs.empty()) startInputs();
     if (!m_tool.renderSequence.empty()) startRenderSequence();
     if (!loadFile.empty()) {
         // Read now; the world is swapped in before the first tick.
@@ -296,6 +297,7 @@ void Player::onUpdate(double dt) {
 
 void Player::onFrame(double dt) {
     m_frameDt = dt;
+    recordInputsFrame();   // --record-inputs: what this frame's update read
     // Developer fault injection (--inject-device-lost N): the recovery path, on cue.
     if (m_tool.injectDeviceLostFrame > 0 && ++m_framesSeen == m_tool.injectDeviceLostFrame) {
         SW_LOG(shockwave::LogEngine, Warning, "Injecting a lost GPU device at frame {}", m_framesSeen);
@@ -339,6 +341,7 @@ void Player::onFrame(double dt) {
         graphicsReport();
         engine().quit();
     }
+    finishInputsFrame();   // --record/--replay-inputs: checksums, then the next frame's input
     processTravel();   // after the frame's callbacks: travel never ends a GameMode mid-call
     driveFlowTest();   // after travel, so a step sees what it did
 }
@@ -562,6 +565,7 @@ void Player::onRender(shockwave::Renderer& renderer, double alpha) {
 }
 
 void Player::onShutdown() {
+    endInputs();
     m_navOverlay.release(engine().renderer());
     m_bakedLighting.release();
     m_reflections.release();

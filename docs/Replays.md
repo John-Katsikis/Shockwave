@@ -5,7 +5,8 @@ A replay is a recording of a hosted match: what the host showed, tick by tick. I
 game keeps it in its profile's `Replays` folder). Replays are per user and never go into git.
 
 Replays work for games that play through the network layer (Arena). A game that never
-goes online records nothing. Watching one is described in [Watching a replay](#watching-a-replay).
+goes online records nothing (for those, the developer tool [Input replays](InputReplays.md)
+reproduces offline runs). Watching one is described in [Watching a replay](#watching-a-replay).
 
 ## What a replay holds, and what it doesn't
 

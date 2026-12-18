@@ -119,6 +119,8 @@ missing--replay-info: --replay-info
 missing--play-replay: --play-replay
 missing--at: --at
 missing--follow: --follow
+missing--record-inputs: --record-inputs
+missing--replay-inputs: --replay-inputs
 missing--clients: --clients
 missing--load: --load
 missing--save: --save
@@ -255,3 +257,6 @@ at-without-play-replay: --at 5
 play-replay-host: --play-replay none.swreplay --host
 play-replay-bad-at: --play-replay none.swreplay --at abc
 play-replay-bad-follow: --play-replay none.swreplay --follow -1
+record-and-replay-inputs: --record-inputs a.swinputs --replay-inputs b.swinputs
+record-inputs-host: --record-inputs a.swinputs --host
+replay-inputs-flow: --replay-inputs b.swinputs --flow-test f.json
