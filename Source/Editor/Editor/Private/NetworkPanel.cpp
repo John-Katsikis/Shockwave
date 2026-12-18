@@ -334,6 +334,14 @@ bool Editor::prepareOnlineMatch() {
     return true;
 }
 
+fs::path Editor::editorReplayFile() const {
+    char stamp[32];
+    const std::time_t now = std::time(nullptr);
+    std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", std::localtime(&now));
+    const std::string scene = m_scenePath.empty() ? std::string("match") : m_scenePath.stem().string();
+    return m_project.root / "Saved" / "Replays" / (scene + "-" + stamp + ".swreplay");
+}
+
 void Editor::updateOnlineMatch() {
     if (!m_match.configured() || !m_runtimeLevels) return;
     if (m_match.takeEnded()) {
@@ -363,6 +371,14 @@ void Editor::updateOnlineMatch() {
             start.capture = m_capture.get();
             log("Capturing this match's messages to " + m_project.relative(m_capturePath) + " (tickets redacted)");
         }
+    }
+    // replay_recording always (RP1, docs/Replays.md): every hosted match goes to
+    // Saved/Replays; manual waits for the Record button.
+    if (start.role == net::NetworkRole::Authority && m_project.replayRecording == "always") {
+        start.record = editorReplayFile();
+        start.recordInfo.project = m_project.name;
+        start.recordInfo.level = m_project.relative(m_scenePath);
+        start.recordInfo.buildVersion = "editor";
     }
     setPlayNetworkStart(std::move(start), m_steam.get());
     play();
@@ -536,6 +552,37 @@ void Editor::drawNetworkWindow() {
     ImGui::SetItemTooltip("Open Steam's invite dialog for this lobby");
     ImGui::EndDisabled();
     ImGui::SameLine();
+    // Match recording (RP1, docs/Replays.md): the host records; replay_recording off hides it.
+    if (m_project.replayRecording != "off") {
+        net::NetworkWorld* host =
+            session() && online && network->role() == net::NetworkRole::Authority ? session()->network() : nullptr;
+        if (host && host->recording()) {
+            if (gui::button("Stop recording")) {
+                const fs::path file = host->recordingFile();
+                host->stopRecording();
+                log("Replay saved: " + m_project.relative(file));
+            }
+            ImGui::SameLine();
+            ImGui::TextDisabled("%.1f MB", double(host->recordingBytes()) / (1024.0 * 1024.0));
+            ImGui::SetItemTooltip("%s", m_project.relative(host->recordingFile()).c_str());
+        } else {
+            ImGui::BeginDisabled(!host);
+            if (gui::button("Record")) {
+                net::ReplayHeader info;
+                info.project = m_project.name;
+                info.level = m_project.relative(m_scenePath);
+                info.buildVersion = "editor";
+                const fs::path file = editorReplayFile();
+                if (auto started = host->startRecording(file, info); !started)
+                    error(std::string("Couldn't start recording: ") + started.error().message);
+                else
+                    log("Recording the match to " + m_project.relative(file));
+            }
+            ImGui::SetItemTooltip("Record this hosted match into Saved/Replays (player --replay-info reads it)");
+            ImGui::EndDisabled();
+        }
+        ImGui::SameLine();
+    }
     ImGui::TextDisabled("%s", m_match.status().c_str());
     if (m_match.state() == net::MatchState::Failed) ImGui::TextColored(errorColor, "%s", m_match.error().c_str());
     if (m_match.pendingJoin().valid()) {

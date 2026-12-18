@@ -67,6 +67,7 @@
 #include <Engine/World.h>
 #include <Multiplayer/NetworkComponents.h>
 #include <Multiplayer/NetworkSettings.h>
+#include <Multiplayer/Replay.h>
 #include <Multiplayer/Replication.h>
 #include <Network/Messages.h>
 #include <Network/NetworkCapture.h>
@@ -75,6 +76,7 @@
 
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -161,6 +163,12 @@ struct NetworkStart {
     // Host: players kicked earlier in this match (kick()), refused with Kicked if they
     // try again; carried to the next map by nextStart(). At most kMaxKicked, newest kept.
     std::vector<PeerId> kicked;
+    // Host: record the match into this .swreplay from its first tick (RP1,
+    // docs/Replays.md); empty records nothing. A later map of a rotation (nextStart())
+    // records into "<stem>-map<epoch>.swreplay" beside it. recordInfo's project, level and
+    // buildVersion go into the file's header.
+    std::filesystem::path record;
+    ReplayHeader recordInfo;
 };
 
 // Map rotation (docs/Networking.md, "Map rotation"): the host announces the next map,
@@ -535,6 +543,18 @@ public:
     static constexpr uint32_t kMaxInputLeadTicks = 32;   // at 60 Hz; host: further ahead is refused
     static constexpr uint32_t kInputFallbackTicks = 2;
     static constexpr uint32_t kInputHistory = 128;   // host: ticks of input kept per player (> 2 x 32 at 120 Hz)
+
+    // ---- Match recording (RP1, docs/Replays.md) ----
+    // Host only: from the next tick, every network object's state, the lifecycle changes
+    // and the game events go to a .swreplay. info's project, level and buildVersion go in
+    // its header; the rest is filled in here. Replaces a recording already open.
+    NetResult<void> startRecording(const std::filesystem::path& file, const ReplayHeader& info = {});
+    void stopRecording();   // closes the file (also on close())
+    bool recording() const;
+    uint64_t recordingBytes() const;   // written so far; 0 when not recording
+    std::filesystem::path recordingFile() const;
+    // A point of interest for the replay bar and kill cams (host, while recording).
+    void addReplayMarker(ReplayMarkerType type, uint64_t subject, uint64_t other);
 
     // ---- Combat history and game events ----
     // How the game describes its players' characters to lag compensation. Without one

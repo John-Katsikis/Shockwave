@@ -711,6 +711,15 @@ NetResult<void> NetworkWorld::begin() {
         SW_LOG(
             LogNetwork, Info, "Hosting for up to {} players, {} network objects", impl.maxClients() + 1,
             impl.objects.size());
+        if (!m_start.record.empty()) {
+            // A recording that can't start leaves the match playing: it says so and goes on.
+            std::filesystem::path file = m_start.record;
+            if (m_start.mapEpoch > 1)
+                file.replace_filename(
+                    file.stem().string() + "-map" + std::to_string(m_start.mapEpoch) + file.extension().string());
+            if (auto recorded = startRecording(file, m_start.recordInfo); !recorded)
+                SW_LOG(LogNetwork, Warning, "The match isn't being recorded: {}", recorded.error().message);
+        }
         return {};
     }
     impl.endpointGeneration = m_transport->endpointGeneration();
@@ -764,6 +773,7 @@ void NetworkWorld::endTick(uint32_t tick) {
     const WorkTimer timer(impl.stats.workNanos);
     impl.sweepDestroyed();
     impl.recordCombat();   // where everyone is after this tick, for lag compensation
+    impl.recordTick();   // a replay being recorded (RP1)
     impl.sendSnapshots();
     impl.flushAll();
     if (impl.failPending) impl.finishFail();
@@ -877,6 +887,7 @@ void NetworkWorld::release(ReasonCode reason) {
 
 void NetworkWorld::close(ReasonCode reason) {
     if (m_closed) return;
+    stopRecording();
     if (m_role != NetworkRole::Offline && m_state != NetworkState::Offline) {
         const bool failed = m_state == NetworkState::Failed;
         setState(NetworkState::Closing);

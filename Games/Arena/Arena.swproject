@@ -6,3 +6,4 @@ assets "Content"
 tick_rate 60
 window_size 1280 720
 vsync true
+replay_recording manual

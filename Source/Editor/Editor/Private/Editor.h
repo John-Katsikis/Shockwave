@@ -232,6 +232,7 @@ private:
     // every frame after the pump: it plays the match's start and stops Play when it ends.
     void drawNetworkWindow();
     void updateOnlineMatch();
+    std::filesystem::path editorReplayFile() const;   // Saved/Replays/<scene>-<time>.swreplay (RP1)
     bool prepareOnlineMatch();
     std::string networkDiagnostics();
     void drawNetworkObjectNotes(shockwave::Entity e);

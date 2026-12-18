@@ -17,11 +17,13 @@
 #include <Navigation/NavMesh.h>
 #include <Network/CaptureTransport.h>
 #include <Network/Sha256.h>
+#include <Packaging/Package.h>
 #include <SteamServices/SteamServices.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <ctime>
 #include <fstream>
 #include <iterator>
 #include <set>
@@ -558,6 +560,9 @@ void Player::setUpOnline() {
     m_offlineScene = m_project.startupScene;
     const bool asked = m_tool.online != Tool::Online::None || m_tool.connectLobby;
     m_onlineFromCommandLine = m_tool.online != Tool::Online::None;
+    if (!m_tool.recordReplay.empty() && m_project.replayRecording == "off")
+        throw std::runtime_error("--record-replay: this project's replay_recording is off; set it to manual or always "
+                                 "(docs/Replays.md)");
     if (!m_tool.netCapture.empty()) {
         m_capture = std::make_unique<net::CaptureWriter>();
         if (const auto opened = m_capture->open(m_tool.netCapture); !opened)
@@ -623,6 +628,7 @@ void Player::playScene(const fs::path& scene, const net::NetworkStart* start) {
     if (start) {
         net::NetworkStart online = *start;
         online.capture = m_capture.get();
+        if (start->role == net::NetworkRole::Authority) recordInto(online, scene);
         m_levelNetworkStart = std::move(online);
         m_levelServices = services();
     }
@@ -632,6 +638,29 @@ void Player::playScene(const fs::path& scene, const net::NetworkStart* start) {
     SW_LOG(
         shockwave::LogEngine, Info, "playing {}{}", m_project.relative(scene),
         start ? (start->role == net::NetworkRole::Authority ? " as host" : " as a client") : "");
+}
+
+void Player::recordInto(net::NetworkStart& start, const fs::path& scene) const {
+    // RP1 (docs/Replays.md): --record-replay names the file; replay_recording always records
+    // every hosted match under its level and start time. Off never records.
+    std::string name = m_tool.recordReplay;
+    if (name.empty() && m_project.replayRecording == "always") {
+        const std::time_t now = std::time(nullptr);
+        std::tm tm{};
+#ifdef _WIN32
+        localtime_s(&tm, &now);
+#else
+        localtime_r(&now, &tm);
+#endif
+        char stamp[32];
+        std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &tm);
+        name = scene.stem().string() + "-" + stamp;
+    }
+    if (name.empty() || m_project.replayRecording == "off") return;
+    start.record = replaysFolder(m_project, m_tool.userPaths ? &*m_tool.userPaths : nullptr) / (name + ".swreplay");
+    start.recordInfo.project = m_project.name;
+    start.recordInfo.level = m_project.relative(scene);
+    start.recordInfo.buildVersion = shockwave::engineVersion();
 }
 
 void Player::updateOnline() {

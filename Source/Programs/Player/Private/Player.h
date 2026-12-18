@@ -145,6 +145,9 @@ struct Tool {
     uint64_t onlineId = 0;   // the lobby, or the host's Steam ID
     uint64_t connectLobby = 0;
     fs::path netCapture;
+    // --record-replay <name> (RP1, docs/Replays.md): host, and record the match into
+    // <replays>/<name>.swreplay. Needs replay_recording manual or always.
+    std::string recordReplay;
     // Baked lighting (PlayerLighting.cpp, docs/Lighting.md): --bake-lighting --quality
     // preview|final [--seed N], --lighting-info and --lighting-assign-ids, for --scene or
     // the startup scene.
@@ -386,6 +389,11 @@ int imageDiff(
 int materialInfo(const fs::path& asset, const fs::path& json);
 // --effect-info (PlayerEffects.cpp): an effect file's parts and how each is drawn (A04).
 int effectInfo(const fs::path& effect, const fs::path& json);
+// Match replays (PlayerReplays.cpp, RP1, docs/Replays.md). --replay-info file.swreplay
+// [--json out]: the header, length, records by kind, bytes a second and markers. No project.
+int replayInfo(const fs::path& file, const fs::path& json);
+// Where recordings go: <saves>/../Replays (Saved/Replays run from source).
+fs::path replaysFolder(const shockwave::Project& project, const shockwave::UserPaths* paths);
 // Post-processing (PlayerPostProcess.cpp, A05/A06), no project needed: --postprocess-schema
 // writes docs/PostProcessSchema.md ("-": stdout); --postprocess-info reports a profile with
 // its parents applied and its LUT (JSON with --json); --lut-export-neutral writes an
@@ -590,6 +598,8 @@ private:
     // client, or go back to the offline scene when it ends.
     void setUpOnline();
     void updateOnline();
+    // Fills start.record (RP1) for a hosted match: --record-replay or replay_recording always.
+    void recordInto(shockwave::net::NetworkStart& start, const fs::path& scene) const;
     void playScene(const fs::path& scene, const shockwave::net::NetworkStart* start);
     // ---- Levels (docs/LevelLifetime.md) ----
     // The level that's in m_world starts playing as `level`.

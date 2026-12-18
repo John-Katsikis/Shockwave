@@ -114,6 +114,8 @@ missing--join-steam: --join-steam
 missing--net-capture: --net-capture
 missing--net-dump: --net-dump
 missing--net-encode: --net-encode
+missing--record-replay: --record-replay
+missing--replay-info: --replay-info
 missing--clients: --clients
 missing--load: --load
 missing--save: --save
@@ -243,3 +245,6 @@ run-image-stats-missing: --image-stats {TEMP}/none.png
 run-net-dump-missing: --net-dump {TEMP}/none.swnetcap
 run-effect-info-missing: --effect-info {TEMP}/none.efkefc
 run-texture-info: --texture-info {SOURCE}/Games/ShippingDemo/Content/UI/factory-badge.png --renderer null
+run-replay-info-missing: --replay-info {TEMP}/none.swreplay
+record-replay-bad-name: --record-replay Bad/Name
+record-replay-join: --record-replay match --join-lobby 5

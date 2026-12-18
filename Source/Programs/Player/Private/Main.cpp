@@ -102,6 +102,7 @@ int main(int argc, char** argv) {
         auto& materialInfo = state.materialInfo;
         auto& textureInfo = state.textureInfo;
         auto& effectInfo = state.effectInfo;
+        auto& replayInfoFile = state.replayInfoFile;
         auto& saveInfoFile = state.saveInfoFile;
         auto& saveMigrateFile = state.saveMigrateFile;
         auto& postProcessSchema = state.postProcessSchema;
@@ -144,6 +145,12 @@ int main(int argc, char** argv) {
         if (joinSteam && !devDirectJoin)
             throw player::UsageError("--join-steam is a developer direct join: add --dev-direct-join (friends join "
                                      "with --join-lobby or an invite)");
+        // --record-replay hosts (RP1): only the host records.
+        if (!tool.recordReplay.empty()) {
+            if (tool.online == Tool::Online::JoinLobby || tool.online == Tool::Online::JoinDirect)
+                throw player::UsageError("--record-replay records a match you host; it doesn't go with a join");
+            if (tool.online == Tool::Online::None) tool.online = Tool::Online::Host;
+        }
         if (devDirectJoin && tool.online == Tool::Online::Host)
             tool.online = Tool::Online::HostDirect;
         else if (devDirectJoin && !joinSteam)
@@ -210,6 +217,7 @@ int main(int argc, char** argv) {
             mode(!diagnostics.symbolize.empty(), "--symbolize");
             mode(!install.package.empty(), "--verify-install");
             mode(!netDump.empty(), "--net-dump");
+            mode(!replayInfoFile.empty(), "--replay-info");
             mode(!lightingSchema.empty(), "--lighting-schema");
             mode(!lightingExport.empty(), "--lighting-export");
             mode(!lightingImport.empty(), "--lighting-import");
@@ -220,35 +228,14 @@ int main(int argc, char** argv) {
             mode(tool.online == Tool::Online::JoinDirect, "--join-steam");
             // Only the network and online modes are strict: older tools keep combining as before.
             static const std::vector<std::string> strict = {
-                "--package",
-                "--network-info",
-                "--network-schema",
-                "--steam-status",
-                "--net-test",
-                "--net-dump",
-                "--net-encode",
-                "--net-preview",
-                "--host",
-                "--join-lobby",
-                "--join-steam",
-                "--run-circuit",
-                "--circuit --dump",
-                "--network-manifest",
-                "--assign-network-keys",
-                "--release-info",
-                "--release-schema",
-                "--user-paths",
-                "--import-legacy-saves",
-                "--levels",
-                "--level-schema",
-                "--asset-dependencies",
-                "--cook",
-                "--cook-info",
-                "--release-tier",
-                "--perf-run",
-                "--diagnostics",
-                "--symbolize",
-                "--verify-install"};
+                "--package",      "--network-info",   "--network-schema",     "--steam-status",
+                "--net-test",     "--net-dump",       "--replay-info",        "--net-encode",
+                "--net-preview",  "--host",           "--join-lobby",         "--join-steam",
+                "--run-circuit",  "--circuit --dump", "--network-manifest",   "--assign-network-keys",
+                "--release-info", "--release-schema", "--user-paths",         "--import-legacy-saves",
+                "--levels",       "--level-schema",   "--asset-dependencies", "--cook",
+                "--cook-info",    "--release-tier",   "--perf-run",           "--diagnostics",
+                "--symbolize",    "--verify-install"};
             const bool anyStrict = std::any_of(modes.begin(), modes.end(), [](const std::string& m) {
                 return std::find(strict.begin(), strict.end(), m) != strict.end();
             });
@@ -394,6 +381,7 @@ int main(int argc, char** argv) {
         if (!imageReference.empty())
             return player::imageDiff(imageReference, imageCandidate, imageTolerance, tool.benchmarkJson, imageRegion);
         if (!netDump.empty()) return player::netDump(netDump, tool.benchmarkJson);   // no project
+        if (!replayInfoFile.empty()) return player::replayInfo(replayInfoFile, tool.benchmarkJson);   // no project
         if (!netEncode.empty()) return player::netEncode(netEncode, output);
         if (!materialSchema.empty()) return player::materialSchema(materialSchema);   // no project
         if (!releaseSchema.empty()) return player::releaseSchema(releaseSchema);

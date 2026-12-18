@@ -1029,6 +1029,10 @@ client) with `makeCapturingTransport()`. Peers appear as opaque numbers (1, 2, .
 order of appearance, never Steam IDs. `--net-dump` and `--net-encode` are the command-line
 form of the JSON conversion. Captures are never packaged.
 
+A capture is for reading, never for playing back. Match replays are a separate file, a
+`.swreplay` of the host's object states and events, recorded by `NetworkWorld` itself:
+see [Replays.md](Replays.md).
+
 ## Tests
 
 ```sh

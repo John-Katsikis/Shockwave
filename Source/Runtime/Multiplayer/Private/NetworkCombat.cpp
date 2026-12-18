@@ -288,6 +288,10 @@ NetResult<void> NetworkWorld::sendEvent(uint16_t eventId, Entity subject, const 
     e.subjectEntity = subject;
     e.payload = payload;
     ++impl.stats.gameEventsSent;
+    if (impl.replay && desc)
+        impl.replay->event(
+            impl.tick, {eventId, impl.gameEventSeq, subjectId,
+                        std::vector<uint8_t>(impl.eventBytes.begin(), impl.eventBytes.begin() + written)});
     if (!impl.host() || !m_transport) return {};
     GameEvent message;
     message.eventSeq = impl.gameEventSeq;

@@ -7,6 +7,7 @@
 
 #include <Multiplayer/Interpolation.h>
 #include <Multiplayer/NetworkWorld.h>
+#include <Multiplayer/Replay.h>
 #include <Multiplayer/Replication.h>
 #include <Multiplayer/RewindHistory.h>
 #include <Physics/Physics.h>
@@ -183,6 +184,11 @@ struct NetworkWorld::Impl final : TransportSink {
 
     // ---- Replication state ----
     std::vector<NetObject> objects;   // by ascending network ID
+    // Match recording (RP1, host only): null unless startRecording opened one.
+    std::unique_ptr<ReplayWriter> replay;
+    std::vector<ReplayObject> replayObjects;   // reused each tick
+    ReplayObject replayObject(const NetObject& o) const;
+    void recordTick();
     std::unordered_map<uint64_t, uint32_t> byId;   // network ID -> index into objects
     uint64_t nextId = 1;   // host
     uint64_t highestId = 0;   // client: IDs up to this one were spawned at some point

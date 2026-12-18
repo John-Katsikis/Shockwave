@@ -312,6 +312,7 @@ void NetworkWorld::Impl::changeOwner(NetObject& o, uint16_t slot) {
     message.incarnation = o.incarnation;
     message.ownerSlot = slot;
     ++stats.ownershipChanges;
+    if (replay) replay->ownership(tick, o.id, o.incarnation, slot);
     broadcast(message);
 }
 
@@ -331,6 +332,7 @@ void NetworkWorld::Impl::despawnObject(uint64_t id) {
     if (w.m_world && w.m_world->alive(o->entity)) destroyWithChildren(*w.m_world, o->entity);
     erase(id);
     ++stats.despawns;
+    if (replay) replay->despawn(tick, id);
     broadcast(message);
 }
 
@@ -378,6 +380,81 @@ void NetworkWorld::Impl::sweepDestroyed() {
         }
         despawnObject(objects[i].id);   // erases objects[i]
     }
+}
+
+ReplayObject NetworkWorld::Impl::replayObject(const NetObject& o) const {
+    ReplayObject r;
+    r.id = o.id;
+    r.incarnation = o.incarnation;
+    r.owner = o.owner;
+    r.prefabId = o.prefabId;
+    r.key = o.prefabId == 0 ? o.key : std::string();
+    r.profileId = o.profile ? o.profile->id : 0;
+    r.state.assign(o.state.begin(), o.state.begin() + o.stateBytes);
+    return r;
+}
+
+// Every object's state this tick, captured whether or not a snapshot is due.
+void NetworkWorld::Impl::recordTick() {
+    if (!replay) return;
+    replayObjects.resize(objects.size());
+    for (size_t i = 0; i < objects.size(); ++i) {
+        NetObject& o = objects[i];
+        if (!o.isStatic || o.changed) captureState(o);
+        ReplayObject& r = replayObjects[i];
+        r.id = o.id;
+        r.incarnation = o.incarnation;
+        r.owner = o.owner;
+        r.prefabId = o.prefabId;
+        if (o.prefabId == 0 && r.key != o.key) r.key = o.key;
+        if (o.prefabId != 0) r.key.clear();
+        r.profileId = o.profile ? o.profile->id : 0;
+        r.state.assign(o.state.begin(), o.state.begin() + o.stateBytes);
+    }
+    replay->tick(tick, replayObjects);
+    if (replay->stopped() != ReplayError::None && !replay->isOpen()) replay.reset();
+}
+
+NetResult<void> NetworkWorld::startRecording(const std::filesystem::path& file, const ReplayHeader& info) {
+    if (m_role != NetworkRole::Authority || m_closed || !m_transport)
+        return NetError{NetErrorCode::InvalidState, "only a hosted match records"};
+    Impl& impl = *m_impl;
+    ReplayHeader header = info;
+    header.version = kReplayVersion;
+    header.tickRate = m_start.settings.tickRate;
+    header.maxPlayers = uint16_t(m_start.settings.maxPlayers);
+    header.schemaDigest = m_start.registry ? m_start.registry->schemaDigest() : Digest{};
+    if (header.keyframeInterval == 0) header.keyframeInterval = 2 * header.tickRate;
+    if (header.startUnixSeconds == 0)
+        header.startUnixSeconds = uint64_t(
+            std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
+                .count());
+    auto writer = std::make_unique<ReplayWriter>();
+    std::string error;
+    if (!writer->open(file, header, error)) {
+        SW_LOG(LogNetwork, Error, "Replay: {}", error);
+        return NetError{NetErrorCode::Io, "couldn't create the replay file"};
+    }
+    impl.replay = std::move(writer);
+    SW_LOG(LogNetwork, Info, "Recording the match to {}", file.string());
+    return {};
+}
+
+void NetworkWorld::stopRecording() {
+    if (!m_impl->replay) return;
+    m_impl->replay->close();
+    SW_LOG(LogNetwork, Info, "Replay saved: {} ({} bytes)", m_impl->replay->file().string(), m_impl->replay->bytes());
+    m_impl->replay.reset();
+}
+
+bool NetworkWorld::recording() const { return m_impl->replay && m_impl->replay->isOpen(); }
+uint64_t NetworkWorld::recordingBytes() const { return recording() ? m_impl->replay->bytes() : 0; }
+std::filesystem::path NetworkWorld::recordingFile() const {
+    return recording() ? m_impl->replay->file() : std::filesystem::path();
+}
+
+void NetworkWorld::addReplayMarker(ReplayMarkerType type, uint64_t subject, uint64_t other) {
+    if (recording()) m_impl->replay->marker({m_impl->tick, type, subject, other});
 }
 
 void NetworkWorld::Impl::sendSnapshots() {
@@ -1032,6 +1109,7 @@ NetResult<Entity> NetworkWorld::spawn(uint16_t prefabId, const Transform& at, ui
     impl.writeIdentity(o);
     Spawn message;
     impl.encodeSpawn(o, message);
+    if (impl.replay) impl.replay->spawn(impl.tick, impl.replayObject(o));
     impl.insert(std::move(o));
     ++impl.stats.spawns;
     impl.broadcast(message);
@@ -1070,6 +1148,7 @@ NetResult<void> NetworkWorld::respawn(Entity entity, const Transform* at) {
     impl.writeIdentity(*o);
     Spawn message;
     impl.encodeSpawn(*o, message);
+    if (impl.replay) impl.replay->spawn(impl.tick, impl.replayObject(*o));
     ++impl.stats.respawns;
     impl.broadcast(message);
     return {};

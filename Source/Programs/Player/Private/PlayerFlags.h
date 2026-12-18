@@ -60,6 +60,7 @@ struct ParseState {
     std::filesystem::path imageStats, imageReference, imageCandidate;   // --image-stats, --image-diff
     std::filesystem::path materialInfo, textureInfo;   // --material-info, --texture-info
     std::filesystem::path effectInfo;   // --effect-info
+    std::filesystem::path replayInfoFile;   // --replay-info (RP1)
     std::filesystem::path saveInfoFile, saveMigrateFile;   // --save-info, --save-migrate
     std::filesystem::path postProcessSchema, postProcessInfo, lutNeutral;   // A05/A06 tools, no project
     uint32_t lutNeutralSize = 0;

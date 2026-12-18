@@ -53,6 +53,10 @@ struct Project {
     int aiRaysPerTick = 64;
     int aiQueriesPerTick = 4;
     int aiAttackTokens = 2;   // agents that may shoot at one target at once (AI4), 0..64
+    // Match recording (RP1, docs/Replays.md): "off" never constructs a replay writer;
+    // "manual" records only when asked (player --record-replay, editor Record button);
+    // "always" records every hosted match into Saved/Replays/.
+    std::string replayRecording = "off";
     // The game's own keys (docs/Projects.md#game-keys): lines named <game_module>_<name>, such
     // as arena_smart_bots, kept in file order for the game (GameContext::gameKey). Any other
     // unknown key is an error, so a mistyped engine key is still caught.
