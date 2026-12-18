@@ -1,6 +1,7 @@
 #include <Engine/Components.h>
 #include <Engine/AssetReferences.h>
 #include <Engine/CameraRig.h>
+#include <Engine/Destructible.h>
 #include <Engine/Levels.h>
 
 #include <Engine/PostProcess.h>
@@ -130,6 +131,31 @@ void registerBuiltins() {
             field("primary", &Camera::primary),
         },
         "Rendering");
+    registerComponent<PhysicsSurface>("PhysicsSurface", {field("surface", &PhysicsSurface::surface)}, "Physics");
+    // Destructible props (DS2, docs/Destruction.md).
+    registerComponent<Destructible>(
+        "Destructible",
+        {
+            field("health", &Destructible::health, 1.0f, 0.0f, 100000.0f),
+            field("pieces", &Destructible::pieces),
+            field("impulse", &Destructible::impulse, 0.1f, 0.0f, 100.0f),
+            field("piece_lifetime", &Destructible::pieceLifetime, 0.1f, 0.0f, 3600.0f),
+            field("max_pieces", &Destructible::maxPieces, 1.0f, 1.0f, 128.0f),
+            field("surface", &Destructible::surface),
+            field("effect", &Destructible::effect),
+            field("sound", &Destructible::sound),
+            field("broken", &Destructible::broken),
+            field("stage1_below", &Destructible::stage1Below, 1.0f, 0.0f, 100000.0f),
+            field("stage1_model", &Destructible::stage1Model),
+            field("stage2_below", &Destructible::stage2Below, 1.0f, 0.0f, 100000.0f),
+            field("stage2_model", &Destructible::stage2Model),
+            field("stage3_below", &Destructible::stage3Below, 1.0f, 0.0f, 100000.0f),
+            field("stage3_model", &Destructible::stage3Model),
+            field("stage", &Destructible::stage, 1.0f, 0.0f, 3.0f),
+            field("enabled", &Destructible::enabled),
+        },
+        "Physics");
+    registerComponent<DestructiblePiece>("DestructiblePiece", {}, "Physics");
     registerComponent<Collider>(
         "Collider",
         {

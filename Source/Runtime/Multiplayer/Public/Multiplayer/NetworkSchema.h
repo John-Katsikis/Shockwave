@@ -35,6 +35,9 @@ struct NetworkInfo {
     std::optional<ContentDigest> content;
     uint64_t playerSnapshotBytesPerSecond = 0;
     const ReplicationRegistry* registry = nullptr;
+    // The project's replay keys (RP1, RP3): replay_recording and killcam_seconds.
+    std::string replayRecording = "off";
+    int killCamSeconds = 0;
 };
 
 // Everything in the report must already be computed; these only format it. IDs and the

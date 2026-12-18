@@ -125,6 +125,15 @@ Needs Transform, RigidBody, Collider.
 | 40 | `angular_velocity` | vec3 | finite, each within ±1024 | angular velocity |
 | 52 | `flags` | u8 | only bits in mask 0x7 | flags |
 
+### 3 `engine.destructible.v1` (2 bytes)
+
+Needs Transform, Destructible.
+
+| Offset | Field | Type | Allowed | Meaning |
+|---|---|---|---|---|
+| 0 | `broken` | bool | 0..1 | state |
+| 1 | `stage` | u8 | 0..3 | state |
+
 ## Commands
 
 What a client may ask the host, client to host in Command messages. IDs below 32 are the engine's. The host checks permission, target and rate (at most 20 per second, burst 10, per peer) and its own rules before acting.
@@ -135,8 +144,14 @@ None registered.
 
 What the host tells clients happened, host to client in GameEvent messages. IDs below 32 are the engine's.
 
-None registered.
+### 1 `engine.destructible_broken` (36 bytes)
+
+| Offset | Field | Type | Allowed | Meaning |
+|---|---|---|---|---|
+| 0 | `point` | vec3 | finite, each within ±32768 | position |
+| 12 | `direction` | vec3 | finite, each within ±2 |  |
+| 24 | `position` | vec3 | finite, each within ±32768 | position |
 
 ## Schema digest
 
-With this registry: `29bee46653180e640dabc72e22beaf50853c4b6df3d21e67f4e72ff71f1ec323`.
+With this registry: `b457715a51a4109f1fb5644f3afa43af635980a3e7e6295491c2889f8e3ffe77`.

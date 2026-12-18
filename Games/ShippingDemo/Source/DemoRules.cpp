@@ -400,6 +400,7 @@ void DemoRules::fire(const PlayerCommand& c, TickEvents& events) {
     const auto hit =
         m_physics ? m_physics->raycast(eye(), aimDirection(p.yaw, p.pitch), gun->range, m_player) : std::nullopt;
     if (!hit) return;
+    events.impacts.push_back({hit->point, hit->normal, hit->entity});
     const Entity owner = healthOwner(hit->entity);
     if (!owner.valid() || owner == m_player) return;
     auto& health = *m_world.get<Health>(owner);

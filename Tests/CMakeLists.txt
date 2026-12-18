@@ -97,6 +97,17 @@ if(TARGET game_shippingdemo)
         -P ${CMAKE_CURRENT_SOURCE_DIR}/ReleaseTierCheck.cmake)
     set_tests_properties(release_tier_cli PROPERTIES TIMEOUT 300 LABELS integration)
 endif()
+# Input replays, the developer tool (docs/InputReplays.md, Tests/InputReplayCheck.cmake):
+# record a scripted 20 s run of Reactor Run's first room, replay it, checksums agree.
+if(TARGET game_shippingdemo)
+    add_test(NAME input_replay COMMAND ${CMAKE_COMMAND}
+        -DPLAYER=$<TARGET_FILE:player>
+        -DPROJECT=${CMAKE_SOURCE_DIR}/Games/ShippingDemo
+        -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/InputReplay
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/InputReplayCheck.cmake)
+    set_tests_properties(input_replay PROPERTIES
+        ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS integration)
+endif()
 # Terrain in a real game (W1a, Tests/TerrainFlowCheck.cmake): Reactor Run's training level
 # with a terrain added, through --check, its dependencies and the game's whole-run flow.
 if(TARGET game_shippingdemo)
@@ -501,6 +512,23 @@ target_link_libraries(ai_tactics_test PRIVATE Shockwave::GameFramework)
 shockwave_warnings(ai_tactics_test)
 add_test(NAME ai_tactics COMMAND ai_tactics_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(ai_tactics PROPERTIES TIMEOUT 120 LABELS unit)
+add_executable(destructibles_test DestructiblesTest.cpp)
+target_link_libraries(destructibles_test PRIVATE Shockwave::GameFramework)
+shockwave_warnings(destructibles_test)
+add_test(NAME destructibles COMMAND destructibles_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(destructibles PROPERTIES TIMEOUT 120 LABELS integration)
+
+# DS3's fracture tool: convex cells, byte-identical output, refusals, the .glb loads back.
+add_executable(fracture_test FractureTest.cpp)
+target_link_libraries(fracture_test PRIVATE Shockwave::Assets)
+shockwave_warnings(fracture_test)
+add_test(NAME fracture COMMAND fracture_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(fracture PROPERTIES TIMEOUT 60 LABELS unit)
+add_executable(surfaces_test SurfacesTest.cpp)
+target_link_libraries(surfaces_test PRIVATE Shockwave::GameFramework)
+shockwave_warnings(surfaces_test)
+add_test(NAME surfaces COMMAND surfaces_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(surfaces PROPERTIES TIMEOUT 120 LABELS unit)
 add_executable(ai_combat_test AICombatTest.cpp)
 target_link_libraries(ai_combat_test PRIVATE Shockwave::AI)
 shockwave_warnings(ai_combat_test)
@@ -944,6 +972,28 @@ target_link_libraries(network_replication_test PRIVATE Shockwave::Multiplayer)
 shockwave_warnings(network_replication_test)
 add_test(NAME network_replication COMMAND network_replication_test)
 set_tests_properties(network_replication PROPERTIES TIMEOUT 300 LABELS unit)
+
+# Match recording (RP1, docs/Replays.md): the .swreplay writer and reader, and a loopback
+# host's recording.
+add_executable(replay_file_test ReplayFileTest.cpp)
+target_link_libraries(replay_file_test PRIVATE Shockwave::Multiplayer)
+shockwave_warnings(replay_file_test)
+add_test(NAME replay_file COMMAND replay_file_test)
+set_tests_properties(replay_file PROPERTIES TIMEOUT 120 LABELS unit)
+
+# Replay playback (RP2): the Replay role against a recorded loopback match.
+add_executable(replay_playback_test ReplayPlaybackTest.cpp)
+target_link_libraries(replay_playback_test PRIVATE Shockwave::Multiplayer)
+shockwave_warnings(replay_playback_test)
+add_test(NAME replay_playback COMMAND replay_playback_test)
+set_tests_properties(replay_playback PROPERTIES TIMEOUT 120 LABELS unit)
+
+# Kill cam (RP3, docs/Replays.md#kill-cam): the in-memory ring and its playback.
+add_executable(kill_cam_test KillCamTest.cpp)
+target_link_libraries(kill_cam_test PRIVATE Shockwave::Multiplayer)
+shockwave_warnings(kill_cam_test)
+add_test(NAME kill_cam COMMAND kill_cam_test)
+set_tests_properties(kill_cam PROPERTIES TIMEOUT 120 LABELS unit)
 
 # Prediction and presentation: Physics' network API, the input sampler, the prediction
 # net-test on every fault preset.

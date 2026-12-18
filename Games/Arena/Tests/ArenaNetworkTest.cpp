@@ -1255,7 +1255,8 @@ void smartBots(const World& scene, const fs::path& game, Assets& assets) {
         digest += hex;
     }
     check(
-        digest == "cc716dee85c0cef123cd6695dcbcf22cd8bb0cda38d9e0c179b255223c944742",
+        // DS2 added engine.destructible.v1 and engine.destructible_broken to every registry.
+        digest == "bb279e03b8f31bc1c0757f7acdb2f5a55be8ea85d8e68d4808dbfb8fc70cd085",
         "bots add no network types: Arena's registry digest is unchanged (" + digest + ")");
     gameKeys().clear();
     (void)game;

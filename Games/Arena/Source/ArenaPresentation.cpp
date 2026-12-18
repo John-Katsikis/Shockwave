@@ -5,8 +5,10 @@
 #include <Animation/AnimationGraph.h>
 #include <Animation/AnimationWorld.h>
 #include <Engine/PhysicsComponents.h>
+#include <Engine/Surfaces.h>
 #include <Engine/Systems.h>
 #include <GameFramework/CharacterAnimation.h>
+#include <GameFramework/Surfaces.h>
 #include <Shockwave/Game.h>
 
 #include <glm/gtc/constants.hpp>
@@ -119,12 +121,37 @@ void ArenaPresentation::shot(GameContext& game, glm::vec3 origin, glm::vec3 end,
         game.world.get<MeshRenderer>(m_tracers[slot])->visible = true;
         m_traceLife[slot] = 0.055f;
     }
+    impact(game, origin, end, shooter);
     if (local) {
         m_recoil = 1;
         game.audio().playClip("Audio/arena-shot.wav", {.volume = 0.35f});
     } else {
         game.audio().playAt("Audio/arena-shot.wav", origin, {.volume = 0.13f, .maxDistance = 35});
     }
+}
+
+// Where the shot landed (DS1, docs/Surfaces.md): the hit's surface makes its mark, effect
+// and sound. A client is told only where a shot ended, so the ray is cast again here for the
+// normal and what was hit; a shot that hit nothing within range leaves nothing. Fighters
+// are flesh. A project without Config/Surfaces.swsurfaces makes no impacts.
+void ArenaPresentation::impact(GameContext& game, glm::vec3 origin, glm::vec3 end, Entity shooter) {
+    if (!projectSurfaces().loaded) return;
+    const glm::vec3 delta = end - origin;
+    const float distance = glm::length(delta);
+    if (distance < 0.01f) return;
+    const auto hit = game.physics().raycast(origin, delta / distance, distance + 0.05f, shooter);
+    if (!hit || hit->distance < distance - 0.25f) return;   // the shot ended in the air
+    // What a hit on a fighter's part lands on is the fighter.
+    Entity fighter = hit->entity;
+    for (int depth = 0; depth < 8 && fighter.valid() && !game.world.has<ArenaFighter>(fighter); ++depth) {
+        const Parent* p = game.world.get<Parent>(fighter);
+        fighter = p ? p->entity : Entity{};
+    }
+    const bool flesh = fighter.valid() && game.world.has<ArenaFighter>(fighter);
+    const std::string surface =
+        flesh ? std::string("flesh")
+              : surfaceAt(game.world, game.engine ? &game.engine->assets() : nullptr, hit->entity);
+    spawnImpact(game, hit->point, hit->normal, surface, ImpactOptions{.receiver = hit->entity});
 }
 
 void ArenaPresentation::showBodies(World& world, Entity localPawn, bool fromState) {

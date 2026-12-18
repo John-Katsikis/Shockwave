@@ -8,6 +8,7 @@
 
 #include <Assets/Material.h>
 #include <Assets/MaterialGraph.h>
+#include <GameFramework/Surfaces.h>
 #include <UI/Gui.h>
 
 #include <imgui_stdlib.h>
@@ -365,6 +366,50 @@ void Editor::drawMaterialWindow() {
             ImGui::PopID();
         }
         ImGui::EndTable();
+    }
+
+    // What a hit on it sounds and looks like (DS1, docs/Surfaces.md): a name from the project's
+    // Config/Surfaces.swsurfaces, read again when that file changes.
+    {
+        ImGui::SeparatorText("Surface");
+        static fs::file_time_type tableTime{};
+        static std::vector<std::string> tableNames;
+        static bool tableRead = false;
+        std::error_code ec;
+        const fs::path tablePath = shockwave::surfaceTablePath(m_project.root);
+        const auto time = fs::exists(tablePath, ec) ? fs::last_write_time(tablePath, ec) : fs::file_time_type{};
+        if (!tableRead || time != tableTime) {
+            tableRead = true;
+            tableTime = time;
+            tableNames.clear();
+            shockwave::SurfaceTable table;
+            std::vector<shockwave::Diagnostic> problems;
+            shockwave::loadSurfaces(m_project.root, table, problems);
+            for (const auto& r : table.surfaces) tableNames.push_back(r.name);
+        }
+        const std::string inherited =
+            asset && !asset->fallback && !asset->desc.surface.empty() ? asset->desc.surface : "default";
+        const std::string preview = edit.surface.empty() ? "the parent's (" + inherited + ")" : edit.surface;
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::BeginCombo("##surface", preview.c_str())) {
+            if (ImGui::Selectable("the parent's", edit.surface.empty()) && !edit.surface.empty()) {
+                edit.surface.clear();
+                commit = true;
+            }
+            for (const std::string& name : tableNames)
+                if (ImGui::Selectable(name.c_str(), edit.surface == name) && edit.surface != name) {
+                    edit.surface = name;
+                    commit = true;
+                }
+            ImGui::EndCombo();
+        }
+        ImGui::SetItemTooltip("The decal, effect and sound a bullet hit makes, from Config/Surfaces.swsurfaces");
+        if (tableNames.empty())
+            ImGui::TextDisabled("This project has no Config/Surfaces.swsurfaces, so hits make no impacts");
+        else if (
+            !edit.surface.empty() && std::find(tableNames.begin(), tableNames.end(), edit.surface) == tableNames.end())
+            ImGui::TextColored(
+                gui::semanticColor(theme.warning), "%s isn't in the table: hits use default", edit.surface.c_str());
     }
 
     // A material graph (W4, docs/MaterialGraph.md): the .swmatgraph that fills in the surface,

@@ -445,6 +445,7 @@ NetworkWorld::submitCommand(uint16_t commandId, uint64_t target, const ProfileVa
     if (!decodeFields(desc->payload, std::span(bytes.data(), written), checked))
         return NetError{NetErrorCode::InvalidArgument, "the payload doesn't decode"};
     const char* why = nullptr;
+    if (m_role == NetworkRole::Replay) return NetError{NetErrorCode::InvalidState, "a replay takes no commands"};
     if (m_role == NetworkRole::Client) {
         if (m_closed || !m_transport || !impl.activated)
             return NetError{NetErrorCode::InvalidState, "not in the game yet"};

@@ -16,6 +16,7 @@
 // off, and saving and loading fail with UnavailableDuringNetworkPlay. Hot reload of game
 // code and content waits for Stop: callers check online().
 
+#include <Engine/Camera.h>
 #include <Engine/GraphicsSettings.h>
 #include <GameFramework/GameInstance.h>
 #include <GameFramework/SaveGame.h>
@@ -30,6 +31,7 @@
 namespace shockwave {
 
 class CircuitWorld;
+class DestructibleWorld;
 class CircuitTravel;
 
 class PlaySession {
@@ -62,6 +64,7 @@ public:
     // The application's match control, which game code sees as game.onlineMatch. Must
     // outlive the session.
     void setOnlineMatch(net::OnlineMatch* match) { m_context.onlineMatch = match; }
+    void setReplays(ReplayLibrary* replays) { m_context.replays = replays; }   // RP2
     // Null while editing; offline Play has one too, with role Offline.
     net::NetworkWorld* network() const;
     // Playing (or paused) as a host or client. Stays true after a network failure until
@@ -94,6 +97,7 @@ public:
     // world, values and campaign, then physics, GameMode::afterLoad and the circuits.
     void restore(SaveRestore restore);
     const GameContext& context() const { return m_context; }
+    GameContext& context() { return m_context; }   // tools acting as the game (the editor's Break preview)
     World& world() const { return m_context.world; }
 
     State state() const { return m_state; }
@@ -106,6 +110,7 @@ public:
     EffectsWorld* effects() const;   // null while editing
     AnimationWorld* animation() const;   // null while editing
     SequenceWorld* sequences() const;   // null while editing
+    DestructibleWorld* destructibles() const;   // null while editing (DS2)
     PhysicsWorld* physics() const;   // null while editing
     SaveGames* saves() const;   // null while editing
     // Where game.saves() keeps its slots (usually <project>/Saved/SaveGames), and the
@@ -139,6 +144,9 @@ private:
     void dispatchSequenceEvents();   // Sequence.OnEvent after the sequences' fixed tick
     void showLetterbox();   // a sequence's letterbox bars, after the frame's game code
     void publishSequenceText();   // sequence_subtitle and sequence_skip for the HUD
+    void updateReplayCamera(double dt);   // RP2: free or following, after the game's frame
+    void updateKillCamCamera();   // RP3: follows the killer while a kill cam plays
+    void followView(uint64_t networkId, Transform& shown, float& fov);
     void lockInputForSequences();   // the Menu input layer while a lock_input sequence plays
     void tearDown();
     void applyLoadedSave();
@@ -175,6 +183,13 @@ private:
     PhysicsConfig physicsConfig() const;
     net::NetworkStart m_networkStart;
     net::IOnlineServices* m_services = nullptr;
+    // Replay playback (RP2, ReplayCamera.cpp): the camera it looks through.
+    Entity m_replayCamera = kNullEntity;
+    FlyCamera m_replayFly;
+    bool m_replayFlyPlaced = false;
+    uint32_t m_replayCuts = 0;
+    Entity m_killCamCamera = kNullEntity;
+    std::vector<Entity> m_killCamPrimaries;   // the game's cameras the kill cam put aside
     SessionWorldPolicy m_worldPolicy = SessionWorldPolicy::RestoreAuthoredSnapshot;
     SessionSettingsPolicy m_settingsPolicy = SessionSettingsPolicy::RestoreOnStop;
 };

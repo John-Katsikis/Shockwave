@@ -385,6 +385,12 @@ int componentCount(MaterialValueType type) {
 }
 }   // namespace
 
+bool validSurfaceName(std::string_view name) {
+    if (name.empty() || name.size() > 32 || name[0] < 'a' || name[0] > 'z') return false;
+    return std::all_of(
+        name.begin(), name.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; });
+}
+
 const std::vector<MaterialParamInfo>& materialParams() { return kParams; }
 const MaterialParamInfo* findMaterialParam(std::string_view key) {
     for (const auto& info : kParams)
@@ -578,6 +584,13 @@ bool parseMaterial(std::string_view text, MaterialFile& out, std::string& error)
             file.graph = tokens[1].text;
             continue;
         }
+        if (key.text == "surface") {
+            if (!records.insert("surface").second) return fail("duplicate record 'surface'");
+            if (tokens.size() != 2 || tokens[1].quoted || !validSurfaceName(tokens[1].text))
+                return fail("expected surface <name>: 1 to 32 of a-z, 0-9 and _, starting with a letter");
+            file.surface = tokens[1].text;
+            continue;
+        }
         if (key.text == "graph_param") {
             if (tokens.size() < 3 || tokens.size() > 6 || tokens[1].quoted)
                 return fail("expected graph_param <name> <1 to 4 numbers>");
@@ -733,6 +746,7 @@ std::string writeMaterial(const MaterialFile& file) {
         out += "parent " + quote(file.parent) + (file.parentMaterial.empty() ? "" : " " + quote(file.parentMaterial)) +
                "\n";
     if (!file.graph.empty()) out += "graph " + quote(file.graph) + "\n";
+    if (!file.surface.empty()) out += "surface " + file.surface + "\n";
     for (const MaterialGraphParamValue& p : file.graphParams) {
         out += "graph_param " + p.name;
         for (float v : p.values) out += " " + number(v);
@@ -841,6 +855,11 @@ std::string materialSchemaMarkdown() {
            "family standard only. A child without one keeps its parent's |\n"
            "| `graph_param <name> <1 to 4 numbers>` | A value for the graph's param node of that name, over the "
            "graph's default and the parent's value |\n\n"
+           "## Surface\n\n"
+           "| Record | Meaning |\n|---|---|\n"
+           "| `surface metal` | What a hit on it looks and sounds like: a name from the project's "
+           "`Config/Surfaces.swsurfaces` (docs/Surfaces.md). A child without one keeps its parent's; none at all "
+           "is `default` |\n\n"
            "The graph starts from the values below (base colour, roughness, metallic, emissive and their\n"
            "textures) and replaces what it outputs. With the graphics setting `material_graphs` false the\n"
            "material draws as those values alone.\n\n"
@@ -1197,6 +1216,7 @@ resolveMaterial(std::string_view name, const MaterialLookup& lookup, MaterialDes
             }
             desc.graph = file.graph;
         }
+        if (!file.surface.empty()) desc.surface = file.surface;   // DS1: the nearest file's
         for (const MaterialGraphParamValue& value : file.graphParams) {
             auto same =
                 std::find_if(desc.graphParams.begin(), desc.graphParams.end(), [&](const MaterialGraphParamValue& v) {

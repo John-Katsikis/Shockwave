@@ -1,4 +1,5 @@
 #include <GameFramework/CosmeticRagdollPhysics.h>
+#include <GameFramework/Destructibles.h>
 #include <GameFramework/PlaySession.h>
 
 #include <AI/AIWorld.h>
@@ -46,6 +47,7 @@ AnimationWorld& GameContext::animation() const { return subsystems.get<Animation
 AnimationWorld* PlaySession::animation() const { return m_subsystems.find<AnimationWorld>(); }
 SequenceWorld& GameContext::sequences() const { return subsystems.get<SequenceWorld>(); }
 SequenceWorld* PlaySession::sequences() const { return m_subsystems.find<SequenceWorld>(); }
+DestructibleWorld* PlaySession::destructibles() const { return m_subsystems.find<DestructibleWorld>(); }
 
 PhysicsWorld& GameContext::physics() const { return subsystems.get<PhysicsWorld>(); }
 UIWorld& GameContext::ui() const { return subsystems.get<UIWorld>(); }
@@ -328,6 +330,8 @@ void PlaySession::start() {
                     this->saves()->set(key, std::string_view(value));
                 });
         };
+        // Destructible props (DS2): reads the break events from here on, hides broken ones.
+        m_subsystems.add<DestructibleWorld>(m_context.engine ? &m_context.engine->assets() : m_assets).begin(m_context);
         m_mode = m_instance.createGameMode(world);
         if (!m_mode) throw std::runtime_error("the GameInstance made no GameMode");
         m_schedule = Schedule{};
@@ -429,12 +433,13 @@ void PlaySession::update(double dt) {
     if (animation()) applyRootMotion(m_context.world, *animation(), dt);
     // AI decides where agents go before navigation steers them, where the game has
     // authority: a network client's AI does nothing (docs/AI.md).
-    if (network()->role() != net::NetworkRole::Client) ai()->fixedTick(dt, m_ticks);
+    if (network()->authority()) ai()->fixedTick(dt, m_ticks);
     navigation()->step(dt);   // agents steer first, so physics moves their characters
     network()->prepareStep();   // which characters move as clients predict them
     physics()->step(dt);
     m_mode->fixedUpdate(m_context, dt);
     circuits()->fixedTick(dt);
+    destructibles()->fixedTick(m_context);   // breaks the game made or was told about; pieces
     audio()->update(dt);
     audio()->synchronize();
     saves()->addPlayTime(dt);
@@ -449,6 +454,10 @@ void PlaySession::frame(double dt) {
         // A client's predicted and interpolated poses, before game code places a camera.
         network()->present(m_context.engine ? float(m_context.engine->interpolationAlpha()) : 1.0f);
         m_mode->frame(m_context, dt);
+        if (network()->replay())
+            updateReplayCamera(dt);
+        else
+            updateKillCamCamera();
         circuits()->frame(dt);
         animation()->update(dt);   // after game code, so a clip it picks shows this frame
         dispatchAnimationEvents();
@@ -636,6 +645,7 @@ void PlaySession::applySave(SaveRestore restore) {
     audio()->synchronize();
     sequences()->afterLoad();   // picks each player up from its saved tick
     ai()->afterLoad();   // each agent picks up from its AIMemory
+    destructibles()->afterLoad(m_context);   // broken props stay hidden; no pieces
     storePreviousTransforms(world, m_context.jobs);
     m_mode->afterLoad(m_context);
     circuits()->afterLoad([saves](const std::string& key, std::string& value) {

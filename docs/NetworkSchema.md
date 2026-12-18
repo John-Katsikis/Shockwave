@@ -125,6 +125,15 @@ Needs Transform, RigidBody, Collider.
 | 40 | `angular_velocity` | vec3 | finite, each within ±1024 | angular velocity |
 | 52 | `flags` | u8 | only bits in mask 0x7 | flags |
 
+### 3 `engine.destructible.v1` (2 bytes)
+
+Needs Transform, Destructible.
+
+| Offset | Field | Type | Allowed | Meaning |
+|---|---|---|---|---|
+| 0 | `broken` | bool | 0..1 | state |
+| 1 | `stage` | u8 | 0..3 | state |
+
 ### 32 `arena.player.v1` (77 bytes)
 
 Needs Transform, CharacterController, ArenaFighter. One per player.
@@ -191,6 +200,14 @@ No payload.
 
 What the host tells clients happened, host to client in GameEvent messages. IDs below 32 are the engine's.
 
+### 1 `engine.destructible_broken` (36 bytes)
+
+| Offset | Field | Type | Allowed | Meaning |
+|---|---|---|---|---|
+| 0 | `point` | vec3 | finite, each within ±32768 | position |
+| 12 | `direction` | vec3 | finite, each within ±2 |  |
+| 24 | `position` | vec3 | finite, each within ±32768 | position |
+
 ### 32 `arena.shot_resolved` (52 bytes)
 
 | Offset | Field | Type | Allowed | Meaning |
@@ -223,4 +240,4 @@ What the host tells clients happened, host to client in GameEvent messages. IDs 
 
 ## Schema digest
 
-With this registry: `cc716dee85c0cef123cd6695dcbcf22cd8bb0cda38d9e0c179b255223c944742`.
+With this registry: `bb279e03b8f31bc1c0757f7acdb2f5a55be8ea85d8e68d4808dbfb8fc70cd085`.

@@ -17,6 +17,7 @@
 #include <Effects/Effects.h>
 #include <Engine/PostProcess.h>
 #include <GameUI/GameUI.h>
+#include <Input/InputBinding.h>
 #include <Multiplayer/Replication.h>
 #include <Network/Loopback.h>
 #include <Network/LoopbackServices.h>
@@ -26,6 +27,7 @@
 #include <SteamServices/SteamServices.h>
 #include <Navigation/Navigation.h>
 #include <Platform/UserPaths.h>
+#include <GameFramework/ReplayLibrary.h>
 #include <Packaging/Cook.h>
 #include <Projects/LevelCatalog.h>
 #include <Projects/Project.h>
@@ -35,6 +37,7 @@
 #include <array>
 #include <map>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -71,13 +74,16 @@ struct Tool {
         AIReport,   // --ai-report [--scene file] [--frames N] [--json out] (docs/AI.md)
         AITree,   // --ai-tree <file.swbt> [--json out] (docs/AI.md)
         BakeCover,   // --bake-cover [scene.swscene...] (docs/AI.md#cover-and-positions)
-        AISchema   // --ai-schema file.md (docs/AISchema.md)
+        AISchema,   // --ai-schema file.md (docs/AISchema.md)
+        Surfaces,   // --surfaces [--json out] (docs/Surfaces.md)
+        SurfaceSchema,   // --surface-schema file.md (docs/SurfaceSchema.md)
+        Destructibles   // --destructibles [--scene file] [--json out] (docs/Destruction.md)
     } mode = Mode::Play;
     // Cooking (PlayerCook.cpp): --target, and --release for --cook and --check.
     std::string cookTarget;
     bool release = false;
     std::vector<fs::path> scenes;   // --check, --bake-navmesh: empty means every scene in the project
-    fs::path schemaOut;   // --schema, --node-schema, --ai-schema: "-" is standard output
+    fs::path schemaOut;   // --schema, --node-schema, --ai-schema, --surface-schema: "-" is standard output
     std::string circuitMessage;
     int circuitTicks = 1, circuitSteps = 0;
     std::string circuitBreakpoint;
@@ -142,6 +148,17 @@ struct Tool {
     uint64_t onlineId = 0;   // the lobby, or the host's Steam ID
     uint64_t connectLobby = 0;
     fs::path netCapture;
+    // --record-replay <name> (RP1, docs/Replays.md): host, and record the match into
+    // <replays>/<name>.swreplay. Needs replay_recording manual or always.
+    std::string recordReplay;
+    // --play-replay <file> [--at seconds] [--follow slot] (RP2): plays a recording; with
+    // --screenshot, paused at --at.
+    fs::path playReplay;
+    float replayAt = 0;
+    int replayFollow = 0;
+    // --record-inputs / --replay-inputs <file> (docs/InputReplays.md): a developer tool for
+    // offline games, one fixed tick a frame.
+    fs::path recordInputs, replayInputs;
     // Baked lighting (PlayerLighting.cpp, docs/Lighting.md): --bake-lighting --quality
     // preview|final [--seed N], --lighting-info and --lighting-assign-ids, for --scene or
     // the startup scene.
@@ -383,6 +400,15 @@ int imageDiff(
 int materialInfo(const fs::path& asset, const fs::path& json);
 // --effect-info (PlayerEffects.cpp): an effect file's parts and how each is drawn (A04).
 int effectInfo(const fs::path& effect, const fs::path& json);
+// Match replays (PlayerReplays.cpp, RP1, docs/Replays.md). --replay-info file.swreplay
+// [--json out]: the header, length, records by kind, bytes a second and markers. No project.
+int replayInfo(const fs::path& file, const fs::path& json);
+// The fracture tool (PlayerDestruction.cpp, DS3, docs/Destruction.md): --fracture model
+// --pieces N [--seed S] --output file.glb [--json out] cuts one closed convex mesh into
+// Voronoi pieces. No project.
+int fracture(const fs::path& model, uint32_t pieces, uint64_t seed, const fs::path& output, const fs::path& json);
+// Where recordings go: <saves>/../Replays (Saved/Replays run from source).
+fs::path replaysFolder(const shockwave::Project& project, const shockwave::UserPaths* paths);
 // Post-processing (PlayerPostProcess.cpp, A05/A06), no project needed: --postprocess-schema
 // writes docs/PostProcessSchema.md ("-": stdout); --postprocess-info reports a profile with
 // its parents applied and its LUT (JSON with --json); --lut-export-neutral writes an
@@ -515,6 +541,11 @@ private:
     int bakeCover();
     // --ai-schema: the Config/AI.swai and behaviour tree leaf reference (PlayerAI.cpp).
     int aiSchema();
+    // Surfaces (DS1, PlayerSurfaces.cpp): --surfaces, --surface-schema, and --check's part.
+    int listSurfaces();
+    int surfaceSchema();
+    void checkSurfaceTable(std::vector<std::string>& problems);
+    int listDestructibles();   // --destructibles (DS2, PlayerDestruction.cpp)
     std::vector<fs::path> projectScenes() const;
     // --audio-mix: plays the scene with an offline mixer, writes a .wav and prints levels
     // per channel and what each spatial source sounds like (PlayerAudio.cpp).
@@ -582,6 +613,31 @@ private:
     // client, or go back to the offline scene when it ends.
     void setUpOnline();
     void updateOnline();
+    // Fills start.record (RP1) for a hosted match: --record-replay or replay_recording always.
+    void recordInto(shockwave::net::NetworkStart& start, const fs::path& scene) const;
+    // --play-replay (PlayerReplays.cpp): the level's session plays the file back.
+    fs::path replayScene() const;   // the level the replay's header names
+    void startReplay();   // before the level starts: its NetworkStart
+    void afterReplayStart();   // --at, --follow, and a pause for --screenshot
+    std::unique_ptr<shockwave::net::ReplicationRegistry> m_replayRegistry;
+    // game.replays (RP2): the Replays page's list, and a play or leave asked from a menu,
+    // done after the frame in updateReplays().
+    class Replays final : public shockwave::ReplayLibrary {
+    public:
+        explicit Replays(Player& player) : m_player(player) {}
+        std::vector<shockwave::ReplayListing> list() override;
+        bool play(const fs::path& file, std::string& error) override;
+        void leave() override;
+
+    private:
+        Player& m_player;
+    };
+    Replays m_replays{*this};
+    fs::path m_pendingReplay;
+    fs::path m_startupBeforeReplay;   // --play-replay: the project's startup scene
+    bool m_leaveReplay = false;
+    void updateReplays();
+    const shockwave::net::ReplicationRegistry* replayRegistry();
     void playScene(const fs::path& scene, const shockwave::net::NetworkStart* start);
     // ---- Levels (docs/LevelLifetime.md) ----
     // The level that's in m_world starts playing as `level`.
@@ -603,6 +659,27 @@ private:
     // --flow-test: loads the scenario (throws a UsageError when it's bad), then each frame
     // runs it; writes the report and quits when it ends.
     void startFlowTest();
+    // Input replays (PlayerInputs.cpp, docs/InputReplays.md).
+    struct InputStep {
+        enum class Kind : uint8_t { Hold, Look, Check } kind = Kind::Hold;
+        uint64_t frame = 0;
+        shockwave::InputBinding binding;
+        float value = 0;
+        glm::vec2 look{0.0f};
+        std::string checksum;
+    };
+    static constexpr uint64_t kInputCheckFrames = 300;
+    void startInputs();
+    void recordInputsFrame();
+    void finishInputsFrame();
+    void injectInputs(uint64_t frame);
+    void endInputs();
+    std::string worldChecksum();
+    std::unique_ptr<std::ofstream> m_inputsOut;
+    std::map<std::string, float> m_inputsHeld;
+    std::vector<InputStep> m_inputSteps;
+    size_t m_inputCursor = 0;
+    uint64_t m_inputFrame = 0, m_inputsEnd = 0, m_inputChecksAgreed = 0;
     void driveFlowTest();
     void endFlowTest();
     std::string runJson();   // the flow report's "run": build, renderer, GPU
@@ -695,6 +772,7 @@ private:
     // On demand: the game circuit's assets, for the whole run, and the scene in m_world
     // until its level's lease holds them (startLevels lets go).
     shockwave::AssetResidency::Lease m_applicationAssets;
+    shockwave::AssetResidency::Lease m_surfaceAssets;   // Config/Surfaces.swsurfaces's files (DS1)
     shockwave::AssetResidency::Lease m_sceneAssets;
     // The active runtime level and its session (docs/LevelLifetime.md), in m_world.
     std::unique_ptr<shockwave::LevelHost> m_levels;

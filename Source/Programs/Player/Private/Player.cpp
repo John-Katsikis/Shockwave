@@ -22,6 +22,7 @@
 #include <GameFramework/NetworkPump.h>
 #include <GameFramework/PlaySession.h>
 #include <GameFramework/SaveGame.h>
+#include <GameFramework/Surfaces.h>
 #include <Input/InputBinding.h>
 #include <Multiplayer/NetworkComponents.h>
 #include <Multiplayer/Replication.h>
@@ -54,6 +55,7 @@ void Player::onStart() {
     shockwave::registerSequencerComponents();
     shockwave::registerCircuitComponents();
     shockwave::net::registerNetworkComponents();
+    shockwave::registerSurfaceAssets();
     const shockwave::GameModule& module = m_module;   // its types are registered already
     shockwave::createBuiltinAssets(engine().renderer(), engine().assets());
     if (module.createAssets) module.createAssets(engine());
@@ -117,12 +119,19 @@ void Player::onStart() {
                      : m_tool.mode == Tool::Mode::AITree            ? aiTree()
                      : m_tool.mode == Tool::Mode::BakeCover         ? bakeCover()
                      : m_tool.mode == Tool::Mode::AISchema          ? aiSchema()
+                     : m_tool.mode == Tool::Mode::Surfaces          ? listSurfaces()
+                     : m_tool.mode == Tool::Mode::SurfaceSchema     ? surfaceSchema()
+                     : m_tool.mode == Tool::Mode::Destructibles     ? listDestructibles()
                                                                     : schema();
         engine().quit();
         return;
     }
     if (!importProblems.empty()) throw std::runtime_error("Asset " + importProblems.front());
     if (!m_tool.scene.empty()) m_project.startupScene = m_tool.scene;
+    if (!m_tool.playReplay.empty()) {   // RP2: the recorded level; leaving goes to the game's own
+        m_startupBeforeReplay = m_project.startupScene;
+        m_project.startupScene = replayScene();
+    }
     // --load: a slot, or a file. Play starts in the scene the save came from, so its
     // GameMode runs, unless --scene says otherwise.
     fs::path loadFile;
@@ -182,6 +191,16 @@ void Player::onStart() {
     // level holds them.
     if (m_assetLoader && !m_project.gameCircuit.empty())
         m_applicationAssets = sceneAssets("application (game circuit)", m_project.root / m_project.gameCircuit);
+    // The surface table's decals, effects and sounds (DS1): code plays them, no level names
+    // them. One that can't load turns impacts off rather than stopping the game.
+    if (m_assetLoader && shockwave::projectSurfaces().loaded) {
+        try {
+            m_surfaceAssets = sceneAssets("surfaces", shockwave::surfaceTablePath(m_project.root));
+        } catch (const std::exception& e) {
+            SW_LOG(shockwave::LogGame, Warning, "Impacts are off: {}", e.what());
+            shockwave::projectSurfaces() = {};
+        }
+    }
     m_sceneAssets = sceneAssets("startup", m_project.startupScene);
     if (!shockwave::loadScene(m_world, engine().assets(), m_project.startupScene.string(), error, hooks, &warnings))
         throw std::runtime_error(error);
@@ -222,9 +241,14 @@ void Player::onStart() {
         return;
     }
     if (!m_tool.netPreview.empty()) startNetPreview();
-    startLevels(levelForScene(m_project.startupScene), shockwave::StartReason::Fresh);
+    if (!m_tool.playReplay.empty()) startReplay();
+    startLevels(
+        levelForScene(m_project.startupScene),
+        m_tool.playReplay.empty() ? shockwave::StartReason::Fresh : shockwave::StartReason::OnlineBaseline);
+    if (!m_tool.playReplay.empty()) afterReplayStart();
     startShell();
     if (!m_tool.flowTest.empty()) startFlowTest();
+    if (!m_tool.recordInputs.empty() || !m_tool.replayInputs.empty()) startInputs();
     if (!m_tool.renderSequence.empty()) startRenderSequence();
     if (!loadFile.empty()) {
         // Read now; the world is swapped in before the first tick.
@@ -263,6 +287,7 @@ void Player::onPump(double rawFrameDt) {
     shockwave::pumpNetworkFrame(
         engine(), services(), session(), rawFrameDt, nullptr, m_match.configured() ? &m_match : nullptr);
     updateOnline();
+    updateReplays();
 }
 
 void Player::onUpdate(double dt) {
@@ -272,6 +297,7 @@ void Player::onUpdate(double dt) {
 
 void Player::onFrame(double dt) {
     m_frameDt = dt;
+    recordInputsFrame();   // --record-inputs: what this frame's update read
     // Developer fault injection (--inject-device-lost N): the recovery path, on cue.
     if (m_tool.injectDeviceLostFrame > 0 && ++m_framesSeen == m_tool.injectDeviceLostFrame) {
         SW_LOG(shockwave::LogEngine, Warning, "Injecting a lost GPU device at frame {}", m_framesSeen);
@@ -315,6 +341,7 @@ void Player::onFrame(double dt) {
         graphicsReport();
         engine().quit();
     }
+    finishInputsFrame();   // --record/--replay-inputs: checksums, then the next frame's input
     processTravel();   // after the frame's callbacks: travel never ends a GameMode mid-call
     driveFlowTest();   // after travel, so a step sees what it did
 }
@@ -538,6 +565,7 @@ void Player::onRender(shockwave::Renderer& renderer, double alpha) {
 }
 
 void Player::onShutdown() {
+    endInputs();
     m_navOverlay.release(engine().renderer());
     m_bakedLighting.release();
     m_reflections.release();
@@ -548,6 +576,7 @@ void Player::onShutdown() {
     if (m_levels) m_levels->stop();
     m_levels.reset();
     m_applicationAssets.release();
+    m_surfaceAssets.release();
     m_sceneAssets.release();
     // Let the GPU finish with what was unloaded, so the report shows nothing pending.
     if (m_assetLoader) engine().renderer().flushFrees();

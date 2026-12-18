@@ -78,4 +78,10 @@ player_cli linux
 ai_perception
 ai_behavior
 ai_tactics
+surfaces
+destructibles
+fracture
+replay_file
+replay_playback
+kill_cam
 ai_combat

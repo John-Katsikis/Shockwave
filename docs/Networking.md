@@ -204,7 +204,9 @@ with ranges, which is at once the wire layout, the `--check` rules and the gener
 docs. Commands are what a client may ask the host; events are what the host tells
 clients happened. None of them is a way to call arbitrary code.
 
-The engine registers `engine.pose.v1` (ID 1) and `engine.rigidbody.v1` (ID 2). A game
+The engine registers `engine.pose.v1` (ID 1), `engine.rigidbody.v1` (ID 2) and
+`engine.destructible.v1` (ID 3, [Destruction.md](Destruction.md)), and one game event,
+`engine.destructible_broken` (ID 1). A game
 module adds its own with `SW_NETWORK_TYPES`:
 
 ```cpp
@@ -358,7 +360,8 @@ says so (`role()` is `Offline`, `authority()` is true, `localSlot()` is 1) and d
 nothing at all. To play online, the application calls
 `session.setNetworkStart(start, services)` before `start()`:
 
-- `NetworkStart` holds the role (`Authority` or `Client`), the network settings, what
+- `NetworkStart` holds the role (`Authority` or `Client`; `Replay` plays a `.swreplay`, see
+  [Replays.md](Replays.md#watching-a-replay)), the network settings, what
   peers compare (game protocol, schema and content digests, the manifest's scene ID), the
   address to listen on or connect to, the lobby, and whether to authenticate.
 - `services` is the application's `IOnlineServices` (Steam, or loopback in tests). The
@@ -1026,6 +1029,10 @@ into the identical capture. Nothing in this API can send traffic.
 client) with `makeCapturingTransport()`. Peers appear as opaque numbers (1, 2, ...) in
 order of appearance, never Steam IDs. `--net-dump` and `--net-encode` are the command-line
 form of the JSON conversion. Captures are never packaged.
+
+A capture is for reading, never for playing back. Match replays are a separate file, a
+`.swreplay` of the host's object states and events, recorded by `NetworkWorld` itself:
+see [Replays.md](Replays.md).
 
 ## Tests
 

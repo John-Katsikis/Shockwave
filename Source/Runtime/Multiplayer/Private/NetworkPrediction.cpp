@@ -84,9 +84,9 @@ void NetworkWorld::setPhysics(PhysicsWorld* physics) {
     m_physics = physics;
     if (!physics) return;
     physics->setNetworkMode(
-        m_role == NetworkRole::Client      ? PhysicsNetworkMode::Client
-        : m_role == NetworkRole::Authority ? PhysicsNetworkMode::Authority
-                                           : PhysicsNetworkMode::Offline);
+        m_role == NetworkRole::Client || m_role == NetworkRole::Replay ? PhysicsNetworkMode::Client
+        : m_role == NetworkRole::Authority                             ? PhysicsNetworkMode::Authority
+                                                                       : PhysicsNetworkMode::Offline);
 }
 
 void NetworkWorld::prepareStep() {
@@ -316,7 +316,13 @@ void NetworkWorld::present(float alpha) {
     const WorkTimer timer(impl.stats.workNanos);
     if (impl.now - impl.warningAt > kWarningSeconds) impl.warning.clear();
     impl.stats.interpolatedObjects = 0;
-    if (m_role != NetworkRole::Client || !m_world || !impl.committed) return;
+    if (m_role == NetworkRole::Authority && m_world) {
+        // The host draws its Transforms; a kill cam (RP3) keeps them, and may show over them.
+        impl.recordKillCam();
+        if (impl.killCam && impl.killCam->active) impl.showKillCam();
+        return;
+    }
+    if ((m_role != NetworkRole::Client && m_role != NetworkRole::Replay) || !m_world || !impl.committed) return;
     World& world = *m_world;
     alpha = std::clamp(alpha, 0.0f, 1.0f);
     const Entity mine = impl.predictsControlled() ? impl.controlledEntityNow() : kNullEntity;
@@ -328,7 +334,11 @@ void NetworkWorld::present(float alpha) {
         world.add<PresentationTransform>(mine, {shown});
     }
     const bool clock = impl.interpolation && impl.interpolation->hasClock();
-    const NetTime at = clock ? impl.interpolation->renderTime(impl.now) : NetTime{};
+    // A replay's clock moves only on fixed ticks: alpha carries it between them.
+    double seen = impl.now;
+    if (impl.playback && !impl.playback->paused && !impl.playback->ended)
+        seen += double(alpha) * impl.playback->speed / std::max<uint32_t>(1, impl.settings().tickRate);
+    const NetTime at = clock ? impl.interpolation->renderTime(seen) : NetTime{};
     for (NetObject& o : impl.objects) {
         if (o.entity == mine || !world.alive(o.entity)) continue;
         InterpolatedPose pose;
@@ -343,6 +353,9 @@ void NetworkWorld::present(float alpha) {
         world.add<PresentationTransform>(o.entity, {shown});
         ++impl.stats.interpolatedObjects;
     }
+    // Kill cam (RP3): what was just shown goes into the ring; a kill cam then shows over it.
+    impl.recordKillCam();
+    if (impl.killCam && impl.killCam->active) impl.showKillCam();
 }
 
 }   // namespace shockwave::net

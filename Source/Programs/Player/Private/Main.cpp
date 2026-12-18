@@ -14,6 +14,7 @@
 #include <GameFramework/GameModule.h>
 #include <GameFramework/GameModuleLibrary.h>
 #include <GameFramework/PlaySession.h>
+#include <GameFramework/Surfaces.h>
 #include <GameFramework/SaveGame.h>
 #include <Physics/Physics.h>
 #include <Projects/Project.h>
@@ -101,6 +102,8 @@ int main(int argc, char** argv) {
         auto& materialInfo = state.materialInfo;
         auto& textureInfo = state.textureInfo;
         auto& effectInfo = state.effectInfo;
+        auto& replayInfoFile = state.replayInfoFile;
+        auto& fractureModel = state.fractureModel;
         auto& saveInfoFile = state.saveInfoFile;
         auto& saveMigrateFile = state.saveMigrateFile;
         auto& postProcessSchema = state.postProcessSchema;
@@ -143,6 +146,31 @@ int main(int argc, char** argv) {
         if (joinSteam && !devDirectJoin)
             throw player::UsageError("--join-steam is a developer direct join: add --dev-direct-join (friends join "
                                      "with --join-lobby or an invite)");
+        // --play-replay (RP2) plays a file; --at and --follow go with it.
+        if (tool.playReplay.empty() && (tool.replayAt > 0 || tool.replayFollow > 0))
+            throw player::UsageError("--at and --follow go with --play-replay");
+        if (!tool.playReplay.empty() && (tool.online != Tool::Online::None || !tool.recordReplay.empty() ||
+                                         !tool.netPreview.empty() || tool.mode != Tool::Mode::Play))
+            throw player::UsageError("--play-replay plays on its own: no hosting, joining, --net-preview or tools");
+        // Input replays (docs/InputReplays.md): offline play, one fixed tick a frame.
+        if (!tool.recordInputs.empty() || !tool.replayInputs.empty()) {
+            if (!tool.recordInputs.empty() && !tool.replayInputs.empty())
+                throw player::UsageError("--record-inputs and --replay-inputs don't go together");
+            if (tool.online != Tool::Online::None || !tool.netPreview.empty() || !tool.playReplay.empty() ||
+                !tool.recordReplay.empty() || tool.mode != Tool::Mode::Play)
+                throw player::UsageError(
+                    "--record-inputs and --replay-inputs are for offline play: no hosting, joining, replays or tools");
+            if (!tool.replayInputs.empty() && !tool.flowTest.empty())
+                throw player::UsageError("--replay-inputs gives the input itself; it doesn't go with --flow-test");
+            tool.fixedStep = true;
+        }
+        // --record-replay hosts (RP1): only the host records.
+        if (!tool.recordReplay.empty()) {
+            if (tool.online == Tool::Online::JoinLobby || tool.online == Tool::Online::JoinDirect)
+                throw player::UsageError("--record-replay records a match you host; it doesn't go with a join");
+            // With --net-preview the in-process host records; otherwise it hosts a match.
+            if (tool.online == Tool::Online::None && tool.netPreview.empty()) tool.online = Tool::Online::Host;
+        }
         if (devDirectJoin && tool.online == Tool::Online::Host)
             tool.online = Tool::Online::HostDirect;
         else if (devDirectJoin && !joinSteam)
@@ -177,7 +205,10 @@ int main(int argc, char** argv) {
                 "--ai-report",
                 "--ai-tree",
                 "--bake-cover",
-                "--ai-schema"};
+                "--ai-schema",
+                "--surfaces",
+                "--surface-schema",
+                "--destructibles"};
             mode(tool.mode != Tool::Mode::Play, toolNames[int(tool.mode)]);
             mode(package.requested, "--package");
             mode(!tool.screenshot.empty(), "--screenshot");
@@ -206,6 +237,8 @@ int main(int argc, char** argv) {
             mode(!diagnostics.symbolize.empty(), "--symbolize");
             mode(!install.package.empty(), "--verify-install");
             mode(!netDump.empty(), "--net-dump");
+            mode(!replayInfoFile.empty(), "--replay-info");
+            mode(!fractureModel.empty(), "--fracture");
             mode(!lightingSchema.empty(), "--lighting-schema");
             mode(!lightingExport.empty(), "--lighting-export");
             mode(!lightingImport.empty(), "--lighting-import");
@@ -222,6 +255,7 @@ int main(int argc, char** argv) {
                 "--steam-status",
                 "--net-test",
                 "--net-dump",
+                "--replay-info",
                 "--net-encode",
                 "--net-preview",
                 "--host",
@@ -244,7 +278,8 @@ int main(int argc, char** argv) {
                 "--perf-run",
                 "--diagnostics",
                 "--symbolize",
-                "--verify-install"};
+                "--verify-install",
+                "--fracture"};
             const bool anyStrict = std::any_of(modes.begin(), modes.end(), [](const std::string& m) {
                 return std::find(strict.begin(), strict.end(), m) != strict.end();
             });
@@ -261,6 +296,10 @@ int main(int argc, char** argv) {
                 throw player::UsageError("online play doesn't go with --load or --net-preview");
             if (tool.online != Tool::Online::None && tool.connectLobby)
                 throw player::UsageError("+connect_lobby is a join of its own: drop --host and the join switches");
+            if (!fractureModel.empty() && (state.fracturePieces == 0 || output.empty()))
+                throw player::UsageError("--fracture needs --pieces N and --output file.glb");
+            if (state.fracturePieces != 0 && fractureModel.empty())
+                throw player::UsageError("--pieces goes with --fracture");
             if (!netEncode.empty() && output.empty())
                 throw player::UsageError("--net-encode needs --output file.swnetcap");
             if (tool.mode == Tool::Mode::NetworkManifest && output.empty())
@@ -299,12 +338,12 @@ int main(int argc, char** argv) {
                 tool.perfRecordFolder = output;   // where the record goes instead of Release/Performance
                 output.clear();
             }
-            if (!output.empty() && !package.requested && netEncode.empty() && lightingExport.empty() &&
-                lightingImport.empty() && saveMigrateFile.empty() && terrainImport.empty() &&
+            if (!output.empty() && !package.requested && netEncode.empty() && fractureModel.empty() &&
+                lightingExport.empty() && lightingImport.empty() && saveMigrateFile.empty() && terrainImport.empty() &&
                 tool.mode != Tool::Mode::NetworkManifest && tool.mode != Tool::Mode::Cook &&
                 tool.mode != Tool::Mode::AssignNetworkKeys && tool.mode != Tool::Mode::LightingAssignIds)
                 throw player::UsageError("--output goes with --package, --net-encode, --network-manifest, "
-                                         "--assign-network-keys, --lighting-assign-ids, --lighting-export, "
+                                         "--assign-network-keys, --lighting-assign-ids, --lighting-export, --fracture, "
                                          "--lighting-import, --save-migrate or --terrain-import");
             if ((package.development || package.noBuild || package.noArchive) && !package.requested)
                 throw player::UsageError("--dev-package, --no-build and --no-archive go with --package");
@@ -390,6 +429,10 @@ int main(int argc, char** argv) {
         if (!imageReference.empty())
             return player::imageDiff(imageReference, imageCandidate, imageTolerance, tool.benchmarkJson, imageRegion);
         if (!netDump.empty()) return player::netDump(netDump, tool.benchmarkJson);   // no project
+        if (!replayInfoFile.empty()) return player::replayInfo(replayInfoFile, tool.benchmarkJson);   // no project
+        if (!fractureModel.empty())   // no project
+            return player::fracture(
+                fractureModel, state.fracturePieces, tool.keySeedGiven ? tool.keySeed : 1, output, tool.benchmarkJson);
         if (!netEncode.empty()) return player::netEncode(netEncode, output);
         if (!materialSchema.empty()) return player::materialSchema(materialSchema);   // no project
         if (!releaseSchema.empty()) return player::releaseSchema(releaseSchema);
@@ -775,6 +818,14 @@ int main(int argc, char** argv) {
             ai.difficulty.clear();
             for (const shockwave::AIDifficulty& d : ai.difficulties)
                 if (d.name == "normal") ai.difficulty = d.name;
+        }
+        // Impacts (DS1, docs/Surfaces.md): Config/Surfaces.swsurfaces. No file, or one with
+        // problems (--check reports them), leaves impacts off.
+        {
+            std::vector<shockwave::Diagnostic> surfaceProblems;
+            shockwave::SurfaceTable& surfaces = shockwave::projectSurfaces();
+            surfaces = {};
+            if (!shockwave::loadSurfaces(project.root, surfaces, surfaceProblems)) surfaces = {};
         }
         if (tool.userPaths) {
             config.pipelineCacheFolder = (tool.userPaths->cache() / "pipeline-cache").string() + "/";

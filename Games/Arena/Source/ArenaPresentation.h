@@ -55,6 +55,8 @@ public:
     void showBodies(shockwave::World& world, shockwave::Entity localPawn, bool fromState);
 
 private:
+    // The shot's mark, effect and sound where it landed (DS1).
+    void impact(shockwave::GameContext& game, glm::vec3 origin, glm::vec3 end, shockwave::Entity shooter);
     void animateBodies(shockwave::GameContext& game, double frameDt);
 
     shockwave::Entity m_camera, m_gun, m_flash;

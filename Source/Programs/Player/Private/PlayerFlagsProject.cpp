@@ -204,6 +204,39 @@ void addProjectFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--surfaces"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::Surfaces;
+
+        return {};
+    });
+
+    add(flags, {"--destructibles"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::Destructibles;
+
+        return {};
+    });
+
+    add(flags, {"--fracture"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.fractureModel = a.next();
+
+        return {};
+    });
+
+    add(flags, {"--pieces"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        const uint64_t pieces = wholeNumber(a.next(), 256, "--pieces");
+        if (pieces < 1) throw player::UsageError("--pieces takes 1 to 256");
+        s.fracturePieces = uint32_t(pieces);
+
+        return {};
+    });
+
+    add(flags, {"--surface-schema"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::SurfaceSchema;
+        s.tool.schemaOut = a.next();
+
+        return {};
+    });
+
     add(flags, {"--bake-cover"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
         s.tool.mode = Tool::Mode::BakeCover;
 

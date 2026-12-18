@@ -4,6 +4,7 @@
 #include <AI/AITactics.h>
 #include <AI/AIWorld.h>
 #include <Assets/BuiltinAssets.h>
+#include <GameFramework/Surfaces.h>
 #include <Physics/Physics.h>
 #include <UI/Gui.h>
 
@@ -87,6 +88,16 @@ void Editor::play() {
                 for (const shockwave::AIDifficulty& d : ai.difficulties)
                     if (d.name == "normal") ai.difficulty = d.name;
             }
+            {
+                // Impacts (DS1): Config/Surfaces.swsurfaces; none, or a broken one, is off.
+                std::vector<shockwave::Diagnostic> surfaceProblems;
+                shockwave::SurfaceTable& surfaces = shockwave::projectSurfaces();
+                surfaces = {};
+                if (!shockwave::loadSurfaces(m_project.root, surfaces, surfaceProblems)) {
+                    surfaces = {};
+                    for (const auto& d : surfaceProblems) warn("Config/Surfaces.swsurfaces: " + d.text());
+                }
+            }
             std::string menu = m_playCatalog.entry;
             for (const shockwave::LevelEntry& entry : m_playCatalog.levels)
                 if (entry.kind == shockwave::LevelKind::Menu) {
@@ -164,6 +175,9 @@ void Editor::stop() {
     m_gizmoWasUsing = false;
     m_viewThroughCamera = m_viewBeforePlay;
     log("Stopped after " + std::to_string(ticks) + " simulation ticks");
+    // A replay (Network window > Replays) plays once; the next Play is offline again.
+    if (m_playNetworkStart && m_playNetworkStart->role == shockwave::net::NetworkRole::Replay)
+        setPlayNetworkStart({}, nullptr);
     // What network play held back: game code, then content (the asset folder catches up on its next poll).
     if (wasOnline && std::exchange(m_reloadAfterNetworkPlay, false)) m_reloadGameCodeRequested = true;
 }
@@ -204,7 +218,11 @@ shockwave::LevelHost::Hooks Editor::levelHooks() {
         const std::string scene = entry ? entry->scene : (m_scenePath.empty() ? "" : m_project.relative(m_scenePath));
         session.setSaveFolder(saveGamesFolder(), scene);
         session.setGameCircuit(m_project.gameCircuitPath());
-        if (m_playNetworkStart) session.setNetworkStart(*m_playNetworkStart, m_playServices);
+        if (m_playNetworkStart) {
+            shockwave::net::NetworkStart start = *m_playNetworkStart;
+            start.killCamSeconds = float(m_project.killCamSeconds);   // RP3
+            session.setNetworkStart(start, m_playServices);
+        }
     };
     // What a level needs resident: its scene as saved, and everything that reaches.
     hooks.assets = [this](

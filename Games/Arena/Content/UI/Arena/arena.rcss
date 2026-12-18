@@ -40,3 +40,13 @@ button:hover, button:focus-visible { background-color: #365767; border-color: #5
 #online-panel .lobbies button { text-align: left; font-size: 12dp; padding: 7dp 8dp; margin: 4dp 0; }
 #online-panel button.unavailable { color: #6c858c; border-color: #2c414a; background-color: #182a33; }
 #online-panel .hint { font-size: 13dp; color: #b8cbd0; margin: 8dp 0; }
+#replays-panel { position: absolute; left: 50%; top: 50%; margin-left: -260dp; margin-top: -220dp; width: 480dp; padding: 20dp; background-color: #14232b; border: 1dp #5c7984; }
+#replays-panel button { box-sizing: border-box; width: 100%; text-align: left; font-size: 13dp; padding: 8dp 10dp; margin: 4dp 0; }
+#replays-panel .hint { font-size: 13dp; color: #b8cbd0; margin: 8dp 0; }
+#replay-bar { position: absolute; left: 50%; bottom: 18dp; margin-left: -380dp; width: 760dp; padding: 10dp 14dp; background-color: #101a20e8; border-top: 2dp #50d0ef; pointer-events: auto; }
+#replay-bar .track { position: relative; height: 8dp; background-color: #223b48; margin-bottom: 8dp; }
+#replay-bar .fill { position: absolute; left: 0; top: 0; height: 8dp; background-color: #50d0ef; }
+#replay-bar .mark { position: absolute; top: -3dp; width: 3dp; height: 14dp; margin-left: -1dp; background-color: #ffa35b; }
+#replay-bar .row { display: flex; gap: 6dp; }
+#replay-bar .time { font-size: 14dp; font-weight: bold; margin-right: 12dp; }
+#replay-bar button { width: auto; flex: 1; margin: 6dp 0 0 0; padding: 6dp 4dp; font-size: 12dp; text-align: center; }

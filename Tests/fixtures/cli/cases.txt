@@ -114,6 +114,15 @@ missing--join-steam: --join-steam
 missing--net-capture: --net-capture
 missing--net-dump: --net-dump
 missing--net-encode: --net-encode
+missing--record-replay: --record-replay
+missing--replay-info: --replay-info
+missing--play-replay: --play-replay
+missing--at: --at
+missing--follow: --follow
+missing--record-inputs: --record-inputs
+missing--replay-inputs: --replay-inputs
+missing--fracture: --fracture
+missing--pieces: --pieces
 missing--clients: --clients
 missing--load: --load
 missing--save: --save
@@ -228,6 +237,11 @@ run-ai-report-off: --ai-report --no-ai --project {SOURCE}/Tests/fixtures/ai --fr
 run-ai-tree: --ai-tree AI/watch.swbt --project {SOURCE}/Tests/fixtures/ai --renderer null
 run-ai-tree-bad: --ai-tree {SOURCE}/Tests/fixtures/ai/bad.swbt --project {SOURCE}/Tests/fixtures/ai --renderer null
 run-ai-schema: --ai-schema - --project {SOURCE}/Tests/fixtures/ai --renderer null
+run-destructibles: --destructibles --project {SOURCE}/Tests/fixtures/ai --renderer null
+run-surfaces: --surfaces --project {SOURCE}/Games/Arena --renderer null
+run-surfaces-off: --surfaces --project {SOURCE}/Games/Sample --renderer null
+run-surface-schema: --surface-schema - --renderer null
+surface-schema-no-value: --surface-schema
 bad-game-key: --game-key arena_smart_bots --renderer null
 run-network-manifest: --network-manifest --output {TEMP}/m.swnetmanifest --project {SOURCE}/Games/Arena --renderer null
 run-saves: --saves --user-dir {TEMP}/user --project {SOURCE}/Games/ShippingDemo --renderer null
@@ -238,3 +252,19 @@ run-image-stats-missing: --image-stats {TEMP}/none.png
 run-net-dump-missing: --net-dump {TEMP}/none.swnetcap
 run-effect-info-missing: --effect-info {TEMP}/none.efkefc
 run-texture-info: --texture-info {SOURCE}/Games/ShippingDemo/Content/UI/factory-badge.png --renderer null
+run-replay-info-missing: --replay-info {TEMP}/none.swreplay
+record-replay-bad-name: --record-replay Bad/Name
+record-replay-join: --record-replay match --join-lobby 5
+at-without-play-replay: --at 5
+play-replay-host: --play-replay none.swreplay --host
+play-replay-bad-at: --play-replay none.swreplay --at abc
+play-replay-bad-follow: --play-replay none.swreplay --follow -1
+record-and-replay-inputs: --record-inputs a.swinputs --replay-inputs b.swinputs
+record-inputs-host: --record-inputs a.swinputs --host
+replay-inputs-flow: --replay-inputs b.swinputs --flow-test f.json
+fracture-no-pieces: --fracture a.glb --output b.glb
+fracture-no-output: --fracture a.glb --pieces 4
+pieces-alone: --pieces 4
+pieces-zero: --fracture a.glb --pieces 0 --output b.glb
+pieces-too-many: --fracture a.glb --pieces 257 --output b.glb
+fracture-and-replay-info: --fracture a.glb --pieces 4 --output b.glb --replay-info r.swreplay

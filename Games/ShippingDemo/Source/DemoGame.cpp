@@ -13,7 +13,9 @@
 #include "DemoRules.h"
 
 #include <Engine/Levels.h>
+#include <Engine/Surfaces.h>
 #include <Engine/Systems.h>
+#include <GameFramework/Surfaces.h>
 #include <Shockwave/Game.h>
 
 #include <glm/gtc/quaternion.hpp>
@@ -239,6 +241,13 @@ public:
             m_recoil = 1;
             game.input().rumble(0.2f, 0.4f, 0.06);
         }
+        // Each shot's mark, effect and sound by what it hit (DS1, docs/Surfaces.md); none
+        // without Config/Surfaces.swsurfaces.
+        for (const TickEvents::Impact& i : events.impacts)
+            spawnImpact(
+                game, i.point, i.normal,
+                surfaceAt(game.world, game.engine ? &game.engine->assets() : nullptr, i.entity),
+                ImpactOptions{.receiver = i.entity});
         if (events.hit) {
             audio.playClip("Audio/hit.wav", {.volume = 0.6f});
             m_hitFlash = 0.15f;

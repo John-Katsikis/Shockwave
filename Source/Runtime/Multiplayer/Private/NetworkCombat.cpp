@@ -263,6 +263,7 @@ double NetworkWorld::roundTrip(uint16_t slot) const {
 
 ReceivedGameEvent& NetworkWorld::Impl::storeGameEvent() {
     ReceivedGameEvent& e = gameEvents[gameEventCount % NetworkWorld::kGameEventHistory];
+    if (killCam) killCam->eventAt[gameEventCount % NetworkWorld::kGameEventHistory] = now;   // RP3
     ++gameEventCount;
     e = ReceivedGameEvent{};
     return e;
@@ -288,6 +289,10 @@ NetResult<void> NetworkWorld::sendEvent(uint16_t eventId, Entity subject, const 
     e.subjectEntity = subject;
     e.payload = payload;
     ++impl.stats.gameEventsSent;
+    if (impl.replay && desc)
+        impl.replay->event(
+            impl.tick, {eventId, impl.gameEventSeq, subjectId,
+                        std::vector<uint8_t>(impl.eventBytes.begin(), impl.eventBytes.begin() + written)});
     if (!impl.host() || !m_transport) return {};
     GameEvent message;
     message.eventSeq = impl.gameEventSeq;

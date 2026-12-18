@@ -13,9 +13,11 @@
 #include <Sequencer/SequenceWorld.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
+#include <thread>
 
 namespace player {
 
@@ -274,6 +276,14 @@ void Player::sampleLaps() {
         const shockwave::ProcessMemory memory = shockwave::processMemory();
         m.residentBytes = memory.residentBytes;
         m.threads = shockwave::processThreads();
+        // A thread can be finishing as the lap ends (a level's audio device closing, a
+        // library's worker): a leak stays, so look again for a moment before counting more
+        // threads than lap 1 had. CI saw 9 at one lap end and 8 again at the next.
+        if (!m_lapMarks.empty() && m.threads > m_lapMarks.front().threads)
+            for (int i = 0; i < 20 && m.threads > m_lapMarks.front().threads; ++i) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                m.threads = std::min(m.threads, shockwave::processThreads());
+            }
         m.entities = m_world.entityCount();
         if (session())
             if (const shockwave::PhysicsWorld* physics = session()->physics()) m.bodies = physics->bodyCount();

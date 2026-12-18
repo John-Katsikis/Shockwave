@@ -16,8 +16,16 @@ if(BUILD_TESTING)
     shockwave_warnings(arena_online_menu_test)
     add_test(NAME arena_online_menu COMMAND arena_online_menu_test ${CMAKE_CURRENT_SOURCE_DIR})
     set_tests_properties(arena_online_menu PROPERTIES TIMEOUT 120 LABELS online_mock)
+    # RP2: the Replays page and the replay bar through the real documents, on a real replay.
+    add_executable(arena_replay_menu_test Tests/ReplayMenuTest.cpp Source/ArenaReplayMenu.cpp)
+    target_include_directories(arena_replay_menu_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Source)
+    target_link_libraries(arena_replay_menu_test PRIVATE Shockwave::GameFramework)
+    shockwave_warnings(arena_replay_menu_test)
+    add_test(NAME arena_replay_menu COMMAND arena_replay_menu_test ${CMAKE_CURRENT_SOURCE_DIR})
+    set_tests_properties(arena_replay_menu PROPERTIES TIMEOUT 60 LABELS unit)
     # Exercise the arena shooter against real Jolt collision/character simulation, no GPU.
     set(ARENA_GAME_SOURCES Source/ArenaGame.cpp Source/ArenaGraphicsMenu.cpp Source/ArenaOnlineMenu.cpp Source/ArenaPresentation.cpp
+        Source/ArenaReplayMenu.cpp
         Source/ArenaSimulation.cpp)
     add_executable(arena_test Tests/ArenaTest.cpp ${ARENA_GAME_SOURCES})
     target_include_directories(arena_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Source)

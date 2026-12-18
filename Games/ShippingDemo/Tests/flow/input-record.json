@@ -1,0 +1,69 @@
+{
+    "format": 1,
+    "name": "input replay: the first room of training, scripted, then quit",
+    "timeout": 120,
+    "steps": [
+        {
+            "assert_level": "training"
+        },
+        {
+            "wait_value": "game.demo_objective_id",
+            "equals": "training.line"
+        },
+        {
+            "hold": "key W",
+            "until": "game.demo_objective_id",
+            "equals": "training.targets"
+        },
+        {
+            "hold": "mouse left",
+            "until": "game.demo_targets_left",
+            "equals": "2"
+        },
+        {
+            "look": [
+                -76,
+                0
+            ],
+            "frames": 4
+        },
+        {
+            "hold": "mouse left",
+            "until": "game.demo_targets_left",
+            "equals": "1"
+        },
+        {
+            "look": [
+                152,
+                0
+            ],
+            "frames": 4
+        },
+        {
+            "hold": "mouse left",
+            "until": "game.demo_targets_left",
+            "equals": "0"
+        },
+        {
+            "look": [
+                -76,
+                0
+            ],
+            "frames": 4
+        },
+        {
+            "hold": "key W",
+            "seconds": 2
+        },
+        {
+            "hold": "key A",
+            "seconds": 1
+        },
+        {
+            "wait": 14
+        },
+        {
+            "quit": true
+        }
+    ]
+}

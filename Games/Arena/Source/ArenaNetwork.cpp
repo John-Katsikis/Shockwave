@@ -22,7 +22,7 @@ using namespace shockwave::net;
 
 // arena.player.v1 field indices, after the five pose fields.
 enum PlayerField : size_t {
-    kYaw = 5,
+    kYaw = 5,   // playerAim() in ArenaNetwork.h reads these two
     kPitch,
     kHealth,
     kAmmo,

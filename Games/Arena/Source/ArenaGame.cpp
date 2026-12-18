@@ -19,6 +19,7 @@
 #include "ArenaGraphicsMenu.h"
 #include "ArenaNetwork.h"
 #include "ArenaOnlineMenu.h"
+#include "ArenaReplayMenu.h"
 #include "ArenaPresentation.h"
 #include "ArenaSimulation.h"
 
@@ -281,6 +282,7 @@ public:
         game.ui().on("arena_team_blue", [this, &game](const UIEvent&) { request(game, kRequestTeam, 0); });
         game.ui().on("arena_team_orange", [this, &game](const UIEvent&) { request(game, kRequestTeam, 1); });
         m_onlineMenu.bind(game);
+        m_replayMenu.bind(game);
         game.ui().set("arena_match", m_match);
         // Back from a match that failed or ended badly: the menu says why.
         if (game.onlineMatch && game.onlineMatch->state() == net::MatchState::Failed) pause(game, true);
@@ -324,8 +326,9 @@ public:
         const auto* fighter = game.world.alive(pawn) ? game.world.get<ArenaFighter>(pawn) : nullptr;
         const auto* weapon = game.world.alive(pawn) ? game.world.get<ArenaWeapon>(pawn) : nullptr;
         if (!m_menuOpen && !rules.autoPlay && !rules.finished && input.wasActionPressed("arena_fire") &&
-            !input.isMouseCaptured() && !game.ui().capturesInput())
+            !input.isMouseCaptured() && !game.ui().capturesInput() && !network.replay())
             input.setMouseCaptured(true);
+        if (network.replay() && input.isMouseCaptured()) input.setMouseCaptured(false);   // the replay bar's
         if (!network.authority() && fighter) {
             // Shown from the host's state: damage taken.
             if (m_seenPawn == pawn && fighter->health < m_seenHealth) m_view.hurt();
@@ -353,7 +356,49 @@ public:
             game, frameDt, pawn, autoAim ? fighter->yaw : m_input.yaw(), autoAim ? fighter->pitch : m_input.pitch(),
             !m_paused && !rules.finished, hud);
         if (m_match) scoreboard(game);
+        killCam(game, fighter);
         m_onlineMenu.refresh(game);
+        m_replayMenu.refresh(game);
+    }
+
+    // Kill cam (RP3, docs/Replays.md#kill-cam): after dying, the last seconds from the
+    // killer's eyes until the respawn (or Fire skips it). killcam_seconds 0 turns it off.
+    void killCam(GameContext& game, const ArenaFighter* fighter) {
+        net::NetworkWorld& network = game.network();
+        if (const uint64_t killer = std::exchange(m_killCamKiller, 0); killer && m_match && !network.replay())
+            (void)network.startKillCam(killer, kRespawnSeconds);
+        if (!network.killCamActive()) return;
+        // A client sees its respawn as health coming back.
+        if ((fighter && fighter->health > 0) || game.input().wasActionPressed("arena_fire")) {
+            network.stopKillCam();
+            return;
+        }
+        net::ReceivedGameEvent e;
+        while (network.readKillCamEvent(e)) {
+            if (e.eventId != kShotResolved) continue;   // only effects again, never rules or feed
+            const auto& p = e.payload.fields;
+            m_view.shot(
+                game, {p[4].f[0], p[4].f[1], p[4].f[2]}, {p[5].f[0], p[5].f[1], p[5].f[2]}, false,
+                network.entity(p[0].u));
+        }
+        game.ui().set("arena_status", std::string("KILL CAM - FIRE TO SKIP"));
+    }
+
+    // Replays (RP2): following a player looks out of their eyes, with their aim.
+    bool replayView(GameContext& game, uint64_t networkId, Transform& view, float& fov) override {
+        const Entity pawn = game.network().entity(networkId);
+        const auto* f = game.world.alive(pawn) ? game.world.get<ArenaFighter>(pawn) : nullptr;
+        if (!f || !ArenaSim::isPawn(*f)) return false;
+        const auto* shown = game.world.get<PresentationTransform>(pawn);
+        const auto* t = game.world.get<Transform>(pawn);
+        const glm::vec3 feet = shown ? shown->value.position : (t ? t->position : glm::vec3(0.0f));
+        view.position = feet + glm::vec3(0, f->bot && !f->slot ? kBotEye : kPlayerEye, 0);
+        float yaw = f->yaw, pitch = f->pitch;
+        // A kill cam (RP3) shows the aim of then, not of now.
+        if (net::ProfileValue then; game.network().killCamState(networkId, then)) playerAim(then, yaw, pitch);
+        view.rotation = glm::quat(glm::vec3(pitch, yaw, 0));
+        fov = game.preferences().fieldOfView > 0 ? game.preferences().fieldOfView : 75.0f;
+        return true;
     }
 
     void endPlay(GameContext& game) override {
@@ -431,6 +476,8 @@ private:
             v.fields[1].u = dead->incarnation;
             v.fields[2].u = by ? by->id : 0;
             v.fields[3].u = network.tick() + uint32_t(std::max(0, game.world.get<ArenaFighter>(victim)->respawnTicks));
+            network.addReplayMarker(net::ReplayMarkerType::Kill, dead->id, by ? by->id : 0);   // replay bar marks
+            if (victim == localPawn(game) && by) m_killCamKiller = by->id;   // the host's own kill cam
             if (auto sent = network.sendEvent(kPlayerDied, victim, v); !sent)
                 SW_LOG(LogGame, Warning, "Arena: death event: {}", sent.error().message);
         };
@@ -441,7 +488,10 @@ private:
             // A new life (or a teleport): clients drop anything from the old one, and the
             // camera jumps, so TAA starts afresh rather than smearing the old view in.
             if (game.network().online() && game.network().identity(pawn)) (void)game.network().respawn(pawn);
-            if (pawn == localPawn(game)) game.cutCamera();
+            if (pawn == localPawn(game)) {
+                game.network().stopKillCam();
+                game.cutCamera();
+            }
         };
     }
 
@@ -554,6 +604,7 @@ private:
                     std::string(k ? teamName(k->team) : "THE ARENA") + " eliminated " +
                     (game.world.alive(victim) ? fighterName(game.world, victim) : std::string("a player")));
                 if (killer.valid() && killer == local) game.audio().playClip("Audio/arena-hit.wav", {.volume = 0.3f});
+                if (victim.valid() && victim == local && p[2].u) m_killCamKiller = p[2].u;   // RP3
                 break;
             }
             case kRoundChanged:
@@ -821,8 +872,11 @@ private:
 
     GraphicsMenu m_graphicsMenu;
     OnlineMenu m_onlineMenu;
+    ReplayMenu m_replayMenu;
+    uint64_t m_killCamKiller = 0;   // who killed this machine's player, for the next frame
     void pause(GameContext& game, bool paused) {
         m_graphicsMenu.close(game);
+        m_replayMenu.close(game);
         m_paused = paused && !game.network().online();   // online the match keeps running
         m_menuOpen = paused;
         game.network().setLocalInputSuppressed(paused);

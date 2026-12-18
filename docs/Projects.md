@@ -140,6 +140,8 @@ renderer "vulkan"    # optional: the renderer plugin the player starts with
 | `ai_rays_per_tick` | no | `64` | Sight rays all AI agents together cast per tick, 0 to 4096. See [AI](AI.md#how-an-agent-sees). |
 | `ai_queries_per_tick` | no | `4` | Cover and position searches all AI agents together run per tick, 0 to 256. See [AI](AI.md#the-budget). |
 | `ai_attack_tokens` | no | `2` | Agents that may shoot at one target at once, 0 to 64. See [AI](AI.md#firing-and-attack-tokens). |
+| `replay_recording` | no | `off` | Match recording: `off` (no writer is ever made), `manual` (only `player --record-replay` or the editor's Record button) or `always` (every hosted match). See [Replays](Replays.md). |
+| `killcam_seconds` | no | `6` | Kill cams: seconds of the recent match every network peer keeps in memory (0 to 15; `0` keeps none and turns kill cams off). See [Replays](Replays.md#kill-cam). |
 | `pipeline_warmup` | no | `true` | Glass and skin pipelines are built when their materials load, on the loading screen. `false` builds them the first time one is drawn, as before S10; `player --no-pipeline-warmup` does the same for a run. See [Release tier](ReleaseTier.md#pipeline-warm-up). |
 | `asset_loading` | no | `all` | `all` imports every asset when the player starts. `levels` imports each level's assets when it needs them and unloads them when no level holds them. See [Asset residency](AssetResidency.md). |
 | `mesh_lods` | no | `4` | Simpler levels of detail per model mesh, `0` to `7`. |

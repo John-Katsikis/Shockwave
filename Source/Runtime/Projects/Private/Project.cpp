@@ -113,6 +113,14 @@ bool loadProject(const std::filesystem::path& path, Project& project, std::strin
             } else if (key == "ai_attack_tokens") {
                 if (!(row >> result.aiAttackTokens) || result.aiAttackTokens < 0 || result.aiAttackTokens > 64)
                     return fail("ai_attack_tokens must be a whole number from 0 to 64");
+            } else if (key == "killcam_seconds") {
+                if (!(row >> result.killCamSeconds) || result.killCamSeconds < 0 || result.killCamSeconds > 15)
+                    return fail("killcam_seconds must be a whole number from 0 to 15");
+            } else if (key == "replay_recording") {
+                row >> result.replayRecording;
+                if (result.replayRecording != "off" && result.replayRecording != "manual" &&
+                    result.replayRecording != "always")
+                    return fail("replay_recording must be off, manual or always");
             } else if (key == "ai_queries_per_tick") {
                 if (!(row >> result.aiQueriesPerTick) || result.aiQueriesPerTick < 0 || result.aiQueriesPerTick > 256)
                     return fail("ai_queries_per_tick must be a whole number from 0 to 256");
@@ -282,6 +290,8 @@ bool saveProject(const Project& project, std::string& error) {
     if (!project.aiEnabled) out << "ai_enabled false\n";
     if (project.aiRaysPerTick != 64) out << "ai_rays_per_tick " << project.aiRaysPerTick << "\n";
     if (project.aiAttackTokens != 2) out << "ai_attack_tokens " << project.aiAttackTokens << "\n";
+    if (project.replayRecording != "off") out << "replay_recording " << project.replayRecording << "\n";
+    if (project.killCamSeconds != 6) out << "killcam_seconds " << project.killCamSeconds << "\n";
     if (project.aiQueriesPerTick != 4) out << "ai_queries_per_tick " << project.aiQueriesPerTick << "\n";
     if (project.appShell != "loading error") out << "app_shell " << project.appShell << "\n";
     if (project.defaultLanguage != "en") out << "default_language " << project.defaultLanguage << "\n";

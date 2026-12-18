@@ -164,7 +164,7 @@ bool Player::cookManifest(
     std::error_code ec;
     for (const char* config :
          {"Input.swinput", "Preferences.swprefs", "Levels.swlevels", "Graphics.swgraphics", "Network.swnetwork",
-          "Release.swrelease"})
+          "Release.swrelease", "Surfaces.swsurfaces", "AI.swai"})
         if (fs::is_regular_file(m_project.root / "Config" / config, ec))
             root("Config/" + std::string(config), "settings the game reads at start");
     if (!m_project.levelCatalog.empty() && fs::is_regular_file(m_project.levelCatalog, ec))

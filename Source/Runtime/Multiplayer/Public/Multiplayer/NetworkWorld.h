@@ -67,6 +67,7 @@
 #include <Engine/World.h>
 #include <Multiplayer/NetworkComponents.h>
 #include <Multiplayer/NetworkSettings.h>
+#include <Multiplayer/Replay.h>
 #include <Multiplayer/Replication.h>
 #include <Network/Messages.h>
 #include <Network/NetworkCapture.h>
@@ -75,8 +76,10 @@
 
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -87,7 +90,9 @@ struct CharacterMotionState;
 
 namespace shockwave::net {
 
-enum class NetworkRole : uint8_t { Offline, Authority, Client };
+// Replay (RP2, docs/Replays.md): a session that plays a .swreplay back with no transport.
+// Every object is a remote proxy, as on a client; nothing is predicted, no input is sent.
+enum class NetworkRole : uint8_t { Offline, Authority, Client, Replay };
 enum class NetworkState : uint8_t {
     Offline,
     Starting,
@@ -161,6 +166,19 @@ struct NetworkStart {
     // Host: players kicked earlier in this match (kick()), refused with Kicked if they
     // try again; carried to the next map by nextStart(). At most kMaxKicked, newest kept.
     std::vector<PeerId> kicked;
+    // Host: record the match into this .swreplay from its first tick (RP1,
+    // docs/Replays.md); empty records nothing. A later map of a rotation (nextStart())
+    // records into "<stem>-map<epoch>.swreplay" beside it. recordInfo's project, level and
+    // buildVersion go into the file's header.
+    std::filesystem::path record;
+    ReplayHeader recordInfo;
+    // Replay role: the .swreplay to play (RP2). Its schema digest must equal the registry's.
+    std::filesystem::path replay;
+    // Host and client: seconds of recent history kept in memory for kill cams (RP3,
+    // docs/Replays.md#kill-cam; the project key killcam_seconds). 0 keeps none and
+    // startKillCam() refuses.
+    float killCamSeconds = 0;
+    static constexpr float kMaxKillCamSeconds = 15;
 };
 
 // Map rotation (docs/Networking.md, "Map rotation"): the host announces the next map,
@@ -342,6 +360,8 @@ struct NetworkWorldStats {
     uint64_t predictionResets = 0;   // snapped: no history for the tick, or too far to replay
     float lastCorrection = 0, maxCorrection = 0;   // metres
     uint32_t interpolatedObjects = 0;   // shown interpolated by the last present()
+    // Kill cam (RP3): the ring's bytes (0 when killCamSeconds is 0), and kill cams shown.
+    uint64_t killCamRingBytes = 0, killCamsShown = 0;
     // Combat and events.
     uint64_t shotsResolved = 0, playerHits = 0, worldHits = 0;   // authority
     uint64_t shotsRewound = 0, shotsClamped = 0, shotsRefused = 0;   // host: by ShotRewind
@@ -372,6 +392,37 @@ struct NetworkPeerInfo {
     uint64_t bytesReceived = 0, bytesSent = 0;   // over the connection so far
     double inputAge = -1;   // host: since this player's newest input arrived
     double snapshotAge = -1;   // client: since a snapshot was last applied
+};
+
+class NetworkWorld;
+
+// Playing a replay back (RP2, docs/Replays.md), reached as game.network().replay().
+// Times are seconds from the replay's first tick.
+class ReplayControl {
+public:
+    explicit ReplayControl(NetworkWorld& world) : m_world(world) {}
+    const ReplayHeader& header() const;
+    float duration() const;
+    float time() const;   // where playback is now
+    bool finished() const;   // played to the end (and not paused there by seek)
+    void setPaused(bool paused);
+    bool paused() const;
+    void setSpeed(float speed);   // 0.25, 0.5, 1, 2 or 4 (others are clamped to that range)
+    float speed() const;
+    // Any time, forwards or back: the state there from the last keyframe before it, with
+    // game events on the way suppressed. Every object's interpolation starts again.
+    void seek(float seconds);
+    // Kills and rounds, for a replay bar's ticks (times: markerTime()).
+    std::span<const ReplayMarker> markers() const;
+    float markerTime(const ReplayMarker& marker) const;
+    // The network object the camera follows; 0 for the free camera.
+    void follow(uint64_t networkId);
+    uint64_t followed() const;
+    // Counts seeks and follow changes, so a camera knows when to cut instead of blend.
+    uint32_t cuts() const;
+
+private:
+    NetworkWorld& m_world;
 };
 
 class NetworkWorld final : public Subsystem {
@@ -421,8 +472,9 @@ public:
     NetworkRole role() const { return m_role; }
     NetworkState state() const { return m_state; }
     bool online() const { return m_role != NetworkRole::Offline; }
-    // The host, or offline play: this machine decides what happens.
-    bool authority() const { return m_role != NetworkRole::Client; }
+    // The host, or offline play: this machine decides what happens. A client and a replay
+    // don't.
+    bool authority() const { return m_role == NetworkRole::Offline || m_role == NetworkRole::Authority; }
     ReasonCode failure() const { return m_failure; }
     const std::string& failureText() const { return m_failureText; }
     uint32_t generation() const { return m_generation; }
@@ -536,6 +588,41 @@ public:
     static constexpr uint32_t kInputFallbackTicks = 2;
     static constexpr uint32_t kInputHistory = 128;   // host: ticks of input kept per player (> 2 x 32 at 120 Hz)
 
+    // ---- Match recording (RP1, docs/Replays.md) ----
+    // Host only: from the next tick, every network object's state, the lifecycle changes
+    // and the game events go to a .swreplay. info's project, level and buildVersion go in
+    // its header; the rest is filled in here. Replaces a recording already open.
+    NetResult<void> startRecording(const std::filesystem::path& file, const ReplayHeader& info = {});
+    void stopRecording();   // closes the file (also on close())
+    bool recording() const;
+    uint64_t recordingBytes() const;   // written so far; 0 when not recording
+    std::filesystem::path recordingFile() const;
+    // A point of interest for the replay bar and kill cams (host, while recording).
+    void addReplayMarker(ReplayMarkerType type, uint64_t subject, uint64_t other);
+    // Replay role (RP2): pause, speed, seek and the followed player; null in any other role.
+    ReplayControl* replay();
+    const ReplayControl* replay() const;
+
+    // ---- Kill cam (RP3, docs/Replays.md#kill-cam) ----
+    // Host and client keep the last NetworkStart::killCamSeconds of what they showed: each
+    // object's pose and state, and the game events. startKillCam plays the last `seconds`
+    // of it (at most killCamSeconds) through present(), following killer: the live
+    // simulation goes on underneath, untouched, and the next frame after the end is live
+    // again. Objects that didn't exist then are hidden; ones that no longer exist aren't
+    // shown. False when the ring is off or empty, or killer doesn't exist now.
+    bool startKillCam(uint64_t killerNetworkId, float seconds);
+    void stopKillCam();
+    bool killCamActive() const;
+    uint64_t killCamTarget() const;   // 0 when none is playing
+    float killCamTime() const;   // seconds before the kill cam began, now shown (negative)
+    // An object's state as the kill cam shows it now (its profile's fields), for a
+    // GameMode::replayView that reads aim from game fields. False when not in the frame.
+    bool killCamState(uint64_t networkId, ProfileValue& out) const;
+    // The game events of the kill cam's window as the kill cam reaches them, each once per
+    // kill cam, separate from readGameEvent: replay their effects and sounds, never their
+    // rules. Events older than kGameEventHistory are gone.
+    bool readKillCamEvent(ReceivedGameEvent& out);
+
     // ---- Combat history and game events ----
     // How the game describes its players' characters to lag compensation. Without one
     // nothing is recorded, and resolveShot tests the present.
@@ -627,6 +714,7 @@ public:
     struct Impl;
 
 private:
+    friend class ReplayControl;
     void setState(NetworkState state);
     void push(const NetworkEvent& event);
     void release(ReasonCode reason);

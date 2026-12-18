@@ -4029,6 +4029,432 @@ Sets the entity's DecalReceiver layers.
 - In `target` Entity, default self
 - In `layers` Int, required
 
+### Component.Destructible.Add
+
+Gives the entity a Destructible with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.Destructible.Get
+
+Every field of the entity's Destructible; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `health` Float
+- Out `pieces` Model
+- Out `impulse` Float
+- Out `piece_lifetime` Float
+- Out `max_pieces` Int
+- Out `surface` String
+- Out `effect` String
+- Out `sound` String
+- Out `broken` Bool
+- Out `stage1_below` Float
+- Out `stage1_model` Model
+- Out `stage2_below` Float
+- Out `stage2_model` Model
+- Out `stage3_below` Float
+- Out `stage3_model` Model
+- Out `stage` Int
+- Out `enabled` Bool
+
+### Component.Destructible.Get.broken
+
+The entity's Destructible broken.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `broken` Bool
+
+### Component.Destructible.Get.effect
+
+The entity's Destructible effect.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `effect` String
+
+### Component.Destructible.Get.enabled
+
+The entity's Destructible enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.Destructible.Get.health
+
+The entity's Destructible health.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `health` Float
+
+### Component.Destructible.Get.impulse
+
+The entity's Destructible impulse.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `impulse` Float
+
+### Component.Destructible.Get.max_pieces
+
+The entity's Destructible max_pieces.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `max_pieces` Int
+
+### Component.Destructible.Get.piece_lifetime
+
+The entity's Destructible piece_lifetime.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `piece_lifetime` Float
+
+### Component.Destructible.Get.pieces
+
+The entity's Destructible pieces.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `pieces` Model
+
+### Component.Destructible.Get.sound
+
+The entity's Destructible sound.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `sound` String
+
+### Component.Destructible.Get.stage
+
+The entity's Destructible stage.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `stage` Int
+
+### Component.Destructible.Get.stage1_below
+
+The entity's Destructible stage1_below.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `stage1_below` Float
+
+### Component.Destructible.Get.stage1_model
+
+The entity's Destructible stage1_model.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `stage1_model` Model
+
+### Component.Destructible.Get.stage2_below
+
+The entity's Destructible stage2_below.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `stage2_below` Float
+
+### Component.Destructible.Get.stage2_model
+
+The entity's Destructible stage2_model.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `stage2_model` Model
+
+### Component.Destructible.Get.stage3_below
+
+The entity's Destructible stage3_below.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `stage3_below` Float
+
+### Component.Destructible.Get.stage3_model
+
+The entity's Destructible stage3_model.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `stage3_model` Model
+
+### Component.Destructible.Get.surface
+
+The entity's Destructible surface.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `surface` String
+
+### Component.Destructible.Has
+
+The entity has a Destructible.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.Destructible.Remove
+
+Takes the Destructible off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.Destructible.Set
+
+Sets the fields given (connected or written) of the entity's Destructible; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `health` Float
+- In `pieces` Model
+- In `impulse` Float
+- In `piece_lifetime` Float
+- In `max_pieces` Int
+- In `surface` String
+- In `effect` String
+- In `sound` String
+- In `broken` Bool
+- In `stage1_below` Float
+- In `stage1_model` Model
+- In `stage2_below` Float
+- In `stage2_model` Model
+- In `stage3_below` Float
+- In `stage3_model` Model
+- In `stage` Int
+- In `enabled` Bool
+
+### Component.Destructible.Set.broken
+
+Sets the entity's Destructible broken.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `broken` Bool, required
+
+### Component.Destructible.Set.effect
+
+Sets the entity's Destructible effect.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `effect` String, required
+
+### Component.Destructible.Set.enabled
+
+Sets the entity's Destructible enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.Destructible.Set.health
+
+Sets the entity's Destructible health.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `health` Float, required
+
+### Component.Destructible.Set.impulse
+
+Sets the entity's Destructible impulse.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `impulse` Float, required
+
+### Component.Destructible.Set.max_pieces
+
+Sets the entity's Destructible max_pieces.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `max_pieces` Int, required
+
+### Component.Destructible.Set.piece_lifetime
+
+Sets the entity's Destructible piece_lifetime.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `piece_lifetime` Float, required
+
+### Component.Destructible.Set.pieces
+
+Sets the entity's Destructible pieces.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `pieces` Model, required
+
+### Component.Destructible.Set.sound
+
+Sets the entity's Destructible sound.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `sound` String, required
+
+### Component.Destructible.Set.stage
+
+Sets the entity's Destructible stage.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `stage` Int, required
+
+### Component.Destructible.Set.stage1_below
+
+Sets the entity's Destructible stage1_below.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `stage1_below` Float, required
+
+### Component.Destructible.Set.stage1_model
+
+Sets the entity's Destructible stage1_model.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `stage1_model` Model, required
+
+### Component.Destructible.Set.stage2_below
+
+Sets the entity's Destructible stage2_below.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `stage2_below` Float, required
+
+### Component.Destructible.Set.stage2_model
+
+Sets the entity's Destructible stage2_model.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `stage2_model` Model, required
+
+### Component.Destructible.Set.stage3_below
+
+Sets the entity's Destructible stage3_below.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `stage3_below` Float, required
+
+### Component.Destructible.Set.stage3_model
+
+Sets the entity's Destructible stage3_model.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `stage3_model` Model, required
+
+### Component.Destructible.Set.surface
+
+Sets the entity's Destructible surface.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `surface` String, required
+
+### Component.DestructiblePiece.Add
+
+Gives the entity a DestructiblePiece with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.DestructiblePiece.Get
+
+Every field of the entity's DestructiblePiece; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+
+### Component.DestructiblePiece.Has
+
+The entity has a DestructiblePiece.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.DestructiblePiece.Remove
+
+Takes the DestructiblePiece off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.DestructiblePiece.Set
+
+Sets the fields given (connected or written) of the entity's DestructiblePiece; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
 ### Component.DiffuseProbeVolume.Add
 
 Gives the entity a DiffuseProbeVolume with default values, if it has none.
@@ -7658,6 +8084,69 @@ Sets the entity's PhysicsSettings gravity.
 - In `target` Entity, default self
 - In `gravity` Vec3, required
 
+### Component.PhysicsSurface.Add
+
+Gives the entity a PhysicsSurface with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.PhysicsSurface.Get
+
+Every field of the entity's PhysicsSurface; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `surface` String
+
+### Component.PhysicsSurface.Get.surface
+
+The entity's PhysicsSurface surface.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `surface` String
+
+### Component.PhysicsSurface.Has
+
+The entity has a PhysicsSurface.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.PhysicsSurface.Remove
+
+Takes the PhysicsSurface off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.PhysicsSurface.Set
+
+Sets the fields given (connected or written) of the entity's PhysicsSurface; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `surface` String
+
+### Component.PhysicsSurface.Set.surface
+
+Sets the entity's PhysicsSurface surface.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `surface` String, required
+
 ### Component.PostProcessVolume.Add
 
 Gives the entity a PostProcessVolume with default values, if it has none.
@@ -10179,6 +10668,19 @@ The session failed, or the host ended it. reason names why.
 - Changes: presentation
 - Exec out: `then`
 - Out `reason` String
+
+### Network.Event.engine.destructible_broken
+
+The host's engine.destructible_broken event: once on every machine, the host's included.
+
+- Event: GameEvent (entity and game circuits)
+- Changes: presentation
+- Exec out: `then`
+- Out `subject` Entity
+- Out `tick` Int
+- Out `point` Vec3
+- Out `direction` Vec3
+- Out `position` Vec3
 
 ### Network.IsAuthority
 

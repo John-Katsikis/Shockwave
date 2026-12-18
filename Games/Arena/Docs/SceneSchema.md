@@ -515,6 +515,31 @@ No fields; the component's presence is what matters.
 
 ### Physics
 
+#### PhysicsSurface
+
+| Field | Value | Default |
+|---|---|---|
+| `surface` | quoted text | `"default"` |
+
+#### Destructible
+
+| Field | Value | Default |
+|---|---|---|
+| `health` | number; range 0 to 100000 | `50` |
+| `pieces` | model path inside the asset folder, or none | `none` |
+| `impulse` | number; range 0 to 100 | `3` |
+| `piece_lifetime` | number; range 0 to 3600 | `10` |
+| `max_pieces` | whole number; range 1 to 128 | `24` |
+| `surface` | quoted text | `""` |
+| `effect` | quoted text | `""` |
+| `sound` | quoted text | `""` |
+| `broken` | 1 or 0 (true/false also accepted) | `0` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
+#### DestructiblePiece
+
+No fields; the component's presence is what matters.
+
 #### Collider
 
 | Field | Value | Default |
@@ -784,6 +809,13 @@ Names a scene can use, built-in and from this project's asset folder.
 - `panel`
 - `grid`
 - `water-ripples`
+- `Decals/bullet_generic.png`
+- `Decals/bullet_glass.png`
+- `Decals/bullet_metal.png`
+- `Decals/bullet_wood.png`
+- `Effects/Texture/Particle01.png`
+- `Effects/Texture/Particle02.png`
+- `Effects/Texture/Smoke01.png`
 
 ### Models (ModelRenderer.model, Collider convex/triangle shapes)
 
@@ -792,11 +824,20 @@ Names a scene can use, built-in and from this project's asset folder.
 ### Materials (MeshRenderer.material, ModelRenderer.materials)
 
 - `water`
+- `Decals/bullet_generic.swmaterial`
+- `Decals/bullet_glass.swmaterial`
+- `Decals/bullet_metal.swmaterial`
+- `Decals/bullet_wood.swmaterial`
 - `Materials/fighter-body.swmaterial`
 - `Materials/fighter-joints.swmaterial`
 
 ### Audio clips (AudioSource.clip)
 
+- `Audio/Impacts/flesh.wav`
+- `Audio/Impacts/generic.wav`
+- `Audio/Impacts/glass.wav`
+- `Audio/Impacts/metal.wav`
+- `Audio/Impacts/wood.wav`
 - `Audio/arena-hit.wav`
 - `Audio/arena-reload.wav`
 - `Audio/arena-shot.wav`

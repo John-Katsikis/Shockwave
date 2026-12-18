@@ -20,6 +20,7 @@
 #include <GameFramework/LevelAssets.h>
 #include <GameFramework/LevelHost.h>
 #include <GameFramework/PlaySession.h>
+#include <GameFramework/ReplayLibrary.h>
 #include <Effects/Effects.h>
 #include <Engine/PostProcess.h>
 #include <Animation/AnimationWorld.h>
@@ -232,6 +233,7 @@ private:
     // every frame after the pump: it plays the match's start and stops Play when it ends.
     void drawNetworkWindow();
     void updateOnlineMatch();
+    std::filesystem::path editorReplayFile() const;   // Saved/Replays/<scene>-<time>.swreplay (RP1)
     bool prepareOnlineMatch();
     std::string networkDiagnostics();
     void drawNetworkObjectNotes(shockwave::Entity e);
@@ -304,6 +306,8 @@ private:
     void restartAnimation();   // when Play starts and stops
     void addAnimatorIfAnimated(shockwave::Entity e);   // a placed model with clips plays them
     void drawModelAnimationNotes(shockwave::Entity e);
+    void drawFractureTool(shockwave::Entity e);   // DS3, in the Destructible section
+    int m_fracturePieces = 8;
     void drawAnimatorNotes(shockwave::Entity e);
     void drawAnimationGraphNotes(shockwave::Entity e);
     void drawSkeletons(const ImVec2& pos, const ImVec2& size);
@@ -792,6 +796,12 @@ private:
     // How the next Play goes online (Network panel, a match), or offline.
     std::optional<shockwave::net::NetworkStart> m_playNetworkStart;
     shockwave::net::IOnlineServices* m_playServices = nullptr;
+    // Network window > Replays (RP2): the listing, and the registry a playing replay uses.
+    std::vector<shockwave::ReplayListing> m_replayList;
+    double m_replayListAt = -1;
+    std::unique_ptr<shockwave::net::ReplicationRegistry> m_replayRegistry;
+    void drawReplays();
+    void playEditorReplay(const std::filesystem::path& file);
     void
     setPlayNetworkStart(std::optional<shockwave::net::NetworkStart> start, shockwave::net::IOnlineServices* services) {
         m_playNetworkStart = std::move(start);
