@@ -87,14 +87,20 @@ void Player::startInputs() {
     std::ifstream in(m_tool.replayInputs, std::ios::binary);
     if (!in) throw std::runtime_error("--replay-inputs: can't read " + m_tool.replayInputs.string());
     std::string line;
-    if (!std::getline(in, line) || line != kHeader)
+    // A file edited on Windows keeps its CRLF line ends: read them as LF.
+    auto next = [&]() -> bool {
+        if (!std::getline(in, line)) return false;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        return true;
+    };
+    if (!next() || line != kHeader)
         throw std::runtime_error("--replay-inputs: " + m_tool.replayInputs.string() + " isn't an input recording");
     int number = 1;
     auto bad = [&](const std::string& why) {
         return std::runtime_error(
             "--replay-inputs: " + m_tool.replayInputs.string() + ":" + std::to_string(number) + ": " + why);
     };
-    while (std::getline(in, line)) {
+    while (next()) {
         ++number;
         if (line.empty() || line[0] == '#') continue;
         std::istringstream row(line);
