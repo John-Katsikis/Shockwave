@@ -6,6 +6,8 @@
 #include <Animation/AnimationGraph.h>
 #include <Animation/Ragdoll.h>
 
+#include <Assets/AssetFolder.h>
+#include <Assets/Fracture.h>
 #include <Engine/PostProcess.h>
 
 #include <Circuits/Circuit.h>
@@ -24,6 +26,8 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <map>
 
 namespace editor {
@@ -295,6 +299,7 @@ void Editor::drawComponentNotes(const ComponentInfo& info, Entity e) {
         }
         ImGui::EndDisabled();
         ImGui::SetItemTooltip("During Play: break it now, as a hit from above would");
+        drawFractureTool(e);
     }
     const bool physicsPart =
         info.id == shockwave::componentId<shockwave::Collider>() ||
@@ -650,6 +655,57 @@ void Editor::drawEntityField(const std::string& label, Entity* value, Entity own
         }
         ImGui::EndDragDropTarget();
     }
+}
+
+// DS3 (docs/Destruction.md): cut the entity's own model, when it's one closed convex mesh,
+// into pieces beside it in Content, and use them as its pieces. player --fracture does the
+// same from the command line.
+void Editor::drawFractureTool(shockwave::Entity e) {
+    const auto* renderer = m_world.get<shockwave::ModelRenderer>(e);
+    const std::string modelName = renderer ? engine().assets().modelName(renderer->model) : std::string();
+    const auto asset = renderer ? engine().assets().model(renderer->model) : nullptr;
+    ImGui::SetNextItemWidth(gui::buttonWidth("Fracture its model") * 0.6f);
+    ImGui::InputInt("##fracturePieces", &m_fracturePieces, 0);
+    m_fracturePieces = std::clamp(m_fracturePieces, 1, 256);
+    ImGui::SetItemTooltip("How many pieces (seed points) to cut the model into, 1 to 256");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(playing() || !asset || modelName.empty() || !m_assetFolder);
+    const bool cut = gui::button("Fracture its model");
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip(
+        "Cut this entity's model (one closed convex mesh) into pieces, written beside it as <name>-pieces.glb, "
+        "and use them as its pieces. Other shapes: Blender's Cell Fracture.");
+    if (!cut || !asset) return;
+    shockwave::FractureSettings settings;
+    settings.pieces = uint32_t(m_fracturePieces);
+    settings.seed = 1;
+    shockwave::FractureResult result;
+    std::string error;
+    if (!shockwave::fractureModel(asset->data, settings, result, error)) {
+        log("Fracture " + modelName + ": " + error);
+        return;
+    }
+    const std::filesystem::path relative = std::filesystem::path(modelName);
+    const std::string piecesName =
+        (relative.parent_path() / (relative.stem().string() + "-pieces.glb")).generic_string();
+    const std::vector<uint8_t> glb = shockwave::fractureGlb(result);
+    {
+        std::ofstream out(m_project.assetFolder / piecesName, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(glb.data()), std::streamsize(glb.size()));
+        if (!out) {
+            log("Fracture: can't write " + piecesName);
+            return;
+        }
+    }
+    logAssetChanges(m_assetFolder->refresh());   // imports the new file now
+    const shockwave::ModelHandle pieces = engine().assets().findModel(piecesName);
+    if (!pieces.valid()) {
+        log("Fracture: wrote " + piecesName + " but it didn't import; see the Console");
+        return;
+    }
+    pushUndo(m_world);
+    m_world.get<shockwave::Destructible>(e)->pieces = pieces;
+    log("Fractured " + modelName + " into " + std::to_string(result.pieces.size()) + " pieces: " + piecesName);
 }
 
 }   // namespace editor

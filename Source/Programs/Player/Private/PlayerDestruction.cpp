@@ -1,7 +1,10 @@
-// Destructible props (DS2, docs/Destruction.md): --destructibles.
+// Destructible props (DS2, docs/Destruction.md): --destructibles, and the fracture tool
+// (DS3): --fracture.
 
 #include "Player.h"
 
+#include <Assets/Fracture.h>
+#include <Assets/Model.h>
 #include <Engine/Components.h>
 #include <Engine/Destructible.h>
 #include <Engine/Engine.h>
@@ -15,6 +18,64 @@
 #include <sstream>
 
 namespace player {
+
+int fracture(const fs::path& model, uint32_t pieces, uint64_t seed, const fs::path& output, const fs::path& json) {
+    shockwave::ModelData data;
+    std::string error;
+    if (!shockwave::loadModel(model, data, error)) {
+        std::fprintf(stderr, "--fracture: can't read %s: %s\n", model.string().c_str(), error.c_str());
+        return 1;
+    }
+    shockwave::FractureSettings settings;
+    settings.pieces = pieces;
+    settings.seed = seed;
+    shockwave::FractureResult result;
+    if (!shockwave::fractureModel(data, settings, result, error)) {
+        std::fprintf(stderr, "--fracture: %s: %s\n", model.string().c_str(), error.c_str());
+        return 1;
+    }
+    const std::vector<uint8_t> glb = shockwave::fractureGlb(result);
+    {
+        std::ofstream out(output, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(glb.data()), std::streamsize(glb.size()));
+        if (!out) {
+            std::fprintf(stderr, "--fracture: can't write %s\n", output.string().c_str());
+            return 1;
+        }
+    }
+    double volume = 0;
+    for (const auto& p : result.pieces) volume += p.volume;
+    std::printf(
+        "fracture: %zu pieces (%u seed points inside, %u too small), %.6f m3, seed %llu -> %s\n", result.pieces.size(),
+        result.seedsInside, result.dropped, volume, (unsigned long long)seed, output.string().c_str());
+    if (json.empty()) return 0;
+    std::ostringstream text;
+    text << "{\n  \"model\": " << shockwave::diagnosticJsonString(model.generic_string())
+         << ",\n  \"output\": " << shockwave::diagnosticJsonString(output.generic_string()) << ",\n  \"seed\": " << seed
+         << ",\n  \"seeds_inside\": " << result.seedsInside << ",\n  \"dropped\": " << result.dropped
+         << ",\n  \"pieces\": [";
+    for (size_t i = 0; i < result.pieces.size(); ++i) {
+        const auto& p = result.pieces[i];
+        char volumeText[32];
+        std::snprintf(volumeText, sizeof(volumeText), "%.9g", p.volume);
+        text << (i ? ",\n" : "\n") << "    {\"name\": \"piece_" << i << "\", \"volume\": " << volumeText
+             << ", \"vertices\": " << p.vertices.size() << ", \"outside_triangles\": " << p.outside.size() / 3
+             << ", \"inside_triangles\": " << p.inside.size() / 3 << "}";
+    }
+    text << "\n  ]\n}\n";
+    if (json == "-") {
+        std::fputs(text.str().c_str(), stdout);
+        return 0;
+    }
+    std::ofstream file(json, std::ios::binary);
+    file << text.str();
+    file.close();
+    if (!file) {
+        std::fprintf(stderr, "Player: can't write %s\n", json.string().c_str());
+        return 1;
+    }
+    return 0;
+}
 
 int Player::listDestructibles() {
     const std::vector<fs::path> scenes = m_tool.scene.empty() ? projectScenes() : std::vector<fs::path>{m_tool.scene};

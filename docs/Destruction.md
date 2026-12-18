@@ -7,8 +7,9 @@ and never affect gameplay.
 
 ## Authoring
 
-The fractured version is a model whose meshes are the pieces: made in Blender (its Cell
-Fracture add-on does this) and exported as one `.glb`. The engine cuts no geometry at run time.
+The fractured version is a model whose nodes are the pieces: made in Blender (its Cell
+Fracture add-on does this) and exported as one `.glb`, or for a simple convex shape with
+`player --fracture` (below). The engine cuts no geometry at run time.
 
 ```text
 entity "Crate"
@@ -33,7 +34,7 @@ end
 | Field | Default | Meaning |
 |---|---|---|
 | `health` | 50 | Damage it takes before breaking |
-| `pieces` | none | The fractured model; each mesh is one piece |
+| `pieces` | none | The fractured model; each node with meshes is one piece (a piece with an inside material is one node with two meshes) |
 | `impulse` | 3 | Metres per second the pieces get, away from the hit |
 | `piece_lifetime` | 10 | Seconds the pieces stay |
 | `max_pieces` | 24 | The largest pieces (by bounding box) are kept, 1 to 128 |
@@ -125,10 +126,31 @@ reports, per prop:
 
 | Code | Severity | When |
 |---|---|---|
-| `DestructibleNoPieces` | warning | `pieces` is empty or has one mesh: nothing to break into |
+| `DestructibleNoPieces` | warning | `pieces` is empty or has one piece: nothing to break into |
 | `DestructibleMaxPieces` | error | `max_pieces` outside 1 to 128 |
 | `DestructibleNoCollider` | error | no Collider |
 | `DestructibleNavigation` | error | a static collider without `NavModifier` mode Ignore |
+
+## The fracture tool
+
+For a simple convex shape (a crate, a pane, a pillar) the engine can make the pieces itself:
+
+```sh
+build/bin/player --fracture Models/crate.glb --pieces 12 --seed 4 --output Models/crate-pieces.glb [--json -]
+```
+
+It takes a model with one closed convex mesh and refuses anything else, naming the face
+that failed (every vertex must be on or behind every face's plane, within 1 mm). It picks
+`--pieces` seed points in the bounding box with a seeded generator (`--seed`, default 1),
+drops those outside the shape, and cuts the shape into one convex cell per point. Cells
+under 1 cm³ are dropped. Each piece is a node with two meshes: the outside keeps the
+model's normals and UVs; the cut faces use the second material, `inside`, with flat
+normals and UVs at 1 unit per metre. The same model and seed give the same file, byte for
+byte. Concave shapes stay with the artist (Blender's Cell Fracture).
+
+The `.glb` is written by a small writer of its own (Assimp's exporter stays off in this
+build). In the editor, a Destructible on an entity with a ModelRenderer has **Fracture its
+model**: it writes `<model>-pieces.glb` beside the model in Content and sets `pieces`.
 
 ## Tests
 
@@ -138,3 +160,8 @@ check rules, and two peers over a loopback hub (the client shows the host's brea
 client's damage does nothing, and a late client sees a network prop gone), and damage
 stages (DS3: the host's damage moves a barrel through two stages and each peer shows the
 stage's model, then it breaks; the stage check rules).
+
+`fracture` (unit): a unit cube into 8 pieces whose volumes sum to 1 and are each closed and
+convex, 96 more cuts of a cube and an octahedron, byte-identical output for the same seed,
+an L-shape and an open box refused with a message, and the `.glb` loading back with a node
+per piece.

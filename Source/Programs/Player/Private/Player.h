@@ -403,6 +403,10 @@ int effectInfo(const fs::path& effect, const fs::path& json);
 // Match replays (PlayerReplays.cpp, RP1, docs/Replays.md). --replay-info file.swreplay
 // [--json out]: the header, length, records by kind, bytes a second and markers. No project.
 int replayInfo(const fs::path& file, const fs::path& json);
+// The fracture tool (PlayerDestruction.cpp, DS3, docs/Destruction.md): --fracture model
+// --pieces N [--seed S] --output file.glb [--json out] cuts one closed convex mesh into
+// Voronoi pieces. No project.
+int fracture(const fs::path& model, uint32_t pieces, uint64_t seed, const fs::path& output, const fs::path& json);
 // Where recordings go: <saves>/../Replays (Saved/Replays run from source).
 fs::path replaysFolder(const shockwave::Project& project, const shockwave::UserPaths* paths);
 // Post-processing (PlayerPostProcess.cpp, A05/A06), no project needed: --postprocess-schema

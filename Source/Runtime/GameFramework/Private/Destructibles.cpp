@@ -49,39 +49,48 @@ void hideProp(World& world, Entity prop) {
 }
 
 struct PieceSource {
-    uint32_t mesh = 0;
-    glm::mat4 local{1.0f};   // the mesh's node, in the model
-    glm::vec3 centre{0.0f}, half{0.0f};   // its vertices' bounds, mesh space
+    std::vector<uint32_t> meshes;   // one node's meshes: a piece with an inside material is two
+    glm::mat4 local{1.0f};   // the meshes' node, in the model
+    glm::vec3 centre{0.0f}, half{0.0f};   // their vertices' bounds, mesh space
     float volume = 0;
 };
 
-// The model's meshes as pieces, largest bounding box first, at most maxPieces.
+// The model's pieces, largest bounding box first, at most maxPieces. A piece is a node's
+// meshes together: an exporter writes a piece with two materials (outside and inside, as
+// --fracture and Blender's Cell Fracture do) as one node with two meshes. A mesh no node
+// places is a piece of its own.
 std::vector<PieceSource> pieceSources(const ModelData& model, int maxPieces) {
     std::vector<PieceSource> out;
-    std::vector<glm::mat4> node(model.meshes.size(), glm::mat4(1.0f));
     std::vector<bool> placed(model.meshes.size(), false);
-    for (const ModelNode& n : model.nodes)
-        for (uint32_t m : n.meshes)
-            if (m < node.size() && !placed[m]) {
-                node[m] = n.world;
-                placed[m] = true;
-            }
-    for (uint32_t i = 0; i < model.meshes.size(); ++i) {
-        const auto& vertices = model.meshes[i].data.vertices;
-        if (vertices.empty()) continue;
+    auto add = [&](PieceSource p) {
         glm::vec3 lo(std::numeric_limits<float>::max()), hi(-std::numeric_limits<float>::max());
-        for (const Vertex& v : vertices) {
-            lo = glm::min(lo, v.position);
-            hi = glm::max(hi, v.position);
-        }
-        PieceSource p;
-        p.mesh = i;
-        p.local = node[i];
+        for (uint32_t m : p.meshes)
+            for (const Vertex& v : model.meshes[m].data.vertices) {
+                lo = glm::min(lo, v.position);
+                hi = glm::max(hi, v.position);
+            }
+        if (lo.x > hi.x) return;   // no vertices
         p.centre = (lo + hi) * 0.5f;
         p.half = glm::max((hi - lo) * 0.5f, glm::vec3(0.005f));
         p.volume = p.half.x * p.half.y * p.half.z;
-        out.push_back(p);
+        out.push_back(std::move(p));
+    };
+    for (const ModelNode& n : model.nodes) {
+        PieceSource p;
+        p.local = n.world;
+        for (uint32_t m : n.meshes)
+            if (m < placed.size() && !placed[m]) {
+                placed[m] = true;
+                p.meshes.push_back(m);
+            }
+        if (!p.meshes.empty()) add(std::move(p));
     }
+    for (uint32_t i = 0; i < model.meshes.size(); ++i)
+        if (!placed[i]) {
+            PieceSource p;
+            p.meshes = {i};
+            add(std::move(p));
+        }
     std::stable_sort(
         out.begin(), out.end(), [](const PieceSource& a, const PieceSource& b) { return a.volume > b.volume; });
     if (out.size() > size_t(std::clamp(maxPieces, 1, 128))) out.resize(size_t(std::clamp(maxPieces, 1, 128)));
@@ -247,7 +256,7 @@ void DestructibleWorld::show(
     if (!model) return;
     uint64_t state = seed * 0x100000001b3ull + 0x5bd1e995ull;   // the event's sequence: the same on every peer
     for (const PieceSource& p : pieceSources(model->data, d.maxPieces)) {
-        if (p.mesh >= model->meshes.size()) continue;
+        if (p.meshes.back() >= model->meshes.size()) continue;
         const Transform place = Transform::fromMatrix(propMatrix * p.local);
         const glm::vec3 scale = glm::abs(place.scale);
         const glm::vec3 bodyCentre = place.position + place.rotation * (scale * p.centre);
@@ -265,20 +274,22 @@ void DestructibleWorld::show(
         body.lifetime = d.pieceLifetime;
         const CosmeticId id = cosmetic->add(body);
         if (!id) continue;
-        const Entity piece = world.create();
-        world.add<Transform>(piece, place);
-        MeshRenderer mesh;
-        mesh.mesh = model->meshes[p.mesh];
-        const uint32_t material = model->data.meshes[p.mesh].material;
-        if (material < model->data.materials.size()) {
-            const ModelMaterial& m = model->data.materials[material];
-            mesh.tint = m.baseColor;
-            if (m.baseColorTexture >= 0 && size_t(m.baseColorTexture) < model->textures.size())
-                mesh.texture = model->textures[size_t(m.baseColorTexture)];
+        for (uint32_t m : p.meshes) {   // every mesh of the piece follows the one body
+            const Entity piece = world.create();
+            world.add<Transform>(piece, place);
+            MeshRenderer mesh;
+            mesh.mesh = model->meshes[m];
+            const uint32_t material = model->data.meshes[m].material;
+            if (material < model->data.materials.size()) {
+                const ModelMaterial& mat = model->data.materials[material];
+                mesh.tint = mat.baseColor;
+                if (mat.baseColorTexture >= 0 && size_t(mat.baseColorTexture) < model->textures.size())
+                    mesh.texture = model->textures[size_t(mat.baseColorTexture)];
+            }
+            world.add<MeshRenderer>(piece, mesh);
+            world.add<DestructiblePiece>(piece, {id, -(scale * p.centre)});
+            ++m_pieces;
         }
-        world.add<MeshRenderer>(piece, mesh);
-        world.add<DestructiblePiece>(piece, {id, -(scale * p.centre)});
-        ++m_pieces;
     }
 }
 
@@ -304,7 +315,7 @@ uint32_t destructiblePieceCount(const Assets* assets, const Destructible& d) {
     if (!assets || !d.pieces.valid()) return 0;
     const auto model = assets->model(d.pieces);
     if (!model) return 0;
-    return uint32_t(std::min<size_t>(model->data.meshes.size(), size_t(std::clamp(d.maxPieces, 1, 128))));
+    return uint32_t(pieceSources(model->data, d.maxPieces).size());
 }
 
 void checkDestructible(
@@ -325,9 +336,9 @@ void checkDestructible(
         add("DestructibleMaxPieces", DiagnosticSeverity::Error, "Destructible.max_pieces must be 1 to 128");
     if (assets) {
         const auto model = d->pieces.valid() ? assets->model(d->pieces) : nullptr;
-        if (!model || model->data.meshes.size() < 2)
+        if (!model || pieceSources(model->data, 128).size() < 2)
             add("DestructibleNoPieces", DiagnosticSeverity::Warning,
-                "Destructible.pieces is empty or has one mesh: nothing to break into");
+                "Destructible.pieces is empty or has one piece: nothing to break into");
     }
     // DS3: stages in order, each with its model, and a ModelRenderer to show them on.
     const float below[3] = {d->stage1Below, d->stage2Below, d->stage3Below};

@@ -103,6 +103,7 @@ int main(int argc, char** argv) {
         auto& textureInfo = state.textureInfo;
         auto& effectInfo = state.effectInfo;
         auto& replayInfoFile = state.replayInfoFile;
+        auto& fractureModel = state.fractureModel;
         auto& saveInfoFile = state.saveInfoFile;
         auto& saveMigrateFile = state.saveMigrateFile;
         auto& postProcessSchema = state.postProcessSchema;
@@ -237,6 +238,7 @@ int main(int argc, char** argv) {
             mode(!install.package.empty(), "--verify-install");
             mode(!netDump.empty(), "--net-dump");
             mode(!replayInfoFile.empty(), "--replay-info");
+            mode(!fractureModel.empty(), "--fracture");
             mode(!lightingSchema.empty(), "--lighting-schema");
             mode(!lightingExport.empty(), "--lighting-export");
             mode(!lightingImport.empty(), "--lighting-import");
@@ -247,14 +249,37 @@ int main(int argc, char** argv) {
             mode(tool.online == Tool::Online::JoinDirect, "--join-steam");
             // Only the network and online modes are strict: older tools keep combining as before.
             static const std::vector<std::string> strict = {
-                "--package",      "--network-info",   "--network-schema",     "--steam-status",
-                "--net-test",     "--net-dump",       "--replay-info",        "--net-encode",
-                "--net-preview",  "--host",           "--join-lobby",         "--join-steam",
-                "--run-circuit",  "--circuit --dump", "--network-manifest",   "--assign-network-keys",
-                "--release-info", "--release-schema", "--user-paths",         "--import-legacy-saves",
-                "--levels",       "--level-schema",   "--asset-dependencies", "--cook",
-                "--cook-info",    "--release-tier",   "--perf-run",           "--diagnostics",
-                "--symbolize",    "--verify-install"};
+                "--package",
+                "--network-info",
+                "--network-schema",
+                "--steam-status",
+                "--net-test",
+                "--net-dump",
+                "--replay-info",
+                "--net-encode",
+                "--net-preview",
+                "--host",
+                "--join-lobby",
+                "--join-steam",
+                "--run-circuit",
+                "--circuit --dump",
+                "--network-manifest",
+                "--assign-network-keys",
+                "--release-info",
+                "--release-schema",
+                "--user-paths",
+                "--import-legacy-saves",
+                "--levels",
+                "--level-schema",
+                "--asset-dependencies",
+                "--cook",
+                "--cook-info",
+                "--release-tier",
+                "--perf-run",
+                "--diagnostics",
+                "--symbolize",
+                "--verify-install",
+                "--fracture"};
             const bool anyStrict = std::any_of(modes.begin(), modes.end(), [](const std::string& m) {
                 return std::find(strict.begin(), strict.end(), m) != strict.end();
             });
@@ -271,6 +296,10 @@ int main(int argc, char** argv) {
                 throw player::UsageError("online play doesn't go with --load or --net-preview");
             if (tool.online != Tool::Online::None && tool.connectLobby)
                 throw player::UsageError("+connect_lobby is a join of its own: drop --host and the join switches");
+            if (!fractureModel.empty() && (state.fracturePieces == 0 || output.empty()))
+                throw player::UsageError("--fracture needs --pieces N and --output file.glb");
+            if (state.fracturePieces != 0 && fractureModel.empty())
+                throw player::UsageError("--pieces goes with --fracture");
             if (!netEncode.empty() && output.empty())
                 throw player::UsageError("--net-encode needs --output file.swnetcap");
             if (tool.mode == Tool::Mode::NetworkManifest && output.empty())
@@ -309,12 +338,12 @@ int main(int argc, char** argv) {
                 tool.perfRecordFolder = output;   // where the record goes instead of Release/Performance
                 output.clear();
             }
-            if (!output.empty() && !package.requested && netEncode.empty() && lightingExport.empty() &&
-                lightingImport.empty() && saveMigrateFile.empty() && terrainImport.empty() &&
+            if (!output.empty() && !package.requested && netEncode.empty() && fractureModel.empty() &&
+                lightingExport.empty() && lightingImport.empty() && saveMigrateFile.empty() && terrainImport.empty() &&
                 tool.mode != Tool::Mode::NetworkManifest && tool.mode != Tool::Mode::Cook &&
                 tool.mode != Tool::Mode::AssignNetworkKeys && tool.mode != Tool::Mode::LightingAssignIds)
                 throw player::UsageError("--output goes with --package, --net-encode, --network-manifest, "
-                                         "--assign-network-keys, --lighting-assign-ids, --lighting-export, "
+                                         "--assign-network-keys, --lighting-assign-ids, --lighting-export, --fracture, "
                                          "--lighting-import, --save-migrate or --terrain-import");
             if ((package.development || package.noBuild || package.noArchive) && !package.requested)
                 throw player::UsageError("--dev-package, --no-build and --no-archive go with --package");
@@ -401,6 +430,9 @@ int main(int argc, char** argv) {
             return player::imageDiff(imageReference, imageCandidate, imageTolerance, tool.benchmarkJson, imageRegion);
         if (!netDump.empty()) return player::netDump(netDump, tool.benchmarkJson);   // no project
         if (!replayInfoFile.empty()) return player::replayInfo(replayInfoFile, tool.benchmarkJson);   // no project
+        if (!fractureModel.empty())   // no project
+            return player::fracture(
+                fractureModel, state.fracturePieces, tool.keySeedGiven ? tool.keySeed : 1, output, tool.benchmarkJson);
         if (!netEncode.empty()) return player::netEncode(netEncode, output);
         if (!materialSchema.empty()) return player::materialSchema(materialSchema);   // no project
         if (!releaseSchema.empty()) return player::releaseSchema(releaseSchema);

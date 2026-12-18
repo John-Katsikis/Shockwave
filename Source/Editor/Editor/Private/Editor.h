@@ -306,6 +306,8 @@ private:
     void restartAnimation();   // when Play starts and stops
     void addAnimatorIfAnimated(shockwave::Entity e);   // a placed model with clips plays them
     void drawModelAnimationNotes(shockwave::Entity e);
+    void drawFractureTool(shockwave::Entity e);   // DS3, in the Destructible section
+    int m_fracturePieces = 8;
     void drawAnimatorNotes(shockwave::Entity e);
     void drawAnimationGraphNotes(shockwave::Entity e);
     void drawSkeletons(const ImVec2& pos, const ImVec2& size);

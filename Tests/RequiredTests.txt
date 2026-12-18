@@ -80,6 +80,7 @@ ai_behavior
 ai_tactics
 surfaces
 destructibles
+fracture
 replay_file
 replay_playback
 kill_cam

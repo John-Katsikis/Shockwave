@@ -216,6 +216,20 @@ void addProjectFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--fracture"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.fractureModel = a.next();
+
+        return {};
+    });
+
+    add(flags, {"--pieces"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        const uint64_t pieces = wholeNumber(a.next(), 256, "--pieces");
+        if (pieces < 1) throw player::UsageError("--pieces takes 1 to 256");
+        s.fracturePieces = uint32_t(pieces);
+
+        return {};
+    });
+
     add(flags, {"--surface-schema"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
         s.tool.mode = Tool::Mode::SurfaceSchema;
         s.tool.schemaOut = a.next();

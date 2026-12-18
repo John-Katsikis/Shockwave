@@ -60,7 +60,7 @@ private:
     std::vector<std::pair<Entity, ModelHandle>> m_intact;   // DS3: each staged prop's own model
 };
 
-// --check's rules for one entity with a Destructible: pieces (none or one mesh: a warning),
+// --check's rules for one entity with a Destructible: pieces (none or one piece: a warning),
 // max_pieces 1..128, a Collider, and NavModifier Ignore on a static collider (an error: the
 // navigation mesh can't change at run time). object names the entity in problems.
 void checkDestructible(
@@ -71,7 +71,7 @@ void checkDestructible(
 // threshold health is below, else 0.
 int destructibleStage(const struct Destructible& d);
 
-// How many pieces a model gives (its meshes, capped at maxPieces); 0 without one.
+// How many pieces a model gives (its nodes with meshes, capped at maxPieces); 0 without one.
 uint32_t destructiblePieceCount(const Assets* assets, const struct Destructible& d);
 
 }   // namespace shockwave

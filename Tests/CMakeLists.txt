@@ -517,6 +517,13 @@ target_link_libraries(destructibles_test PRIVATE Shockwave::GameFramework)
 shockwave_warnings(destructibles_test)
 add_test(NAME destructibles COMMAND destructibles_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(destructibles PROPERTIES TIMEOUT 120 LABELS integration)
+
+# DS3's fracture tool: convex cells, byte-identical output, refusals, the .glb loads back.
+add_executable(fracture_test FractureTest.cpp)
+target_link_libraries(fracture_test PRIVATE Shockwave::Assets)
+shockwave_warnings(fracture_test)
+add_test(NAME fracture COMMAND fracture_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(fracture PROPERTIES TIMEOUT 60 LABELS unit)
 add_executable(surfaces_test SurfacesTest.cpp)
 target_link_libraries(surfaces_test PRIVATE Shockwave::GameFramework)
 shockwave_warnings(surfaces_test)

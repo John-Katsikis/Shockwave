@@ -274,6 +274,14 @@ void checks() {
     d.pieces = f.pieces;
     d.maxPieces = 2;
     check(destructiblePieceCount(&f.assets, d) == 2, "piece count is capped by max_pieces");
+    // DS3: a piece with an inside material is one node with two meshes (--fracture, Cell
+    // Fracture): it counts once.
+    auto twoPart = crateModel();
+    twoPart->data.nodes[0].meshes = {0, 1};
+    twoPart->data.nodes[1].meshes.clear();
+    d.pieces = f.assets.addModel("two-part-pieces.glb", twoPart);
+    d.maxPieces = 24;
+    check(destructiblePieceCount(&f.assets, d) == 2, "a node's meshes are one piece");
 }
 
 // ---- Two peers ----------------------------------------------------------------------------

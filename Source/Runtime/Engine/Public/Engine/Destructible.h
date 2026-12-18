@@ -13,7 +13,7 @@ namespace shockwave {
 
 struct Destructible {
     float health = 50.0f;   // damage it takes before breaking
-    ModelHandle pieces{};   // the fractured model: each mesh is one piece
+    ModelHandle pieces{};   // the fractured model: each node with meshes is one piece
     float impulse = 3.0f;   // metres per second given to pieces, away from the hit
     float pieceLifetime = 10.0f;   // seconds
     int maxPieces = 24;   // the largest pieces are kept; the rest aren't spawned (1..128)

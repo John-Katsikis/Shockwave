@@ -121,6 +121,8 @@ missing--at: --at
 missing--follow: --follow
 missing--record-inputs: --record-inputs
 missing--replay-inputs: --replay-inputs
+missing--fracture: --fracture
+missing--pieces: --pieces
 missing--clients: --clients
 missing--load: --load
 missing--save: --save
@@ -260,3 +262,9 @@ play-replay-bad-follow: --play-replay none.swreplay --follow -1
 record-and-replay-inputs: --record-inputs a.swinputs --replay-inputs b.swinputs
 record-inputs-host: --record-inputs a.swinputs --host
 replay-inputs-flow: --replay-inputs b.swinputs --flow-test f.json
+fracture-no-pieces: --fracture a.glb --output b.glb
+fracture-no-output: --fracture a.glb --pieces 4
+pieces-alone: --pieces 4
+pieces-zero: --fracture a.glb --pieces 0 --output b.glb
+pieces-too-many: --fracture a.glb --pieces 257 --output b.glb
+fracture-and-replay-info: --fracture a.glb --pieces 4 --output b.glb --replay-info r.swreplay
