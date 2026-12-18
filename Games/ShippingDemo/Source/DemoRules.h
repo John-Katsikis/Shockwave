@@ -47,6 +47,12 @@ struct PlayerCommand {
 struct TickEvents {
     int shots = 0;
     bool hit = false, kill = false;
+    // Where shots landed on something (DS1): the game shows each with spawnImpact.
+    struct Impact {
+        glm::vec3 point{0.0f}, normal{0.0f, 1.0f, 0.0f};
+        shockwave::Entity entity;
+    };
+    std::vector<Impact> impacts;
     bool reloadStarted = false, reloaded = false, dryFire = false;
     bool hurt = false;
     std::vector<std::string> pickups;   // items collected

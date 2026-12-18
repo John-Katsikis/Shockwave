@@ -515,6 +515,12 @@ No fields; the component's presence is what matters.
 
 ### Physics
 
+#### PhysicsSurface
+
+| Field | Value | Default |
+|---|---|---|
+| `surface` | quoted text | `"default"` |
+
 #### Collider
 
 | Field | Value | Default |
@@ -784,6 +790,13 @@ Names a scene can use, built-in and from this project's asset folder.
 - `panel`
 - `grid`
 - `water-ripples`
+- `Decals/bullet_generic.png`
+- `Decals/bullet_glass.png`
+- `Decals/bullet_metal.png`
+- `Decals/bullet_wood.png`
+- `Effects/Texture/Particle01.png`
+- `Effects/Texture/Particle02.png`
+- `Effects/Texture/Smoke01.png`
 
 ### Models (ModelRenderer.model, Collider convex/triangle shapes)
 
@@ -792,11 +805,20 @@ Names a scene can use, built-in and from this project's asset folder.
 ### Materials (MeshRenderer.material, ModelRenderer.materials)
 
 - `water`
+- `Decals/bullet_generic.swmaterial`
+- `Decals/bullet_glass.swmaterial`
+- `Decals/bullet_metal.swmaterial`
+- `Decals/bullet_wood.swmaterial`
 - `Materials/fighter-body.swmaterial`
 - `Materials/fighter-joints.swmaterial`
 
 ### Audio clips (AudioSource.clip)
 
+- `Audio/Impacts/flesh.wav`
+- `Audio/Impacts/generic.wav`
+- `Audio/Impacts/glass.wav`
+- `Audio/Impacts/metal.wav`
+- `Audio/Impacts/wood.wav`
 - `Audio/arena-hit.wav`
 - `Audio/arena-reload.wav`
 - `Audio/arena-shot.wav`

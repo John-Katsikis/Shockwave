@@ -22,6 +22,7 @@
 #include <GameFramework/NetworkPump.h>
 #include <GameFramework/PlaySession.h>
 #include <GameFramework/SaveGame.h>
+#include <GameFramework/Surfaces.h>
 #include <Input/InputBinding.h>
 #include <Multiplayer/NetworkComponents.h>
 #include <Multiplayer/Replication.h>
@@ -54,6 +55,7 @@ void Player::onStart() {
     shockwave::registerSequencerComponents();
     shockwave::registerCircuitComponents();
     shockwave::net::registerNetworkComponents();
+    shockwave::registerSurfaceAssets();
     const shockwave::GameModule& module = m_module;   // its types are registered already
     shockwave::createBuiltinAssets(engine().renderer(), engine().assets());
     if (module.createAssets) module.createAssets(engine());
@@ -117,6 +119,8 @@ void Player::onStart() {
                      : m_tool.mode == Tool::Mode::AITree            ? aiTree()
                      : m_tool.mode == Tool::Mode::BakeCover         ? bakeCover()
                      : m_tool.mode == Tool::Mode::AISchema          ? aiSchema()
+                     : m_tool.mode == Tool::Mode::Surfaces          ? listSurfaces()
+                     : m_tool.mode == Tool::Mode::SurfaceSchema     ? surfaceSchema()
                                                                     : schema();
         engine().quit();
         return;
@@ -182,6 +186,16 @@ void Player::onStart() {
     // level holds them.
     if (m_assetLoader && !m_project.gameCircuit.empty())
         m_applicationAssets = sceneAssets("application (game circuit)", m_project.root / m_project.gameCircuit);
+    // The surface table's decals, effects and sounds (DS1): code plays them, no level names
+    // them. One that can't load turns impacts off rather than stopping the game.
+    if (m_assetLoader && shockwave::projectSurfaces().loaded) {
+        try {
+            m_surfaceAssets = sceneAssets("surfaces", shockwave::surfaceTablePath(m_project.root));
+        } catch (const std::exception& e) {
+            SW_LOG(shockwave::LogGame, Warning, "Impacts are off: {}", e.what());
+            shockwave::projectSurfaces() = {};
+        }
+    }
     m_sceneAssets = sceneAssets("startup", m_project.startupScene);
     if (!shockwave::loadScene(m_world, engine().assets(), m_project.startupScene.string(), error, hooks, &warnings))
         throw std::runtime_error(error);
@@ -548,6 +562,7 @@ void Player::onShutdown() {
     if (m_levels) m_levels->stop();
     m_levels.reset();
     m_applicationAssets.release();
+    m_surfaceAssets.release();
     m_sceneAssets.release();
     // Let the GPU finish with what was unloaded, so the report shows nothing pending.
     if (m_assetLoader) engine().renderer().flushFrees();

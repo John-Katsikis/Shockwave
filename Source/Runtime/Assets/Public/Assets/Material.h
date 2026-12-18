@@ -164,11 +164,16 @@ struct MaterialFile {
     // graph's params, by name, over the parent's.
     std::string graph;
     std::vector<MaterialGraphParamValue> graphParams;
+    // What a hit on it sounds and looks like (DS1, docs/Surfaces.md): a name from the
+    // project's Config/Surfaces.swsurfaces, "surface metal". Empty: the parent's, else default.
+    std::string surface;
 
     bool isSet(std::string_view key) const;
     void setValue(std::string_view key, bool on);   // marks or clears an override
 };
 bool isMaterialFile(const std::filesystem::path& path);   // .swmaterial
+// A surface name (DS1): 1 to 32 of a-z, 0-9 and _, starting with a letter.
+bool validSurfaceName(std::string_view name);
 // Errors are "line N: what's wrong".
 bool parseMaterial(std::string_view text, MaterialFile& file, std::string& error);
 std::string writeMaterial(const MaterialFile& file);
@@ -221,6 +226,7 @@ struct MaterialDesc {
     std::vector<std::string> warnings;   // fields that do nothing, and why
     uint32_t features = 0;
     std::string graph;   // the .swmatgraph, by asset name; empty: none (W4)
+    std::string surface;   // the nearest file's surface (DS1); empty: none named, so "default"
     std::vector<MaterialGraphParamValue> graphParams;   // the chain's graph_param values, by name
     bool operator==(const MaterialDesc&) const = default;
 };

@@ -14,6 +14,7 @@
 #include <GameFramework/GameModule.h>
 #include <GameFramework/GameModuleLibrary.h>
 #include <GameFramework/PlaySession.h>
+#include <GameFramework/Surfaces.h>
 #include <GameFramework/SaveGame.h>
 #include <Physics/Physics.h>
 #include <Projects/Project.h>
@@ -177,7 +178,9 @@ int main(int argc, char** argv) {
                 "--ai-report",
                 "--ai-tree",
                 "--bake-cover",
-                "--ai-schema"};
+                "--ai-schema",
+                "--surfaces",
+                "--surface-schema"};
             mode(tool.mode != Tool::Mode::Play, toolNames[int(tool.mode)]);
             mode(package.requested, "--package");
             mode(!tool.screenshot.empty(), "--screenshot");
@@ -775,6 +778,14 @@ int main(int argc, char** argv) {
             ai.difficulty.clear();
             for (const shockwave::AIDifficulty& d : ai.difficulties)
                 if (d.name == "normal") ai.difficulty = d.name;
+        }
+        // Impacts (DS1, docs/Surfaces.md): Config/Surfaces.swsurfaces. No file, or one with
+        // problems (--check reports them), leaves impacts off.
+        {
+            std::vector<shockwave::Diagnostic> surfaceProblems;
+            shockwave::SurfaceTable& surfaces = shockwave::projectSurfaces();
+            surfaces = {};
+            if (!shockwave::loadSurfaces(project.root, surfaces, surfaceProblems)) surfaces = {};
         }
         if (tool.userPaths) {
             config.pipelineCacheFolder = (tool.userPaths->cache() / "pipeline-cache").string() + "/";

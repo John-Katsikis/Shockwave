@@ -204,6 +204,19 @@ void addProjectFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--surfaces"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::Surfaces;
+
+        return {};
+    });
+
+    add(flags, {"--surface-schema"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::SurfaceSchema;
+        s.tool.schemaOut = a.next();
+
+        return {};
+    });
+
     add(flags, {"--bake-cover"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
         s.tool.mode = Tool::Mode::BakeCover;
 

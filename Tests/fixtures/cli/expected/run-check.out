@@ -11,7 +11,17 @@ ok Content/Prefabs/Player.swprefab (1 entities)
 ok Content/Prefabs/Target.swprefab (3 entities)
 ok Content/Circuits/TrainingExit.swcircuit (entity circuit, 4 nodes)
 ok asset dependencies (33 assets)
+ok Content/Effects/impact_blood.efkefc
+ok Content/Effects/impact_dust.efkefc
+ok Content/Effects/impact_glass.efkefc
+ok Content/Effects/impact_sparks.efkefc
+ok Content/Effects/impact_wood.efkefc
+ok Content/Decals/bullet_generic.swmaterial
+ok Content/Decals/bullet_glass.swmaterial
+ok Content/Decals/bullet_metal.swmaterial
+ok Content/Decals/bullet_wood.swmaterial
 ok Content/AI/guard.swbt
+ok Config/Surfaces.swsurfaces (5 surfaces)
 ok Config/Input.swinput (20 bindings)
 ok Config/Package.swpackage
 warning: Content/Localization/fr.swstrings: 12 keys not translated yet (hud.progress_count, ...); they show in en

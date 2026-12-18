@@ -1,0 +1,4 @@
+# Written by Games/Sample/Tools/MakeImpacts.py; edit that, not this file.
+swmaterial 1
+roughness 0.8
+texture base_color "Decals/bullet_glass.png"

@@ -78,4 +78,5 @@ player_cli linux
 ai_perception
 ai_behavior
 ai_tactics
+surfaces
 ai_combat

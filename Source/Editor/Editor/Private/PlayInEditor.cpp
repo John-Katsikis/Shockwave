@@ -4,6 +4,7 @@
 #include <AI/AITactics.h>
 #include <AI/AIWorld.h>
 #include <Assets/BuiltinAssets.h>
+#include <GameFramework/Surfaces.h>
 #include <Physics/Physics.h>
 #include <UI/Gui.h>
 
@@ -86,6 +87,16 @@ void Editor::play() {
                 ai.difficulty.clear();
                 for (const shockwave::AIDifficulty& d : ai.difficulties)
                     if (d.name == "normal") ai.difficulty = d.name;
+            }
+            {
+                // Impacts (DS1): Config/Surfaces.swsurfaces; none, or a broken one, is off.
+                std::vector<shockwave::Diagnostic> surfaceProblems;
+                shockwave::SurfaceTable& surfaces = shockwave::projectSurfaces();
+                surfaces = {};
+                if (!shockwave::loadSurfaces(m_project.root, surfaces, surfaceProblems)) {
+                    surfaces = {};
+                    for (const auto& d : surfaceProblems) warn("Config/Surfaces.swsurfaces: " + d.text());
+                }
             }
             std::string menu = m_playCatalog.entry;
             for (const shockwave::LevelEntry& entry : m_playCatalog.levels)

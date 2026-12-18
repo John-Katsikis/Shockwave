@@ -27,6 +27,12 @@ the reason in the editor and `player --check`.
 | `graph "materials/lava.swmatgraph"` | Fill in the surface from a node graph (docs/MaterialGraph.md); family standard only. A child without one keeps its parent's |
 | `graph_param <name> <1 to 4 numbers>` | A value for the graph's param node of that name, over the graph's default and the parent's value |
 
+## Surface
+
+| Record | Meaning |
+|---|---|
+| `surface metal` | What a hit on it looks and sounds like: a name from the project's `Config/Surfaces.swsurfaces` (docs/Surfaces.md). A child without one keeps its parent's; none at all is `default` |
+
 The graph starts from the values below (base colour, roughness, metallic, emissive and their
 textures) and replaces what it outputs. With the graphics setting `material_graphs` false the
 material draws as those values alone.

@@ -7841,6 +7841,69 @@ Sets the entity's PhysicsSettings gravity.
 - In `target` Entity, default self
 - In `gravity` Vec3, required
 
+### Component.PhysicsSurface.Add
+
+Gives the entity a PhysicsSurface with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.PhysicsSurface.Get
+
+Every field of the entity's PhysicsSurface; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `surface` String
+
+### Component.PhysicsSurface.Get.surface
+
+The entity's PhysicsSurface surface.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `surface` String
+
+### Component.PhysicsSurface.Has
+
+The entity has a PhysicsSurface.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.PhysicsSurface.Remove
+
+Takes the PhysicsSurface off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.PhysicsSurface.Set
+
+Sets the fields given (connected or written) of the entity's PhysicsSurface; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `surface` String
+
+### Component.PhysicsSurface.Set.surface
+
+Sets the entity's PhysicsSurface surface.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `surface` String, required
+
 ### Component.PostProcessVolume.Add
 
 Gives the entity a PostProcessVolume with default values, if it has none.

@@ -130,6 +130,7 @@ void registerBuiltins() {
             field("primary", &Camera::primary),
         },
         "Rendering");
+    registerComponent<PhysicsSurface>("PhysicsSurface", {field("surface", &PhysicsSurface::surface)}, "Physics");
     registerComponent<Collider>(
         "Collider",
         {

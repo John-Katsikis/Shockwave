@@ -501,6 +501,12 @@ No fields; the component's presence is what matters.
 
 ### Physics
 
+#### PhysicsSurface
+
+| Field | Value | Default |
+|---|---|---|
+| `surface` | quoted text | `"default"` |
+
 #### Collider
 
 | Field | Value | Default |

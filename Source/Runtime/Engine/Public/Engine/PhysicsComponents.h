@@ -5,6 +5,8 @@
 
 #include <glm/glm.hpp>
 
+#include <string>
+
 namespace shockwave {
 
 struct Collider {
@@ -26,6 +28,11 @@ struct RigidBody {
     glm::vec3 linearVelocity{0.0f}, angularVelocity{0.0f};   // world units/s, radians/s
     int collisionLayer = 0, collisionMask = 65535;   // 16 gameplay categories
     bool sensor = false, continuous = false, enabled = true;
+};
+// What a hit on this entity looks and sounds like (DS1, docs/Surfaces.md), over its
+// material's surface: a name from the project's Config/Surfaces.swsurfaces.
+struct PhysicsSurface {
+    std::string surface = "default";
 };
 struct PhysicsSettings {
     glm::vec3 gravity{0.0f, -9.81f, 0.0f};

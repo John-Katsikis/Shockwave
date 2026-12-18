@@ -71,13 +71,15 @@ struct Tool {
         AIReport,   // --ai-report [--scene file] [--frames N] [--json out] (docs/AI.md)
         AITree,   // --ai-tree <file.swbt> [--json out] (docs/AI.md)
         BakeCover,   // --bake-cover [scene.swscene...] (docs/AI.md#cover-and-positions)
-        AISchema   // --ai-schema file.md (docs/AISchema.md)
+        AISchema,   // --ai-schema file.md (docs/AISchema.md)
+        Surfaces,   // --surfaces [--json out] (docs/Surfaces.md)
+        SurfaceSchema   // --surface-schema file.md (docs/SurfaceSchema.md)
     } mode = Mode::Play;
     // Cooking (PlayerCook.cpp): --target, and --release for --cook and --check.
     std::string cookTarget;
     bool release = false;
     std::vector<fs::path> scenes;   // --check, --bake-navmesh: empty means every scene in the project
-    fs::path schemaOut;   // --schema, --node-schema, --ai-schema: "-" is standard output
+    fs::path schemaOut;   // --schema, --node-schema, --ai-schema, --surface-schema: "-" is standard output
     std::string circuitMessage;
     int circuitTicks = 1, circuitSteps = 0;
     std::string circuitBreakpoint;
@@ -515,6 +517,10 @@ private:
     int bakeCover();
     // --ai-schema: the Config/AI.swai and behaviour tree leaf reference (PlayerAI.cpp).
     int aiSchema();
+    // Surfaces (DS1, PlayerSurfaces.cpp): --surfaces, --surface-schema, and --check's part.
+    int listSurfaces();
+    int surfaceSchema();
+    void checkSurfaceTable(std::vector<std::string>& problems);
     std::vector<fs::path> projectScenes() const;
     // --audio-mix: plays the scene with an offline mixer, writes a .wav and prints levels
     // per channel and what each spatial source sounds like (PlayerAudio.cpp).
@@ -695,6 +701,7 @@ private:
     // On demand: the game circuit's assets, for the whole run, and the scene in m_world
     // until its level's lease holds them (startLevels lets go).
     shockwave::AssetResidency::Lease m_applicationAssets;
+    shockwave::AssetResidency::Lease m_surfaceAssets;   // Config/Surfaces.swsurfaces's files (DS1)
     shockwave::AssetResidency::Lease m_sceneAssets;
     // The active runtime level and its session (docs/LevelLifetime.md), in m_world.
     std::unique_ptr<shockwave::LevelHost> m_levels;
