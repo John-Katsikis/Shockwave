@@ -4054,6 +4054,13 @@ Every field of the entity's Destructible; found is false when it has none.
 - Out `effect` String
 - Out `sound` String
 - Out `broken` Bool
+- Out `stage1_below` Float
+- Out `stage1_model` Model
+- Out `stage2_below` Float
+- Out `stage2_model` Model
+- Out `stage3_below` Float
+- Out `stage3_model` Model
+- Out `stage` Int
 - Out `enabled` Bool
 
 ### Component.Destructible.Get.broken
@@ -4128,6 +4135,62 @@ The entity's Destructible sound.
 - In `target` Entity, default self
 - Out `sound` String
 
+### Component.Destructible.Get.stage
+
+The entity's Destructible stage.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `stage` Int
+
+### Component.Destructible.Get.stage1_below
+
+The entity's Destructible stage1_below.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `stage1_below` Float
+
+### Component.Destructible.Get.stage1_model
+
+The entity's Destructible stage1_model.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `stage1_model` Model
+
+### Component.Destructible.Get.stage2_below
+
+The entity's Destructible stage2_below.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `stage2_below` Float
+
+### Component.Destructible.Get.stage2_model
+
+The entity's Destructible stage2_model.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `stage2_model` Model
+
+### Component.Destructible.Get.stage3_below
+
+The entity's Destructible stage3_below.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `stage3_below` Float
+
+### Component.Destructible.Get.stage3_model
+
+The entity's Destructible stage3_model.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `stage3_model` Model
+
 ### Component.Destructible.Get.surface
 
 The entity's Destructible surface.
@@ -4170,6 +4233,13 @@ Sets the fields given (connected or written) of the entity's Destructible; the r
 - In `effect` String
 - In `sound` String
 - In `broken` Bool
+- In `stage1_below` Float
+- In `stage1_model` Model
+- In `stage2_below` Float
+- In `stage2_model` Model
+- In `stage3_below` Float
+- In `stage3_model` Model
+- In `stage` Int
 - In `enabled` Bool
 
 ### Component.Destructible.Set.broken
@@ -4261,6 +4331,76 @@ Sets the entity's Destructible sound.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `sound` String, required
+
+### Component.Destructible.Set.stage
+
+Sets the entity's Destructible stage.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `stage` Int, required
+
+### Component.Destructible.Set.stage1_below
+
+Sets the entity's Destructible stage1_below.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `stage1_below` Float, required
+
+### Component.Destructible.Set.stage1_model
+
+Sets the entity's Destructible stage1_model.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `stage1_model` Model, required
+
+### Component.Destructible.Set.stage2_below
+
+Sets the entity's Destructible stage2_below.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `stage2_below` Float, required
+
+### Component.Destructible.Set.stage2_model
+
+Sets the entity's Destructible stage2_model.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `stage2_model` Model, required
+
+### Component.Destructible.Set.stage3_below
+
+Sets the entity's Destructible stage3_below.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `stage3_below` Float, required
+
+### Component.Destructible.Set.stage3_model
+
+Sets the entity's Destructible stage3_model.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `stage3_model` Model, required
 
 ### Component.Destructible.Set.surface
 

@@ -65,10 +65,26 @@ largest meshes of `pieces` become entities that follow cosmetic box bodies throw
 hit, and the effect and sound play. The pieces' spin is seeded by the event, so every peer
 throws them the same way to start with.
 
+## Damage stages
+
+A prop can show up to three damage stages before it breaks: cracked glass, a dented barrel.
+
+```
+Destructible health 50 stage1_below 40 stage1_model Models/barrel-cracked.glb stage2_below 20 stage2_model Models/barrel-dented.glb
+```
+
+When damage takes `health` below a stage's threshold, the prop's `ModelRenderer` shows that
+stage's model. A stage needs both a threshold above 0 and a model; thresholds go down from
+stage 1 to stage 3. The stage only goes up, and `stage` (0 intact to 3) is saved and
+replicated with `broken`, so every machine shows the same model, late joiners included.
+`--check` reports a stage with no model (`DestructibleStageModel`), thresholds out of order
+(`DestructibleStageOrder`), and stages on a prop without a `ModelRenderer`.
+`player --destructibles` lists how many stages each prop has.
+
 ## Multiplayer: which props replicate
 
 - **Props that matter to gameplay** (cover, doors) get a `NetworkObject` with profile
-  `engine.destructible.v1` (one Bool, `broken`; mode `Static` is fine). Clients that join
+  `engine.destructible.v1` (`broken` and the damage `stage`; mode `Static` is fine). Clients that join
   later, or missed the event, learn it's broken from snapshots and hide it, with no pieces.
 - **Decorative props** have no `NetworkObject`, so they cost no slots. The event finds them
   by where they stood (within 5 cm), so they break on every machine that saw it happen. A
@@ -80,7 +96,7 @@ schema digest.
 
 ## Saves and levels
 
-`broken` is saved. A loaded game shows broken props hidden and no pieces. Pieces aren't
+`broken` and `stage` are saved. A loaded game shows broken props hidden and no pieces. Pieces aren't
 gameplay and never come back from a save.
 
 ## Navigation
@@ -94,6 +110,7 @@ change at run time.
 ## Off switches
 
 - `enabled false` on a prop: it takes no damage.
+- No stage thresholds (the default): the prop shows one model until it breaks.
 - `cosmetic_bodies 0` in the project: props still break for gameplay, with no pieces.
 
 ## Tools
@@ -118,4 +135,6 @@ reports, per prop:
 `destructibles` (integration): damage below health, the break (collider off, a ray passes,
 pieces that move), cosmetic_bodies 0, a save after the break that loads with no pieces, the
 check rules, and two peers over a loopback hub (the client shows the host's break, a
-client's damage does nothing, and a late client sees a network prop gone).
+client's damage does nothing, and a late client sees a network prop gone), and damage
+stages (DS3: the host's damage moves a barrel through two stages and each peer shows the
+stage's model, then it breaks; the stage check rules).

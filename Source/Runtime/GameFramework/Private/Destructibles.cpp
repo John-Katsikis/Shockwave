@@ -108,13 +108,29 @@ bool breakNow(GameContext& game, Entity prop, Destructible& d, const glm::vec3& 
 
 }   // namespace
 
+int destructibleStage(const Destructible& d) {
+    const float below[3] = {d.stage1Below, d.stage2Below, d.stage3Below};
+    const ModelHandle* model[3] = {&d.stage1Model, &d.stage2Model, &d.stage3Model};
+    int stage = 0;
+    for (int i = 0; i < 3; ++i)
+        if (below[i] > 0 && model[i]->valid() && d.health < below[i]) stage = i + 1;
+    return stage;
+}
+
 bool damageDestructible(
     GameContext& game, Entity prop, float amount, const glm::vec3& point, const glm::vec3& direction) {
     if (!game.network().authority() || !game.world.alive(prop) || !std::isfinite(amount) || amount <= 0) return false;
     Destructible* d = game.world.get<Destructible>(prop);
     if (!d || !d->enabled || d->broken || !finite(point) || !finite(direction)) return false;
     d->health = std::max(0.0f, d->health - amount);
-    if (d->health > 0) return false;
+    if (d->health > 0) {
+        // DS3: a stage only goes up; every machine shows it from the replicated value.
+        if (const int stage = destructibleStage(*d); stage > d->stage) {
+            d->stage = stage;
+            game.network().markChanged(prop);
+        }
+        return false;
+    }
     return breakNow(game, prop, *d, point, direction);
 }
 
@@ -183,7 +199,26 @@ void DestructibleWorld::fixedTick(GameContext& game) {
     const size_t before = m_hidden.size();
     hideBroken(game.world);   // breaks a snapshot told a client about
     if (m_hidden.size() != before) game.physics().synchronize();
+    showStages(game.world);
     movePieces(game);
+}
+
+// DS3: an unbroken prop's ModelRenderer shows its stage's model. The intact model is kept
+// per prop so a load back to stage 0 shows it again.
+void DestructibleWorld::showStages(World& world) {
+    world.each<const Destructible, ModelRenderer>([&](Entity e, const Destructible& d, ModelRenderer& r) {
+        if (d.broken) return;
+        auto intact = std::find_if(m_intact.begin(), m_intact.end(), [&](const auto& p) { return p.first == e; });
+        if (d.stage <= 0 && intact == m_intact.end()) return;
+        if (intact == m_intact.end()) {
+            m_intact.emplace_back(e, r.model);
+            intact = m_intact.end() - 1;
+        }
+        const ModelHandle* stage[3] = {&d.stage1Model, &d.stage2Model, &d.stage3Model};
+        const ModelHandle want =
+            d.stage >= 1 && d.stage <= 3 && stage[d.stage - 1]->valid() ? *stage[d.stage - 1] : intact->second;
+        if (r.model.id != want.id) r.model = want;
+    });
 }
 
 void DestructibleWorld::show(
@@ -294,6 +329,32 @@ void checkDestructible(
             add("DestructibleNoPieces", DiagnosticSeverity::Warning,
                 "Destructible.pieces is empty or has one mesh: nothing to break into");
     }
+    // DS3: stages in order, each with its model, and a ModelRenderer to show them on.
+    const float below[3] = {d->stage1Below, d->stage2Below, d->stage3Below};
+    const ModelHandle* stageModel[3] = {&d->stage1Model, &d->stage2Model, &d->stage3Model};
+    float previous = std::numeric_limits<float>::max();
+    bool anyStage = false;
+    for (int i = 0; i < 3; ++i) {
+        const std::string n = "stage" + std::to_string(i + 1);
+        if (below[i] > 0 && !stageModel[i]->valid())
+            add("DestructibleStageModel", DiagnosticSeverity::Error,
+                "Destructible." + n + "_below is set but " + n + "_model isn't");
+        if (below[i] <= 0 && stageModel[i]->valid())
+            add("DestructibleStageModel", DiagnosticSeverity::Warning,
+                "Destructible." + n + "_model is set but " + n + "_below is 0, so it never shows");
+        if (below[i] <= 0) continue;
+        anyStage = true;
+        if (below[i] >= previous)
+            add("DestructibleStageOrder", DiagnosticSeverity::Error,
+                "Destructible stage thresholds must go down from stage 1 to stage 3");
+        if (below[i] >= d->health && i == 0 && !d->broken && d->stage == 0)
+            add("DestructibleStageOrder", DiagnosticSeverity::Warning,
+                "Destructible." + n + "_below is at or above its health: it shows from the first hit");
+        previous = below[i];
+    }
+    if (anyStage && !world.has<ModelRenderer>(e))
+        add("DestructibleStageModel", DiagnosticSeverity::Error,
+            "a Destructible with damage stages needs a ModelRenderer on the same entity to show them");
     const Collider* collider = world.get<Collider>(e);
     if (!collider)
         add("DestructibleNoCollider", DiagnosticSeverity::Error,

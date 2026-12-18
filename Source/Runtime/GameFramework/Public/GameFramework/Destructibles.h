@@ -11,6 +11,7 @@
 // Off switches: Destructible::enabled per prop; cosmetic_bodies 0 still breaks props, with
 // no pieces.
 
+#include <Assets/Model.h>
 #include <Engine/Subsystem.h>
 #include <Engine/World.h>
 #include <Projects/Diagnostic.h>
@@ -49,12 +50,14 @@ public:
 private:
     void show(GameContext& game, Entity prop, const glm::vec3& point, const glm::vec3& direction, uint64_t seed);
     void hideBroken(World& world);
+    void showStages(World& world);
     void movePieces(GameContext& game);
 
     const Assets* m_assets = nullptr;
     uint64_t m_cursor = 0;
     uint32_t m_pieces = 0, m_breaksShown = 0;
     std::vector<Entity> m_hidden;   // broken props already hidden here
+    std::vector<std::pair<Entity, ModelHandle>> m_intact;   // DS3: each staged prop's own model
 };
 
 // --check's rules for one entity with a Destructible: pieces (none or one mesh: a warning),
@@ -63,6 +66,10 @@ private:
 void checkDestructible(
     const World& world, const Assets* assets, Entity e, const std::string& file, const std::string& object,
     std::vector<Diagnostic>& problems);
+
+// The damage stage (DS3) its health reaches now: the last stage with a model whose
+// threshold health is below, else 0.
+int destructibleStage(const struct Destructible& d);
 
 // How many pieces a model gives (its meshes, capped at maxPieces); 0 without one.
 uint32_t destructiblePieceCount(const Assets* assets, const struct Destructible& d);

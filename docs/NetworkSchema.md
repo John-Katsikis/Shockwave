@@ -125,13 +125,14 @@ Needs Transform, RigidBody, Collider.
 | 40 | `angular_velocity` | vec3 | finite, each within ±1024 | angular velocity |
 | 52 | `flags` | u8 | only bits in mask 0x7 | flags |
 
-### 3 `engine.destructible.v1` (1 byte)
+### 3 `engine.destructible.v1` (2 bytes)
 
 Needs Transform, Destructible.
 
 | Offset | Field | Type | Allowed | Meaning |
 |---|---|---|---|---|
 | 0 | `broken` | bool | 0..1 | state |
+| 1 | `stage` | u8 | 0..3 | state |
 
 ### 32 `arena.player.v1` (77 bytes)
 
@@ -239,4 +240,4 @@ What the host tells clients happened, host to client in GameEvent messages. IDs 
 
 ## Schema digest
 
-With this registry: `1d2fe09a48ab8cc0d265d5e1c6d3779db0a573344e590e5975f6412aa4f74bf2`.
+With this registry: `bb279e03b8f31bc1c0757f7acdb2f5a55be8ea85d8e68d4808dbfb8fc70cd085`.

@@ -42,16 +42,20 @@ int Player::listDestructibles() {
             const bool replicates = object && object->profile == "engine.destructible.v1";
             const uint32_t pieces = shockwave::destructiblePieceCount(&assets, d);
             const std::string model = d.pieces.valid() ? assets.modelName(d.pieces) : "";
+            int stages = 0;
+            for (const float below : {d.stage1Below, d.stage2Below, d.stage3Below}) stages += below > 0 ? 1 : 0;
             std::printf(
-                "%s: %s: health %g, %u piece%s%s%s, %s%s\n", shown.c_str(), entity.c_str(), double(d.health), pieces,
-                pieces == 1 ? "" : "s", model.empty() ? "" : " from ", model.c_str(),
+                "%s: %s: health %g, %d damage stage%s, %u piece%s%s%s, %s%s\n", shown.c_str(), entity.c_str(),
+                double(d.health), stages, stages == 1 ? "" : "s", pieces, pieces == 1 ? "" : "s",
+                model.empty() ? "" : " from ", model.c_str(),
                 replicates ? "replicates (engine.destructible.v1)" : "decorative (breaks only where seen)",
                 d.enabled ? "" : ", off");
             shockwave::checkDestructible(world, &assets, e, shown, entity, problems);
             json << (written++ ? "," : "") << "\n    {\"scene\": " << shockwave::diagnosticJsonString(shown)
                  << ", \"entity\": " << shockwave::diagnosticJsonString(entity) << ", \"health\": " << d.health
-                 << ", \"pieces\": " << pieces << ", \"model\": " << shockwave::diagnosticJsonString(model)
-                 << ", \"max_pieces\": " << d.maxPieces << ", \"replicates\": " << (replicates ? "true" : "false")
+                 << ", \"stages\": " << stages << ", \"pieces\": " << pieces
+                 << ", \"model\": " << shockwave::diagnosticJsonString(model) << ", \"max_pieces\": " << d.maxPieces
+                 << ", \"replicates\": " << (replicates ? "true" : "false")
                  << ", \"enabled\": " << (d.enabled ? "true" : "false") << "}";
             ++total;
         });

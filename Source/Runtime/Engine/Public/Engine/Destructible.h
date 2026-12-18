@@ -20,6 +20,12 @@ struct Destructible {
     std::string surface;   // its surface's impact at the break (DS1); empty: the hit's
     std::string effect, sound;   // played once at its centre when it breaks (Content paths)
     bool broken = false;   // saved and replicated: a broken prop stays gone
+    // Damage stages (DS3): when health drops below a stage's threshold, the prop's
+    // ModelRenderer shows that stage's model (cracked glass, a dented barrel). A stage with
+    // no model or a threshold of 0 is unused; thresholds go down from stage 1 to 3.
+    float stage1Below = 0.0f, stage2Below = 0.0f, stage3Below = 0.0f;
+    ModelHandle stage1Model{}, stage2Model{}, stage3Model{};
+    int stage = 0;   // saved and replicated: the stage shown, 0 (intact) to 3
     bool enabled = true;   // false: damage does nothing
 };
 

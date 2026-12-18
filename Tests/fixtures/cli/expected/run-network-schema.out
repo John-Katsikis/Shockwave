@@ -125,13 +125,14 @@ Needs Transform, RigidBody, Collider.
 | 40 | `angular_velocity` | vec3 | finite, each within ±1024 | angular velocity |
 | 52 | `flags` | u8 | only bits in mask 0x7 | flags |
 
-### 3 `engine.destructible.v1` (1 byte)
+### 3 `engine.destructible.v1` (2 bytes)
 
 Needs Transform, Destructible.
 
 | Offset | Field | Type | Allowed | Meaning |
 |---|---|---|---|---|
 | 0 | `broken` | bool | 0..1 | state |
+| 1 | `stage` | u8 | 0..3 | state |
 
 ## Commands
 
@@ -153,4 +154,4 @@ What the host tells clients happened, host to client in GameEvent messages. IDs 
 
 ## Schema digest
 
-With this registry: `53940ffb887a89b3b5790ad61378061814d200dcda4e0198c22429e72ddf1a57`.
+With this registry: `b457715a51a4109f1fb5644f3afa43af635980a3e7e6295491c2889f8e3ffe77`.

@@ -6,6 +6,7 @@
 #include <Engine/Destructible.h>
 #include <Engine/PhysicsComponents.h>
 
+#include <algorithm>
 #include <cmath>
 
 namespace shockwave::net {
@@ -22,17 +23,22 @@ void applyPose(World& world, Entity e, const ReplicationContext&, const ProfileV
     applyPoseFields(world, e, value);
 }
 
-// engine.destructible.v1 (DS2): only broken. The prop's own code hides it when it turns
-// true (DestructibleWorld); a client never breaks one itself.
+// engine.destructible.v1 (DS2, DS3): broken and the damage stage. The prop's own code
+// hides it when broken turns true and shows the stage's model (DestructibleWorld); a client
+// never breaks or damages one itself.
 const char* captureDestructible(const World& world, Entity e, const ReplicationContext&, ProfileValue& out) {
     const Destructible* d = world.get<Destructible>(e);
     if (!d) return "the entity has no Destructible";
     out.fields[0].u = d->broken ? 1 : 0;
+    out.fields[1].u = uint64_t(std::clamp(d->stage, 0, 3));
     return nullptr;
 }
 
 void applyDestructible(World& world, Entity e, const ReplicationContext&, const ProfileValue& value) {
-    if (Destructible* d = world.get<Destructible>(e)) d->broken = value.fields[0].u != 0;
+    if (Destructible* d = world.get<Destructible>(e)) {
+        d->broken = value.fields[0].u != 0;
+        d->stage = int(value.fields[1].u);
+    }
 }
 
 }   // namespace
@@ -101,7 +107,9 @@ void registerEngineReplication(ReplicationRegistry& registry) {
     ReplicationProfile destructible;
     destructible.id = kProfileDestructible;
     destructible.name = "engine.destructible.v1";
-    destructible.fields = {netInt("broken", NetFieldType::Bool, 0, 1, NetFieldRole::State)};
+    destructible.fields = {
+        netInt("broken", NetFieldType::Bool, 0, 1, NetFieldRole::State),
+        netInt("stage", NetFieldType::U8, 0, 3, NetFieldRole::State)};
     destructible.requiredComponents = {"Transform", "Destructible"};
     destructible.capture = captureDestructible;
     destructible.apply = applyDestructible;

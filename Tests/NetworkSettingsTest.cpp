@@ -510,7 +510,7 @@ void testRegistry() {
     CHECK(r.profile(1) && r.profile(1)->name == "engine.pose.v1" && r.profile(1)->encodedBytes == 53);
     CHECK(r.profile(2) && r.profile(2)->name == "engine.rigidbody.v1");
     CHECK(r.profile("game.thing.v1") && r.profile("game.thing.v1")->encodedBytes == 2);
-    CHECK(r.profile(3) && r.profile(3)->name == "engine.destructible.v1" && r.profile(3)->encodedBytes == 1);
+    CHECK(r.profile(3) && r.profile(3)->name == "engine.destructible.v1" && r.profile(3)->encodedBytes == 2);
     CHECK(!r.profile(4) && !r.profile(1023) && !r.profile(uint16_t(60000)) && !r.profile("nope"));
     CHECK(r.command(32) && r.command(32)->payloadBytes == 1 && !r.command(33) && !r.command(1));
     CHECK(r.event(32) && r.event(32)->payloadBytes == 12 && !r.event(31));

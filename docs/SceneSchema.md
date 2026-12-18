@@ -520,6 +520,13 @@ No fields; the component's presence is what matters.
 | `effect` | quoted text | `""` |
 | `sound` | quoted text | `""` |
 | `broken` | 1 or 0 (true/false also accepted) | `0` |
+| `stage1_below` | number; range 0 to 100000 | `0` |
+| `stage1_model` | model path inside the asset folder, or none | `none` |
+| `stage2_below` | number; range 0 to 100000 | `0` |
+| `stage2_model` | model path inside the asset folder, or none | `none` |
+| `stage3_below` | number; range 0 to 100000 | `0` |
+| `stage3_model` | model path inside the asset folder, or none | `none` |
+| `stage` | whole number; range 0 to 3 | `0` |
 | `enabled` | 1 or 0 (true/false also accepted) | `1` |
 
 #### DestructiblePiece

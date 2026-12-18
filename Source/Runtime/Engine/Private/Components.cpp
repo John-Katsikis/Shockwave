@@ -145,6 +145,13 @@ void registerBuiltins() {
             field("effect", &Destructible::effect),
             field("sound", &Destructible::sound),
             field("broken", &Destructible::broken),
+            field("stage1_below", &Destructible::stage1Below, 1.0f, 0.0f, 100000.0f),
+            field("stage1_model", &Destructible::stage1Model),
+            field("stage2_below", &Destructible::stage2Below, 1.0f, 0.0f, 100000.0f),
+            field("stage2_model", &Destructible::stage2Model),
+            field("stage3_below", &Destructible::stage3Below, 1.0f, 0.0f, 100000.0f),
+            field("stage3_model", &Destructible::stage3Model),
+            field("stage", &Destructible::stage, 1.0f, 0.0f, 3.0f),
             field("enabled", &Destructible::enabled),
         },
         "Physics");

@@ -74,9 +74,29 @@ std::shared_ptr<ModelAsset> crateModel() {
 
 struct Fixture {
     Assets assets;
-    ModelHandle pieces;
-    Fixture() { pieces = assets.addModel("crate-pieces.glb", crateModel()); }
+    ModelHandle pieces, intact, cracked, dented;   // the last three: a barrel's stages (DS3)
+    Fixture() {
+        pieces = assets.addModel("crate-pieces.glb", crateModel());
+        intact = assets.addModel("barrel.glb", crateModel());
+        cracked = assets.addModel("barrel-cracked.glb", crateModel());
+        dented = assets.addModel("barrel-dented.glb", crateModel());
+    }
 };
+
+Entity addProp(World& world, const char* name, glm::vec3 at, ModelHandle pieces, const char* networkKey);
+
+// A barrel with two damage stages (DS3), a network object, away from the test rays.
+Entity addBarrel(World& world, const Fixture& f) {
+    const Entity e = addProp(world, "Barrel", {-6, 1, 0}, f.pieces, "barrel");
+    world.add<ModelRenderer>(e, {.model = f.intact});
+    Destructible& d = *world.get<Destructible>(e);
+    d.health = 50;
+    d.stage1Below = 40;
+    d.stage1Model = f.cracked;
+    d.stage2Below = 20;
+    d.stage2Model = f.dented;
+    return e;
+}
 
 Entity addProp(World& world, const char* name, glm::vec3 at, ModelHandle pieces, const char* networkKey) {
     const Entity e = world.create();
@@ -289,6 +309,7 @@ struct Machine {
     std::unique_ptr<PlaySession> session;
     Machine(net::LoopbackHub& hub, uint64_t identity, JobSystem& jobs) {
         makeScene(world, fixture.pieces);
+        addBarrel(world, fixture);
         services = std::make_unique<net::LoopbackOnlineServices>(hub, net::PeerId{identity});
         session = std::make_unique<PlaySession>(world, jobs, instance);
         session->setAssets(&fixture.assets);
@@ -377,6 +398,72 @@ void twoPeers(JobSystem& jobs) {
     late.session->stop();
 }
 
+// Damage stages (DS3): the host's damage moves the barrel through its stages, each machine
+// shows the stage's model, and a stage never goes back.
+void stages(JobSystem& jobs) {
+    {
+        Destructible d;
+        Fixture f;
+        d.health = 30;
+        d.stage1Below = 40;
+        d.stage1Model = f.cracked;
+        d.stage2Below = 20;
+        d.stage2Model = f.dented;
+        check(destructibleStage(d) == 1, "health 30 is stage 1");
+        d.health = 10;
+        check(destructibleStage(d) == 2, "health 10 is stage 2");
+        d.stage2Model = {};
+        check(destructibleStage(d) == 1, "a stage with no model is unused");
+    }
+    net::LoopbackHub hub;
+    Machine host(hub, 100, jobs), client(hub, 200, jobs);
+    Loop loop{hub, {&host, &client}};
+    host.go(NetworkRole::Authority);
+    client.go(NetworkRole::Client);
+    check(loop.until([&] { return client.network().state() == NetworkState::Active; }, 120), "the client joins");
+    auto shown = [](Machine& m) {
+        return m.world.get<ModelRenderer>(findEntity(m.world, "Barrel").entity())->model.id;
+    };
+    check(shown(host) == host.fixture.intact.id && shown(client) == client.fixture.intact.id, "intact at first");
+    auto hit = [&](float amount) {
+        host.instance.next = [&, amount](GameContext& game) {
+            damageDestructible(game, findEntity(game.world, "Barrel").entity(), amount, {-6, 1, -0.5f}, {0, 0, 1});
+        };
+        loop.frame();
+    };
+    hit(15);   // 35: stage 1
+    check(host.prop("Barrel").stage == 1 && !host.prop("Barrel").broken, "below 40 is stage 1, not broken");
+    loop.frame();
+    check(shown(host) == host.fixture.cracked.id, "the host shows the cracked model");
+    check(loop.until([&] { return shown(client) == client.fixture.cracked.id; }, 60), "and the client does too");
+    hit(20);   // 15: stage 2
+    check(host.prop("Barrel").stage == 2, "below 20 is stage 2");
+    check(loop.until([&] { return shown(client) == client.fixture.dented.id; }, 60), "the client shows stage 2");
+    hit(20);   // broken
+    check(host.prop("Barrel").broken, "and at 0 it breaks");
+    check(loop.until([&] { return client.prop("Barrel").broken; }, 60), "everywhere");
+    host.session->stop();
+    client.session->stop();
+
+    // --check: stage thresholds go down, each with a model, on a ModelRenderer.
+    World world;
+    Fixture f;
+    const Entity e = addBarrel(world, f);
+    std::vector<Diagnostic> problems;
+    checkDestructible(world, &f.assets, e, "s", "Barrel", problems);
+    check(problems.empty(), "a staged barrel has no problems");
+    world.get<Destructible>(e)->stage2Below = 45;
+    world.get<Destructible>(e)->stage3Below = 5;
+    problems.clear();
+    checkDestructible(world, &f.assets, e, "s", "Barrel", problems);
+    bool order = false, model = false;
+    for (const auto& p : problems) {
+        order = order || p.code == "DestructibleStageOrder";
+        model = model || p.code == "DestructibleStageModel";
+    }
+    check(order && model, "out-of-order thresholds and a stage without a model are reported");
+}
+
 }   // namespace
 
 int main() {
@@ -386,6 +473,7 @@ int main() {
         offline(jobs);
         checks();
         twoPeers(jobs);
+        stages(jobs);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "FAIL: %s\n", e.what());
         return 1;
