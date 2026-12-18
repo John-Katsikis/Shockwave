@@ -82,4 +82,5 @@ surfaces
 destructibles
 replay_file
 replay_playback
+kill_cam
 ai_combat

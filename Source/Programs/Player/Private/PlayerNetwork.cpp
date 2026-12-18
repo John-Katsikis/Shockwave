@@ -89,6 +89,8 @@ int writeNetworkSchema(const shockwave::GameModule& module, const fs::path& out)
 int networkInfo(const shockwave::Project& project, const shockwave::GameModule& module, const fs::path& json) {
     net::NetworkInfo info;
     info.project = project.file.string();
+    info.replayRecording = project.replayRecording;
+    info.killCamSeconds = project.killCamSeconds;
     net::ReplicationRegistry registry;
     std::vector<std::string> registryProblems;
     const bool frozen = shockwave::buildReplicationRegistry(&module, registry, registryProblems);

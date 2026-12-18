@@ -207,6 +207,44 @@ struct NetworkWorld::Impl final : TransportSink {
         uint64_t badRecords = 0;
     };
     std::unique_ptr<Playback> playback;
+    // Kill cam (RP3, NetworkKillCam.cpp): a ring of what this machine showed, frame by
+    // frame (at most one a tick), allocated once at begin().
+    struct KillCamPose {
+        uint64_t id = 0;
+        Transform shown;
+        uint32_t stateAt = 0;   // into the frame's states
+        uint16_t stateBytes = 0;
+    };
+    struct KillCamFrame {
+        double at = -1;   // this machine's clock (pump) when it was shown
+        std::vector<KillCamPose> poses;   // by network ID
+        std::vector<uint8_t> states;
+    };
+    struct KillCam {
+        float seconds = 0;
+        std::vector<KillCamFrame> frames;
+        uint32_t next = 0, count = 0;
+        std::array<double, NetworkWorld::kGameEventHistory> eventAt{};
+        // Playing.
+        bool active = false;
+        uint64_t target = 0;
+        double from = 0, until = 0, began = 0, shownAt = 0;
+        uint64_t eventCursor = 0;
+        struct Hidden {
+            Entity entity;
+            bool mesh = false, model = false;   // which were visible
+        };
+        std::vector<Hidden> hidden;
+        std::vector<Entity> hiddenRoots;   // objects hidden with their subtrees
+        std::vector<Entity> presented;   // host: PresentationTransforms to take off
+        const KillCamFrame* frame(double at) const;   // newest frame at or before at
+        const KillCamFrame* after(const KillCamFrame* f) const;
+    };
+    std::unique_ptr<KillCam> killCam;
+    void allocateKillCam();
+    void recordKillCam();   // each present(), live
+    void showKillCam();   // each present() while playing
+    void endKillCam();
     std::unique_ptr<ReplayControl> replayControl;
     std::string replayError;
     NetResult<void> beginReplay();

@@ -454,7 +454,10 @@ void PlaySession::frame(double dt) {
         // A client's predicted and interpolated poses, before game code places a camera.
         network()->present(m_context.engine ? float(m_context.engine->interpolationAlpha()) : 1.0f);
         m_mode->frame(m_context, dt);
-        if (network()->replay()) updateReplayCamera(dt);
+        if (network()->replay())
+            updateReplayCamera(dt);
+        else
+            updateKillCamCamera();
         circuits()->frame(dt);
         animation()->update(dt);   // after game code, so a clip it picks shows this frame
         dispatchAnimationEvents();

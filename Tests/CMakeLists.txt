@@ -970,6 +970,13 @@ shockwave_warnings(replay_playback_test)
 add_test(NAME replay_playback COMMAND replay_playback_test)
 set_tests_properties(replay_playback PROPERTIES TIMEOUT 120 LABELS unit)
 
+# Kill cam (RP3, docs/Replays.md#kill-cam): the in-memory ring and its playback.
+add_executable(kill_cam_test KillCamTest.cpp)
+target_link_libraries(kill_cam_test PRIVATE Shockwave::Multiplayer)
+shockwave_warnings(kill_cam_test)
+add_test(NAME kill_cam COMMAND kill_cam_test)
+set_tests_properties(kill_cam PROPERTIES TIMEOUT 120 LABELS unit)
+
 # Prediction and presentation: Physics' network API, the input sampler, the prediction
 # net-test on every fault preset.
 add_executable(network_prediction_test NetworkPredictionTest.cpp)

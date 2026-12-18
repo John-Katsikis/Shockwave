@@ -145,6 +145,8 @@ private:
     void showLetterbox();   // a sequence's letterbox bars, after the frame's game code
     void publishSequenceText();   // sequence_subtitle and sequence_skip for the HUD
     void updateReplayCamera(double dt);   // RP2: free or following, after the game's frame
+    void updateKillCamCamera();   // RP3: follows the killer while a kill cam plays
+    void followView(uint64_t networkId, Transform& shown, float& fov);
     void lockInputForSequences();   // the Menu input layer while a lock_input sequence plays
     void tearDown();
     void applyLoadedSave();
@@ -186,6 +188,8 @@ private:
     FlyCamera m_replayFly;
     bool m_replayFlyPlaced = false;
     uint32_t m_replayCuts = 0;
+    Entity m_killCamCamera = kNullEntity;
+    std::vector<Entity> m_killCamPrimaries;   // the game's cameras the kill cam put aside
     SessionWorldPolicy m_worldPolicy = SessionWorldPolicy::RestoreAuthoredSnapshot;
     SessionSettingsPolicy m_settingsPolicy = SessionSettingsPolicy::RestoreOnStop;
 };

@@ -326,6 +326,8 @@ std::string networkInfoJson(const NetworkInfo& info) {
            ", \"content\": " + (info.content ? jsonQuote(hex(info.content->digest)) : "null") +
            ", \"content_files\": " + (info.content ? std::to_string(info.content->files.size()) : "null") +
            ", \"content_bytes\": " + (info.content ? std::to_string(info.content->bytes) : "null") + "},\n";
+    out += "  \"replays\": {\"recording\": " + jsonQuote(info.replayRecording) +
+           ", \"killcam_seconds\": " + std::to_string(info.killCamSeconds) + "},\n";
     out += "  \"registry\": {\"profiles\": [";
     if (info.registry) {
         bool first = true;
@@ -398,6 +400,8 @@ std::string networkInfoText(const NetworkInfo& info) {
     if (info.content)
         out << "content digest " << hex(info.content->digest) << " (" << info.content->files.size() << " files, "
             << info.content->bytes << " bytes)\n";
+    out << "replays: recording " << info.replayRecording << ", kill cam "
+        << (info.killCamSeconds > 0 ? std::to_string(info.killCamSeconds) + " s" : std::string("off")) << '\n';
     if (info.playerSnapshotBytesPerSecond)
         out << "player snapshots about " << info.playerSnapshotBytesPerSecond << " bytes/s per peer\n";
     for (const NetProblem& p : info.problems) out << (p.warning ? "warning " : "") << p.text << '\n';

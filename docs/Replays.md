@@ -110,6 +110,40 @@ markers. Stop ends it.
 the time you seek back to can't come back; it counts in the playback's bad records. A replay
 plays on the build that recorded it, or one with the same registry.
 
+## Kill cam
+
+After dying, a player sees the last seconds from their killer's eyes. Every host and client
+keeps, in memory, what it showed over the last `killcam_seconds` (project key, default 6,
+0 to 15; `0` allocates nothing and turns kill cams off): once a tick at most, each network
+object's shown pose and its encoded state, and when each game event arrived. That ring is
+allocated once when the session begins (about 1 MB for 6 s at 60 Hz;
+`stats().killCamRingBytes`).
+
+```cpp
+network.startKillCam(killerNetworkId, seconds);   // false when off, empty, or no killer now
+network.stopKillCam();                            // on respawn, or a skip press
+network.killCamActive();
+```
+
+A kill cam loads nothing and runs no second world. For its seconds, `present()` writes each
+object's `PresentationTransform` from the ring at the kill cam's time, `seconds` behind,
+while the live simulation goes on underneath untouched; the frame after it ends is live
+again. The session's camera follows the killer through `GameMode::replayView` (as a replay
+does), and `killCamState(id, value)` gives an object's profile fields as they were then, so
+a game can aim the view the way the killer aimed. The window's game events come again
+through `readKillCamEvent`, once per kill cam and separate from `readGameEvent`: replay their
+effects and sounds, never their rules.
+
+Arena starts a kill cam when its own player dies (`kPlayerDied`, or the host's own kill), for
+the respawn delay, from the killer's first-person view; Fire skips it, and the respawn ends
+it. Its shots play their tracers again. The host also adds a kill marker for every death, for
+the replay bar.
+
+**Limits.** Objects that no longer exist (the killer left, a grenade exploded) aren't shown:
+only objects alive both then and now are. An object that didn't exist when the window began
+is hidden (its `MeshRenderer` and `ModelRenderer`, with everything under it) for the kill
+cam's duration. Events older than the last 128 are gone.
+
 ## The file
 
 Binary and little-endian, because it is large and never edited by hand.
@@ -175,6 +209,14 @@ of what the client drew, each game event arrives once, a seek to 15 s equals pla
 15 s, seeking back from 15 s to 5 s equals a seek straight to 5 s, a seek sends no events,
 pause and 2x speed work, a follow change cuts, and a different schema or a missing file
 fails with its error.
+
+`kill_cam` (unit, required) plays a two-peer loopback match with a scripted kill, once with
+the client's kill cam and once with the host's: the killer is presented within 5 cm of where
+that machine showed it at the same point of the original time, the two events of the window
+come again once each and in order, an object spawned inside the window is hidden and shows
+again at the end, live Transforms are bit-identical to a run without a kill cam, and
+presentation is live again one frame after the end. With `killcam_seconds 0` no ring is
+allocated and `startKillCam` refuses.
 
 `arena_replay_menu` (Arena) lists, plays and controls a replay through Arena's menu events
 and checks the HUD's replay values.

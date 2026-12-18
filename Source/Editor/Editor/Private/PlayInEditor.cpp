@@ -218,7 +218,11 @@ shockwave::LevelHost::Hooks Editor::levelHooks() {
         const std::string scene = entry ? entry->scene : (m_scenePath.empty() ? "" : m_project.relative(m_scenePath));
         session.setSaveFolder(saveGamesFolder(), scene);
         session.setGameCircuit(m_project.gameCircuitPath());
-        if (m_playNetworkStart) session.setNetworkStart(*m_playNetworkStart, m_playServices);
+        if (m_playNetworkStart) {
+            shockwave::net::NetworkStart start = *m_playNetworkStart;
+            start.killCamSeconds = float(m_project.killCamSeconds);   // RP3
+            session.setNetworkStart(start, m_playServices);
+        }
     };
     // What a level needs resident: its scene as saved, and everything that reaches.
     hooks.assets = [this](

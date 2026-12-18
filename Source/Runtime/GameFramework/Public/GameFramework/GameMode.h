@@ -181,7 +181,8 @@ public:
     // Main thread, right after a save game replaced the world (physics is rebuilt
     // already): read back game.saves() values, refresh UI.
     virtual void afterLoad(GameContext&) {}
-    // Replay playback (RP2, docs/Replays.md): the view while following a network object,
+    // Replay playback and kill cams (RP2, RP3, docs/Replays.md): the view while following a
+    // network object (during a kill cam, NetworkWorld::killCamState gives its fields then),
     // since only the game knows where a player's eye is. False: a third-person view behind
     // the object's presented transform. fov in degrees.
     virtual bool replayView(GameContext&, uint64_t networkId, Transform& view, float& fov) {

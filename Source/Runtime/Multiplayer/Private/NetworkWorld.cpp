@@ -696,6 +696,7 @@ NetResult<void> NetworkWorld::begin() {
             ReasonCode::AuthUnavailable,
             {NetErrorCode::Unavailable, "online services aren't available, so peers can't authenticate"});
     Impl& impl = *m_impl;
+    impl.allocateKillCam();   // RP3: the ring, once, when killCamSeconds asks for one
     // The scene's network objects are numbered (host) or indexed by key (client) before
     // any connection exists.
     if (auto replication = impl.beginReplication(); !replication)
@@ -906,6 +907,8 @@ void NetworkWorld::release(ReasonCode reason) {
 void NetworkWorld::close(ReasonCode reason) {
     if (m_closed) return;
     stopRecording();
+    m_impl->endKillCam();
+    m_impl->killCam.reset();
     m_impl->replayControl.reset();
     m_impl->playback.reset();
     if (m_role != NetworkRole::Offline && m_state != NetworkState::Offline) {

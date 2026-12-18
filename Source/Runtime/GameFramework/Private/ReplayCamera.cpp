@@ -1,4 +1,4 @@
-// Replay playback's camera (RP2, docs/Replays.md#cameras): a camera entity of the session's
+// Replay playback's camera (RP2, docs/Replays.md#watching-a-replay): a camera entity of the session's
 // own that wins over the game's while a replay plays. Free: the engine's FlyCamera.
 // Following: the GameMode's replayView, else a third-person view behind the object.
 #include <GameFramework/PlaySession.h>
@@ -27,6 +27,57 @@ Transform viewBehind(const Transform& target) {
 }
 
 }   // namespace
+
+// The view of a followed network object: the game's, else from behind it.
+void PlaySession::followView(uint64_t networkId, Transform& shown, float& fov) {
+    World& world = m_context.world;
+    if (m_mode && m_mode->replayView(m_context, networkId, shown, fov)) return;
+    const Entity target = network()->entity(networkId);
+    const PresentationTransform* p = world.alive(target) ? world.get<PresentationTransform>(target) : nullptr;
+    const Transform* t = world.alive(target) ? world.get<Transform>(target) : nullptr;
+    shown = viewBehind(p ? p->value : (t ? *t : Transform{}));
+}
+
+// Kill cam (RP3, docs/Replays.md#kill-cam): while one plays, a camera of the session's own
+// follows the killer and the game's cameras step aside; at the end they come back.
+void PlaySession::updateKillCamCamera() {
+    World& world = m_context.world;
+    const uint64_t target = network()->killCamTarget();
+    if (!target) {
+        if (world.alive(m_killCamCamera)) {
+            world.destroy(m_killCamCamera);
+            for (const Entity e : m_killCamPrimaries)
+                if (Camera* c = world.alive(e) ? world.get<Camera>(e) : nullptr) c->primary = true;
+            m_context.cutCamera();
+        }
+        m_killCamCamera = kNullEntity;
+        m_killCamPrimaries.clear();
+        return;
+    }
+    if (!world.alive(m_killCamCamera)) {
+        m_killCamPrimaries.clear();
+        world.each<Camera>([&](Entity e, Camera& c) {
+            if (c.primary) m_killCamPrimaries.push_back(e);
+        });
+        m_killCamCamera = world.create();
+        world.add<Name>(m_killCamCamera, {"Kill cam camera"});
+        world.add<Transform>(m_killCamCamera, {});
+        Camera camera;
+        camera.primary = true;
+        world.add<Camera>(m_killCamCamera, camera);
+        m_context.cutCamera();
+    }
+    world.each<Camera>([&](Entity e, Camera& c) {
+        if (e != m_killCamCamera) c.primary = false;
+    });
+    Transform shown;
+    float fov = 70.0f;
+    followView(target, shown, fov);
+    Transform& view = *world.get<Transform>(m_killCamCamera);
+    view.position = shown.position;
+    view.rotation = shown.rotation;
+    world.get<Camera>(m_killCamCamera)->fov = fov;
+}
 
 void PlaySession::updateReplayCamera(double dt) {
     net::ReplayControl* replay = network()->replay();
@@ -62,11 +113,7 @@ void PlaySession::updateReplayCamera(double dt) {
     if (target.valid() && world.alive(target)) {
         Transform shown;
         float fov = 70.0f;
-        if (!m_mode || !m_mode->replayView(m_context, followed, shown, fov)) {
-            const PresentationTransform* p = world.get<PresentationTransform>(target);
-            const Transform* t = world.get<Transform>(target);
-            shown = viewBehind(p ? p->value : (t ? *t : Transform{}));
-        }
+        followView(followed, shown, fov);
         view.position = shown.position;
         view.rotation = shown.rotation;
         camera.fov = fov;

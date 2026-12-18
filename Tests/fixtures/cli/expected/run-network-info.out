@@ -5,4 +5,5 @@ manifest Config/NetworkManifest.swnetmanifest: game_protocol arena.v1, 2 scene(s
 registry: 5 profiles, 3 commands, 4 events
 schema digest 1d2fe09a48ab8cc0d265d5e1c6d3779db0a573344e590e5975f6412aa4f74bf2
 content digest a344a346ed755ce210349e03f1017f78722dc1dc3f3b9607857f5b1ac564ac43 (40 files, 2613726 bytes)
+replays: recording manual, kill cam 6 s
 player snapshots about 24320 bytes/s per peer

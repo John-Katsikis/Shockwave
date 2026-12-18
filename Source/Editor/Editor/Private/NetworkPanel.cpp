@@ -831,8 +831,16 @@ void Editor::drawNetworkWindow() {
 // Saved replays (RP2, docs/Replays.md#watching-a-replay): the project's Saved/Replays, each played
 // with Play in the scene it was recorded in, and the controls for the one playing.
 void Editor::drawReplays() {
-    if (m_project.replayRecording == "off") return;
     if (!ImGui::CollapsingHeader("Replays")) return;
+    if (m_project.killCamSeconds > 0)
+        ImGui::TextDisabled(
+            "Kill cam: the last %d s kept on every peer (killcam_seconds; 0 turns it off)", m_project.killCamSeconds);
+    else
+        ImGui::TextDisabled("Kill cam: off (killcam_seconds 0)");
+    if (m_project.replayRecording == "off") {
+        ImGui::TextDisabled("Recording is off (replay_recording off).");
+        return;
+    }
     net::NetworkWorld* network = session() ? session()->network() : nullptr;
     if (net::ReplayControl* replay = network ? network->replay() : nullptr) {
         if (gui::button(replay->paused() ? "Resume" : "Pause")) replay->setPaused(!replay->paused());

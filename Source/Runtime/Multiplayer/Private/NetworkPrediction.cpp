@@ -316,6 +316,12 @@ void NetworkWorld::present(float alpha) {
     const WorkTimer timer(impl.stats.workNanos);
     if (impl.now - impl.warningAt > kWarningSeconds) impl.warning.clear();
     impl.stats.interpolatedObjects = 0;
+    if (m_role == NetworkRole::Authority && m_world) {
+        // The host draws its Transforms; a kill cam (RP3) keeps them, and may show over them.
+        impl.recordKillCam();
+        if (impl.killCam && impl.killCam->active) impl.showKillCam();
+        return;
+    }
     if ((m_role != NetworkRole::Client && m_role != NetworkRole::Replay) || !m_world || !impl.committed) return;
     World& world = *m_world;
     alpha = std::clamp(alpha, 0.0f, 1.0f);
@@ -347,6 +353,9 @@ void NetworkWorld::present(float alpha) {
         world.add<PresentationTransform>(o.entity, {shown});
         ++impl.stats.interpolatedObjects;
     }
+    // Kill cam (RP3): what was just shown goes into the ring; a kill cam then shows over it.
+    impl.recordKillCam();
+    if (impl.killCam && impl.killCam->active) impl.showKillCam();
 }
 
 }   // namespace shockwave::net

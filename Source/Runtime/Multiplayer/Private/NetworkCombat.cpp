@@ -263,6 +263,7 @@ double NetworkWorld::roundTrip(uint16_t slot) const {
 
 ReceivedGameEvent& NetworkWorld::Impl::storeGameEvent() {
     ReceivedGameEvent& e = gameEvents[gameEventCount % NetworkWorld::kGameEventHistory];
+    if (killCam) killCam->eventAt[gameEventCount % NetworkWorld::kGameEventHistory] = now;   // RP3
     ++gameEventCount;
     e = ReceivedGameEvent{};
     return e;

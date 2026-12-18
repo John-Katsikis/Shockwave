@@ -174,6 +174,11 @@ struct NetworkStart {
     ReplayHeader recordInfo;
     // Replay role: the .swreplay to play (RP2). Its schema digest must equal the registry's.
     std::filesystem::path replay;
+    // Host and client: seconds of recent history kept in memory for kill cams (RP3,
+    // docs/Replays.md#kill-cam; the project key killcam_seconds). 0 keeps none and
+    // startKillCam() refuses.
+    float killCamSeconds = 0;
+    static constexpr float kMaxKillCamSeconds = 15;
 };
 
 // Map rotation (docs/Networking.md, "Map rotation"): the host announces the next map,
@@ -355,6 +360,8 @@ struct NetworkWorldStats {
     uint64_t predictionResets = 0;   // snapped: no history for the tick, or too far to replay
     float lastCorrection = 0, maxCorrection = 0;   // metres
     uint32_t interpolatedObjects = 0;   // shown interpolated by the last present()
+    // Kill cam (RP3): the ring's bytes (0 when killCamSeconds is 0), and kill cams shown.
+    uint64_t killCamRingBytes = 0, killCamsShown = 0;
     // Combat and events.
     uint64_t shotsResolved = 0, playerHits = 0, worldHits = 0;   // authority
     uint64_t shotsRewound = 0, shotsClamped = 0, shotsRefused = 0;   // host: by ShotRewind
@@ -595,6 +602,26 @@ public:
     // Replay role (RP2): pause, speed, seek and the followed player; null in any other role.
     ReplayControl* replay();
     const ReplayControl* replay() const;
+
+    // ---- Kill cam (RP3, docs/Replays.md#kill-cam) ----
+    // Host and client keep the last NetworkStart::killCamSeconds of what they showed: each
+    // object's pose and state, and the game events. startKillCam plays the last `seconds`
+    // of it (at most killCamSeconds) through present(), following killer: the live
+    // simulation goes on underneath, untouched, and the next frame after the end is live
+    // again. Objects that didn't exist then are hidden; ones that no longer exist aren't
+    // shown. False when the ring is off or empty, or killer doesn't exist now.
+    bool startKillCam(uint64_t killerNetworkId, float seconds);
+    void stopKillCam();
+    bool killCamActive() const;
+    uint64_t killCamTarget() const;   // 0 when none is playing
+    float killCamTime() const;   // seconds before the kill cam began, now shown (negative)
+    // An object's state as the kill cam shows it now (its profile's fields), for a
+    // GameMode::replayView that reads aim from game fields. False when not in the frame.
+    bool killCamState(uint64_t networkId, ProfileValue& out) const;
+    // The game events of the kill cam's window as the kill cam reaches them, each once per
+    // kill cam, separate from readGameEvent: replay their effects and sounds, never their
+    // rules. Events older than kGameEventHistory are gone.
+    bool readKillCamEvent(ReceivedGameEvent& out);
 
     // ---- Combat history and game events ----
     // How the game describes its players' characters to lag compensation. Without one
