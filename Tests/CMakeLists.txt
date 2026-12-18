@@ -106,7 +106,7 @@ if(TARGET game_shippingdemo)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/InputReplay
         -P ${CMAKE_CURRENT_SOURCE_DIR}/InputReplayCheck.cmake)
     set_tests_properties(input_replay PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS integration)
+        ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS integration)
 endif()
 # Terrain in a real game (W1a, Tests/TerrainFlowCheck.cmake): Reactor Run's training level
 # with a terrain added, through --check, its dependencies and the game's whole-run flow.
