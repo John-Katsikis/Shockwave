@@ -175,6 +175,9 @@ void Editor::stop() {
     m_gizmoWasUsing = false;
     m_viewThroughCamera = m_viewBeforePlay;
     log("Stopped after " + std::to_string(ticks) + " simulation ticks");
+    // A replay (Network window > Replays) plays once; the next Play is offline again.
+    if (m_playNetworkStart && m_playNetworkStart->role == shockwave::net::NetworkRole::Replay)
+        setPlayNetworkStart({}, nullptr);
     // What network play held back: game code, then content (the asset folder catches up on its next poll).
     if (wasOnline && std::exchange(m_reloadAfterNetworkPlay, false)) m_reloadGameCodeRequested = true;
 }

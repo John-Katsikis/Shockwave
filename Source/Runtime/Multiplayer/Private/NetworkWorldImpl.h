@@ -189,6 +189,33 @@ struct NetworkWorld::Impl final : TransportSink {
     std::vector<ReplayObject> replayObjects;   // reused each tick
     ReplayObject replayObject(const NetObject& o) const;
     void recordTick();
+    // Replay playback (RP2, NetworkReplay.cpp): the reader and where playback is.
+    struct Playback {
+        ReplayReader reader;
+        std::vector<ReplayMarker> markers;
+        ReplayRecord pending;   // read but not yet due
+        bool havePending = false;
+        bool started = false;   // the first keyframe is in (on the first tick, after beginPlay)
+        bool ended = false;   // no records left
+        uint32_t appliedTick = 0;   // newest tick applied
+        double clock = 0;   // seconds from the first tick
+        double lastWall = -1;
+        float speed = 1;
+        bool paused = false;
+        uint64_t follow = 0;
+        uint32_t cuts = 0;
+        uint64_t badRecords = 0;
+    };
+    std::unique_ptr<Playback> playback;
+    std::unique_ptr<ReplayControl> replayControl;
+    std::string replayError;
+    NetResult<void> beginReplay();
+    void advanceReplay();   // each fixed tick: the records due by the clock
+    void seekReplay(double seconds);
+    bool applyReplayRecord(const ReplayRecord& r, bool suppressEvents, bool interpolate);
+    void replayKeyframe(std::span<const uint8_t> body, bool interpolate, uint32_t tick);
+    void replayObjectState(const ReplayObject& r, bool interpolate, uint32_t tick);
+    void replayRemove(uint64_t id);
     std::unordered_map<uint64_t, uint32_t> byId;   // network ID -> index into objects
     uint64_t nextId = 1;   // host
     uint64_t highestId = 0;   // client: IDs up to this one were spawned at some point

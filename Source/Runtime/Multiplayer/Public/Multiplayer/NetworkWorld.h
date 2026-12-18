@@ -79,6 +79,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -89,7 +90,9 @@ struct CharacterMotionState;
 
 namespace shockwave::net {
 
-enum class NetworkRole : uint8_t { Offline, Authority, Client };
+// Replay (RP2, docs/Replays.md): a session that plays a .swreplay back with no transport.
+// Every object is a remote proxy, as on a client; nothing is predicted, no input is sent.
+enum class NetworkRole : uint8_t { Offline, Authority, Client, Replay };
 enum class NetworkState : uint8_t {
     Offline,
     Starting,
@@ -169,6 +172,8 @@ struct NetworkStart {
     // buildVersion go into the file's header.
     std::filesystem::path record;
     ReplayHeader recordInfo;
+    // Replay role: the .swreplay to play (RP2). Its schema digest must equal the registry's.
+    std::filesystem::path replay;
 };
 
 // Map rotation (docs/Networking.md, "Map rotation"): the host announces the next map,
@@ -382,6 +387,37 @@ struct NetworkPeerInfo {
     double snapshotAge = -1;   // client: since a snapshot was last applied
 };
 
+class NetworkWorld;
+
+// Playing a replay back (RP2, docs/Replays.md), reached as game.network().replay().
+// Times are seconds from the replay's first tick.
+class ReplayControl {
+public:
+    explicit ReplayControl(NetworkWorld& world) : m_world(world) {}
+    const ReplayHeader& header() const;
+    float duration() const;
+    float time() const;   // where playback is now
+    bool finished() const;   // played to the end (and not paused there by seek)
+    void setPaused(bool paused);
+    bool paused() const;
+    void setSpeed(float speed);   // 0.25, 0.5, 1, 2 or 4 (others are clamped to that range)
+    float speed() const;
+    // Any time, forwards or back: the state there from the last keyframe before it, with
+    // game events on the way suppressed. Every object's interpolation starts again.
+    void seek(float seconds);
+    // Kills and rounds, for a replay bar's ticks (times: markerTime()).
+    std::span<const ReplayMarker> markers() const;
+    float markerTime(const ReplayMarker& marker) const;
+    // The network object the camera follows; 0 for the free camera.
+    void follow(uint64_t networkId);
+    uint64_t followed() const;
+    // Counts seeks and follow changes, so a camera knows when to cut instead of blend.
+    uint32_t cuts() const;
+
+private:
+    NetworkWorld& m_world;
+};
+
 class NetworkWorld final : public Subsystem {
 public:
     // Offline: local authority, nothing to do.
@@ -429,8 +465,9 @@ public:
     NetworkRole role() const { return m_role; }
     NetworkState state() const { return m_state; }
     bool online() const { return m_role != NetworkRole::Offline; }
-    // The host, or offline play: this machine decides what happens.
-    bool authority() const { return m_role != NetworkRole::Client; }
+    // The host, or offline play: this machine decides what happens. A client and a replay
+    // don't.
+    bool authority() const { return m_role == NetworkRole::Offline || m_role == NetworkRole::Authority; }
     ReasonCode failure() const { return m_failure; }
     const std::string& failureText() const { return m_failureText; }
     uint32_t generation() const { return m_generation; }
@@ -555,6 +592,9 @@ public:
     std::filesystem::path recordingFile() const;
     // A point of interest for the replay bar and kill cams (host, while recording).
     void addReplayMarker(ReplayMarkerType type, uint64_t subject, uint64_t other);
+    // Replay role (RP2): pause, speed, seek and the followed player; null in any other role.
+    ReplayControl* replay();
+    const ReplayControl* replay() const;
 
     // ---- Combat history and game events ----
     // How the game describes its players' characters to lag compensation. Without one
@@ -647,6 +687,7 @@ public:
     struct Impl;
 
 private:
+    friend class ReplayControl;
     void setState(NetworkState state);
     void push(const NetworkEvent& event);
     void release(ReasonCode reason);

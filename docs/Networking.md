@@ -360,7 +360,8 @@ says so (`role()` is `Offline`, `authority()` is true, `localSlot()` is 1) and d
 nothing at all. To play online, the application calls
 `session.setNetworkStart(start, services)` before `start()`:
 
-- `NetworkStart` holds the role (`Authority` or `Client`), the network settings, what
+- `NetworkStart` holds the role (`Authority` or `Client`; `Replay` plays a `.swreplay`, see
+  [Replays.md](Replays.md#watching-a-replay)), the network settings, what
   peers compare (game protocol, schema and content digests, the manifest's scene ID), the
   address to listen on or connect to, the lobby, and whether to authenticate.
 - `services` is the application's `IOnlineServices` (Steam, or loopback in tests). The

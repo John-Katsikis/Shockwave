@@ -4,6 +4,7 @@
 // systems to the schedule, and gets BeginPlay/EndPlay and per-tick hooks. A fresh
 // GameMode is made for every Play, by the project's GameInstance.
 
+#include <Engine/Components.h>
 #include <Engine/EntityRef.h>
 #include <Engine/Schedule.h>
 #include <Engine/Subsystem.h>
@@ -20,6 +21,8 @@
 #include <vector>
 
 namespace shockwave {
+
+class ReplayLibrary;
 
 class Engine;
 class Graphics;
@@ -148,6 +151,9 @@ struct GameContext {
     // place. Place the player there in beginPlay; found is false when there's no spawn.
     LevelArrival arrival;
     CampaignState* campaignState = nullptr;   // set by PlaySession: LevelHost's, or its own
+    // Saved replays (RP2, GameFramework/ReplayLibrary.h): list and play them from a menu.
+    // Null where the application offers none (tools, tests).
+    ReplayLibrary* replays = nullptr;
 };
 
 class GameMode {
@@ -175,6 +181,15 @@ public:
     // Main thread, right after a save game replaced the world (physics is rebuilt
     // already): read back game.saves() values, refresh UI.
     virtual void afterLoad(GameContext&) {}
+    // Replay playback (RP2, docs/Replays.md): the view while following a network object,
+    // since only the game knows where a player's eye is. False: a third-person view behind
+    // the object's presented transform. fov in degrees.
+    virtual bool replayView(GameContext&, uint64_t networkId, Transform& view, float& fov) {
+        (void)networkId;
+        (void)view;
+        (void)fov;
+        return false;
+    }
 };
 
 }   // namespace shockwave

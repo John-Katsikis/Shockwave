@@ -128,6 +128,10 @@ void Player::onStart() {
     }
     if (!importProblems.empty()) throw std::runtime_error("Asset " + importProblems.front());
     if (!m_tool.scene.empty()) m_project.startupScene = m_tool.scene;
+    if (!m_tool.playReplay.empty()) {   // RP2: the recorded level; leaving goes to the game's own
+        m_startupBeforeReplay = m_project.startupScene;
+        m_project.startupScene = replayScene();
+    }
     // --load: a slot, or a file. Play starts in the scene the save came from, so its
     // GameMode runs, unless --scene says otherwise.
     fs::path loadFile;
@@ -237,7 +241,11 @@ void Player::onStart() {
         return;
     }
     if (!m_tool.netPreview.empty()) startNetPreview();
-    startLevels(levelForScene(m_project.startupScene), shockwave::StartReason::Fresh);
+    if (!m_tool.playReplay.empty()) startReplay();
+    startLevels(
+        levelForScene(m_project.startupScene),
+        m_tool.playReplay.empty() ? shockwave::StartReason::Fresh : shockwave::StartReason::OnlineBaseline);
+    if (!m_tool.playReplay.empty()) afterReplayStart();
     startShell();
     if (!m_tool.flowTest.empty()) startFlowTest();
     if (!m_tool.renderSequence.empty()) startRenderSequence();
@@ -278,6 +286,7 @@ void Player::onPump(double rawFrameDt) {
     shockwave::pumpNetworkFrame(
         engine(), services(), session(), rawFrameDt, nullptr, m_match.configured() ? &m_match : nullptr);
     updateOnline();
+    updateReplays();
 }
 
 void Player::onUpdate(double dt) {

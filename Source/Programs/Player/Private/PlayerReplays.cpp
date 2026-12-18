@@ -3,8 +3,14 @@
 
 #include "Player.h"
 
+#include <Engine/Engine.h>
+#include <GameFramework/GameNetwork.h>
+#include <Multiplayer/NetworkSchema.h>
+#include <Multiplayer/NetworkValidation.h>
 #include <Multiplayer/Replay.h>
 #include <Network/Sha256.h>
+#include <Core/Log.h>
+#include <Core/SafePath.h>
 #include <Projects/Diagnostic.h>
 
 #include <array>
@@ -12,6 +18,7 @@
 #include <ctime>
 #include <fstream>
 #include <sstream>
+#include <utility>
 
 namespace player {
 
@@ -77,6 +84,136 @@ fs::path replaysFolder(const shockwave::Project& project, const shockwave::UserP
     // Replays folder for an installed game.
     if (paths) return paths->saves().parent_path() / "Replays";
     return project.root / "Saved" / "Replays";
+}
+
+fs::path Player::replayScene() const {
+    net::ReplayReader reader;
+    std::string error;
+    if (const net::ReplayError opened = reader.open(m_tool.playReplay, error); opened != net::ReplayError::None)
+        throw std::runtime_error("--play-replay: " + error);
+    const std::string& level = reader.header().level;
+    std::string why;
+    if (level.empty() || !shockwave::checkRelativePath(level, why))
+        throw std::runtime_error("--play-replay: the replay names no level this project can open");
+    const fs::path scene = m_project.root / level;
+    if (!fs::exists(scene))
+        throw std::runtime_error("--play-replay: the replay's level " + level + " isn't in this project");
+    return scene;
+}
+
+const net::ReplicationRegistry* Player::replayRegistry() {
+    if (!m_replayRegistry) {
+        auto registry = std::make_unique<net::ReplicationRegistry>();
+        std::vector<std::string> problems;
+        if (!shockwave::buildReplicationRegistry(&m_module, *registry, problems)) {
+            SW_LOG(shockwave::LogNetwork, Warning, "Replays: the game's network types: {}", problems.front());
+            return nullptr;
+        }
+        m_replayRegistry = std::move(registry);
+    }
+    return m_replayRegistry.get();
+}
+
+std::vector<shockwave::ReplayListing> Player::Replays::list() {
+    const net::ReplicationRegistry* registry = m_player.replayRegistry();
+    const net::Digest digest = registry ? registry->schemaDigest() : net::Digest{};
+    return shockwave::listReplayFolder(
+        replaysFolder(m_player.m_project, m_player.m_tool.userPaths ? &*m_player.m_tool.userPaths : nullptr),
+        registry ? &digest : nullptr, m_player.m_project.root);
+}
+
+bool Player::Replays::play(const fs::path& file, std::string& error) {
+    const net::ReplicationRegistry* registry = m_player.replayRegistry();
+    if (!registry) {
+        error = "this game has no network types";
+        return false;
+    }
+    net::ReplayReader reader;
+    const net::Digest digest = registry->schemaDigest();
+    if (reader.open(file, error, &digest) != net::ReplayError::None) return false;
+    m_player.m_pendingReplay = file;
+    return true;
+}
+
+void Player::Replays::leave() { m_player.m_leaveReplay = true; }
+
+// After the frame: a replay asked for from a menu starts, or ends back in the offline scene.
+void Player::updateReplays() {
+    if (!m_pendingReplay.empty()) {
+        m_tool.playReplay = std::exchange(m_pendingReplay, {});
+        try {
+            const fs::path scene = replayScene();
+            startReplay();
+            const net::NetworkStart start = *m_levelNetworkStart;
+            if (m_offlineScene.empty()) m_offlineScene = m_project.startupScene;
+            playScene(scene, &start);
+        } catch (const std::exception& e) {
+            SW_LOG(shockwave::LogNetwork, Warning, "The replay can't play: {}", e.what());
+            m_tool.playReplay.clear();
+        }
+    }
+    if (m_leaveReplay) {
+        m_leaveReplay = false;
+        if (session() && session()->network()->role() == net::NetworkRole::Replay)
+            playScene(m_offlineScene.empty() ? m_project.startupScene : m_offlineScene, nullptr);
+        m_tool.playReplay.clear();
+    }
+}
+
+void Player::startReplay() {
+    // The game's registry, prefabs and settings, as a client of this project would have
+    // them; the replay's own digest must match the registry (else SchemaMismatch).
+    if (!replayRegistry()) throw std::runtime_error("--play-replay: the game's network types don't build");
+    net::NetworkProject network;
+    std::vector<net::NetProblem> problems;
+    net::loadNetworkProject(m_project, network, problems);
+    net::NetworkStart start;
+    start.role = net::NetworkRole::Replay;
+    start.replay = m_tool.playReplay;
+    start.settings = network.settings.settings;
+    start.registry = m_replayRegistry.get();
+    if (network.manifest)
+        for (const net::ManifestPrefab& p : network.manifest->prefabs)
+            start.prefabs.push_back({p.id, p.path, p.profile});
+    m_levelNetworkStart = start;
+    m_levelServices = nullptr;
+}
+
+void Player::afterReplayStart() {
+    shockwave::PlaySession* playing = session();
+    net::NetworkWorld* network = playing ? playing->network() : nullptr;
+    if (!network || network->state() == net::NetworkState::Failed || !network->replay())
+        throw std::runtime_error(
+            "--play-replay: " + (network && !network->failureText().empty() ? network->failureText()
+                                                                            : std::string("the replay didn't start")));
+    net::ReplayControl& replay = *network->replay();
+    if (m_tool.replayAt > 0) replay.seek(m_tool.replayAt);
+    if (m_tool.replayFollow > 0) {
+        // The slot's own object: the one it owns with a per-player profile, else any it owns.
+        uint64_t found = 0;
+        bool perPlayer = false;
+        m_world.each<const shockwave::net::NetworkIdentity>(
+            [&](shockwave::Entity e, const shockwave::net::NetworkIdentity& id) {
+                if (id.ownerSlot != uint16_t(m_tool.replayFollow)) return;
+                const auto* object = m_world.get<shockwave::net::NetworkObject>(e);
+                const auto* profile = object && m_replayRegistry ? m_replayRegistry->profile(object->profile) : nullptr;
+                const bool mine = profile && profile->perPlayer;
+                if (!found || (mine && !perPlayer)) {
+                    found = id.id;
+                    perPlayer = mine;
+                }
+            });
+        if (!found)
+            SW_LOG(
+                shockwave::LogNetwork, Warning, "--follow {}: that slot owns nothing at {:.1f} s; free camera",
+                m_tool.replayFollow, replay.time());
+        replay.follow(found);
+    }
+    // A screenshot shows the moment --at names, the same every run.
+    if (!m_tool.screenshot.empty()) replay.setPaused(true);
+    std::printf(
+        "replay: %s, %.1f s of %s, at %.1f s%s\n", m_tool.playReplay.string().c_str(), replay.duration(),
+        replay.header().level.c_str(), replay.time(), replay.paused() ? " (paused)" : "");
 }
 
 int replayInfo(const fs::path& file, const fs::path& json) {

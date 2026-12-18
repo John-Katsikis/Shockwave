@@ -5,7 +5,7 @@ A replay is a recording of a hosted match: what the host showed, tick by tick. I
 game keeps it in its profile's `Replays` folder). Replays are per user and never go into git.
 
 Replays work for games that play through the network layer (Arena). A game that never
-goes online records nothing.
+goes online records nothing. Watching one is described in [Watching a replay](#watching-a-replay).
 
 ## What a replay holds, and what it doesn't
 
@@ -65,6 +65,51 @@ build/bin/player --replay-info Saved/Replays/friday-match.swreplay [--json out.j
 This prints the header (project, level, build, tick rate, schema digest), the length, the
 records by kind, the bytes per second and the markers. It needs no project.
 
+## Watching a replay
+
+```sh
+build/bin/player --play-replay Saved/Replays/friday-match.swreplay [--at 95] [--follow 3]
+```
+
+The player opens the replay's level and plays it as a session of its own, with the role
+`NetworkRole::Replay`. Nothing connects and no game code simulates the match: the session
+applies the recorded states tick by tick, the way a client applies Snapshots, and draws them
+with the same interpolation. Physics runs as on a client (bodies follow their states), AI
+doesn't run, and `authority()` is false, so game rules leave the match alone.
+
+- `--at <seconds>` starts there. `--follow <slot>` follows that player slot's own object
+  (the one it owns with a per-player profile). `--screenshot` pauses at `--at`, so two runs
+  take the same picture.
+- `--play-replay` plays on its own: it refuses `--host`, `--join-lobby`, `--net-preview`,
+  `--record-replay` and the tool modes.
+- The replay's level must be in the project, and its schema digest must match this build's
+  registry; otherwise playback fails with `SchemaMismatch`, which names both digests.
+
+**Controls** are `game.network()->replay()` (`ReplayControl`): pause, speed (0.25x to 4x),
+`seek(seconds)` forwards or back, the markers for a replay bar, and `follow(networkId)`. A
+seek starts from the last keyframe before it, applies the records on the way with game
+events suppressed (no kill feed or sounds replay twice), and restarts every object's
+interpolation. Its result is the same as playing to that time.
+
+**Cameras.** With nothing followed the camera is a free fly camera. Following an object, the
+session asks the game first: `GameMode::replayView(game, networkId, transform, fov)` returns
+true with a view (Arena gives the player's own first-person view); otherwise the camera sits
+behind and above the object. A seek or a change of followed object cuts instead of blending.
+
+**Menus.** A game's menu lists and plays replays through `game.replays`
+(`GameFramework/ReplayLibrary.h`): `list()`, `play(file, error)` and `leave()`. The player
+provides it; tools and tests leave it null. Arena has a Replays page in its menu, and a replay
+bar in its HUD (play/pause, speed, back and forward 10 s, kill and round marks, the previous
+and next player).
+
+**In the editor**, Window > Network > Replays lists `Saved/Replays` with a Play button for
+each replay of the open scene, and while one plays: pause, speed, a time slider and the
+markers. Stop ends it.
+
+**Limits.** An authored object (one placed in the level, not spawned) that was despawned before
+the time you seek back to can't come back; it counts in the playback's bad records. A replay
+plays on the build that recorded it, or one with the same registry.
+
 ## The file
 
 Binary and little-endian, because it is large and never edited by hand.
@@ -123,3 +168,13 @@ so a tick never waits on the disk.
 - In a 10 s loopback match, the recording holds every tick's state exactly as the host's
   objects encode it, along with the spawn, despawn, game event and marker.
 - A recording host sends the same messages and bytes as one that isn't recording.
+
+`replay_playback` (unit, required) records a 20 s loopback match with a real client, then
+plays it back: every tick's Transforms equal the host's, presented poses stay within 0.25 m
+of what the client drew, each game event arrives once, a seek to 15 s equals playing to
+15 s, seeking back from 15 s to 5 s equals a seek straight to 5 s, a seek sends no events,
+pause and 2x speed work, a follow change cuts, and a different schema or a missing file
+fails with its error.
+
+`arena_replay_menu` (Arena) lists, plays and controls a replay through Arena's menu events
+and checks the HUD's replay values.

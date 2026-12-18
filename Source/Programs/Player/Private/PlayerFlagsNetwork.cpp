@@ -113,6 +113,32 @@ void addNetworkFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--play-replay"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.tool.playReplay = a.next();
+
+        return {};
+    });
+
+    add(flags, {"--at"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        const std::string value = a.next();
+        const auto [end, ec] = std::from_chars(value.data(), value.data() + value.size(), s.tool.replayAt);
+        if (ec != std::errc{} || end != value.data() + value.size() || !std::isfinite(s.tool.replayAt) ||
+            s.tool.replayAt < 0)
+            throw player::UsageError("--at takes seconds from the replay's start (0 or more)");
+
+        return {};
+    });
+
+    add(flags, {"--follow"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        const std::string value = a.next();
+        const auto [end, ec] = std::from_chars(value.data(), value.data() + value.size(), s.tool.replayFollow);
+        if (ec != std::errc{} || end != value.data() + value.size() || s.tool.replayFollow < 1 ||
+            s.tool.replayFollow > 64)
+            throw player::UsageError("--follow takes a player slot, 1 to 64");
+
+        return {};
+    });
+
     add(flags, {"--replay-info"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
         s.replayInfoFile = a.next();
 

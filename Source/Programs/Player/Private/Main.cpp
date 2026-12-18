@@ -145,11 +145,18 @@ int main(int argc, char** argv) {
         if (joinSteam && !devDirectJoin)
             throw player::UsageError("--join-steam is a developer direct join: add --dev-direct-join (friends join "
                                      "with --join-lobby or an invite)");
+        // --play-replay (RP2) plays a file; --at and --follow go with it.
+        if (tool.playReplay.empty() && (tool.replayAt > 0 || tool.replayFollow > 0))
+            throw player::UsageError("--at and --follow go with --play-replay");
+        if (!tool.playReplay.empty() && (tool.online != Tool::Online::None || !tool.recordReplay.empty() ||
+                                         !tool.netPreview.empty() || tool.mode != Tool::Mode::Play))
+            throw player::UsageError("--play-replay plays on its own: no hosting, joining, --net-preview or tools");
         // --record-replay hosts (RP1): only the host records.
         if (!tool.recordReplay.empty()) {
             if (tool.online == Tool::Online::JoinLobby || tool.online == Tool::Online::JoinDirect)
                 throw player::UsageError("--record-replay records a match you host; it doesn't go with a join");
-            if (tool.online == Tool::Online::None) tool.online = Tool::Online::Host;
+            // With --net-preview the in-process host records; otherwise it hosts a match.
+            if (tool.online == Tool::Online::None && tool.netPreview.empty()) tool.online = Tool::Online::Host;
         }
         if (devDirectJoin && tool.online == Tool::Online::Host)
             tool.online = Tool::Online::HostDirect;

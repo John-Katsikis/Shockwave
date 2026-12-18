@@ -229,6 +229,8 @@ void printHelp() {
         "player --record-replay NAME [--scene file.swscene]\n"
         "                                    host, and record the match into Saved/Replays/NAME.swreplay\n"
         "                                    (replay_recording manual or always)\n"
+        "player --play-replay file.swreplay [--at seconds] [--follow slot] [--screenshot out.png]\n"
+        "                                    watch a replay (with --screenshot, paused at --at)\n"
         "player --replay-info file.swreplay [--json file]\n"
         "                                    a replay's header, length, records and markers (no project)\n"
         "player --net-dump file.swnetcap [--json file]\n"

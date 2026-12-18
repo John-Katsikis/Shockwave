@@ -202,7 +202,8 @@ void LevelHost::startSession(StartReason reason, const LevelArrival& arrival) {
     m_session->setCampaign(&m_campaign);
     if (m_hooks.configure) m_hooks.configure(*m_session, m_current);
     if (m_nextNetwork) {   // the next map of a rotation: a client rejoins with a new baseline
-        if (m_nextNetwork->role == net::NetworkRole::Client) m_session->setStartReason(StartReason::OnlineBaseline);
+        if (m_nextNetwork->role == net::NetworkRole::Client || m_nextNetwork->role == net::NetworkRole::Replay)
+            m_session->setStartReason(StartReason::OnlineBaseline);
         m_session->setNetworkStart(std::move(*m_nextNetwork), m_nextServices);
         m_nextNetwork.reset();
     }

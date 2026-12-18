@@ -268,6 +268,7 @@ shockwave::LevelHost::Hooks Player::levelHooks() {
         session.setSaveIdentity(saveIdentity());
         session.setGameCircuit(m_project.gameCircuitPath());
         session.setOnlineMatch(m_match.configured() ? &m_match : nullptr);
+        session.setReplays(&m_replays);
         if (m_levelNetworkStart) session.setNetworkStart(*m_levelNetworkStart, m_levelServices);
     };
     // Online map rotation: a level's scene as the network manifest numbers it.

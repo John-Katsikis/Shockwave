@@ -17,6 +17,7 @@ const char* networkRoleName(NetworkRole role) {
     case NetworkRole::Offline: return "offline";
     case NetworkRole::Authority: return "authority";
     case NetworkRole::Client: return "client";
+    case NetworkRole::Replay: return "replay";
     }
     return "?";
 }
@@ -562,7 +563,7 @@ NetworkWorld::NetworkWorld() : m_impl(std::make_unique<Impl>(*this)) {}
 
 NetworkWorld::NetworkWorld(const NetworkStart& start, IOnlineServices* services, World* world)
     : m_start(start), m_services(services), m_world(world), m_impl(std::make_unique<Impl>(*this)), m_role(start.role) {
-    m_localSlot = m_role == NetworkRole::Client ? 0 : 1;
+    m_localSlot = m_role == NetworkRole::Client || m_role == NetworkRole::Replay ? 0 : 1;
 }
 
 NetworkWorld::~NetworkWorld() { close(); }
@@ -672,6 +673,18 @@ NetResult<void> NetworkWorld::begin() {
         return error;
     };
     setState(NetworkState::Starting);
+    if (m_role == NetworkRole::Replay) {
+        // RP2: no transport and no services; the file is the host.
+        if (auto replication = m_impl->beginReplication(); !replication)
+            return failStart(ReasonCode::ContentMismatch, replication.error());
+        if (auto replay = m_impl->beginReplay(); !replay) {
+            auto failed = failStart(ReasonCode::ContentMismatch, replay.error());
+            m_failureText = m_impl->replayError;   // names both digests on SchemaMismatch
+            return failed;
+        }
+        setState(NetworkState::Active);
+        return {};
+    }
     if (!m_start.authenticate && m_start.address.kind != TransportAddress::Loopback)
         return failStart(
             ReasonCode::AuthUnavailable,
@@ -761,6 +774,11 @@ void NetworkWorld::pump(double nowSeconds) {
 
 void NetworkWorld::drain(uint32_t tick) {
     m_impl->tick = tick;
+    if (m_impl->playback && !m_closed) {
+        const WorkTimer timer(m_impl->stats.workNanos);
+        m_impl->advanceReplay();
+        return;
+    }
     if (m_closed || !m_transport) return;
     const WorkTimer timer(m_impl->stats.workNanos);
     m_impl->poll();
@@ -888,6 +906,8 @@ void NetworkWorld::release(ReasonCode reason) {
 void NetworkWorld::close(ReasonCode reason) {
     if (m_closed) return;
     stopRecording();
+    m_impl->replayControl.reset();
+    m_impl->playback.reset();
     if (m_role != NetworkRole::Offline && m_state != NetworkState::Offline) {
         const bool failed = m_state == NetworkState::Failed;
         setState(NetworkState::Closing);

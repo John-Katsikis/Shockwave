@@ -116,6 +116,9 @@ missing--net-dump: --net-dump
 missing--net-encode: --net-encode
 missing--record-replay: --record-replay
 missing--replay-info: --replay-info
+missing--play-replay: --play-replay
+missing--at: --at
+missing--follow: --follow
 missing--clients: --clients
 missing--load: --load
 missing--save: --save
@@ -248,3 +251,7 @@ run-texture-info: --texture-info {SOURCE}/Games/ShippingDemo/Content/UI/factory-
 run-replay-info-missing: --replay-info {TEMP}/none.swreplay
 record-replay-bad-name: --record-replay Bad/Name
 record-replay-join: --record-replay match --join-lobby 5
+at-without-play-replay: --at 5
+play-replay-host: --play-replay none.swreplay --host
+play-replay-bad-at: --play-replay none.swreplay --at abc
+play-replay-bad-follow: --play-replay none.swreplay --follow -1

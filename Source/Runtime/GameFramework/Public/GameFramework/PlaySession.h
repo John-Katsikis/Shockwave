@@ -16,6 +16,7 @@
 // off, and saving and loading fail with UnavailableDuringNetworkPlay. Hot reload of game
 // code and content waits for Stop: callers check online().
 
+#include <Engine/Camera.h>
 #include <Engine/GraphicsSettings.h>
 #include <GameFramework/GameInstance.h>
 #include <GameFramework/SaveGame.h>
@@ -63,6 +64,7 @@ public:
     // The application's match control, which game code sees as game.onlineMatch. Must
     // outlive the session.
     void setOnlineMatch(net::OnlineMatch* match) { m_context.onlineMatch = match; }
+    void setReplays(ReplayLibrary* replays) { m_context.replays = replays; }   // RP2
     // Null while editing; offline Play has one too, with role Offline.
     net::NetworkWorld* network() const;
     // Playing (or paused) as a host or client. Stays true after a network failure until
@@ -142,6 +144,7 @@ private:
     void dispatchSequenceEvents();   // Sequence.OnEvent after the sequences' fixed tick
     void showLetterbox();   // a sequence's letterbox bars, after the frame's game code
     void publishSequenceText();   // sequence_subtitle and sequence_skip for the HUD
+    void updateReplayCamera(double dt);   // RP2: free or following, after the game's frame
     void lockInputForSequences();   // the Menu input layer while a lock_input sequence plays
     void tearDown();
     void applyLoadedSave();
@@ -178,6 +181,11 @@ private:
     PhysicsConfig physicsConfig() const;
     net::NetworkStart m_networkStart;
     net::IOnlineServices* m_services = nullptr;
+    // Replay playback (RP2, ReplayCamera.cpp): the camera it looks through.
+    Entity m_replayCamera = kNullEntity;
+    FlyCamera m_replayFly;
+    bool m_replayFlyPlaced = false;
+    uint32_t m_replayCuts = 0;
     SessionWorldPolicy m_worldPolicy = SessionWorldPolicy::RestoreAuthoredSnapshot;
     SessionSettingsPolicy m_settingsPolicy = SessionSettingsPolicy::RestoreOnStop;
 };

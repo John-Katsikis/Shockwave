@@ -26,6 +26,7 @@
 #include <SteamServices/SteamServices.h>
 #include <Navigation/Navigation.h>
 #include <Platform/UserPaths.h>
+#include <GameFramework/ReplayLibrary.h>
 #include <Packaging/Cook.h>
 #include <Projects/LevelCatalog.h>
 #include <Projects/Project.h>
@@ -148,6 +149,11 @@ struct Tool {
     // --record-replay <name> (RP1, docs/Replays.md): host, and record the match into
     // <replays>/<name>.swreplay. Needs replay_recording manual or always.
     std::string recordReplay;
+    // --play-replay <file> [--at seconds] [--follow slot] (RP2): plays a recording; with
+    // --screenshot, paused at --at.
+    fs::path playReplay;
+    float replayAt = 0;
+    int replayFollow = 0;
     // Baked lighting (PlayerLighting.cpp, docs/Lighting.md): --bake-lighting --quality
     // preview|final [--seed N], --lighting-info and --lighting-assign-ids, for --scene or
     // the startup scene.
@@ -600,6 +606,29 @@ private:
     void updateOnline();
     // Fills start.record (RP1) for a hosted match: --record-replay or replay_recording always.
     void recordInto(shockwave::net::NetworkStart& start, const fs::path& scene) const;
+    // --play-replay (PlayerReplays.cpp): the level's session plays the file back.
+    fs::path replayScene() const;   // the level the replay's header names
+    void startReplay();   // before the level starts: its NetworkStart
+    void afterReplayStart();   // --at, --follow, and a pause for --screenshot
+    std::unique_ptr<shockwave::net::ReplicationRegistry> m_replayRegistry;
+    // game.replays (RP2): the Replays page's list, and a play or leave asked from a menu,
+    // done after the frame in updateReplays().
+    class Replays final : public shockwave::ReplayLibrary {
+    public:
+        explicit Replays(Player& player) : m_player(player) {}
+        std::vector<shockwave::ReplayListing> list() override;
+        bool play(const fs::path& file, std::string& error) override;
+        void leave() override;
+
+    private:
+        Player& m_player;
+    };
+    Replays m_replays{*this};
+    fs::path m_pendingReplay;
+    fs::path m_startupBeforeReplay;   // --play-replay: the project's startup scene
+    bool m_leaveReplay = false;
+    void updateReplays();
+    const shockwave::net::ReplicationRegistry* replayRegistry();
     void playScene(const fs::path& scene, const shockwave::net::NetworkStart* start);
     // ---- Levels (docs/LevelLifetime.md) ----
     // The level that's in m_world starts playing as `level`.

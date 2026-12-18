@@ -10,6 +10,7 @@
 #include <Engine/Components.h>
 #include <Engine/Prefab.h>
 #include <GameFramework/GameNetwork.h>
+#include <GameFramework/ReplayLibrary.h>
 #include <Multiplayer/NetTest.h>
 #include <Multiplayer/NetworkComponents.h>
 #include <Multiplayer/NetworkSchema.h>
@@ -21,6 +22,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cstdio>
 #include <cmath>
 #include <ctime>
 #include <type_traits>
@@ -822,7 +824,106 @@ void Editor::drawNetworkWindow() {
     ImGui::EndDisabled();
     ImGui::SetItemTooltip("New keys for network objects without one, or with a repeated one; valid keys stay");
     if (!m_localTestResult.empty()) ImGui::TextDisabled("Local test %s", m_localTestResult.c_str());
+    drawReplays();
     ImGui::End();
+}
+
+// Saved replays (RP2, docs/Replays.md#watching-a-replay): the project's Saved/Replays, each played
+// with Play in the scene it was recorded in, and the controls for the one playing.
+void Editor::drawReplays() {
+    if (m_project.replayRecording == "off") return;
+    if (!ImGui::CollapsingHeader("Replays")) return;
+    net::NetworkWorld* network = session() ? session()->network() : nullptr;
+    if (net::ReplayControl* replay = network ? network->replay() : nullptr) {
+        if (gui::button(replay->paused() ? "Resume" : "Pause")) replay->setPaused(!replay->paused());
+        ImGui::SameLine();
+        static constexpr float speeds[] = {0.25f, 0.5f, 1.0f, 2.0f, 4.0f};
+        for (const float speed : speeds) {
+            char label[16];
+            std::snprintf(label, sizeof(label), "%gx", double(speed));
+            ImGui::BeginDisabled(replay->speed() == speed);
+            if (gui::button(label)) replay->setSpeed(speed);
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+        }
+        if (gui::button("Stop watching")) stop();
+        float at = replay->time();
+        ImGui::SetNextItemWidth(-1);
+        if (ImGui::SliderFloat("##replay_time", &at, 0.0f, replay->duration(), "%.1f s")) replay->seek(at);
+        for (const net::ReplayMarker& marker : replay->markers()) {
+            const float seconds = replay->markerTime(marker);
+            char label[96];
+            std::snprintf(
+                label, sizeof(label), "%s %.1f s##mark%u",
+                marker.type == net::ReplayMarkerType::Kill ? "kill" : "round", double(seconds), marker.tick);
+            if (ImGui::SmallButton(label)) replay->seek(seconds);
+            ImGui::SameLine();
+        }
+        if (!replay->markers().empty()) ImGui::NewLine();
+        return;
+    }
+    const double now = ImGui::GetTime();
+    if (gui::button("Refresh") || m_replayListAt < 0 || now - m_replayListAt > 5.0) {
+        net::ReplicationRegistry registry;
+        std::vector<std::string> problems;
+        const shockwave::GameModule* module = m_gameModule ? &m_gameModule->module() : nullptr;
+        const bool frozen = shockwave::buildReplicationRegistry(module, registry, problems);
+        const net::Digest digest = registry.schemaDigest();
+        m_replayList = shockwave::listReplayFolder(
+            m_project.root / "Saved" / "Replays", frozen ? &digest : nullptr, m_project.root);
+        m_replayListAt = now;
+    }
+    if (m_replayList.empty()) {
+        ImGui::TextDisabled(
+            "No replays yet: host a match and press Record (replay_recording %s).", m_project.replayRecording.c_str());
+        return;
+    }
+    const std::string open = m_scenePath.empty() ? std::string() : m_project.relative(m_scenePath);
+    for (const shockwave::ReplayListing& listing : m_replayList) {
+        ImGui::PushID(listing.file.string().c_str());
+        const bool here = listing.level == open;
+        ImGui::BeginDisabled(!listing.playable || !here || playing() || isEditingPrefab());
+        if (gui::button("Play")) playEditorReplay(listing.file);
+        ImGui::EndDisabled();
+        if (!listing.playable)
+            ImGui::SetItemTooltip("%s", listing.problem.c_str());
+        else if (!here)
+            ImGui::SetItemTooltip("Open %s to watch it", listing.level.c_str());
+        ImGui::SameLine();
+        ImGui::Text("%s", listing.name.c_str());
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s, %.0f s", listing.level.c_str(), double(listing.seconds));
+        ImGui::PopID();
+    }
+}
+
+void Editor::playEditorReplay(const fs::path& file) {
+    // The game module's registry as it is now; the session keeps a pointer until Stop.
+    auto registry = std::make_unique<net::ReplicationRegistry>();
+    std::vector<std::string> problems;
+    const shockwave::GameModule* module = m_gameModule ? &m_gameModule->module() : nullptr;
+    if (!shockwave::buildReplicationRegistry(module, *registry, problems)) {
+        error("Can't play the replay: " + (problems.empty() ? std::string("no network types") : problems.front()));
+        return;
+    }
+    std::vector<net::NetProblem> networkProblems;
+    net::NetworkProject network;
+    net::loadNetworkProject(m_project, network, networkProblems);
+    net::NetworkStart start;
+    start.role = net::NetworkRole::Replay;
+    start.replay = file;
+    start.settings = network.settings.settings;
+    start.registry = registry.get();
+    if (network.manifest)
+        for (const net::ManifestPrefab& p : network.manifest->prefabs)
+            start.prefabs.push_back({p.id, p.path, p.profile});
+    m_replayRegistry = std::move(registry);
+    setPlayNetworkStart(std::move(start), nullptr);
+    play();
+    if (!playing())
+        setPlayNetworkStart({}, nullptr);   // play() said why
+    else
+        log("Watching " + m_project.relative(file));
 }
 
 }   // namespace editor

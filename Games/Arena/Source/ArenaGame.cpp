@@ -19,6 +19,7 @@
 #include "ArenaGraphicsMenu.h"
 #include "ArenaNetwork.h"
 #include "ArenaOnlineMenu.h"
+#include "ArenaReplayMenu.h"
 #include "ArenaPresentation.h"
 #include "ArenaSimulation.h"
 
@@ -281,6 +282,7 @@ public:
         game.ui().on("arena_team_blue", [this, &game](const UIEvent&) { request(game, kRequestTeam, 0); });
         game.ui().on("arena_team_orange", [this, &game](const UIEvent&) { request(game, kRequestTeam, 1); });
         m_onlineMenu.bind(game);
+        m_replayMenu.bind(game);
         game.ui().set("arena_match", m_match);
         // Back from a match that failed or ended badly: the menu says why.
         if (game.onlineMatch && game.onlineMatch->state() == net::MatchState::Failed) pause(game, true);
@@ -324,8 +326,9 @@ public:
         const auto* fighter = game.world.alive(pawn) ? game.world.get<ArenaFighter>(pawn) : nullptr;
         const auto* weapon = game.world.alive(pawn) ? game.world.get<ArenaWeapon>(pawn) : nullptr;
         if (!m_menuOpen && !rules.autoPlay && !rules.finished && input.wasActionPressed("arena_fire") &&
-            !input.isMouseCaptured() && !game.ui().capturesInput())
+            !input.isMouseCaptured() && !game.ui().capturesInput() && !network.replay())
             input.setMouseCaptured(true);
+        if (network.replay() && input.isMouseCaptured()) input.setMouseCaptured(false);   // the replay bar's
         if (!network.authority() && fighter) {
             // Shown from the host's state: damage taken.
             if (m_seenPawn == pawn && fighter->health < m_seenHealth) m_view.hurt();
@@ -354,6 +357,21 @@ public:
             !m_paused && !rules.finished, hud);
         if (m_match) scoreboard(game);
         m_onlineMenu.refresh(game);
+        m_replayMenu.refresh(game);
+    }
+
+    // Replays (RP2): following a player looks out of their eyes, with their aim.
+    bool replayView(GameContext& game, uint64_t networkId, Transform& view, float& fov) override {
+        const Entity pawn = game.network().entity(networkId);
+        const auto* f = game.world.alive(pawn) ? game.world.get<ArenaFighter>(pawn) : nullptr;
+        if (!f || !ArenaSim::isPawn(*f)) return false;
+        const auto* shown = game.world.get<PresentationTransform>(pawn);
+        const auto* t = game.world.get<Transform>(pawn);
+        const glm::vec3 feet = shown ? shown->value.position : (t ? t->position : glm::vec3(0.0f));
+        view.position = feet + glm::vec3(0, f->bot && !f->slot ? kBotEye : kPlayerEye, 0);
+        view.rotation = glm::quat(glm::vec3(f->pitch, f->yaw, 0));
+        fov = game.preferences().fieldOfView > 0 ? game.preferences().fieldOfView : 75.0f;
+        return true;
     }
 
     void endPlay(GameContext& game) override {
@@ -821,8 +839,10 @@ private:
 
     GraphicsMenu m_graphicsMenu;
     OnlineMenu m_onlineMenu;
+    ReplayMenu m_replayMenu;
     void pause(GameContext& game, bool paused) {
         m_graphicsMenu.close(game);
+        m_replayMenu.close(game);
         m_paused = paused && !game.network().online();   // online the match keeps running
         m_menuOpen = paused;
         game.network().setLocalInputSuppressed(paused);

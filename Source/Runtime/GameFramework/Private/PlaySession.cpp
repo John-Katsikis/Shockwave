@@ -433,7 +433,7 @@ void PlaySession::update(double dt) {
     if (animation()) applyRootMotion(m_context.world, *animation(), dt);
     // AI decides where agents go before navigation steers them, where the game has
     // authority: a network client's AI does nothing (docs/AI.md).
-    if (network()->role() != net::NetworkRole::Client) ai()->fixedTick(dt, m_ticks);
+    if (network()->authority()) ai()->fixedTick(dt, m_ticks);
     navigation()->step(dt);   // agents steer first, so physics moves their characters
     network()->prepareStep();   // which characters move as clients predict them
     physics()->step(dt);
@@ -454,6 +454,7 @@ void PlaySession::frame(double dt) {
         // A client's predicted and interpolated poses, before game code places a camera.
         network()->present(m_context.engine ? float(m_context.engine->interpolationAlpha()) : 1.0f);
         m_mode->frame(m_context, dt);
+        if (network()->replay()) updateReplayCamera(dt);
         circuits()->frame(dt);
         animation()->update(dt);   // after game code, so a clip it picks shows this frame
         dispatchAnimationEvents();

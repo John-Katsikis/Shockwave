@@ -3,6 +3,7 @@
 <div id="menu-panel"><h1>SHOCKWAVE / ARENA</h1><p>LOCAL BOT MATCH</p><p>WASD move / mouse aim<br/>Left click fire / R reload<br/>Shift sprint / Space jump<br/>P menu / F2 restart / Esc quit</p>
 <button id="resume" autofocus onclick="arena_resume">RESUME</button>
 <button id="graphics" onclick="arena_graphics">GRAPHICS SETTINGS</button>
+<button id="replays" onclick="arena_replays">REPLAYS</button>
 <button id="restart" onclick="arena_restart">RESTART MATCH</button>
 <p>Blue is your team. First to 20 wins.<br/>Respawn: 3 seconds. Spawn protection: 1 second.</p></div>
 <div id="match-panel" data-if="arena_match"><h1>MATCH / 6v6</h1><p class="hint">{{arena_network}}</p>
@@ -18,6 +19,12 @@
 <div class="actions" data-if="arena_online_in_match"><button id="invite" onclick="arena_invite" data-if="arena_online_hosting">INVITE</button><button id="leave" onclick="arena_cancel">LEAVE MATCH / PLAY OFFLINE</button></div>
 <div class="lobbies"><button id="lobby-1" onclick="arena_join_1" data-if="arena_lobby_count >= 1">{{arena_lobby_1}}</button><button id="lobby-2" onclick="arena_join_2" data-if="arena_lobby_count >= 2">{{arena_lobby_2}}</button><button id="lobby-3" onclick="arena_join_3" data-if="arena_lobby_count >= 3">{{arena_lobby_3}}</button><button id="lobby-4" onclick="arena_join_4" data-if="arena_lobby_count >= 4">{{arena_lobby_4}}</button><button id="lobby-5" onclick="arena_join_5" data-if="arena_lobby_count >= 5">{{arena_lobby_5}}</button><button id="lobby-6" onclick="arena_join_6" data-if="arena_lobby_count >= 6">{{arena_lobby_6}}</button></div>
 <div class="invite" data-if="arena_invite_pending"><p class="hint">A FRIEND INVITED YOU TO THEIR MATCH</p><div class="actions"><button id="accept-invite" onclick="arena_accept_invite">ACCEPT</button><button id="decline-invite" onclick="arena_decline_invite">DECLINE</button></div></div>
+</div>
+<div id="replays-panel" class="hidden">
+<h1>REPLAYS</h1>
+<p id="replays-status" class="hint">{{arena_replays_status}}</p>
+<div class="rows"><button id="replay-1" onclick="arena_replay_play_1" data-if="arena_replay_count >= 1">{{arena_replay_row_1}}</button><button id="replay-2" onclick="arena_replay_play_2" data-if="arena_replay_count >= 2">{{arena_replay_row_2}}</button><button id="replay-3" onclick="arena_replay_play_3" data-if="arena_replay_count >= 3">{{arena_replay_row_3}}</button><button id="replay-4" onclick="arena_replay_play_4" data-if="arena_replay_count >= 4">{{arena_replay_row_4}}</button><button id="replay-5" onclick="arena_replay_play_5" data-if="arena_replay_count >= 5">{{arena_replay_row_5}}</button><button id="replay-6" onclick="arena_replay_play_6" data-if="arena_replay_count >= 6">{{arena_replay_row_6}}</button></div>
+<button id="replays-back" onclick="arena_replays_back">BACK</button>
 </div>
 <div id="graphics-panel" class="hidden">
 <h1>GRAPHICS SETTINGS</h1>

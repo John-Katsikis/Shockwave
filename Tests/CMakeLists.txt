@@ -963,6 +963,13 @@ shockwave_warnings(replay_file_test)
 add_test(NAME replay_file COMMAND replay_file_test)
 set_tests_properties(replay_file PROPERTIES TIMEOUT 120 LABELS unit)
 
+# Replay playback (RP2): the Replay role against a recorded loopback match.
+add_executable(replay_playback_test ReplayPlaybackTest.cpp)
+target_link_libraries(replay_playback_test PRIVATE Shockwave::Multiplayer)
+shockwave_warnings(replay_playback_test)
+add_test(NAME replay_playback COMMAND replay_playback_test)
+set_tests_properties(replay_playback PROPERTIES TIMEOUT 120 LABELS unit)
+
 # Prediction and presentation: Physics' network API, the input sampler, the prediction
 # net-test on every fault preset.
 add_executable(network_prediction_test NetworkPredictionTest.cpp)

@@ -374,7 +374,9 @@ void Player::startNetPreview() {
     m_previewHost = std::make_unique<shockwave::PlaySession>(*m_previewWorld, engine().jobs(), *m_instance);
     m_previewHost->setAudioDevice(false);
     start.role = net::NetworkRole::Authority;
-    m_previewHost->setNetworkStart(start, m_previewHostServices.get());
+    net::NetworkStart hostStart = start;
+    recordInto(hostStart, m_project.startupScene);   // --record-replay records the preview's host
+    m_previewHost->setNetworkStart(hostStart, m_previewHostServices.get());
     m_previewHost->start();
     start.role = net::NetworkRole::Client;
     start.capture = m_capture.get();   // --net-capture records the client's side
@@ -557,7 +559,7 @@ net::IOnlineServices* Player::startSteam(std::string& error) {
 }
 
 void Player::setUpOnline() {
-    m_offlineScene = m_project.startupScene;
+    m_offlineScene = m_startupBeforeReplay.empty() ? m_project.startupScene : m_startupBeforeReplay;
     const bool asked = m_tool.online != Tool::Online::None || m_tool.connectLobby;
     m_onlineFromCommandLine = m_tool.online != Tool::Online::None;
     if (!m_tool.recordReplay.empty() && m_project.replayRecording == "off")
@@ -629,15 +631,18 @@ void Player::playScene(const fs::path& scene, const net::NetworkStart* start) {
         net::NetworkStart online = *start;
         online.capture = m_capture.get();
         if (start->role == net::NetworkRole::Authority) recordInto(online, scene);
+        m_levelServices = online.role == net::NetworkRole::Replay ? nullptr : services();
         m_levelNetworkStart = std::move(online);
-        m_levelServices = services();
     }
     startLevels(
         levelForScene(scene), start && start->role == net::NetworkRole::Client ? shockwave::StartReason::OnlineBaseline
                                                                                : shockwave::StartReason::Fresh);
     SW_LOG(
         shockwave::LogEngine, Info, "playing {}{}", m_project.relative(scene),
-        start ? (start->role == net::NetworkRole::Authority ? " as host" : " as a client") : "");
+        !start                                       ? ""
+        : start->role == net::NetworkRole::Authority ? " as host"
+        : start->role == net::NetworkRole::Replay    ? " as a replay"
+                                                     : " as a client");
 }
 
 void Player::recordInto(net::NetworkStart& start, const fs::path& scene) const {

@@ -81,4 +81,5 @@ ai_tactics
 surfaces
 destructibles
 replay_file
+replay_playback
 ai_combat
