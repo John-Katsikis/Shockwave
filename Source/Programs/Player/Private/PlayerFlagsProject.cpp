@@ -245,6 +245,12 @@ void addProjectFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--doctor"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.doctor = true;
+
+        return {};
+    });
+
     add(flags, {"--fracture"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
         s.fractureModel = a.next();
 

@@ -242,6 +242,7 @@ int main(int argc, char** argv) {
             mode(!fractureModel.empty(), "--fracture");
             mode(!state.diffScene.empty(), "--diff-scene");
             mode(!state.mergeScene.empty(), "--merge-scene");
+            mode(state.doctor, "--doctor");
             mode(!lightingSchema.empty(), "--lighting-schema");
             mode(!lightingExport.empty(), "--lighting-export");
             mode(!lightingImport.empty(), "--lighting-import");
@@ -260,7 +261,7 @@ int main(int argc, char** argv) {
                 "--levels",       "--level-schema",   "--asset-dependencies", "--cook",
                 "--cook-info",    "--release-tier",   "--perf-run",           "--diagnostics",
                 "--symbolize",    "--verify-install", "--fracture",           "--diff-scene",
-                "--merge-scene"};
+                "--merge-scene",  "--doctor"};
             const bool anyStrict = std::any_of(modes.begin(), modes.end(), [](const std::string& m) {
                 return std::find(strict.begin(), strict.end(), m) != strict.end();
             });
@@ -488,6 +489,7 @@ int main(int argc, char** argv) {
             if (!found) throw std::runtime_error("no .swproject in " + manifest.string());
             manifest = *found;
         }
+        if (state.doctor) return player::doctor(manifest, renderer, tool.benchmarkJson);   // TW7
         if (listGpus) {
             // Starts the Vulkan renderer in a hidden window, just to see which GPU it takes.
             shockwave::EngineConfig config;

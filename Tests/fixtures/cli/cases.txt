@@ -126,6 +126,7 @@ missing--move-asset: --move-asset a.png
 dry-run-alone: --dry-run
 merge-scene-no-out: --merge-scene a.swscene b.swscene c.swscene
 missing--diff-scene: --diff-scene a.swscene
+doctor-with-package: --doctor --package
 out-alone: --out folder
 missing--pieces: --pieces
 missing--clients: --clients

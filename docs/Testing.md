@@ -65,12 +65,23 @@ test there when CI must never lose it.
 
 `.github/workflows/build.yml` runs on every push and pull request:
 
-- **build** (Linux): every test that needs no GPU, four at a time; the sample, the shipping
-  demo and Arena pass `--check` and stay unchanged; every generated reference (scene, input,
+- **build** (Linux): every test that needs no GPU, four at a time; every game in the default
+  games list passes `--check` and stays unchanged (`cmake/CheckProjects.cmake`, which lists
+  every failing game before it fails); every generated reference (scene, input,
   circuit nodes, graphics, lighting, materials, post-processing, levels, preferences,
   release, network) regenerates byte for byte.
 - **linux-gpu**: the same build, then the `gpu` tests on Mesa's software Vulkan. A job of
-  its own so they run beside the rest.
+  its own so they run beside the rest. When one fails, the pictures the tests wrote (and their
+  diff images) are kept as the `test-pictures-linux` artifact, so a reviewer can see what
+  changed without running anything (`test-pictures-windows` likewise for **windows-gpu**).
+- **content-only** (pull requests): when a pull request changes only `Games/*/Content`,
+  `Games/*/Scenes` or `Games/*/Config`, it runs the default branch's latest player build
+  (the `player-linux` artifact) instead of compiling: `--check` on every game, the shipping
+  demo's flow tests and the Sample's sequence flows. With no such build yet it builds the
+  player itself. On any other pull request it checks nothing and passes.
+- On pushes to `master`, **build** also packages the shipping demo (`--package --release`)
+  and keeps it as the `shipping-demo-linux` artifact for 14 days: the build designers and
+  testers download. It's published nowhere else.
 - **macos** and **windows**: every test that needs no GPU (and on macOS no stopwatch). The
   GPU tests run afterwards as advisory: they report but don't decide the job, since hosted
   runners may have no usable Vulkan.

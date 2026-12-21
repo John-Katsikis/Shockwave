@@ -1,8 +1,9 @@
 # Team workflow
 
 What keeps several people's work on one Shockwave game from colliding: the editor never
-saves over someone else's change, and (as the later parts land) assets move with their
-references, large files go through Git LFS, scenes merge, and CI checks every project.
+saves over someone else's change, assets move with their references, large files go
+through Git LFS, scenes merge and split into layers, and CI checks every project. How
+changes get in (branches, pull requests, rules): [Contributing](Contributing.md).
 
 ## Outside changes
 
@@ -256,3 +257,26 @@ and times alone; a cross-layer `@id` link survives; a cross-layer name link warn
 layers and loading from a stream are errors) and `scene_layers_cli` (a layered startup scene
 passes `--check` with no layer file listed as a level, the cook manifest lists all three
 files, and a cross-layer name link fails `--check`).
+
+## Doctor
+
+```sh
+player --doctor [--project P] [--renderer null] [--json file]
+```
+
+Runs the checks a new team member trips over and prints one line each, `ok`, `FAIL` or
+`skip`, with a fix under every failure:
+
+| Check | Fails when |
+|---|---|
+| `git lfs` | `.gitattributes` sends files through Git LFS and Git LFS isn't installed |
+| `lfs pointers` | a file in Content is a Git LFS pointer instead of the real file (fix: `git lfs pull`) |
+| `scene merge` | `.gitattributes` names `diff=swscene` or `merge=swscene` and git has no such driver (the fix gives the `git config` lines) |
+| `games` | the build leaves out a game the repository's `CMakeLists.txt` lists by default (a build folder keeps its first games list) |
+| `gpu` | no GPU can run Shockwave (as `player --gpus`); skipped with `--renderer null` |
+
+The git checks are skipped when the project isn't in a git repository or git isn't
+installed; `games` when the engine folder the player was built from isn't there (a packaged
+player). It reads git's configuration and never writes it. Exit 0 when nothing failed, 1
+otherwise. Test: `doctor_cli` (a project with a pointer file and missing scene drivers
+reports both and exits 1; the same project set up exits 0; `--json` agrees).

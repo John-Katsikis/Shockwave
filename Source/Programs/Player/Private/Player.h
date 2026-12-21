@@ -412,6 +412,12 @@ int replayInfo(const fs::path& file, const fs::path& json);
 // TW1 (PlayerTeam.cpp), no project: exit 0 equal / merged, 1 different / conflicts, 2 errors.
 int diffScene(const fs::path& before, const fs::path& after, const fs::path& json);
 int mergeScene(const fs::path& base, const fs::path& ours, const fs::path& theirs, const fs::path& out);
+// TW7 (PlayerDoctor.cpp): the checks a new team member trips over, one line each with a
+// fix. Reads git's configuration, never writes it. Exit 0 when all pass, 1 otherwise.
+int doctor(const fs::path& manifest, const std::string& renderer, const fs::path& json);
+// Generated from cmake/PlayerBuildInfo.cpp.in.
+const char* buildSourceFolder();
+const char* buildGameFolders();
 int fracture(const fs::path& model, uint32_t pieces, uint64_t seed, const fs::path& output, const fs::path& json);
 // Where recordings go: <saves>/../Replays (Saved/Replays run from source).
 fs::path replaysFolder(const shockwave::Project& project, const shockwave::UserPaths* paths);

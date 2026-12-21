@@ -582,6 +582,13 @@ add_test(NAME scene_layers_cli COMMAND ${CMAKE_COMMAND}
     -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/SceneLayers
     -P ${CMAKE_CURRENT_SOURCE_DIR}/SceneLayersCheck.cmake)
 set_tests_properties(scene_layers_cli PROPERTIES TIMEOUT 300 LABELS integration)
+# TW7: player --doctor reports a Git LFS pointer and unset scene drivers, and passes a clean project.
+add_test(NAME doctor_cli COMMAND ${CMAKE_COMMAND}
+    -DPLAYER=$<TARGET_FILE:player>
+    -DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/merge
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/Doctor
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/DoctorCheck.cmake)
+set_tests_properties(doctor_cli PROPERTIES TIMEOUT 120 LABELS integration)
 add_executable(surfaces_test SurfacesTest.cpp)
 target_link_libraries(surfaces_test PRIVATE Shockwave::GameFramework)
 shockwave_warnings(surfaces_test)

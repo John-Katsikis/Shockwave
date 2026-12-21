@@ -88,6 +88,10 @@ takes a project outside the engine to a tested release package.
 
 Then, to understand how the whole engine works, read [The Shockwave Book](docs/Book/README.md).
 
+Working with others: [Contributing](docs/Contributing.md) (branches, pull requests, the
+rules) and [Team workflow](docs/TeamWorkflow.md) (Git LFS, scene merging, layers,
+`player --doctor`).
+
 Renderer contributors: [Graphics implementation guide](docs/Graphics/README.md) contains
 the staged visual-quality roadmap and detailed implementation contracts. It is also
 available in the editor under **Help > Graphics implementation guide**.
