@@ -4,6 +4,7 @@
 #include <Assets/ImportSettings.h>
 #include <Assets/Material.h>
 #include <Assets/MeshOptimise.h>
+#include <Assets/SharedTextureCache.h>
 #include <Core/Jobs.h>
 
 #include <filesystem>
@@ -138,6 +139,10 @@ public:
     // Without one, textures are compressed again every run.
     void setCacheFolder(std::filesystem::path folder) { m_cacheFolder = std::move(folder); }
     const std::filesystem::path& cacheFolder() const { return m_cacheFolder; }
+    // A second, read-through cache a team shares (TW6, Assets/SharedTextureCache.h): looked
+    // in after the local one, its hits copied into it. Null (the default): not used.
+    void setSharedCache(std::shared_ptr<const SharedTextureCache> cache) { m_sharedCache = std::move(cache); }
+    const std::shared_ptr<const SharedTextureCache>& sharedCache() const { return m_sharedCache; }
     // Off: textures not in the cache stay uncompressed instead of being compressed in the
     // background. For short-lived tools (player --check) that would quit before it's done.
     void setBackgroundCompression(bool on) { m_backgroundCompression = on; }
@@ -222,6 +227,7 @@ private:
     bool m_reimportAll = false;
     bool m_backgroundCompression = true;
     std::filesystem::path m_cacheFolder;
+    std::shared_ptr<const SharedTextureCache> m_sharedCache;
     std::unique_ptr<TextureCompressor> m_compressor;
     // On demand
     struct Batch {

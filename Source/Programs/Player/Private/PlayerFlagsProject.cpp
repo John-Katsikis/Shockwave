@@ -245,6 +245,26 @@ void addProjectFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--cache-info"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.cacheInfo = true;
+
+        return {};
+    });
+
+    add(flags, {"--cache-trim"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        const std::string value = a.next();
+        double gib = -1;
+        try {
+            size_t used = 0;
+            gib = std::stod(value, &used);
+            if (used != value.size()) gib = -1;
+        } catch (...) {}
+        if (!(gib >= 0)) throw player::UsageError("--cache-trim takes a size in GiB, 0 or more (such as 2 or 0.5)");
+        s.cacheTrimGiB = gib;
+
+        return {};
+    });
+
     add(flags, {"--doctor"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
         s.doctor = true;
 

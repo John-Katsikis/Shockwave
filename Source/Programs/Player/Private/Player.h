@@ -415,6 +415,10 @@ int mergeScene(const fs::path& base, const fs::path& ours, const fs::path& their
 // TW7 (PlayerDoctor.cpp): the checks a new team member trips over, one line each with a
 // fix. Reads git's configuration, never writes it. Exit 0 when all pass, 1 otherwise.
 int doctor(const fs::path& manifest, const std::string& renderer, const fs::path& json);
+// TW6 (PlayerDoctor.cpp): the local texture cache's and the shared cache's size and entry
+// count; trimming the local one to a size, least recently used first.
+int cacheInfo(const fs::path& manifest, const fs::path& json);
+int cacheTrim(const fs::path& manifest, double gib);
 // Generated from cmake/PlayerBuildInfo.cpp.in.
 const char* buildSourceFolder();
 const char* buildGameFolders();

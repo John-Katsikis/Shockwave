@@ -1,6 +1,6 @@
 # Git set-up for a Shockwave game (docs/TeamWorkflow.md#large-files-and-locking).
 # Large binary files go through Git LFS; run `git lfs install` once per machine.
-# "lockable" lets the editor's source control option lock them (Edit > Preferences).
+# "lockable" lets the editor's source control option lock them (File > Preferences).
 *.png filter=lfs diff=lfs merge=lfs -text lockable
 *.jpg filter=lfs diff=lfs merge=lfs -text lockable
 *.tga filter=lfs diff=lfs merge=lfs -text lockable

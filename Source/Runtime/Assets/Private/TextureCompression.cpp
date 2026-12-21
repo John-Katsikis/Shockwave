@@ -6,6 +6,7 @@
 #include <transcoder/basisu_transcoder.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cstdio>
 #include <cstring>
@@ -41,10 +42,17 @@ bool isKtx2File(const fs::path& path) {
     return ext == ".ktx2";
 }
 
+namespace {
+std::atomic<uint64_t> g_encodes{0};
+}
+
+uint64_t textureEncodeCount() { return g_encodes.load(); }
+
 bool encodeKtx2(
     const Image& image, TextureCompression mode, bool srgb, std::vector<uint8_t>& ktx2, std::string& error,
     float coverageCutoff) {
     error.clear();
+    ++g_encodes;
     if (mode == TextureCompression::Off) {
         error = "compression is off";
         return false;

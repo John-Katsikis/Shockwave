@@ -2,7 +2,8 @@
 
 What keeps several people's work on one Shockwave game from colliding: the editor never
 saves over someone else's change, assets move with their references, large files go
-through Git LFS, scenes merge and split into layers, and CI checks every project. How
+through Git LFS, scenes merge and split into layers, compressed textures are shared, and CI
+checks every project. How
 changes get in (branches, pull requests, rules): [Contributing](Contributing.md).
 
 ## Outside changes
@@ -88,7 +89,7 @@ instead of failing to decode them: the Content panel and `player --check` say, f
 "Content/textures/grid.png is a Git LFS pointer, not the real file. Install Git LFS and run
 git lfs pull." (`--check` code `AssetLfsPointer`, exit 1).
 
-**Locking (optional).** Edit > Preferences > **Git status and locks in Content** (the
+**Locking (optional).** File > Preferences > **Git status and locks in Content** (the
 preference `source_control = git`; default `none`) makes the editor run git in the background,
 every 10 seconds and after each save, with a 5 second limit per command:
 
@@ -136,7 +137,7 @@ that's unique, else its block position; `--check` warns about a block position i
 version 3 file ("give the target an identity"). Version 2 files load as before (they never
 contain `@`) and are saved as version 3.
 
-- Edit > Preferences > **Give new entities an identity** (`identity_for_new_entities`, on by
+- File > Preferences > **Give new entities an identity** (`identity_for_new_entities`, on by
   default): every entity made in the editor gets one.
 - Edit > **Give every entity an identity**: for scenes made before; one undo step.
 - Duplicate gives each copy a new identity, and so does unpacking a prefab copy (its parts
@@ -274,9 +275,56 @@ Runs the checks a new team member trips over and prints one line each, `ok`, `FA
 | `scene merge` | `.gitattributes` names `diff=swscene` or `merge=swscene` and git has no such driver (the fix gives the `git config` lines) |
 | `games` | the build leaves out a game the repository's `CMakeLists.txt` lists by default (a build folder keeps its first games list) |
 | `gpu` | no GPU can run Shockwave (as `player --gpus`); skipped with `--renderer null` |
+| `shared cache` | `SHOCKWAVE_SHARED_CACHE` names a folder that can't be reached (skipped when it's unset) |
 
 The git checks are skipped when the project isn't in a git repository or git isn't
 installed; `games` when the engine folder the player was built from isn't there (a packaged
 player). It reads git's configuration and never writes it. Exit 0 when nothing failed, 1
 otherwise. Test: `doctor_cli` (a project with a pointer file and missing scene drivers
 reports both and exits 1; the same project set up exits 0; `--json` agrees).
+
+## Shared texture cache
+
+Compressing a texture takes seconds to minutes, and every machine used to do it for every
+texture. With a shared cache the first person, or the build machine, compresses it and
+everyone else copies the result.
+
+Point everyone at one folder (a network share, or a folder synced with Dropbox, OneDrive,
+Syncthing...): the editor's **File > Preferences > Shared texture cache**, or the
+`SHOCKWAVE_SHARED_CACHE` environment variable for the player and tools (the editor's
+preference wins when both are set). Only machines with **Add new textures to the shared
+cache** on (`shared_cache_write` in the editor's preferences, or
+`SHOCKWAVE_SHARED_CACHE_WRITE=1`) add to it: off for people, on for the build machine, so a
+half-finished experiment never lands in everyone's cache.
+
+When a texture is needed:
+
+1. the project's own cache (`Saved/Cache/Textures`) is used if it has it;
+2. else the shared cache, and its copy is kept in the project's cache;
+3. else the texture is compressed here, kept in the project's cache, and added to the
+   shared cache when this machine adds to it.
+
+An entry is named after its key alone: a hash of the source file's bytes, the compression
+mode, whether it's colour or data, the alpha coverage cutoff and the encoder version. A
+path or a time never goes in, so two identical files in different folders share one entry,
+and an edited file or a changed `.swimport` setting gets a new one. Entries are written
+under a temporary name and renamed. Each starts with a header holding the SHA-256 of what
+follows; an entry that doesn't match is ignored (one Console line) and compressed again,
+never trusted. A folder that can't be reached costs one 2 s wait, then is skipped until the
+editor or player restarts, with one Console line. With neither the preference nor the
+variable set, nothing here runs.
+
+```sh
+player --cache-info [--json file]   # the project's and the shared cache's entries and size
+player --cache-trim 2               # the project's cache down to 2 GiB, least recently used first
+```
+
+`--cache-trim` never touches the shared folder: whoever runs it trims it by hand (deleting
+old `.swtex` files is always safe). Packaging runs `player --optimise`, so it reads the
+shared cache too; cooked data is copied from the same texture cache and isn't cached
+anywhere else, so nothing more is shared.
+
+Test: `shared_texture_cache` (two identical files share one entry and every setting changes
+the key; a warm shared cache with a cold local one loads without compressing, and the copies
+are byte-identical to those compressed without it; a damaged entry is ignored and rebuilt;
+an unreachable folder is asked once; trimming removes the least recently used first).

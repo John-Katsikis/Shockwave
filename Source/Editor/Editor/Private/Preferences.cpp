@@ -69,7 +69,9 @@ bool loadPreferences(const fs::path& path, Preferences& prefs, std::string& erro
             return false;
         }
         const std::string key = trim(line.substr(0, eq));
-        const std::string value = trim(line.substr(eq + 1));
+        // The file's own notes follow values after " #" (savePreferences writes them).
+        std::string value = trim(line.substr(eq + 1));
+        if (const size_t note = value.find(" #"); note != std::string::npos) value = trim(value.substr(0, note));
         auto number = [&](float& out) {
             try {
                 out = std::stof(value);
@@ -153,6 +155,10 @@ bool loadPreferences(const fs::path& path, Preferences& prefs, std::string& erro
             loaded.sourceControl = value == "git" ? "git" : "none";
         else if (key == "identity_for_new_entities")
             loaded.identityForNewEntities = value != "false" && value != "0" && value != "off";
+        else if (key == "shared_cache")
+            loaded.sharedCache = value;
+        else if (key == "shared_cache_write")
+            loaded.sharedCacheWrite = parseBool(value);
         else if (key == "autosave_minutes") {
             float minutes = static_cast<float>(loaded.autosaveMinutes);
             number(minutes);
@@ -210,7 +216,11 @@ bool savePreferences(const fs::path& path, const Preferences& prefs, std::string
         << "autosave_minutes = " << prefs.autosaveMinutes << "\n"
         << "source_control = " << prefs.sourceControl << "   # none, git (status marks and Git LFS locks)\n"
         << "identity_for_new_entities = " << (prefs.identityForNewEntities ? "true" : "false")
-        << "   # new entities get a PersistentIdentity\n";
+        << "   # new entities get a PersistentIdentity\n"
+        << "shared_cache = " << prefs.sharedCache
+        << "   # a shared texture cache folder; empty: SHOCKWAVE_SHARED_CACHE\n"
+        << "shared_cache_write = " << flag(prefs.sharedCacheWrite)
+        << "   # add new textures to it (the build machine)\n";
 
     std::error_code ec;
     fs::create_directories(path.parent_path(), ec);

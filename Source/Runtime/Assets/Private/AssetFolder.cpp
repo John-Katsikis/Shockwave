@@ -24,6 +24,26 @@
 
 namespace shockwave {
 
+namespace {
+// A compressed texture from the local cache, else from the shared one (TW6), whose copy is
+// then kept locally. A local hit touches its file, so player --cache-trim drops the least
+// recently used first; a process that writes the shared cache also offers it local hits
+// the shared cache lacks.
+bool readCachedTexture(
+    const std::filesystem::path& local, const SharedTextureCache* shared, uint64_t key, std::vector<uint8_t>& ktx2) {
+    std::string ignored;
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(local, ec) && readFileBytes(local, ktx2, ignored)) {
+        std::filesystem::last_write_time(local, std::filesystem::file_time_type::clock::now(), ec);
+        if (shared && shared->writes() && !shared->contains(key)) shared->store(key, ktx2, ignored);
+        return true;
+    }
+    if (!shared || !shared->read(key, ktx2)) return false;
+    storeCachedTexture(local, ktx2, ignored);
+    return true;
+}
+}   // namespace
+
 namespace fs = std::filesystem;
 namespace {
 // Pipeline warm-up (S10): a glass or skin material that has just loaded has its pipelines
@@ -382,8 +402,7 @@ void AssetFolder::resolveMaterials(std::vector<Change>& changes) {
                 std::vector<uint8_t> ktx2;
                 std::string ignored;
                 const fs::path cache = textureCachePath(m_cacheFolder, f.name + "#" + job.key, job.cacheKey);
-                std::error_code ec;
-                if (fs::is_regular_file(cache, ec) && readFileBytes(cache, ktx2, ignored) &&
+                if (readCachedTexture(cache, m_sharedCache.get(), job.cacheKey, ktx2) &&
                     transcodeKtx2(ktx2, bc7, job.texture, ignored))
                     continue;
             } else if (mode != TextureCompression::Off) {
@@ -436,6 +455,8 @@ void AssetFolder::resolveMaterials(std::vector<Change>& changes) {
             task->bc7 = bc7;
             if (!m_cacheFolder.empty())
                 task->cacheFile = textureCachePath(m_cacheFolder, f.name + "#" + job.key, job.cacheKey);
+            task->sharedCache = m_sharedCache;
+            task->cacheKey = job.cacheKey;
             if (!m_compressor) m_compressor = std::make_unique<TextureCompressor>();
             m_compressor->add(std::move(task));
             ++f.compressing;
@@ -795,9 +816,7 @@ std::vector<AssetFolder::Change> AssetFolder::refresh(bool force) {
         std::vector<uint8_t> ktx2;
         std::string ignored;
         const fs::path file = textureCachePath(m_cacheFolder, asset, key);
-        std::error_code ec;
-        if (!fs::is_regular_file(file, ec) || !readFileBytes(file, ktx2, ignored) ||
-            !transcodeKtx2(ktx2, bc7, texture, ignored))
+        if (!readCachedTexture(file, m_sharedCache.get(), key, ktx2) || !transcodeKtx2(ktx2, bc7, texture, ignored))
             return false;
         fileBytes += ktx2.size();
         return true;
@@ -931,6 +950,8 @@ std::vector<AssetFolder::Change> AssetFolder::refresh(bool force) {
             task->coverageCutoff = coverage;
             task->bc7 = bc7;
             if (!m_cacheFolder.empty()) task->cacheFile = textureCachePath(m_cacheFolder, cacheName, key);
+            task->sharedCache = m_sharedCache;
+            task->cacheKey = key;
             if (!m_compressor) m_compressor = std::make_unique<TextureCompressor>();
             m_compressor->add(std::move(task));
             ++f.compressing;

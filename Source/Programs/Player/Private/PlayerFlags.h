@@ -65,6 +65,8 @@ struct ParseState {
     std::vector<std::filesystem::path> diffScene,
         mergeScene;   // --diff-scene old new, --merge-scene base ours theirs (TW1)
     bool doctor = false;   // --doctor (TW7)
+    bool cacheInfo = false;   // --cache-info (TW6)
+    double cacheTrimGiB = -1;   // --cache-trim <GiB> (TW6); < 0: not asked
     uint32_t fracturePieces = 0;   // --pieces
     std::filesystem::path saveInfoFile, saveMigrateFile;   // --save-info, --save-migrate
     std::filesystem::path postProcessSchema, postProcessInfo, lutNeutral;   // A05/A06 tools, no project

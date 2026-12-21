@@ -540,6 +540,15 @@ target_link_libraries(source_control_test PRIVATE Shockwave::Core)
 shockwave_warnings(source_control_test)
 add_test(NAME source_control COMMAND source_control_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(source_control PROPERTIES TIMEOUT 120 LABELS unit)
+# TW6: the shared texture cache on a real AssetFolder (null renderer): one entry for identical
+# files, a warm shared cache compresses nothing, damaged entries rebuilt, unreachable skipped.
+add_executable(shared_cache_test SharedCacheTest.cpp)
+target_link_libraries(shared_cache_test PRIVATE Shockwave::Engine)
+shockwave_warnings(shared_cache_test)
+shockwave_link_plugins(shared_cache_test)
+add_test(NAME shared_texture_cache COMMAND shared_cache_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(shared_texture_cache PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
+                     TIMEOUT 180 LABELS unit)
 
 # TW3: player --move-asset on a copy of Sample: dry run, forced failure, a texture and a
 # folder moved with every reference fixed, refusals.

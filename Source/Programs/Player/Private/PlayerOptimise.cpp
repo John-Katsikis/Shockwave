@@ -35,6 +35,7 @@ void Player::applyOptimisationSettings() {
     defaults.lods = static_cast<uint32_t>(m_project.meshLods);
     m_assets->setImportDefaults(defaults);
     m_assets->setCacheFolder(m_project.statePath() / "Cache" / "Textures");
+    m_assets->setSharedCache(shockwave::sharedTextureCacheFromEnvironment());   // TW6; null when unset
     // Tools that quit straight away would leave compression half done; --optimise
     // finishes it on every thread instead.
     m_assets->setBackgroundCompression(m_tool.mode == Tool::Mode::Play);

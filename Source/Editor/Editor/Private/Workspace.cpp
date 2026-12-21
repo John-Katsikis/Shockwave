@@ -760,6 +760,19 @@ void Editor::drawPreferencesWindow() {
     if (ImGui::Checkbox("Give new entities an identity", &m_prefs.identityForNewEntities)) changed = true;
     ImGui::SetItemTooltip("Each entity made here gets a PersistentIdentity, so links to it are saved as @<id> and "
                           "survive merges, renames and reordering");
+    if (ImGui::InputTextWithHint(
+            "Shared texture cache", "SHOCKWAVE_SHARED_CACHE or off", &m_prefs.sharedCache,
+            ImGuiInputTextFlags_EnterReturnsTrue)) {
+        changed = true;
+        applyOptimisationSettings();
+    }
+    ImGui::SetItemTooltip("A folder the team shares compressed textures through (a network share or a synced "
+                          "folder). Textures found there aren't compressed again here. Press Enter to apply.");
+    if (ImGui::Checkbox("Add new textures to the shared cache", &m_prefs.sharedCacheWrite)) {
+        changed = true;
+        applyOptimisationSettings();
+    }
+    ImGui::SetItemTooltip("Off for people; on for the machine that compresses textures for everyone");
 
     ImGui::SeparatorText("Appearance");
     const std::vector<std::string> themes = findThemes();

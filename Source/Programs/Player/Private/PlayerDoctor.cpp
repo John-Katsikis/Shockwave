@@ -4,6 +4,7 @@
 
 #include "Player.h"
 
+#include <Assets/SharedTextureCache.h>
 #include <Core/Process.h>
 
 #include <cstdio>
@@ -245,6 +246,23 @@ void checkGpu(const std::string& renderer, std::vector<Check>& checks) {
     }
 }
 
+void checkSharedCache(std::vector<Check>& checks) {
+    const auto shared = shockwave::sharedTextureCacheFromEnvironment();
+    if (!shared) {
+        checks.push_back({"shared cache", Status::Skip, "SHOCKWAVE_SHARED_CACHE isn't set (it's optional)", ""});
+        return;
+    }
+    if (shared->reachable()) {
+        checks.push_back(
+            {"shared cache", Status::Ok,
+             shared->folder().string() + (shared->writes() ? " (adding new textures)" : " (read only)"), ""});
+        return;
+    }
+    checks.push_back(
+        {"shared cache", Status::Fail, shared->folder().string() + " can't be reached",
+         "connect the share or synced folder, or unset SHOCKWAVE_SHARED_CACHE"});
+}
+
 std::string jsonString(const std::string& text) {
     std::string out = "\"";
     for (const char c : text) {
@@ -272,6 +290,7 @@ int doctor(const fs::path& manifest, const std::string& renderer, const fs::path
     checkPointers(project, checks);
     checkGames(checks);
     checkGpu(renderer, checks);
+    checkSharedCache(checks);
 
     bool failed = false;
     for (const Check& check : checks) failed = failed || check.status == Status::Fail;
@@ -298,6 +317,72 @@ int doctor(const fs::path& manifest, const std::string& renderer, const fs::path
     }
     std::printf("%s\n", failed ? "doctor: something needs a fix (above)" : "doctor: all good");
     return failed ? 1 : 0;
+}
+
+namespace {
+std::string sizeText(uintmax_t bytes) {
+    char text[32];
+    std::snprintf(text, sizeof text, "%.1f MB", double(bytes) / (1024.0 * 1024.0));
+    return text;
+}
+}   // namespace
+
+int cacheInfo(const fs::path& manifest, const fs::path& json) {
+    shockwave::Project project;
+    std::string error;
+    if (!shockwave::loadProject(manifest, project, error)) throw std::runtime_error(error);
+    const fs::path local = project.statePath() / "Cache" / "Textures";
+    const shockwave::CacheFolderInfo localInfo = shockwave::cacheFolderInfo(local, ".ktx2");
+    const auto shared = shockwave::sharedTextureCacheFromEnvironment();
+    shockwave::CacheFolderInfo sharedInfo;
+    const bool reachable = shared && shared->reachable();
+    if (reachable) sharedInfo = shockwave::cacheFolderInfo(shared->folder(), ".swtex");
+    if (!json.empty()) {
+        std::string text = "{\n  \"local\": {\"folder\": " + jsonString(local.generic_string()) +
+                           ", \"entries\": " + std::to_string(localInfo.entries) +
+                           ", \"bytes\": " + std::to_string(localInfo.bytes) + "},\n  \"shared\": ";
+        if (!shared)
+            text += "null";
+        else
+            text += "{\"folder\": " + jsonString(shared->folder().generic_string()) +
+                    ", \"reachable\": " + (reachable ? "true" : "false") +
+                    ", \"writes\": " + (shared->writes() ? "true" : "false") +
+                    ", \"entries\": " + std::to_string(sharedInfo.entries) +
+                    ", \"bytes\": " + std::to_string(sharedInfo.bytes) + "}";
+        text += "\n}\n";
+        if (json == "-") {
+            std::fputs(text.c_str(), stdout);
+            return 0;
+        }
+        std::ofstream(json, std::ios::binary) << text;
+    }
+    std::printf(
+        "local   %s: %zu entries, %s\n", project.relative(local).c_str(), localInfo.entries,
+        sizeText(localInfo.bytes).c_str());
+    if (!shared)
+        std::printf("shared  off (SHOCKWAVE_SHARED_CACHE isn't set)\n");
+    else if (!reachable)
+        std::printf("shared  %s: can't be reached\n", shared->folder().string().c_str());
+    else
+        std::printf(
+            "shared  %s: %zu entries, %s%s\n", shared->folder().string().c_str(), sharedInfo.entries,
+            sizeText(sharedInfo.bytes).c_str(), shared->writes() ? " (this machine adds to it)" : "");
+    return 0;
+}
+
+int cacheTrim(const fs::path& manifest, double gib) {
+    shockwave::Project project;
+    std::string error;
+    if (!shockwave::loadProject(manifest, project, error)) throw std::runtime_error(error);
+    const fs::path local = project.statePath() / "Cache" / "Textures";
+    const auto limit = static_cast<uintmax_t>(gib * 1024.0 * 1024.0 * 1024.0);
+    uintmax_t removedBytes = 0;
+    const size_t removed = shockwave::trimCacheFolder(local, limit, &removedBytes);
+    const shockwave::CacheFolderInfo after = shockwave::cacheFolderInfo(local, ".ktx2");
+    std::printf(
+        "removed %zu entries (%s); %s now holds %zu entries, %s\n", removed, sizeText(removedBytes).c_str(),
+        project.relative(local).c_str(), after.entries, sizeText(after.bytes).c_str());
+    return 0;
 }
 
 }   // namespace player

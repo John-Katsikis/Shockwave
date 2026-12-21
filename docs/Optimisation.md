@@ -186,6 +186,10 @@ Everything above is text, so scripts and AI tools can do it too:
   you can't see the switch.
 - Changing a mesh's levels or a texture's compression re-imports that asset.
 - Delete `Saved/Cache/Textures/` whenever you like. It's rebuilt as needed.
+  `player --cache-info` prints its size; `player --cache-trim <GiB>` removes the least
+  recently used entries until it fits.
+- A team can share compressed textures through a second folder, so only one machine
+  compresses each texture: [Shared texture cache](TeamWorkflow.md#shared-texture-cache).
 
 ## How it works
 
