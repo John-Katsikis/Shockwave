@@ -82,7 +82,9 @@ surfaces
 destructibles
 fracture
 file_watch
+source_control
 asset_move_cli
+line_endings
 replay_file
 replay_playback
 kill_cam

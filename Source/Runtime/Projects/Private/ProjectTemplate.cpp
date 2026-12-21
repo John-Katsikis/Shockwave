@@ -48,13 +48,14 @@ bool createGameProject(
         error = "can't inspect project folder: " + ec.message();
         return false;
     }
-    const std::array<std::pair<const char*, const char*>, 7> files{
+    const std::array<std::pair<const char*, const char*>, 8> files{
         {{"CMakeLists.txt.in", "CMakeLists.txt"},
          {"Source/Game.cpp.in", "Source/Game.cpp"},
          {"Scenes/main.swscene", "Scenes/main.swscene"},
          {"Config/Input.swinput", "Config/Input.swinput"},
          {"README.md", "README.md"},
          {"gitignore.in", ".gitignore"},
+         {"gitattributes.in", ".gitattributes"},   // Git LFS and line endings (TW4)
          {"Content/.gitkeep", "Content/.gitkeep"}}};
     std::vector<std::pair<fs::path, std::string>> contents;
     for (const auto& [source, destination] : files) {

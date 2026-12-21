@@ -418,7 +418,7 @@ bool saveScene(
     // Write to a temporary file and rename, so a crash mid-save never eats the scene.
     const std::string temp = path + ".tmp";
     {
-        std::ofstream out(temp);
+        std::ofstream out(temp, std::ios::binary);   // "\n" on every platform (TW4)
         if (!out) {
             error = "can't write " + temp;
             return false;
@@ -486,6 +486,7 @@ bool readScene(
 
     while (std::getline(in, line)) {
         ++lineNumber;
+        if (!line.empty() && line.back() == '\r') line.pop_back();   // a Windows checkout (TW4)
         std::istringstream ls(line);
         std::string key;
         if (!(ls >> key) || key[0] == '#') continue;

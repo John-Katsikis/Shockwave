@@ -149,6 +149,8 @@ bool loadPreferences(const fs::path& path, Preferences& prefs, std::string& erro
             number(loaded.snapRotate);
         else if (key == "snap_scale")
             number(loaded.snapScale);
+        else if (key == "source_control")
+            loaded.sourceControl = value == "git" ? "git" : "none";
         else if (key == "autosave_minutes") {
             float minutes = static_cast<float>(loaded.autosaveMinutes);
             number(minutes);
@@ -203,13 +205,14 @@ bool savePreferences(const fs::path& path, const Preferences& prefs, std::string
         << "snap_move = " << prefs.snapMove << "\n"
         << "snap_rotate = " << prefs.snapRotate << "\n"
         << "snap_scale = " << prefs.snapScale << "\n"
-        << "autosave_minutes = " << prefs.autosaveMinutes << "\n";
+        << "autosave_minutes = " << prefs.autosaveMinutes << "\n"
+        << "source_control = " << prefs.sourceControl << "   # none, git (status marks and Git LFS locks)\n";
 
     std::error_code ec;
     fs::create_directories(path.parent_path(), ec);
     const fs::path temp = path.string() + ".tmp";
     {
-        std::ofstream file(temp, std::ios::trunc);
+        std::ofstream file(temp, std::ios::binary | std::ios::trunc);
         if (!(file << out.str())) {
             error = "can't write " + temp.string();
             return false;

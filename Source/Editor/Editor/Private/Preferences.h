@@ -50,6 +50,9 @@ struct Preferences {
     float snapScale = 0.1f;
 
     int autosaveMinutes = 5;   // 0 turns autosave off
+    // TW4 (docs/TeamWorkflow.md#locking): "none", or "git" for status marks and Git LFS
+    // locks on Content tiles. Off by default.
+    std::string sourceControl = "none";
 
     void addRecentProject(const std::string& path);
     void addRecentScene(const std::string& path);

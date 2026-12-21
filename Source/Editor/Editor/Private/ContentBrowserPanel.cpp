@@ -464,6 +464,7 @@ void Editor::drawContentItems() {
             drawIcon(draw, tile.kind, tile.name, centre, half, iconColor);
         }
         if (failed) draw->AddText(ImVec2(min.x + pad, min.y + pad), errorColor, "!");
+        if (const FileStatus* status = sourceStatus(tile.path)) drawSourceControlMark(*status, min, max);
         const std::string label = ellipsize(tile.label, side - pad * 2.0f);
         const float labelWidth = ImGui::CalcTextSize(label.c_str()).x;
         draw->AddText(
@@ -679,6 +680,7 @@ void Editor::drawContentItems() {
             ImGui::Separator();
             if (m_contentRoot == ContentRoot::Assets && !tile.path.empty() && ImGui::MenuItem("Rename or move..."))
                 beginAssetMove(tile.name, tile.name);
+            sourceControlMenu(tile.path);
             if (ImGui::MenuItem("Copy name")) ImGui::SetClipboardText(tile.name.c_str());
             if (!tile.path.empty() && ImGui::MenuItem("Show in file manager")) {
                 openInFileManager(tile.kind == TileKind::Folder ? tile.path : tile.path.parent_path());

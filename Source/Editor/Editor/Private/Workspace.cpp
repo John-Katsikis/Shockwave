@@ -735,6 +735,14 @@ void Editor::drawPreferencesWindow() {
         "Autosave every", &m_prefs.autosaveMinutes, 0, 30, m_prefs.autosaveMinutes == 0 ? "off" : "%d min");
     ImGui::SetItemTooltip(
         "Unsaved changes are kept in the project's Saved folder and offered back if the editor stops");
+    bool git = m_prefs.sourceControl == "git";
+    if (ImGui::Checkbox("Git status and locks in Content", &git)) {
+        m_prefs.sourceControl = git ? "git" : "none";
+        changed = true;
+        restartSourceControl();
+    }
+    ImGui::SetItemTooltip("Marks modified, new and locked files on Content tiles, and adds Lock and Unlock (Git LFS). "
+                          "Runs git in the background every 10 seconds and after each save.");
 
     ImGui::SeparatorText("Appearance");
     const std::vector<std::string> themes = findThemes();

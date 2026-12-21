@@ -68,3 +68,47 @@ Test: `asset_move_cli` (on a copy of Sample: the dry run changes no file, a fail
 part-way with `SHOCKWAVE_TEST_ASSET_MOVE_FAIL_AFTER` restores every byte, a texture used by
 scenes, a prefab and a material moves and `--check` stays clean, a folder moves, a comment
 naming a path is untouched, refusals).
+
+## Large files and locking
+
+Textures, models and sounds are large binary files that git can't merge. A new project's
+`.gitattributes` sends `*.png *.jpg *.tga *.exr *.hdr *.glb *.fbx *.blend *.ogg *.wav *.ttf`
+through [Git LFS](https://git-lfs.com) and marks them `lockable`; baked `.swnavmesh` files go
+through LFS too. Run `git lfs install` once on each machine. An existing project can copy the
+lines from `Templates/Blank/gitattributes.in` (then `git add --renormalize .`).
+
+**A clone without Git LFS** has small text "pointer" files where the real files should be.
+Shockwave recognises them (under 1 KiB, starting `version https://git-lfs.github.com/spec/v1`)
+instead of failing to decode them: the Content panel and `player --check` say, for each one,
+"Content/textures/grid.png is a Git LFS pointer, not the real file. Install Git LFS and run
+git lfs pull." (`--check` code `AssetLfsPointer`, exit 1).
+
+**Locking (optional).** Edit > Preferences > **Git status and locks in Content** (the
+preference `source_control = git`; default `none`) makes the editor run git in the background,
+every 10 seconds and after each save, with a 5 second limit per command:
+
+- Content tiles show **M** (modified since the last commit), **+** (new) and **L** (locked:
+  the accent color when the lock is yours, the error color when someone else's; hover for
+  their name).
+- A tile's menu offers **Lock (Git LFS)** and **Unlock** (`git lfs lock` / `git lfs unlock`;
+  the result is in the Console).
+- Saving a scene someone else has locked asks first: **Save anyway** or **Cancel**.
+
+A project folder that isn't in a git repository, or a machine without git or Git LFS, gives
+one Console note and no marks (or marks without locks); nothing else changes. Without the
+preference the editor never runs git.
+
+Tests: `source_control` (status and lock output parsed from fixed text, and a real temporary
+repository's modified and new files), `line_endings` (an LFS pointer texture fails `--check`
+with the message), `editor_source_control` (CI: the note outside a repository, marks inside).
+
+## Line endings
+
+Every Shockwave text format is read the same with `\n` or `\r\n` line endings (a Windows
+checkout without `.gitattributes` can give `\r\n`), and every writer (scenes, prefabs,
+preferences, graphics settings, `.gitignore`, `editor.swstate`) writes `\n` on every
+platform, so a save never turns a whole file into a diff. The template's `.gitattributes`
+also pins the text formats to `eol=lf`.
+
+Test: `line_endings` (each of Sample, ShippingDemo and Arena with every text file converted
+to `\r\n`: `--check` finds nothing, and a scene written from them has no `\r`).

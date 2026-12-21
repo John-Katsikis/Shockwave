@@ -224,7 +224,7 @@ void starters(const std::filesystem::path& templates) {
         "starter manifest loads immediately");
     for (const char* file :
          {"Source/Game.cpp", "CMakeLists.txt", "Scenes/main.swscene", "Config/Input.swinput", "Content/.gitkeep",
-          "README.md", ".gitignore"})
+          "README.md", ".gitignore", ".gitattributes"})
         check(fs::is_regular_file(first.root / file), "complete starter layout exists");
     std::string source;
     {

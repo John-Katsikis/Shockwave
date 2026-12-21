@@ -532,6 +532,14 @@ target_link_libraries(file_watch_test PRIVATE Shockwave::Network)
 shockwave_warnings(file_watch_test)
 add_test(NAME file_watch COMMAND file_watch_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(file_watch PROPERTIES TIMEOUT 60 LABELS unit)
+# TW4: the editor's git status and Git LFS lock marks, from fixed text and a real repository.
+add_executable(source_control_test SourceControlTest.cpp
+    ${CMAKE_SOURCE_DIR}/Source/Editor/Editor/Private/SourceControl.cpp)
+target_include_directories(source_control_test PRIVATE ${CMAKE_SOURCE_DIR}/Source/Editor/Editor/Private)
+target_link_libraries(source_control_test PRIVATE Shockwave::Core)
+shockwave_warnings(source_control_test)
+add_test(NAME source_control COMMAND source_control_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(source_control PROPERTIES TIMEOUT 120 LABELS unit)
 
 # TW3: player --move-asset on a copy of Sample: dry run, forced failure, a texture and a
 # folder moved with every reference fixed, refusals.
@@ -541,6 +549,24 @@ add_test(NAME asset_move_cli COMMAND ${CMAKE_COMMAND}
     -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/AssetMove
     -P ${CMAKE_CURRENT_SOURCE_DIR}/AssetMoveCheck.cmake)
 set_tests_properties(asset_move_cli PROPERTIES TIMEOUT 300 LABELS integration)
+
+# TW4: every game's text files with "\r\n" line endings pass --check, and a scene written
+# from them uses "\n".
+set(line_ending_games Sample)
+if(TARGET game_shippingdemo)
+    list(APPEND line_ending_games ShippingDemo)
+endif()
+if(TARGET game_arena)
+    list(APPEND line_ending_games Arena)
+endif()
+string(REPLACE ";" "," line_ending_games_arg "${line_ending_games}")
+add_test(NAME line_endings COMMAND ${CMAKE_COMMAND}
+    -DPLAYER=$<TARGET_FILE:player>
+    -DSOURCE=${CMAKE_SOURCE_DIR}
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/LineEndings
+    "-DGAMES=${line_ending_games_arg}"
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/LineEndingsCheck.cmake)
+set_tests_properties(line_endings PROPERTIES TIMEOUT 600 LABELS integration)
 add_executable(surfaces_test SurfacesTest.cpp)
 target_link_libraries(surfaces_test PRIVATE Shockwave::GameFramework)
 shockwave_warnings(surfaces_test)
@@ -1266,6 +1292,14 @@ add_test(NAME editor_outside_change COMMAND ${CMAKE_COMMAND}
     -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/OutsideChange
     -P ${CMAKE_CURRENT_SOURCE_DIR}/OutsideChangeCheck.cmake)
 set_tests_properties(editor_outside_change PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
+                     TIMEOUT 300 LABELS gpu)
+# TW4: the editor's git marks, outside and inside a repository.
+add_test(NAME editor_source_control COMMAND ${CMAKE_COMMAND}
+    -DEDITOR=$<TARGET_FILE:editor>
+    -DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/sequence
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/SourceControlEditor
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/SourceControlEditorCheck.cmake)
+set_tests_properties(editor_source_control PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 300 LABELS gpu)
 endif()
 # The editor's Player Settings previews (S08): the game's text in French at 1.5x, from the

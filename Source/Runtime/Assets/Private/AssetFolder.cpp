@@ -846,6 +846,10 @@ std::vector<AssetFolder::Change> AssetFolder::refresh(bool force) {
             auto& job = imports[i];
             const auto& f = found[job.file];
             job.settings = m_defaults;
+            if (isLfsPointer(f.path)) {   // TW4: not a decode error, a clone without Git LFS
+                job.error = lfsPointerMessage(f.name);
+                continue;
+            }
             if (f.kind != Kind::Audio && !loadImportSettings(importSettingsPath(f.path), job.settings, job.error))
                 continue;
             if (f.kind == Kind::Audio)
@@ -1242,6 +1246,30 @@ void AssetFolder::unloadFile(File& f) {
     f.compressing = 0;
     // gpuBytes and the other measurements stay: what it took when last in, which is what the
     // next level's budget plans with (docs/AssetResidency.md).
+}
+
+bool isLfsPointer(const fs::path& file) {
+    std::error_code ec;
+    if (!fs::is_regular_file(file, ec) || fs::file_size(file, ec) >= 1024 || ec) return false;
+    std::ifstream in(file, std::ios::binary);
+    std::string head(64, '\0');
+    in.read(head.data(), std::streamsize(head.size()));
+    head.resize(size_t(in.gcount()));
+    return head.starts_with("version https://git-lfs.github.com/spec/v1");
+}
+
+std::string lfsPointerMessage(const std::string& shown) {
+    return shown + " is a Git LFS pointer, not the real file. Install Git LFS and run git lfs pull.";
+}
+
+std::vector<fs::path> findLfsPointers(const fs::path& folder) {
+    std::vector<fs::path> out;
+    std::error_code ec;
+    for (auto it = fs::recursive_directory_iterator(folder, ec); !ec && it != fs::recursive_directory_iterator();
+         it.increment(ec))
+        if (it->is_regular_file(ec) && isLfsPointer(it->path())) out.push_back(it->path());
+    std::sort(out.begin(), out.end());
+    return out;
 }
 
 }   // namespace shockwave

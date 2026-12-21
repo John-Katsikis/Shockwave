@@ -148,6 +148,7 @@ bool Editor::saveSceneAs(fs::path path) {
     const fs::path oldAutosave = autosavePath();
     // TW5: never overwrite a change made on disk since it was loaded without asking.
     if (outsideChangeStopsSave(path)) return false;
+    if (lockedSaveStops(path)) return false;   // TW4: someone else's Git LFS lock
     std::string err;
     shockwave::SceneFileHooks hooks;
     hooks.prefab = prefab;
@@ -174,6 +175,7 @@ bool Editor::saveSceneAs(fs::path path) {
     m_prefsDirty = true;
     scanScenes();
     log("Saved " + relative);
+    if (m_sourceControl) m_sourceControl->refreshSoon();
 
     // A project without a working startup scene gets this one.
     if (!prefab && !fs::is_regular_file(m_project.startupScene, ec)) {

@@ -6,6 +6,7 @@
 #include "LevelsPanel.h"
 #include "ReleaseWindow.h"
 #include "SceneTemplates.h"
+#include "SourceControl.h"
 
 #include <Assets/AssetFolder.h>
 #include <Audio/Audio.h>
@@ -970,6 +971,20 @@ private:
     void keepMyVersion();   // the modal's "Keep mine": the next save overwrites
     bool outsideChangeStopsSave(const std::filesystem::path& path);
     void runOutsideChangeTest();   // --outside-change-test
+
+    // ---- Source control (EditorSourceControl.cpp, TW4) ----
+    std::unique_ptr<SourceControl> m_sourceControl;   // preference source_control git, a project open
+    SourceControl::Snapshot m_sourceStatus;   // the last refresh, read each frame
+    std::filesystem::path m_lockedSavePath;   // a save waiting on "Save anyway"
+    std::string m_lockedSaveOwner;
+    bool m_saveLockedAnyway = false, m_openLockedSaveModal = false;
+    void restartSourceControl();   // after opening/closing a project or changing the preference
+    void updateSourceControl();   // each frame: the latest marks and messages
+    const FileStatus* sourceStatus(const std::filesystem::path& file) const;
+    bool lockedSaveStops(const std::filesystem::path& path);   // someone else holds its lock
+    void drawLockedSaveModal();
+    void drawSourceControlMark(const FileStatus& status, ImVec2 tileMin, ImVec2 tileMax);
+    void sourceControlMenu(const std::filesystem::path& file);   // Lock / Unlock items
 
     std::filesystem::path m_recoveryPath;   // an autosave newer than the scene, offered on open
     bool m_openRecoveryModal = false;

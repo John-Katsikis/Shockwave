@@ -21,6 +21,15 @@ class JobSystem;
 class Renderer;
 class TextureCompressor;
 
+// Git LFS pointer files (TW4, docs/TeamWorkflow.md#large-files-and-locking): a clone made
+// without Git LFS has a small text file where each texture or model should be. Under 1 KiB
+// and starting with "version https://git-lfs.github.com/spec/v1".
+bool isLfsPointer(const std::filesystem::path& file);
+// "<file> is a Git LFS pointer, not the real file. Install Git LFS and run git lfs pull."
+std::string lfsPointerMessage(const std::string& shown);
+// Every pointer file under folder, sorted.
+std::vector<std::filesystem::path> findLfsPointers(const std::filesystem::path& folder);
+
 // Keeps a folder of source files (Content/ in a project) imported into Assets. Each file
 // is named by its path inside the folder with forward slashes ("textures/bricks.png"),
 // which is how scene files refer to it. Saving a file in any program re-imports it, and

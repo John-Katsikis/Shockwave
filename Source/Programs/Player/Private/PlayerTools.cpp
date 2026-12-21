@@ -43,6 +43,11 @@ namespace player {
 
 int Player::check(const std::vector<std::string>& importProblems) {
     std::vector<std::string> problems = importProblems;
+    // TW4: a clone without Git LFS has pointer files where the textures and models should be:
+    // one line each, instead of the importer's.
+    std::erase_if(problems, [](const std::string& p) { return p.find("is a Git LFS pointer") != std::string::npos; });
+    for (const fs::path& pointer : shockwave::findLfsPointers(m_project.assetFolder))
+        problems.push_back("AssetLfsPointer: " + shockwave::lfsPointerMessage(m_project.relative(pointer)));
     // What kind of fix each problem needs (docs/Levels.md#checks), in step with `problems`:
     // settle(kind) gives that kind to every problem found since the last settle.
     using shockwave::ProblemKind;
