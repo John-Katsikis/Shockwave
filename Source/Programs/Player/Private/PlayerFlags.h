@@ -62,6 +62,8 @@ struct ParseState {
     std::filesystem::path effectInfo;   // --effect-info
     std::filesystem::path replayInfoFile;   // --replay-info (RP1)
     std::filesystem::path fractureModel;   // --fracture (DS3)
+    std::vector<std::filesystem::path> diffScene,
+        mergeScene;   // --diff-scene old new, --merge-scene base ours theirs (TW1)
     uint32_t fracturePieces = 0;   // --pieces
     std::filesystem::path saveInfoFile, saveMigrateFile;   // --save-info, --save-migrate
     std::filesystem::path postProcessSchema, postProcessInfo, lutNeutral;   // A05/A06 tools, no project

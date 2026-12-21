@@ -1,0 +1,8 @@
+# The scene merge test's project (Tests/SceneMergeCheck.cmake): its merged scenes must pass
+# --check. It borrows the Sample game's module for its component types.
+shockwave_project 1
+name "Merge fixtures"
+game_module "sample"
+startup_scene "Scenes/base.swscene"
+assets "Content"
+tick_rate 60

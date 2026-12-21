@@ -230,6 +230,21 @@ void addProjectFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--diff-scene"}, 2, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.diffScene = {a.next()};
+        s.diffScene.push_back(a.next());
+
+        return {};
+    });
+
+    add(flags, {"--merge-scene"}, 3, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.mergeScene = {a.next()};
+        s.mergeScene.push_back(a.next());
+        s.mergeScene.push_back(a.next());
+
+        return {};
+    });
+
     add(flags, {"--fracture"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
         s.fractureModel = a.next();
 

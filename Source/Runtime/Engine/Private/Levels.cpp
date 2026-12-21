@@ -29,6 +29,22 @@ std::string newPersistentId() {
     return text;
 }
 
+size_t renewPersistentIds(World& world, const std::vector<Entity>& entities, bool addMissing) {
+    size_t count = 0;
+    for (Entity e : entities) {
+        if (!world.alive(e) || world.has<PrefabPart>(e)) continue;
+        if (PersistentIdentity* id = world.get<PersistentIdentity>(e)) {
+            id->id = newPersistentId();
+        } else if (addMissing) {
+            world.add<PersistentIdentity>(e, {newPersistentId()});
+        } else {
+            continue;
+        }
+        ++count;
+    }
+    return count;
+}
+
 Entity findLevelSpawn(const World& constWorld, std::string_view id) {
     World& world = const_cast<World&>(constWorld);   // each() has no const form; this only reads
     Entity found = kNullEntity;

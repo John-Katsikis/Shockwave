@@ -567,6 +567,14 @@ add_test(NAME line_endings COMMAND ${CMAKE_COMMAND}
     "-DGAMES=${line_ending_games_arg}"
     -P ${CMAKE_CURRENT_SOURCE_DIR}/LineEndingsCheck.cmake)
 set_tests_properties(line_endings PROPERTIES TIMEOUT 600 LABELS integration)
+# TW1: player --merge-scene (both sides add, move, edit fields; conflicts keep ours and are
+# listed), --diff-scene, and --check on duplicate identities.
+add_test(NAME scene_merge_cli COMMAND ${CMAKE_COMMAND}
+    -DPLAYER=$<TARGET_FILE:player>
+    -DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/merge
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/SceneMerge
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/SceneMergeCheck.cmake)
+set_tests_properties(scene_merge_cli PROPERTIES TIMEOUT 300 LABELS integration)
 add_executable(surfaces_test SurfacesTest.cpp)
 target_link_libraries(surfaces_test PRIVATE Shockwave::GameFramework)
 shockwave_warnings(surfaces_test)

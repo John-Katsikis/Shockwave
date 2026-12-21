@@ -158,6 +158,8 @@ void Editor::drawMenuBar() {
             if (ImGui::MenuItem("Delete", "Del", false, any)) deleteSelected();
             if (ImGui::MenuItem("Rename", "F2", false, selection().size() == 1)) beginRename(selected());
             if (ImGui::MenuItem("Group", "Ctrl+G", false, any)) groupSelected();
+            if (ImGui::MenuItem("Give every entity an identity", nullptr, false, !playing() && !isEditingPrefab()))
+                giveEveryEntityIdentity();
             ImGui::Separator();
             if (ImGui::MenuItem("Select all", "Ctrl+A")) selectAll();
             if (ImGui::MenuItem("Deselect", "Esc", false, any)) select(kNullEntity);
@@ -743,6 +745,9 @@ void Editor::drawPreferencesWindow() {
     }
     ImGui::SetItemTooltip("Marks modified, new and locked files on Content tiles, and adds Lock and Unlock (Git LFS). "
                           "Runs git in the background every 10 seconds and after each save.");
+    if (ImGui::Checkbox("Give new entities an identity", &m_prefs.identityForNewEntities)) changed = true;
+    ImGui::SetItemTooltip("Each entity made here gets a PersistentIdentity, so links to it are saved as @<id> and "
+                          "survive merges, renames and reordering");
 
     ImGui::SeparatorText("Appearance");
     const std::vector<std::string> themes = findThemes();

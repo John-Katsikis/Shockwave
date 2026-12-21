@@ -15,7 +15,7 @@ struct Field;
 
 // Scenes are plain text (.swscene) so they diff and merge cleanly in version control:
 //
-//   shockwave_scene 2
+//   shockwave_scene 3
 //
 //   entity "Crate"
 //     Transform
@@ -29,8 +29,10 @@ struct Field;
 //
 // Every registered component (see Components.h) is saved with its fields. Meshes and
 // textures are saved by their name in Assets, enums by their option name. Entity fields
-// (a Parent, say) are saved as the target's name when it's unique, otherwise as the
-// position of its block in the file counting from 0; "none" when empty. Both load.
+// (a Parent, say) are saved as "@" and the target's PersistentIdentity id when it has a
+// unique one (version 3, TW1), else as its name when that's unique, otherwise as the
+// position of its block in the file counting from 0 (which --check warns about in version
+// 3: it breaks when blocks move); "none" when empty. All load; version 2 files still read.
 // "entity" and "end" start at the left edge; component names and fields are indented.
 // Unknown components and fields are skipped on load with a warning, so newer files
 // still open in older builds.

@@ -53,6 +53,9 @@ struct Preferences {
     // TW4 (docs/TeamWorkflow.md#locking): "none", or "git" for status marks and Git LFS
     // locks on Content tiles. Off by default.
     std::string sourceControl = "none";
+    // TW1 (docs/TeamWorkflow.md#identities): every entity made in the editor gets a
+    // PersistentIdentity, so links to it are "@<id>" and survive merges. On by default.
+    bool identityForNewEntities = true;
 
     void addRecentProject(const std::string& path);
     void addRecentScene(const std::string& path);

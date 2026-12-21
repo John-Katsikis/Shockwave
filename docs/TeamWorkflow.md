@@ -18,7 +18,11 @@ differs it hashes the file to be sure, so a file touched without a change in con
 - **Changed on disk, with unsaved edits here:** a dialog offers **Keep mine** (the next save
   overwrites the file on disk) and **Reload theirs** (your edits are written first to
   `Saved/autosave/<scene>.before-reload.swscene`, which the Console names, then the
-  file is opened as it is on disk).
+  file is opened as it is on disk). **Merge** combines both with the
+  [scene merge](#scene-diff-and-merge): the file as you loaded it is the base, what is open
+  is yours, the disk's is theirs. The result opens as unsaved edits (Ctrl+Z goes back to
+  yours); where you both changed one field yours is kept, and a list of the conflicts opens
+  (also in the Console).
 - **Save never overwrites blindly:** before writing, the editor compares again; a change
   since the load opens the same dialog instead of saving. Saving itself writes a temporary
   file and renames it over the scene, so a crash mid-save never leaves half a file.
@@ -112,3 +116,89 @@ also pins the text formats to `eol=lf`.
 
 Test: `line_endings` (each of Sample, ShippingDemo and Arena with every text file converted
 to `\r\n`: `--check` finds nothing, and a scene written from them has no `\r`).
+
+## Identities
+
+Each entity can carry a `PersistentIdentity` (a lowercase UUID, unique in the scene; see
+[Levels](Levels.md)). Scene format 3 writes a link to such an entity as `@<id>`:
+
+```text
+entity "Lamp"
+  Parent
+    entity @0f8fad5b-d9cb-469f-a165-70867728950e
+end
+```
+
+so the link survives the target being renamed, moved to another place in the file or both
+people adding entities around it. Without an identity a link is the target's name when
+that's unique, else its block position; `--check` warns about a block position in a
+version 3 file ("give the target an identity"). Version 2 files load as before (they never
+contain `@`) and are saved as version 3.
+
+- Edit > Preferences > **Give new entities an identity** (`identity_for_new_entities`, on by
+  default): every entity made in the editor gets one.
+- Edit > **Give every entity an identity**: for scenes made before; one undo step.
+- Duplicate gives each copy a new identity, and so does unpacking a prefab copy (its parts
+  become ordinary entities). Parts inside a prefab copy keep combining with the copy's
+  identity, as before.
+- `--check`: two entities in one scene with the same identity is an error (what a bad merge
+  makes; `LevelDuplicatePersistentId` for a catalog level's scene).
+
+Test: `ecs` (a link survives its target's block moving and a rename; a missing identity;
+the block-position warning; version 2 saves as 3 with the same world; copies get new ids).
+
+## Scene diff and merge
+
+```sh
+player --diff-scene old.swscene new.swscene [--json out.json]
+player --merge-scene base.swscene ours.swscene theirs.swscene --out merged.swscene
+```
+
+Both read the files' structure (entities, components, each field's value), not lines of
+text, so reordered blocks and spacing aren't differences, and numbers compare by value.
+Neither needs a project or loads assets, so git can run them in any folder and every
+component, field and asset name is kept exactly as written. Entities match by identity,
+then by name when it's unique in both files, then by position among the rest.
+
+`--diff-scene` prints what changed, entity by entity, and exits 0 when equal, 1 when
+different, 2 when a file can't be read:
+
+```text
+factory.swscene: 1 added, 1 removed, 1 changed
++ entity "Guard 3" (@5b1e0f8f...)
+- entity "Old crate" (@77a0b3c1...)
+~ entity "Blast door" (@c41d0a12...)
+  Transform.position 4 0 -2 -> 4 0 -3.5
+  Collider.enabled 1 -> 0
+```
+
+`--merge-scene` is a three-way merge: a change on one side is taken; the same change on both
+is taken once; an entity or component removed on one side and untouched on the other is
+removed; additions on either side are kept (ours' first), after the entity they followed.
+A field both sides changed differently, or an entity one side edited and the other deleted,
+is a **conflict**: the scene is written with ours' value there, the conflicts are listed in
+`<out>.conflicts.txt` (entity, field, base, ours, theirs) and the exit code is 1, which
+tells git the merge needs a look. Conflict markers are never written into a scene: a scene
+with markers wouldn't load, so the editor couldn't open it to fix it.
+
+To have git use them, add to the project's `.gitattributes`:
+
+```text
+*.swscene diff=swscene merge=swscene
+*.swprefab diff=swscene merge=swscene
+```
+
+and run once per clone (with `player` from your build, or its full path):
+
+```sh
+git config diff.swscene.command "sh -c 'player --diff-scene \"$2\" \"$5\"; true' --"
+git config merge.swscene.driver "player --merge-scene %O %A %B --out %A"
+```
+
+Shockwave never writes to your git configuration itself.
+
+Test: `scene_merge_cli` (both sides add different entities; both move different ones; an
+edit against a delete conflicts; two fields of one component both kept; one field changed
+both ways conflicts with ours kept; a file merged with itself over its base is unchanged;
+reordered blocks diff as equal; every merged scene passes `--check`; a duplicated identity
+fails `--check`).

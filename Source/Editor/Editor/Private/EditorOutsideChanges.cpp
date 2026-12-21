@@ -6,6 +6,7 @@
 #include <Engine/Components.h>
 #include <Engine/Levels.h>
 #include <Engine/SceneFile.h>
+#include <Engine/SceneMerge.h>
 #include <UI/Gui.h>
 
 #include <SDL3/SDL.h>
@@ -14,6 +15,7 @@
 #include <cstdio>
 #include <fstream>
 #include <iterator>
+#include <sstream>
 #include <utility>
 
 namespace editor {
@@ -44,7 +46,105 @@ void Editor::watchOpenScene() {
     m_fileWatch = FileWatch();
     m_outsideChangePending = m_openOutsideChangeModal = m_outsideChangeDeleted = false;
     m_saveAfterOutsideChange = false;
-    if (!m_scenePath.empty()) m_fileWatch.remember(m_scenePath);
+    m_loadedSceneText.clear();
+    if (m_scenePath.empty()) return;
+    m_fileWatch.remember(m_scenePath);
+    // The merge's base (TW1): the file as loaded or saved. Very large files aren't kept.
+    std::error_code ec;
+    if (fs::file_size(m_scenePath, ec) < (64u << 20) && !ec) {
+        std::ifstream in(m_scenePath, std::ios::binary);
+        m_loadedSceneText.assign(std::istreambuf_iterator<char>(in), {});
+    }
+}
+
+// "Merge" (TW1): the file as it was loaded is the base, what is open here is ours, the disk's
+// is theirs. The result opens as unsaved edits (one undo step back to mine); at a conflict
+// mine is kept, and the conflicts are listed.
+bool Editor::mergeOutsideChange() {
+    std::ifstream in(m_scenePath, std::ios::binary);
+    if (!in) {
+        error("Couldn't read " + sceneDisplayName() + " to merge it");
+        return false;
+    }
+    const std::string theirsText((std::istreambuf_iterator<char>(in)), {});
+    shockwave::SceneFileHooks hooks;
+    hooks.prefab = m_scenePath.extension() == ".swprefab";
+    std::ostringstream mine;
+    shockwave::writeScene(mine, m_world, engine().assets(), hooks);
+    shockwave::SceneText base, ours, theirs;
+    std::string err;
+    const std::string shown = m_project.relative(m_scenePath);
+    if (!shockwave::parseSceneText(m_loadedSceneText, shown + " (as loaded)", base, err) ||
+        !shockwave::parseSceneText(mine.str(), shown + " (yours)", ours, err) ||
+        !shockwave::parseSceneText(theirsText, shown, theirs, err)) {
+        error("Couldn't merge: " + err);
+        return false;
+    }
+    const shockwave::SceneMergeResult result = shockwave::mergeScenes(base, ours, theirs);
+    shockwave::World merged;
+    std::vector<std::string> warnings;
+    std::istringstream text(shockwave::writeSceneText(result.merged));
+    shockwave::SceneFileHooks read;
+    read.readHeader = [](const std::string&, std::istream&) {};
+    if (!shockwave::readScene(merged, engine().assets(), text, shown + " (merged)", err, read, &warnings)) {
+        error("The merged scene doesn't load, so nothing changed: " + err);
+        return false;
+    }
+    for (const std::string& w : warnings) warn(w);
+    std::vector<std::string> keys;
+    for (Entity e : selection()) keys.push_back(selectionKey(m_world, e));
+    pushUndo(m_world);   // back to mine
+    m_identityCheckDue = false;
+    m_world = std::move(merged);
+    select(shockwave::kNullEntity);
+    for (const std::string& key : keys) {
+        if (key.empty()) continue;
+        m_world.forEachEntity([&](Entity e) {
+            if (selectionKey(m_world, e) == key && !isSelected(e)) toggleSelected(e);
+        });
+    }
+    m_fileWatch.remember(m_scenePath);   // the disk's version is merged in; the next save replaces it
+    m_loadedSceneText = theirsText;
+    m_outsideChangePending = false;
+    m_mergeConflicts = result.conflicts;
+    if (m_mergeConflicts.empty()) {
+        log("Merged " + shown + " with the version on disk: no conflicts. Save to keep it.");
+    } else {
+        warn(
+            "Merged " + shown + " with the version on disk: " + std::to_string(m_mergeConflicts.size()) + " conflict" +
+            (m_mergeConflicts.size() == 1 ? "" : "s") + ", where your value was kept");
+        for (const auto& c : m_mergeConflicts)
+            warn("  " + c.entity + " " + c.field + ": base " + c.base + ", yours " + c.ours + ", theirs " + c.theirs);
+        m_openMergeConflicts = true;
+    }
+    if (std::exchange(m_saveAfterOutsideChange, false) && m_mergeConflicts.empty()) saveScene();
+    m_saveAfterOutsideChange = false;
+    return true;
+}
+
+void Editor::drawMergeConflicts() {
+    constexpr const char* kConflicts = "Merge conflicts";
+    if (m_openMergeConflicts) {
+        ImGui::OpenPopup(kConflicts);
+        m_openMergeConflicts = false;
+    }
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (!ImGui::BeginPopupModal(kConflicts, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    ImGui::Text("Both you and the other change edited these. Your value is kept at each; check them, then save.");
+    if (ImGui::BeginTable("conflicts", 5, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg)) {
+        for (const char* h : {"Entity", "Field", "Base", "Yours (kept)", "Theirs"}) ImGui::TableSetupColumn(h);
+        ImGui::TableHeadersRow();
+        for (const auto& c : m_mergeConflicts) {
+            ImGui::TableNextRow();
+            for (const std::string* cell : {&c.entity, &c.field, &c.base, &c.ours, &c.theirs}) {
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(cell->c_str());
+            }
+        }
+        ImGui::EndTable();
+    }
+    if (gui::button("OK", ImVec2(130, 0))) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
 }
 
 void Editor::checkOutsideChanges(double frameDt) {
@@ -155,6 +255,15 @@ void Editor::drawOutsideChangeModal() {
             log("Reloaded " + sceneDisplayName() + " from disk; your edits were kept in " + m_outsideChangeNote);
     }
     ImGui::SetItemTooltip("Open the file as it is on disk. Your edits are written to an autosave first.");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(m_loadedSceneText.empty());
+    if (gui::button("Merge", ImVec2(130, 0))) {
+        ImGui::CloseCurrentPopup();
+        mergeOutsideChange();
+    }
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("Combine both: changes to different entities and fields are all kept. Where you both "
+                          "changed one field, yours is kept and the conflict is listed. Nothing is saved yet.");
     ImGui::EndPopup();
 }
 

@@ -293,6 +293,7 @@ void Editor::onGui() {
     drawUnsavedChangesModal();
     drawRecoveryModal();
     drawOutsideChangeModal();
+    drawMergeConflicts();
     drawAssetMoveModal();
     drawLockedSaveModal();
     updateTitle();
@@ -368,6 +369,7 @@ void Editor::onFrame(double dt) {
     if (m_options.outsideChangeTest) runOutsideChangeTest();
     checkOutsideChanges(dt);
     updateSourceControl();
+    if (m_identityCheckDue) giveNewEntitiesIdentities();
     if (session()) session()->frame(dt);
     updatePlayerSettings(dt);
     updateGameUI(dt);

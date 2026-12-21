@@ -7,7 +7,7 @@ assets. Regenerate it after adding components or assets; don't edit it by hand.
 
 ```text
 # Comments start with #.
-shockwave_scene 2
+shockwave_scene 3
 
 entity "Stack"
   Transform
@@ -26,7 +26,8 @@ end
 ```
 
 - `entity "Name"` and `end` start at the left edge. Component names are indented two
-  spaces, fields four. Names should be unique: links to other entities use them.
+  spaces, fields four. Links to other entities use the target's identity (`@` and its
+  PersistentIdentity id) when it has one, else its name, so names should be unique.
 - A component line is the component name alone. Each field line is the field name and
   its value. Leave out fields to keep their defaults, and components to not have them.
 - Values with spaces are quoted. Numbers use `.` for decimals.
@@ -117,7 +118,7 @@ end
 | `hand` | quoted text | `""` |
 | `elbow` | quoted text | `""` |
 | `shoulder` | quoted text | `""` |
-| `target` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `target` | @ and the target's PersistentIdentity id, a quoted entity name, or none (a block number counting from 0 also works) | `none` |
 | `weight` | number; range 0 to 1 | `1` |
 | `enabled` | 1 or 0 (true/false also accepted) | `1` |
 
@@ -187,7 +188,7 @@ No fields; the component's presence is what matters.
 
 | Field | Value | Default |
 |---|---|---|
-| `entity` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `entity` | @ and the target's PersistentIdentity id, a quoted entity name, or none (a block number counting from 0 also works) | `none` |
 
 ### Effects
 
@@ -218,10 +219,10 @@ No fields; the component's presence is what matters.
 
 | Field | Value | Default |
 |---|---|---|
-| `first` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
-| `second` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
-| `third` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
-| `fourth` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `first` | @ and the target's PersistentIdentity id, a quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `second` | @ and the target's PersistentIdentity id, a quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `third` | @ and the target's PersistentIdentity id, a quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `fourth` | @ and the target's PersistentIdentity id, a quoted entity name, or none (a block number counting from 0 also works) | `none` |
 | `wait` | number; range 0 to 60 | `1` |
 
 #### AIPerceivable
@@ -251,7 +252,7 @@ No fields; the component's presence is what matters.
 
 | Field | Value | Default |
 |---|---|---|
-| `target` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `target` | @ and the target's PersistentIdentity id, a quoted entity name, or none (a block number counting from 0 also works) | `none` |
 | `last_known` | x y z | `0 0 0` |
 | `seconds_since_seen` | number | `0` |
 | `awareness` | number; range 0 to 1 | `0` |
@@ -475,7 +476,7 @@ No fields; the component's presence is what matters.
 | `radius` | number; range 0.05 to 10 | `0.4` |
 | `height` | number; range 0.1 to 20 | `1.8` |
 | `stopping_distance` | number; range 0 to 100 | `0.3` |
-| `target` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `target` | @ and the target's PersistentIdentity id, a quoted entity name, or none (a block number counting from 0 also works) | `none` |
 | `destination` | x y z | `0 0 0` |
 | `has_destination` | 1 or 0 (true/false also accepted) | `0` |
 | `avoidance` | one of: None, Low, Medium, High (or its number, counting from 0) | `Medium` |
@@ -487,7 +488,7 @@ No fields; the component's presence is what matters.
 
 | Field | Value | Default |
 |---|---|---|
-| `end` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `end` | @ and the target's PersistentIdentity id, a quoted entity name, or none (a block number counting from 0 also works) | `none` |
 | `bidirectional` | 1 or 0 (true/false also accepted) | `1` |
 | `cost` | number; range 0 to 1000 | `1` |
 | `kind` | whole number; range 0 to 1000 | `0` |
@@ -693,8 +694,8 @@ No fields; the component's presence is what matters.
 
 | Field | Value | Default |
 |---|---|---|
-| `look_at` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
-| `follow` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `look_at` | @ and the target's PersistentIdentity id, a quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `follow` | @ and the target's PersistentIdentity id, a quoted entity name, or none (a block number counting from 0 also works) | `none` |
 | `offset` | x y z | `0 1.5 4` |
 | `damping` | number; range 0 to 100 | `8` |
 | `enabled` | 1 or 0 (true/false also accepted) | `1` |
@@ -754,14 +755,14 @@ No fields; the component's presence is what matters.
 
 | Field | Value | Default |
 |---|---|---|
-| `player` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `player` | @ and the target's PersistentIdentity id, a quoted entity name, or none (a block number counting from 0 also works) | `none` |
 | `alias` | quoted text | `""` |
 
 #### SequenceCameraRestore
 
 | Field | Value | Default |
 |---|---|---|
-| `player` | quoted entity name, or none (a block number counting from 0 also works) | `none` |
+| `player` | @ and the target's PersistentIdentity id, a quoted entity name, or none (a block number counting from 0 also works) | `none` |
 | `primary` | 1 or 0 (true/false also accepted) | `0` |
 
 #### SequenceBlend

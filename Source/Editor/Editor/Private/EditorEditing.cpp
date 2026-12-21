@@ -2,6 +2,7 @@
 // entities, undo/redo and the keyboard shortcuts.
 #include "Editor.h"
 
+#include <Engine/Levels.h>
 #include <Engine/PostProcess.h>
 
 #include <Assets/BuiltinAssets.h>
@@ -384,6 +385,10 @@ void Editor::duplicateSelected() {
     if (!isEditingPrefab()) shockwave::net::renewNetworkKeys(m_world, copies);
     // And copies of baked objects are new bake participants, with their own lighting.
     for (Entity copy : copies) shockwave::refreshLightingIds(m_world, copy);
+    // And copies are new entities with their own identities (TW1): never two with one id.
+    if (!isEditingPrefab())
+        for (Entity copy : copies)
+            shockwave::renewPersistentIds(m_world, shockwave::subtree(m_world, copy), m_prefs.identityForNewEntities);
     m_selection = copies;
     m_rangeAnchor = copies.back();
     log(copies.size() == 1 ? "Duplicated as " + displayName(copies[0])
@@ -504,6 +509,41 @@ void Editor::pushUndo(shockwave::World before) {
     m_foliageRedo.clear();
     m_redoOrder.clear();
     m_dirty = true;
+    m_identityCheckDue = true;
+}
+
+void Editor::giveNewEntitiesIdentities() {
+    m_identityCheckDue = false;
+    if (!m_prefs.identityForNewEntities || playing() || isEditingPrefab() || m_undo.empty()) return;
+    const shockwave::World& before = m_undo.back();
+    std::vector<Entity> added;
+    m_world.forEachEntity([&](Entity e) {
+        if (!before.alive(e) && !m_world.has<shockwave::PersistentIdentity>(e)) added.push_back(e);
+    });
+    shockwave::renewPersistentIds(m_world, added, true);
+}
+
+void Editor::giveEveryEntityIdentity() {
+    if (playing() || isEditingPrefab()) return;
+    std::vector<Entity> missing;
+    m_world.forEachEntity([&](Entity e) {
+        const auto* id = m_world.get<shockwave::PersistentIdentity>(e);
+        if (!m_world.has<shockwave::PrefabPart>(e) && (!id || id->id.empty())) missing.push_back(e);
+    });
+    if (missing.empty()) {
+        log("Every entity already has an identity");
+        return;
+    }
+    pushUndo(m_world);
+    for (Entity e : missing) {
+        if (auto* id = m_world.get<shockwave::PersistentIdentity>(e))
+            id->id = shockwave::newPersistentId();
+        else
+            m_world.add<shockwave::PersistentIdentity>(e, {shockwave::newPersistentId()});
+    }
+    m_identityCheckDue = false;
+    log("Gave " + std::to_string(missing.size()) + " entit" + (missing.size() == 1 ? "y" : "ies") +
+        " an identity; links to them now save as @<id>");
 }
 
 // One journal orders world snapshots and terrain strokes (W1a), so Ctrl+Z undoes whichever

@@ -4,6 +4,7 @@
 
 #include <Engine/Components.h>
 #include <Engine/Hierarchy.h>
+#include <Engine/Levels.h>
 
 #include <algorithm>
 #include <charconv>
@@ -20,7 +21,8 @@ namespace shockwave {
 
 namespace {
 
-constexpr int kFormatVersion = 2;
+// 3 (TW1): links to entities with a PersistentIdentity are written "@<id>". 2 never has them.
+constexpr int kFormatVersion = 3;
 
 // Six significant digits, and no "-0" in files.
 struct Num {
@@ -252,7 +254,9 @@ std::string valueSyntax(const Field& f) {
     case FieldType::Mesh: return "mesh name, or none";
     case FieldType::Texture: return "texture name (white when unset)";
     case FieldType::Model: return "model path inside the asset folder, or none";
-    case FieldType::Entity: return "quoted entity name, or none (a block number counting from 0 also works)";
+    case FieldType::Entity:
+        return "@ and the target's PersistentIdentity id, a quoted entity name, or none (a block number counting "
+               "from 0 also works)";
     case FieldType::UIDocument: return "quoted .rml document path inside Content";
     case FieldType::Material: return "quoted .swmaterial path inside Content, or none";
     case FieldType::MaterialOverrides:
@@ -341,18 +345,28 @@ void writeScene(std::ostream& out, const World& world, const Assets& assets, con
     const std::vector<ComponentInfo>& components = registeredComponents();
     // Prefab parts aren't written: loading makes them again from the prefab.
     auto written = [&](Entity e) { return hooks.exact || !world.has<PrefabPart>(e); };
-    // Other entities are referred to by name when it's unique, so links survive blocks
-    // being added, removed or reordered; otherwise by block position.
-    std::unordered_map<std::string, int> nameCounts;
+    // Other entities are referred to by identity ("@<id>", TW1) when they have one that is
+    // unique, else by name when it's unique, so links survive blocks being added, removed,
+    // reordered or renamed; otherwise by block position. A prefab file keeps names: its
+    // identities combine with each copy's.
+    std::unordered_map<std::string, int> nameCounts, idCounts;
+    auto identityOf = [&](Entity e) -> const std::string* {
+        if (hooks.prefab || world.has<PrefabPart>(e)) return nullptr;
+        const PersistentIdentity* id = world.get<PersistentIdentity>(e);
+        return id && !id->id.empty() && id->id.find_first_of(" \t\"") == std::string::npos ? &id->id : nullptr;
+    };
     world.forEachEntity([&](Entity e) {
         if (const Name* name = world.get<Name>(e); name && !name->value.empty()) ++nameCounts[name->value];
+        if (const std::string* id = identityOf(e)) ++idCounts[*id];
     });
     std::vector<std::string> refs;
     int ordinal = 0;
     world.forEachEntity([&](Entity e) {
         if (e.index >= refs.size()) refs.resize(size_t(e.index) + 1, "none");
         const Name* name = world.get<Name>(e);
-        if (name && !name->value.empty() && nameCounts[name->value] == 1) {
+        if (const std::string* id = identityOf(e); id && written(e) && idCounts[*id] == 1) {
+            refs[e.index] = "@" + *id;
+        } else if (name && !name->value.empty() && nameCounts[name->value] == 1) {
             std::ostringstream quoted;
             quoted << std::quoted(name->value);
             refs[e.index] = quoted.str();
@@ -501,7 +515,7 @@ bool readScene(
         if (key == "shockwave_prefab" && !indented) {   // a prefab: scene format 2 under its own name
             int prefabVersion = 0;
             if (!(ls >> prefabVersion) || prefabVersion != 1) return fail("unsupported prefab version");
-            version = kFormatVersion;
+            version = 2;
             continue;
         }
         if (version == 0) return fail("not a Shockwave scene");
@@ -600,6 +614,11 @@ bool readScene(
             if (!(ls >> std::quoted(target))) return badValue();
             int ordinal = -1;
             if (parseInt(target, ordinal) || target == "none") {
+                if (ordinal >= 0 && version >= 3)
+                    warn(
+                        component->name + "." + key + " links to entity " + std::to_string(ordinal) +
+                        " by its block position, which breaks when blocks move; give the target an identity "
+                        "(PersistentIdentity) or a unique name");
                 links.push_back({current, component, f->offset, ordinal, {}, lineNumber});
             } else {
                 links.push_back({current, component, f->offset, -1, target, lineNumber});
@@ -669,12 +688,27 @@ bool readScene(
             partsByName[name->value].push_back(e);
     });
     byName.merge(partsByName);
+    std::unordered_map<std::string, std::vector<Entity>> byId;   // blocks only: parts combine with their copy
+    for (Entity e : created)
+        if (const PersistentIdentity* id = result.get<PersistentIdentity>(e); id && !id->id.empty())
+            byId[id->id].push_back(e);
     for (const EntityLink& link : links) {
         void* data = link.component->get(result, link.owner);
         if (!data) continue;
         Entity target = kNullEntity;
         const std::string at = path + ":" + std::to_string(link.line) + ": ";
-        if (!link.name.empty()) {
+        if (link.name.size() > 1 && link.name[0] == '@') {   // by identity (TW1)
+            const auto found = byId.find(link.name.substr(1));
+            if (found == byId.end()) {
+                warnings.push_back(at + "no entity has the identity " + link.name + "; left empty");
+            } else if (found->second.size() > 1) {
+                warnings.push_back(
+                    at + std::to_string(found->second.size()) + " entities have the identity " + link.name +
+                    "; give each its own. Left empty");
+            } else {
+                target = found->second.front();
+            }
+        } else if (!link.name.empty()) {
             const auto found = byName.find(link.name);
             if (found == byName.end()) {
                 warnings.push_back(at + "no entity named '" + link.name + "'; left empty");
@@ -724,7 +758,8 @@ void writeSceneSchema(std::ostream& out, const Assets& assets) {
         << "end\n"
         << "```\n\n"
         << "- `entity \"Name\"` and `end` start at the left edge. Component names are indented two\n"
-        << "  spaces, fields four. Names should be unique: links to other entities use them.\n"
+        << "  spaces, fields four. Links to other entities use the target's identity (`@` and its\n"
+        << "  PersistentIdentity id) when it has one, else its name, so names should be unique.\n"
         << "- A component line is the component name alone. Each field line is the field name and\n"
         << "  its value. Leave out fields to keep their defaults, and components to not have them.\n"
         << "- Values with spaces are quoted. Numbers use `.` for decimals.\n"

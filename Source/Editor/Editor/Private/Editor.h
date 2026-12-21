@@ -13,6 +13,7 @@
 #include <Core/Log.h>
 #include <Engine/BakedLighting.h>
 #include <Engine/ReflectionProbes.h>
+#include <Engine/SceneMerge.h>
 #include <Engine/Engine.h>
 #include <GameFramework/AssetMove.h>
 #include <GameFramework/GameModule.h>
@@ -633,6 +634,11 @@ private:
     bool reparentSelection(shockwave::Entity dragged, shockwave::Entity parent);
     bool applyTexture(shockwave::Entity e, const std::string& texture);
     void duplicateSelected();
+    // TW1: identities. pushUndo marks a check due; the next frame gives entities new since the
+    // last undo snapshot a PersistentIdentity (preference identity_for_new_entities).
+    bool m_identityCheckDue = false;
+    void giveNewEntitiesIdentities();
+    void giveEveryEntityIdentity();   // Edit menu; one undo step
     void deleteSelected();
     void groupSelected();
     void alignSelectedToView();
@@ -971,6 +977,11 @@ private:
     void keepMyVersion();   // the modal's "Keep mine": the next save overwrites
     bool outsideChangeStopsSave(const std::filesystem::path& path);
     void runOutsideChangeTest();   // --outside-change-test
+    std::string m_loadedSceneText;   // the open scene as loaded or saved: a merge's base (TW1)
+    std::vector<shockwave::SceneMergeConflict> m_mergeConflicts;
+    bool m_openMergeConflicts = false;
+    bool mergeOutsideChange();   // the modal's "Merge"
+    void drawMergeConflicts();
 
     // ---- Source control (EditorSourceControl.cpp, TW4) ----
     std::unique_ptr<SourceControl> m_sourceControl;   // preference source_control git, a project open

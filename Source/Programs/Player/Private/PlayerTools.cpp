@@ -140,6 +140,22 @@ int Player::check(const std::vector<std::string>& importProblems) {
         }
         if (isLevel) sceneFacts[sceneKey] = shockwave::levelSceneFacts(world);
         for (const std::string& warning : warnings) report(warning);
+        // TW1: two entities with one identity (what a bad merge makes). A catalog level's
+        // scene reports it as LevelDuplicatePersistentId below.
+        if (!isLevel) {
+            std::map<std::string, std::string> identities;
+            world.each<const shockwave::PersistentIdentity>(
+                [&](shockwave::Entity e, const shockwave::PersistentIdentity& id) {
+                    if (id.id.empty() || world.has<shockwave::PrefabPart>(e)) return;
+                    const auto* name = world.get<shockwave::Name>(e);
+                    const std::string shown = name ? name->value : "?";
+                    const auto [found, added] = identities.emplace(id.id, shown);
+                    if (!added)
+                        report(
+                            scene.string() + ": entity '" + shown + "': PersistentIdentity \"" + id.id +
+                            "\" is also on '" + found->second + "'; give one of them a new identity");
+                });
+        }
         world.each<const shockwave::PrefabInstance>([&](shockwave::Entity e, const shockwave::PrefabInstance& p) {
             if (world.has<shockwave::PrefabPart>(e)) return;
             const auto* name = world.get<shockwave::Name>(e);

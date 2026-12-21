@@ -2,6 +2,8 @@
 #include <Engine/Components.h>
 #include <Engine/EntityRef.h>
 #include <Engine/Hierarchy.h>
+#include <Engine/Levels.h>
+#include <Engine/Prefab.h>
 #include <Engine/SceneFile.h>
 #include <Engine/Schedule.h>
 #include <Engine/Systems.h>
@@ -573,6 +575,93 @@ void entityRefs() {
     CHECK(!EntityRef() && !EntityRef().has<Transform>());
 }
 
+// Identity links (TW1): a link to an entity with a PersistentIdentity is written "@<id>" and
+// survives its target's block moving and the target being renamed; version 2 files still
+// load, and save as version 3 with the same world; a link by block position in a version 3
+// file warns; copies get new identities.
+void sceneIdentities() {
+    Assets assets;
+    std::string error;
+    std::vector<std::string> warnings;
+    World w;
+    const Entity door = w.create();
+    w.add<Name>(door, {"Door"});
+    w.add<Transform>(door, {{2, 0, 0}});
+    w.add<PersistentIdentity>(door, {"0f8fad5b-d9cb-469f-a165-70867728950e"});
+    const Entity handle = w.create();
+    w.add<Name>(handle, {"Handle"});
+    w.add<Transform>(handle, {});
+    setParent(w, handle, door, false);
+    std::ostringstream text;
+    writeScene(text, w, assets);
+    const std::string written = text.str();
+    CHECK(written.find("shockwave_scene 3") != std::string::npos);
+    CHECK(written.find("entity @0f8fad5b-d9cb-469f-a165-70867728950e") != std::string::npos);
+    // By hand: the door's block moves below the handle's, and the door is renamed.
+    const size_t first = written.find("\nentity \"Door\""), second = written.find("\nentity \"Handle\"");
+    CHECK(first != std::string::npos && second != std::string::npos && first < second);
+    std::string moved = written.substr(0, first) + written.substr(second) + written.substr(first, second - first);
+    const size_t name = moved.find("entity \"Door\"");
+    moved.replace(name, std::string("entity \"Door\"").size(), "entity \"Gate\"");
+    { std::ofstream("identity-moved.swscene", std::ios::binary) << moved; }
+    World loaded;
+    CHECK(loadScene(loaded, assets, "identity-moved.swscene", error, {}, &warnings));
+    CHECK(warnings.empty() && loaded.entityCount() == 2);
+    const Entity gate = loaded.entityAt(1), handle2 = loaded.entityAt(0);
+    CHECK(loaded.get<Name>(gate)->value == "Gate" && parentOf(loaded, handle2) == gate);
+
+    // An identity that isn't there: left empty, with a warning.
+    {
+        std::ofstream out("identity-missing.swscene", std::ios::binary);
+        out << "shockwave_scene 3\nentity \"x\"\n  Parent\n    entity @77a0b3c1-0000-4000-8000-000000000000\nend\n";
+    }
+    CHECK(loadScene(loaded, assets, "identity-missing.swscene", error, {}, &warnings));
+    CHECK(warnings.size() == 1 && warnings[0].find("no entity has the identity") != std::string::npos);
+
+    // A block-position link in version 3 warns; in version 2 it doesn't.
+    for (int version : {2, 3}) {
+        std::ofstream out("identity-position.swscene", std::ios::binary);
+        out << "shockwave_scene " << version
+            << "\nentity\n  Transform\nend\nentity\n  Transform\n  Parent\n    entity 0\nend\n";
+        out.close();
+        CHECK(loadScene(loaded, assets, "identity-position.swscene", error, {}, &warnings));
+        CHECK(warnings.size() == (version == 3 ? 1u : 0u));
+        CHECK(parentOf(loaded, loaded.entityAt(1)) == loaded.entityAt(0));
+    }
+
+    // Version 2 loads unchanged and saves as version 3 with the same world.
+    {
+        std::ofstream out("identity-v2.swscene", std::ios::binary);
+        out << "shockwave_scene 2\nentity \"Base\"\n  Transform\n    position 1 2 3\n"
+               "  PersistentIdentity\n    id \"5b1e0000-0000-4000-8000-000000000001\"\nend\n"
+               "entity \"Top\"\n  Transform\n  Parent\n    entity \"Base\"\nend\n";
+    }
+    World v2;
+    CHECK(loadScene(v2, assets, "identity-v2.swscene", error, {}, &warnings) && warnings.empty());
+    CHECK(saveScene(v2, assets, "identity-v3.swscene", error));
+    World v3;
+    CHECK(loadScene(v3, assets, "identity-v3.swscene", error, {}, &warnings) && warnings.empty());
+    SceneFileHooks exact;
+    exact.exact = true;
+    std::ostringstream a, b;
+    writeScene(a, v2, assets, exact);
+    writeScene(b, v3, assets, exact);
+    CHECK(a.str() == b.str());
+    std::ifstream saved("identity-v3.swscene");
+    const std::string savedText((std::istreambuf_iterator<char>(saved)), {});
+    CHECK(
+        savedText.find("shockwave_scene 3") != std::string::npos &&
+        savedText.find("entity @5b1e0000-0000-4000-8000-000000000001") != std::string::npos);
+
+    // Copies get new identities; with addMissing, entities without one get one.
+    const Entity copy = cloneWithChildren(w, door);
+    CHECK(w.get<PersistentIdentity>(copy)->id == w.get<PersistentIdentity>(door)->id);
+    std::vector<Entity> copies = subtree(w, copy);
+    CHECK(renewPersistentIds(w, copies, false) == 1);
+    CHECK(w.get<PersistentIdentity>(copy)->id != w.get<PersistentIdentity>(door)->id);
+    CHECK(renewPersistentIds(w, copies, true) == 2 && w.has<PersistentIdentity>(copies.back()));
+}
+
 int main() {
     entities();
     recycling();
@@ -587,6 +676,7 @@ int main() {
     sceneFiles();
     hierarchy();
     sceneParents();
+    sceneIdentities();
     authoredScenes();
     lighting();
     cameras();

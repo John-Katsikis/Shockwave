@@ -409,6 +409,9 @@ int replayInfo(const fs::path& file, const fs::path& json);
 // The fracture tool (PlayerDestruction.cpp, DS3, docs/Destruction.md): --fracture model
 // --pieces N [--seed S] --output file.glb [--json out] cuts one closed convex mesh into
 // Voronoi pieces. No project.
+// TW1 (PlayerTeam.cpp), no project: exit 0 equal / merged, 1 different / conflicts, 2 errors.
+int diffScene(const fs::path& before, const fs::path& after, const fs::path& json);
+int mergeScene(const fs::path& base, const fs::path& ours, const fs::path& theirs, const fs::path& out);
 int fracture(const fs::path& model, uint32_t pieces, uint64_t seed, const fs::path& output, const fs::path& json);
 // Where recordings go: <saves>/../Replays (Saved/Replays run from source).
 fs::path replaysFolder(const shockwave::Project& project, const shockwave::UserPaths* paths);

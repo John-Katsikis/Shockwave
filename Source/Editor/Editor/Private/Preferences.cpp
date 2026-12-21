@@ -151,6 +151,8 @@ bool loadPreferences(const fs::path& path, Preferences& prefs, std::string& erro
             number(loaded.snapScale);
         else if (key == "source_control")
             loaded.sourceControl = value == "git" ? "git" : "none";
+        else if (key == "identity_for_new_entities")
+            loaded.identityForNewEntities = value != "false" && value != "0" && value != "off";
         else if (key == "autosave_minutes") {
             float minutes = static_cast<float>(loaded.autosaveMinutes);
             number(minutes);
@@ -206,7 +208,9 @@ bool savePreferences(const fs::path& path, const Preferences& prefs, std::string
         << "snap_rotate = " << prefs.snapRotate << "\n"
         << "snap_scale = " << prefs.snapScale << "\n"
         << "autosave_minutes = " << prefs.autosaveMinutes << "\n"
-        << "source_control = " << prefs.sourceControl << "   # none, git (status marks and Git LFS locks)\n";
+        << "source_control = " << prefs.sourceControl << "   # none, git (status marks and Git LFS locks)\n"
+        << "identity_for_new_entities = " << (prefs.identityForNewEntities ? "true" : "false")
+        << "   # new entities get a PersistentIdentity\n";
 
     std::error_code ec;
     fs::create_directories(path.parent_path(), ec);

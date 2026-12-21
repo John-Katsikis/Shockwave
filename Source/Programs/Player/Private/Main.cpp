@@ -240,6 +240,8 @@ int main(int argc, char** argv) {
             mode(!netDump.empty(), "--net-dump");
             mode(!replayInfoFile.empty(), "--replay-info");
             mode(!fractureModel.empty(), "--fracture");
+            mode(!state.diffScene.empty(), "--diff-scene");
+            mode(!state.mergeScene.empty(), "--merge-scene");
             mode(!lightingSchema.empty(), "--lighting-schema");
             mode(!lightingExport.empty(), "--lighting-export");
             mode(!lightingImport.empty(), "--lighting-import");
@@ -250,37 +252,15 @@ int main(int argc, char** argv) {
             mode(tool.online == Tool::Online::JoinDirect, "--join-steam");
             // Only the network and online modes are strict: older tools keep combining as before.
             static const std::vector<std::string> strict = {
-                "--package",
-                "--network-info",
-                "--network-schema",
-                "--steam-status",
-                "--net-test",
-                "--net-dump",
-                "--replay-info",
-                "--net-encode",
-                "--net-preview",
-                "--host",
-                "--join-lobby",
-                "--join-steam",
-                "--run-circuit",
-                "--circuit --dump",
-                "--network-manifest",
-                "--assign-network-keys",
-                "--release-info",
-                "--release-schema",
-                "--user-paths",
-                "--import-legacy-saves",
-                "--levels",
-                "--level-schema",
-                "--asset-dependencies",
-                "--cook",
-                "--cook-info",
-                "--release-tier",
-                "--perf-run",
-                "--diagnostics",
-                "--symbolize",
-                "--verify-install",
-                "--fracture"};
+                "--package",      "--network-info",   "--network-schema",     "--steam-status",
+                "--net-test",     "--net-dump",       "--replay-info",        "--net-encode",
+                "--net-preview",  "--host",           "--join-lobby",         "--join-steam",
+                "--run-circuit",  "--circuit --dump", "--network-manifest",   "--assign-network-keys",
+                "--release-info", "--release-schema", "--user-paths",         "--import-legacy-saves",
+                "--levels",       "--level-schema",   "--asset-dependencies", "--cook",
+                "--cook-info",    "--release-tier",   "--perf-run",           "--diagnostics",
+                "--symbolize",    "--verify-install", "--fracture",           "--diff-scene",
+                "--merge-scene"};
             const bool anyStrict = std::any_of(modes.begin(), modes.end(), [](const std::string& m) {
                 return std::find(strict.begin(), strict.end(), m) != strict.end();
             });
@@ -297,6 +277,8 @@ int main(int argc, char** argv) {
                 throw player::UsageError("online play doesn't go with --load or --net-preview");
             if (tool.online != Tool::Online::None && tool.connectLobby)
                 throw player::UsageError("+connect_lobby is a join of its own: drop --host and the join switches");
+            if (!state.mergeScene.empty() && tool.renderOut.empty() && output.empty())
+                throw player::UsageError("--merge-scene needs --out <file> (git: --out %A)");
             if (!fractureModel.empty() && (state.fracturePieces == 0 || output.empty()))
                 throw player::UsageError("--fracture needs --pieces N and --output file.glb");
             if (tool.dryRun && tool.mode != Tool::Mode::MoveAsset)
@@ -317,8 +299,8 @@ int main(int argc, char** argv) {
                 throw player::UsageError("--asset-loading levels needs level leases: drop --no-asset-residency");
             if (!tool.renderSequence.empty() && tool.renderOut.empty())
                 throw player::UsageError("--render-sequence needs --out <folder> for its frames");
-            if (!tool.renderOut.empty() && tool.renderSequence.empty())
-                throw player::UsageError("--out goes with --render-sequence");
+            if (!tool.renderOut.empty() && tool.renderSequence.empty() && state.mergeScene.empty())
+                throw player::UsageError("--out goes with --render-sequence or --merge-scene");
             if (!tool.perfRecord.empty() && !tool.perfRun) throw player::UsageError("--perf-record goes with --perf-run");
             if (tool.perfLaps != 1 && !tool.perfRun && tool.flowTest.empty())
                 throw player::UsageError("--laps goes with --flow-test or --perf-run");
@@ -433,6 +415,12 @@ int main(int argc, char** argv) {
             return player::imageDiff(imageReference, imageCandidate, imageTolerance, tool.benchmarkJson, imageRegion);
         if (!netDump.empty()) return player::netDump(netDump, tool.benchmarkJson);   // no project
         if (!replayInfoFile.empty()) return player::replayInfo(replayInfoFile, tool.benchmarkJson);   // no project
+        if (!state.diffScene.empty())
+            return player::diffScene(state.diffScene[0], state.diffScene[1], tool.benchmarkJson);   // no project
+        if (!state.mergeScene.empty()) {   // no project; git calls it as a merge driver
+            const std::filesystem::path out = !tool.renderOut.empty() ? tool.renderOut : output;
+            return player::mergeScene(state.mergeScene[0], state.mergeScene[1], state.mergeScene[2], out);
+        }
         if (!fractureModel.empty())   // no project
             return player::fracture(
                 fractureModel, state.fracturePieces, tool.keySeedGiven ? tool.keySeed : 1, output, tool.benchmarkJson);

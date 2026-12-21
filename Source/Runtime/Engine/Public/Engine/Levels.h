@@ -11,6 +11,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace shockwave {
 
@@ -48,6 +49,11 @@ struct PersistentIdentity {
 
 // A new random identity for PersistentIdentity ("0f8fad5b-d9cb-469f-a165-70867728950e").
 std::string newPersistentId();
+
+// TW1: copies (duplicate, an unpacked prefab copy's former parts) are new entities: each
+// entity in `entities` that isn't a prefab part gets a new identity if it has one, or if
+// `addMissing` (the editor's identity_for_new_entities) and it has none. Returns how many.
+size_t renewPersistentIds(World& world, const std::vector<Entity>& entities, bool addMissing);
 
 // What a loaded scene says about its level, for validateLevelLinks.
 LevelSceneFacts levelSceneFacts(const World& world);

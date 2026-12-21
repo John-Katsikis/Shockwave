@@ -3,6 +3,7 @@
 // prefab and unpacking a copy into ordinary entities.
 #include "Editor.h"
 
+#include <Engine/Levels.h>
 #include <Engine/Hierarchy.h>
 #include <Engine/Prefab.h>
 #include <Multiplayer/NetworkComponents.h>
@@ -111,7 +112,12 @@ void Editor::applyPrefab(Entity root) {
 void Editor::unpackPrefabCopy(Entity root) {
     if (!m_world.has<PrefabInstance>(root) || isPrefabPart(root)) return;
     pushUndo(m_world);
+    std::vector<Entity> parts = shockwave::subtree(m_world, root);
+    std::erase(parts, root);
+    std::erase_if(parts, [&](Entity e) { return !isPrefabPart(e); });
     shockwave::unpackPrefab(m_world, root);
+    // Its former parts are ordinary entities now: identities of their own (TW1).
+    shockwave::renewPersistentIds(m_world, parts, m_prefs.identityForNewEntities);
     log("Unpacked " + displayName(root) + "; its parts are ordinary entities now");
 }
 
