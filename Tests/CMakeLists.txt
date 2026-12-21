@@ -524,6 +524,14 @@ target_link_libraries(fracture_test PRIVATE Shockwave::Assets)
 shockwave_warnings(fracture_test)
 add_test(NAME fracture COMMAND fracture_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(fracture PROPERTIES TIMEOUT 60 LABELS unit)
+
+# TW5: the editor's FileWatch (header-only, no ImGui), which notices outside changes.
+add_executable(file_watch_test FileWatchTest.cpp)
+target_include_directories(file_watch_test PRIVATE ${CMAKE_SOURCE_DIR}/Source/Editor/Editor/Private)
+target_link_libraries(file_watch_test PRIVATE Shockwave::Network)
+shockwave_warnings(file_watch_test)
+add_test(NAME file_watch COMMAND file_watch_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(file_watch PROPERTIES TIMEOUT 60 LABELS unit)
 add_executable(surfaces_test SurfacesTest.cpp)
 target_link_libraries(surfaces_test PRIVATE Shockwave::GameFramework)
 shockwave_warnings(surfaces_test)
@@ -1238,6 +1246,17 @@ add_test(NAME sequencer_editor COMMAND ${CMAKE_COMMAND}
     -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/SequencerEditor
     -P ${CMAKE_CURRENT_SOURCE_DIR}/SequencerEditorCheck.cmake)
 set_tests_properties(sequencer_editor PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
+                     TIMEOUT 300 LABELS gpu)
+endif()
+# TW5: the editor reloads a scene changed on disk and never saves over one blindly. Draws
+# its interface: gpu.
+if(TARGET editor)
+add_test(NAME editor_outside_change COMMAND ${CMAKE_COMMAND}
+    -DEDITOR=$<TARGET_FILE:editor>
+    -DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/sequence
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/OutsideChange
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/OutsideChangeCheck.cmake)
+set_tests_properties(editor_outside_change PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 300 LABELS gpu)
 endif()
 # The editor's Player Settings previews (S08): the game's text in French at 1.5x, from the

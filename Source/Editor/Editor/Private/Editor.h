@@ -1,5 +1,6 @@
 #pragma once
 
+#include "FileWatch.h"
 #include "PackageWindow.h"
 #include "Preferences.h"
 #include "LevelsPanel.h"
@@ -113,6 +114,11 @@ struct EditorOptions {
     // code, scrub the sequence --sequencer opened, add a binding, a track, keys and an event,
     // undo and redo, end the preview (the scene must be as before), save and read it back.
     bool sequencerTest = false;
+    // --outside-change-test (tests, docs/TeamWorkflow.md#outside-changes): at frame 30 another
+    // "program" rewrites the open scene on disk (an entity moved); the editor must reload it,
+    // keep the selection and say so; then, with an unsaved edit, a second outside change
+    // must stop Save. Prints one line; exit 1 on any problem.
+    bool outsideChangeTest = false;
 };
 
 // The Shockwave Editor: projects, scenes and a live viewport in a docked Dear ImGui UI.
@@ -937,6 +943,24 @@ private:
     PendingAction m_pendingAction = PendingAction::None;
     std::string m_pendingPath;
     bool m_openUnsavedModal = false;
+
+    // ---- Outside changes (EditorOutsideChanges.cpp, TW5) ----
+    FileWatch m_fileWatch;   // the open scene (or prefab) as loaded or saved
+    double m_watchTimer = 0.0;
+    bool m_hadFocus = true;
+    bool m_watchAfterStop = false;   // a check is due once Play stops
+    bool m_openOutsideChangeModal = false;
+    bool m_outsideChangePending = false;   // the modal waits for a choice; no more checks meanwhile
+    bool m_outsideChangeDeleted = false;
+    bool m_saveAfterOutsideChange = false;   // Save asked; offer the choice instead
+    std::string m_outsideChangeNote;   // where "Reload theirs" kept my edits
+    void watchOpenScene();   // remember m_scenePath as it is now
+    void checkOutsideChanges(double frameDt);
+    bool reloadFromDisk(bool keepMine);   // keepMine: an autosave of my edits first
+    void drawOutsideChangeModal();
+    void keepMyVersion();   // the modal's "Keep mine": the next save overwrites
+    bool outsideChangeStopsSave(const std::filesystem::path& path);
+    void runOutsideChangeTest();   // --outside-change-test
 
     std::filesystem::path m_recoveryPath;   // an autosave newer than the scene, offered on open
     bool m_openRecoveryModal = false;

@@ -292,6 +292,7 @@ void Editor::onGui() {
     gui::focusOutline();
     drawUnsavedChangesModal();
     drawRecoveryModal();
+    drawOutsideChangeModal();
     updateTitle();
 
     // Preference changes are written once the user lets go of the widget.
@@ -362,6 +363,8 @@ void Editor::onFrame(double dt) {
     updateMaterialGraph();
     if (m_options.materialGraphTest) runMaterialGraphTest();
     if (m_options.sequencerTest) runSequencerTest();
+    if (m_options.outsideChangeTest) runOutsideChangeTest();
+    checkOutsideChanges(dt);
     if (session()) session()->frame(dt);
     updatePlayerSettings(dt);
     updateGameUI(dt);

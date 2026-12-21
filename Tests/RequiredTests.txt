@@ -81,6 +81,7 @@ ai_tactics
 surfaces
 destructibles
 fracture
+file_watch
 replay_file
 replay_playback
 kill_cam

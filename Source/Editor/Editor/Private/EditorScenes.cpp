@@ -60,6 +60,7 @@ void Editor::newScene(SceneTemplate kind) {
     select(kNullEntity);
     m_dirty = false;
     m_viewThroughCamera = false;
+    watchOpenScene();   // nothing to watch
     log(kind == SceneTemplate::Basic ? "New scene from the Basic template" : "New empty scene");
 }
 
@@ -108,6 +109,7 @@ bool Editor::openScene(const fs::path& path) {
     m_prefsDirty = true;
     saveEditorState();
     log("Opened " + relative + " (" + std::to_string(m_world.entityCount()) + " entities)");
+    watchOpenScene();   // TW5: notice when it changes on disk
 
     // An autosave newer than the file means the editor stopped with unsaved changes.
     std::error_code ec;
@@ -144,6 +146,8 @@ bool Editor::saveSceneAs(fs::path path) {
     std::error_code ec;
     fs::create_directories(path.parent_path(), ec);
     const fs::path oldAutosave = autosavePath();
+    // TW5: never overwrite a change made on disk since it was loaded without asking.
+    if (outsideChangeStopsSave(path)) return false;
     std::string err;
     shockwave::SceneFileHooks hooks;
     hooks.prefab = prefab;
@@ -156,6 +160,7 @@ bool Editor::saveSceneAs(fs::path path) {
     if (prefab) shockwave::prefabs().reload(shockwave::prefabs().pathOf(path));   // copies follow
     fs::remove(oldAutosave, ec);
     m_scenePath = path;
+    watchOpenScene();
     fs::remove(autosavePath(), ec);
     m_dirty = false;
     m_autosaveTimer = 0.0;
