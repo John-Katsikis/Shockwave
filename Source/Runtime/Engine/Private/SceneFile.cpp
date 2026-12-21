@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <iterator>
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
@@ -339,12 +340,22 @@ bool parseFieldValue(
 
 void copyFieldValue(const Field& f, void* to, const void* from) { detail::copyFieldValue(f, to, from, nullptr); }
 
-void writeScene(std::ostream& out, const World& world, const Assets& assets, const SceneFileHooks& hooks) {
+namespace {
+// One file of a scene: everything (file -1), or the entities of one layer (TW2).
+void writeSceneFile(
+    std::ostream& out, const World& world, const Assets& assets, const SceneFileHooks& hooks, int file) {
+    const int layers = int(world.sceneLayers().size());
+    auto layerOf = [&](Entity e) {
+        const SceneLayer* layer = world.get<SceneLayer>(e);
+        return layer && layer->index > 0 && layer->index <= layers ? layer->index : 0;
+    };
     const uint32_t nameId = componentId<Name>();
     const uint32_t instanceId = componentId<PrefabInstance>();
     const std::vector<ComponentInfo>& components = registeredComponents();
     // Prefab parts aren't written: loading makes them again from the prefab.
-    auto written = [&](Entity e) { return hooks.exact || !world.has<PrefabPart>(e); };
+    auto written = [&](Entity e) {
+        return (hooks.exact || !world.has<PrefabPart>(e)) && (file < 0 || layerOf(e) == file);
+    };
     // Other entities are referred to by identity ("@<id>", TW1) when they have one that is
     // unique, else by name when it's unique, so links survive blocks being added, removed,
     // reordered or renamed; otherwise by block position. A prefab file keeps names: its
@@ -364,14 +375,14 @@ void writeScene(std::ostream& out, const World& world, const Assets& assets, con
     world.forEachEntity([&](Entity e) {
         if (e.index >= refs.size()) refs.resize(size_t(e.index) + 1, "none");
         const Name* name = world.get<Name>(e);
-        if (const std::string* id = identityOf(e); id && written(e) && idCounts[*id] == 1) {
+        if (const std::string* id = identityOf(e); id && idCounts[*id] == 1) {
             refs[e.index] = "@" + *id;
         } else if (name && !name->value.empty() && nameCounts[name->value] == 1) {
             std::ostringstream quoted;
             quoted << std::quoted(name->value);
             refs[e.index] = quoted.str();
         } else if (written(e)) {
-            refs[e.index] = std::to_string(ordinal);
+            refs[e.index] = std::to_string(ordinal);   // in another layer's file: none
         }
         if (written(e)) ++ordinal;
     });
@@ -384,7 +395,14 @@ void writeScene(std::ostream& out, const World& world, const Assets& assets, con
         out << "# Shockwave scene\n";
         out << "shockwave_scene " << kFormatVersion << "\n";
     }
-    if (hooks.writeHeader) hooks.writeHeader(out);
+    if (file > 0) {
+        out << "layer_of " << std::quoted(std::string()) << "\n";   // replaced by saveScene
+    } else {
+        if (hooks.writeHeader) hooks.writeHeader(out);
+        if (file == 0 || hooks.exact)
+            for (const SceneLayerFile& layer : world.sceneLayers())
+                out << "layer " << std::quoted(layer.name) << ' ' << std::quoted(layer.path) << "\n";
+    }
 
     world.forEachEntity([&](Entity e) {
         if (!written(e)) return;
@@ -419,16 +437,13 @@ void writeScene(std::ostream& out, const World& world, const Assets& assets, con
             if (!header && !partial) out << "  " << info.name << '\n';
         }
         if (hooks.exact && world.has<PrefabPart>(e)) out << "  PrefabPart\n";
+        if (hooks.exact && world.has<SceneLayer>(e))
+            out << "  SceneLayer\n    index " << world.get<SceneLayer>(e)->index << "\n";
         out << "end\n";
     });
 }
 
-bool saveScene(
-    const World& world, const Assets& assets, const std::string& path, std::string& error,
-    const SceneFileHooks& hooks) {
-    std::error_code ec;
-    const std::filesystem::path parent = std::filesystem::path(path).parent_path();
-    if (!parent.empty()) std::filesystem::create_directories(parent, ec);
+bool replaceFile(const std::string& path, const std::string& text, std::string& error) {
     // Write to a temporary file and rename, so a crash mid-save never eats the scene.
     const std::string temp = path + ".tmp";
     {
@@ -437,12 +452,13 @@ bool saveScene(
             error = "can't write " + temp;
             return false;
         }
-        writeScene(out, world, assets, hooks);
+        out << text;
         if (!out) {
             error = "writing " + temp + " failed";
             return false;
         }
     }
+    std::error_code ec;
     std::filesystem::rename(temp, path, ec);
     if (ec) {
         error = "can't replace " + path + ": " + ec.message();
@@ -450,6 +466,95 @@ bool saveScene(
     }
     return true;
 }
+
+// The first lines of a scene file up to its first entity.
+std::vector<std::string> headerLines(const std::filesystem::path& file) {
+    std::vector<std::string> out;
+    std::ifstream in(file);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.rfind("entity", 0) == 0) break;
+        out.push_back(line);
+    }
+    return out;
+}
+}   // namespace
+
+void writeScene(std::ostream& out, const World& world, const Assets& assets, const SceneFileHooks& hooks) {
+    writeSceneFile(out, world, assets, hooks, -1);
+}
+
+std::filesystem::path sceneLayerParent(const std::filesystem::path& file) {
+    for (const std::string& line : headerLines(file)) {
+        std::istringstream ls(line);
+        std::string key, parent;
+        if (ls >> key && key == "layer_of" && ls >> std::quoted(parent) && !parent.empty())
+            return (file.parent_path() / parent).lexically_normal();
+    }
+    return {};
+}
+
+std::vector<std::filesystem::path> sceneFiles(const std::filesystem::path& scene) {
+    std::vector<std::filesystem::path> out{scene};
+    for (const std::string& line : headerLines(scene)) {
+        std::istringstream ls(line);
+        std::string key, name, path;
+        if (ls >> key && key == "layer" && ls >> std::quoted(name) >> std::quoted(path))
+            out.push_back((scene.parent_path() / path).lexically_normal());
+    }
+    return out;
+}
+
+bool saveScene(
+    const World& world, const Assets& assets, const std::string& path, std::string& error,
+    const SceneFileHooks& hooks) {
+    std::error_code ec;
+    const std::filesystem::path parent = std::filesystem::path(path).parent_path();
+    if (!parent.empty()) std::filesystem::create_directories(parent, ec);
+    if (hooks.prefab || hooks.exact || hooks.oneFile || world.sceneLayers().empty()) {
+        std::ostringstream out;
+        writeScene(out, world, assets, hooks);
+        if (!replaceFile(path, out.str(), error)) return false;
+        if (hooks.written) hooks.written->push_back(path);
+        return true;
+    }
+    // TW2: each file from its layer's entities, written only when its text changed, so a save
+    // leaves the other people's files (and their times) alone.
+    for (int file = 0; file <= int(world.sceneLayers().size()); ++file) {
+        const std::string target =
+            file == 0 ? path : (parent / world.sceneLayers()[size_t(file - 1)].path).lexically_normal().string();
+        std::ostringstream out;
+        writeSceneFile(out, world, assets, hooks, file);
+        std::string text = out.str();
+        if (file > 0) {
+            std::ostringstream of;
+            of << "layer_of "
+               << std::quoted(std::filesystem::path(path)
+                                  .lexically_relative(std::filesystem::path(target).parent_path())
+                                  .generic_string());
+            const std::string placeholder = "layer_of \"\"";
+            text.replace(text.find(placeholder), placeholder.size(), of.str());
+        }
+        std::ifstream existing(target, std::ios::binary);
+        if (existing) {
+            const std::string before((std::istreambuf_iterator<char>(existing)), {});
+            if (before == text) continue;
+        }
+        existing.close();
+        if (!std::filesystem::path(target).parent_path().empty())
+            std::filesystem::create_directories(std::filesystem::path(target).parent_path(), ec);
+        if (!replaceFile(target, text, error)) return false;
+        if (hooks.written) hooks.written->push_back(target);
+    }
+    return true;
+}
+
+namespace {
+bool readSceneSources(
+    World& world, const Assets& assets, std::istream& firstIn, const std::string& firstPath, std::string& error,
+    const SceneFileHooks& hooks, std::vector<std::string>* warningsOut, bool followLayers);
+}   // namespace
 
 bool loadScene(
     World& world, const Assets& assets, const std::string& path, std::string& error, const SceneFileHooks& hooks,
@@ -459,12 +564,21 @@ bool loadScene(
         error = "can't open " + path;
         return false;
     }
-    return readScene(world, assets, in, path, error, hooks, warningsOut);
+    return readSceneSources(world, assets, in, path, error, hooks, warningsOut, true);
 }
 
 bool readScene(
     World& world, const Assets& assets, std::istream& in, const std::string& path, std::string& error,
     const SceneFileHooks& hooks, std::vector<std::string>* warningsOut) {
+    return readSceneSources(world, assets, in, path, error, hooks, warningsOut, false);
+}
+
+namespace {
+// The parent file, then (loadScene, TW2) each layer it lists, into one world. Links by block
+// position or name stay inside their file; identities ("@id") link across layers.
+bool readSceneSources(
+    World& world, const Assets& assets, std::istream& firstIn, const std::string& firstPath, std::string& error,
+    const SceneFileHooks& hooks, std::vector<std::string>* warningsOut, bool followLayers) {
     World result = hooks.entities ? hooks.entities->withoutComponents() : World{};
     std::vector<Entity> existing;
     if (hooks.entities) result.forEachEntity([&](Entity e) { existing.push_back(e); });
@@ -477,6 +591,7 @@ bool readScene(
         int ordinal;   // block position, or -1 with a name
         std::string name;   // empty for a block position or none
         int line;
+        size_t source;   // the file it's in (TW2 layers)
     };
     std::vector<EntityLink> links;
     std::vector<Entity> created;   // by block position
@@ -484,10 +599,22 @@ bool readScene(
     // over the prefab's values, and the line the block starts on.
     std::vector<std::unordered_set<std::string>> setFields;
     std::vector<int> blockLines;
+    std::vector<size_t> blockSource;   // per block: its file
+    // The files: the one given, then its layers (TW2), read in order.
+    struct Source {
+        std::unique_ptr<std::istream> owned;
+        std::istream* in;
+        std::string path;
+        size_t firstBlock = 0, blocks = 0;
+    };
+    std::vector<Source> sources;
+    sources.push_back({nullptr, &firstIn, firstPath});
+    std::string path = firstPath;
     int version = 0;
     Entity current = kNullEntity;
     const ComponentInfo* component = nullptr;   // the block we're in
     bool skipping = false;   // inside an unknown component's block
+    bool layerBlock = false;   // inside an exact round trip's SceneLayer
     std::string line;
     int lineNumber = 0;
     auto fail = [&](const std::string& what) {
@@ -498,163 +625,209 @@ bool readScene(
         warnings.push_back(path + ":" + std::to_string(lineNumber) + ": " + what);
     };
 
-    while (std::getline(in, line)) {
-        ++lineNumber;
-        if (!line.empty() && line.back() == '\r') line.pop_back();   // a Windows checkout (TW4)
-        std::istringstream ls(line);
-        std::string key;
-        if (!(ls >> key) || key[0] == '#') continue;
-        // Block keywords start at the left edge; indented lines are fields, so a field may
-        // be called "entity" or "end" too.
-        const bool indented = line[0] == ' ' || line[0] == '\t';
+    for (size_t s = 0; s < sources.size(); ++s) {
+        std::istream& in = *sources[s].in;
+        path = sources[s].path;
+        sources[s].firstBlock = created.size();
+        version = 0;
+        current = kNullEntity;
+        component = nullptr;
+        skipping = layerBlock = false;
+        lineNumber = 0;
+        while (std::getline(in, line)) {
+            ++lineNumber;
+            if (!line.empty() && line.back() == '\r') line.pop_back();   // a Windows checkout (TW4)
+            std::istringstream ls(line);
+            std::string key;
+            if (!(ls >> key) || key[0] == '#') continue;
+            // Block keywords start at the left edge; indented lines are fields, so a field may
+            // be called "entity" or "end" too.
+            const bool indented = line[0] == ' ' || line[0] == '\t';
 
-        if (key == "shockwave_scene" && !indented) {
-            if (!(ls >> version) || version < 1 || version > kFormatVersion) return fail("unsupported scene version");
-            continue;
-        }
-        if (key == "shockwave_prefab" && !indented) {   // a prefab: scene format 2 under its own name
-            int prefabVersion = 0;
-            if (!(ls >> prefabVersion) || prefabVersion != 1) return fail("unsupported prefab version");
-            version = 2;
-            continue;
-        }
-        if (version == 0) return fail("not a Shockwave scene");
-
-        if (key == "entity" && !indented) {
-            if (hooks.entities && created.size() >= existing.size()) return fail("more entities than expected");
-            current = hooks.entities ? existing[created.size()] : result.create();
-            created.push_back(current);
-            setFields.emplace_back();
-            blockLines.push_back(lineNumber);
-            component = nullptr;
-            skipping = false;
-            std::string name;
-            if (ls >> std::quoted(name)) {
-                result.add<Name>(current, {name});
-                setFields.back().insert("Name.value");
-            }
-            if (version == 1) {   // version 1 entities always had a transform and a mesh
-                result.add<Transform>(current);
-                result.add<MeshRenderer>(current);
-            }
-            continue;
-        }
-        if (key == "end" && !indented) {
-            current = kNullEntity;
-            continue;
-        }
-
-        if (!result.alive(current)) {
-            if (version == 1 && key == "sky_color") {
-                Environment env;
-                if (!readFloats(ls, &env.skyColor.r, 3)) return fail("bad sky_color");
-                const Entity e = result.create();
-                result.add<Name>(e, {"Environment"});
-                result.add<Environment>(e, env);
-            } else if (hooks.readHeader) {
-                hooks.readHeader(key, ls);
-            }
-            continue;
-        }
-
-        if (version == 1) {
-            // Version 1: flat entities with a fixed set of properties.
-            Transform& t = *result.get<Transform>(current);
-            MeshRenderer& m = *result.get<MeshRenderer>(current);
-            bool ok = true;
-            if (key == "mesh") {
-                ok = readField(ls, Field{"mesh", FieldType::Mesh, 0}, &m.mesh, assets, warnings);
-            } else if (key == "texture") {
-                ok = readField(ls, Field{"texture", FieldType::Texture, 0}, &m.texture, assets, warnings);
-            } else if (key == "position") {
-                ok = readFloats(ls, &t.position.x, 3);
-            } else if (key == "rotation") {
-                ok = readField(ls, Field{"rotation", FieldType::Rotation, 0}, &t.rotation, assets, warnings);
-            } else if (key == "scale") {
-                ok = readFloats(ls, &t.scale.x, 3);
-            } else if (key == "tint") {
-                ok = readField(ls, Field{"tint", FieldType::Color, 0}, &m.tint, assets, warnings);
-            } else if (key == "visible") {
-                ok = readField(ls, Field{"visible", FieldType::Bool, 0}, &m.visible, assets, warnings);
-            }
-            if (!ok) return fail("bad " + key);
-            continue;
-        }
-
-        // A line with a single word starts a component block; anything else is a field.
-        std::istringstream peek(line);
-        std::string word;
-        peek >> word;
-        if (restIsEmpty(peek)) {
-            if (key == "PrefabPart") {   // written by exact round trips only
-                result.add<PrefabPart>(current);
-                component = nullptr;
-                skipping = true;
+            if (key == "shockwave_scene" && !indented) {
+                if (!(ls >> version) || version < 1 || version > kFormatVersion)
+                    return fail("unsupported scene version");
                 continue;
             }
-            component = findComponent(key);
-            skipping = component == nullptr;
-            if (component) {
-                component->add(result, current);
-            } else {
-                warn("unknown component '" + key + "' skipped");
+            if (key == "shockwave_prefab" && !indented) {   // a prefab: scene format 2 under its own name
+                int prefabVersion = 0;
+                if (!(ls >> prefabVersion) || prefabVersion != 1) return fail("unsupported prefab version");
+                version = 2;
+                continue;
             }
-            continue;
-        }
-        if (skipping) continue;
-        if (!component) return fail("'" + key + "' outside a component");
-        const Field* f = findField(*component, key);
-        if (!f) {   // a field this build doesn't have
-            warn("unknown field '" + key + "' in " + component->name + " skipped");
-            continue;
-        }
-        auto badValue = [&] { return fail("bad " + component->name + "." + key + ": expected " + valueSyntax(*f)); };
-        if (f->type == FieldType::Entity) {
-            std::string target;
-            if (!(ls >> std::quoted(target))) return badValue();
-            int ordinal = -1;
-            if (parseInt(target, ordinal) || target == "none") {
-                if (ordinal >= 0 && version >= 3)
-                    warn(
-                        component->name + "." + key + " links to entity " + std::to_string(ordinal) +
-                        " by its block position, which breaks when blocks move; give the target an identity "
-                        "(PersistentIdentity) or a unique name");
-                links.push_back({current, component, f->offset, ordinal, {}, lineNumber});
-            } else {
-                links.push_back({current, component, f->offset, -1, target, lineNumber});
+            if (version == 0) return fail("not a Shockwave scene");
+
+            if (key == "entity" && !indented) {
+                if (hooks.entities && created.size() >= existing.size()) return fail("more entities than expected");
+                current = hooks.entities ? existing[created.size()] : result.create();
+                created.push_back(current);
+                setFields.emplace_back();
+                blockLines.push_back(lineNumber);
+                blockSource.push_back(s);
+                if (!result.sceneLayers().empty() && !hooks.exact) result.add<SceneLayer>(current, {int(s)});
+                component = nullptr;
+                skipping = layerBlock = false;
+                std::string name;
+                if (ls >> std::quoted(name)) {
+                    result.add<Name>(current, {name});
+                    setFields.back().insert("Name.value");
+                }
+                if (version == 1) {   // version 1 entities always had a transform and a mesh
+                    result.add<Transform>(current);
+                    result.add<MeshRenderer>(current);
+                }
+                continue;
             }
+            if (key == "end" && !indented) {
+                current = kNullEntity;
+                continue;
+            }
+
+            if (!result.alive(current)) {
+                if (version == 1 && key == "sky_color") {
+                    Environment env;
+                    if (!readFloats(ls, &env.skyColor.r, 3)) return fail("bad sky_color");
+                    const Entity e = result.create();
+                    result.add<Name>(e, {"Environment"});
+                    result.add<Environment>(e, env);
+                } else if (key == "layer" && !indented) {   // TW2: another file of this scene
+                    if (s > 0) return fail("a layer can't have layers of its own (layers are one level deep)");
+                    SceneLayerFile layer;
+                    if (!(ls >> std::quoted(layer.name) >> std::quoted(layer.path)) || layer.name.empty())
+                        return fail("expected layer \"Name\" file.swscene");
+                    if (!followLayers && !hooks.exact)
+                        return fail("this scene has layers: load it from its file (loadScene) so they come too");
+                    result.sceneLayers().push_back(layer);
+                    if (followLayers && !hooks.exact) {
+                        const std::filesystem::path file = std::filesystem::path(firstPath).parent_path() / layer.path;
+                        auto stream = std::make_unique<std::ifstream>(file);
+                        if (!*stream) return fail("layer \"" + layer.name + "\": can't open " + file.string());
+                        std::istream* raw = stream.get();
+                        sources.push_back({std::move(stream), raw, file.string()});
+                    }
+                } else if (key == "layer_of" && !indented) {
+                    // A layer file: read through its parent; alone, it reads as an ordinary scene.
+                } else if (hooks.readHeader) {
+                    hooks.readHeader(key, ls);
+                }
+                continue;
+            }
+
+            if (version == 1) {
+                // Version 1: flat entities with a fixed set of properties.
+                Transform& t = *result.get<Transform>(current);
+                MeshRenderer& m = *result.get<MeshRenderer>(current);
+                bool ok = true;
+                if (key == "mesh") {
+                    ok = readField(ls, Field{"mesh", FieldType::Mesh, 0}, &m.mesh, assets, warnings);
+                } else if (key == "texture") {
+                    ok = readField(ls, Field{"texture", FieldType::Texture, 0}, &m.texture, assets, warnings);
+                } else if (key == "position") {
+                    ok = readFloats(ls, &t.position.x, 3);
+                } else if (key == "rotation") {
+                    ok = readField(ls, Field{"rotation", FieldType::Rotation, 0}, &t.rotation, assets, warnings);
+                } else if (key == "scale") {
+                    ok = readFloats(ls, &t.scale.x, 3);
+                } else if (key == "tint") {
+                    ok = readField(ls, Field{"tint", FieldType::Color, 0}, &m.tint, assets, warnings);
+                } else if (key == "visible") {
+                    ok = readField(ls, Field{"visible", FieldType::Bool, 0}, &m.visible, assets, warnings);
+                }
+                if (!ok) return fail("bad " + key);
+                continue;
+            }
+
+            // A line with a single word starts a component block; anything else is a field.
+            std::istringstream peek(line);
+            std::string word;
+            peek >> word;
+            if (restIsEmpty(peek)) {
+                layerBlock = false;
+                if (key == "PrefabPart") {   // written by exact round trips only
+                    result.add<PrefabPart>(current);
+                    component = nullptr;
+                    skipping = true;
+                    continue;
+                }
+                if (key == "SceneLayer") {   // likewise (TW2): which file the entity belongs to
+                    result.add<SceneLayer>(current);
+                    component = nullptr;
+                    skipping = false;
+                    layerBlock = true;
+                    continue;
+                }
+                component = findComponent(key);
+                skipping = component == nullptr;
+                if (component) {
+                    component->add(result, current);
+                } else {
+                    warn("unknown component '" + key + "' skipped");
+                }
+                continue;
+            }
+            if (layerBlock) {
+                if (key == "index" && !(ls >> result.get<SceneLayer>(current)->index))
+                    return fail("bad SceneLayer.index");
+                continue;
+            }
+            if (skipping) continue;
+            if (!component) return fail("'" + key + "' outside a component");
+            const Field* f = findField(*component, key);
+            if (!f) {   // a field this build doesn't have
+                warn("unknown field '" + key + "' in " + component->name + " skipped");
+                continue;
+            }
+            auto badValue = [&] {
+                return fail("bad " + component->name + "." + key + ": expected " + valueSyntax(*f));
+            };
+            if (f->type == FieldType::Entity) {
+                std::string target;
+                if (!(ls >> std::quoted(target))) return badValue();
+                int ordinal = -1;
+                if (parseInt(target, ordinal) || target == "none") {
+                    if (ordinal >= 0 && version >= 3)
+                        warn(
+                            component->name + "." + key + " links to entity " + std::to_string(ordinal) +
+                            " by its block position, which breaks when blocks move; give the target an identity "
+                            "(PersistentIdentity) or a unique name");
+                    links.push_back({current, component, f->offset, ordinal, {}, lineNumber, s});
+                } else {
+                    links.push_back({current, component, f->offset, -1, target, lineNumber, s});
+                }
+                setFields.back().insert(component->name + "." + key);
+                if (!restIsEmpty(ls)) warn("extra values after " + component->name + "." + key + " ignored");
+                continue;
+            }
+            void* data = component->get(result, current);
+            const size_t before = warnings.size();
+            if (!readField(ls, *f, static_cast<char*>(data) + f->offset, assets, warnings)) return badValue();
             setFields.back().insert(component->name + "." + key);
-            if (!restIsEmpty(ls)) warn("extra values after " + component->name + "." + key + " ignored");
-            continue;
-        }
-        void* data = component->get(result, current);
-        const size_t before = warnings.size();
-        if (!readField(ls, *f, static_cast<char*>(data) + f->offset, assets, warnings)) return badValue();
-        setFields.back().insert(component->name + "." + key);
-        for (size_t i = before; i < warnings.size(); ++i) {   // asset lookups don't know the line
-            warnings[i] = path + ":" + std::to_string(lineNumber) + ": " + warnings[i];
-        }
-        if (f->type != FieldType::Color && !restIsEmpty(ls)) {
-            warn("extra values after " + component->name + "." + key + " ignored");
-        }
-        // Limits are the editor's; out-of-range values still load, but are probably a mistake.
-        const int count = f->type == FieldType::Float  ? 1
-                          : f->type == FieldType::Vec2 ? 2
-                          : f->type == FieldType::Vec3 ? 3
-                                                       : 0;
-        if (f->min != f->max && count > 0) {
-            const float* v = reinterpret_cast<const float*>(static_cast<const char*>(data) + f->offset);
-            for (int i = 0; i < count; ++i) {
-                if (v[i] < f->min || v[i] > f->max) {
-                    std::ostringstream range;
-                    range << component->name << "." << key << " is outside " << f->min << " to " << f->max;
-                    warn(range.str());
-                    break;
+            for (size_t i = before; i < warnings.size(); ++i) {   // asset lookups don't know the line
+                warnings[i] = path + ":" + std::to_string(lineNumber) + ": " + warnings[i];
+            }
+            if (f->type != FieldType::Color && !restIsEmpty(ls)) {
+                warn("extra values after " + component->name + "." + key + " ignored");
+            }
+            // Limits are the editor's; out-of-range values still load, but are probably a mistake.
+            const int count = f->type == FieldType::Float  ? 1
+                              : f->type == FieldType::Vec2 ? 2
+                              : f->type == FieldType::Vec3 ? 3
+                                                           : 0;
+            if (f->min != f->max && count > 0) {
+                const float* v = reinterpret_cast<const float*>(static_cast<const char*>(data) + f->offset);
+                for (int i = 0; i < count; ++i) {
+                    if (v[i] < f->min || v[i] > f->max) {
+                        std::ostringstream range;
+                        range << component->name << "." << key << " is outside " << f->min << " to " << f->max;
+                        warn(range.str());
+                        break;
+                    }
                 }
             }
         }
-    }
-    if (version == 0) return fail("not a Shockwave scene");
+        if (version == 0) return fail("not a Shockwave scene");
+        sources[s].blocks = created.size() - sources[s].firstBlock;
+    }   // each file
 
     // Prefab copies: each block with a Prefab gets the prefab's root values under its own,
     // and the prefab's other entities as parts. In an exact round trip the parts were
@@ -670,12 +843,21 @@ bool readScene(
         }
         if (!prefab) {
             warnings.push_back(
-                path + ":" + std::to_string(blockLines[i]) + ": prefab \"" + instance->path + "\": " + prefabError);
+                sources[blockSource[i]].path + ":" + std::to_string(blockLines[i]) + ": prefab \"" + instance->path +
+                "\": " + prefabError);
             continue;
         }
         if (result.has<PrefabPart>(created[i])) continue;
         detail::expandPrefab(result, created[i], std::move(prefab), &setFields[i], &assets);
+        // Its parts are in the copy's layer.
+        if (const SceneLayer* layer = result.get<SceneLayer>(created[i]))
+            for (Entity part : subtree(result, created[i]))
+                if (!(part == created[i])) result.add<SceneLayer>(part, *layer);
     }
+    auto layerOf = [&](Entity e) {
+        const SceneLayer* layer = result.get<SceneLayer>(e);
+        return layer ? layer->index : 0;
+    };
 
     std::unordered_map<std::string, std::vector<Entity>> byName;
     for (Entity e : created) {
@@ -696,7 +878,7 @@ bool readScene(
         void* data = link.component->get(result, link.owner);
         if (!data) continue;
         Entity target = kNullEntity;
-        const std::string at = path + ":" + std::to_string(link.line) + ": ";
+        const std::string at = sources[link.source].path + ":" + std::to_string(link.line) + ": ";
         if (link.name.size() > 1 && link.name[0] == '@') {   // by identity (TW1)
             const auto found = byId.find(link.name.substr(1));
             if (found == byId.end()) {
@@ -710,21 +892,31 @@ bool readScene(
             }
         } else if (!link.name.empty()) {
             const auto found = byName.find(link.name);
-            if (found == byName.end()) {
+            std::vector<Entity> named = found == byName.end() ? std::vector<Entity>() : found->second;
+            if (sources.size() > 1) {   // TW2: names don't cross layers
+                const size_t all = named.size();
+                std::erase_if(named, [&](Entity e) { return layerOf(e) != int(link.source); });
+                if (named.empty() && all > 0) {
+                    warnings.push_back(
+                        at + "'" + link.name +
+                        "' is in another layer: links across layers use the target's identity (@id); left empty");
+                    *reinterpret_cast<Entity*>(static_cast<char*>(data) + link.offset) = kNullEntity;
+                    continue;
+                }
+            }
+            if (named.empty()) {
                 warnings.push_back(at + "no entity named '" + link.name + "'; left empty");
-            } else if (found->second.size() > 1) {
+            } else if (named.size() > 1) {
                 warnings.push_back(
-                    at + std::to_string(found->second.size()) + " entities are named '" + link.name +
+                    at + std::to_string(named.size()) + " entities are named '" + link.name +
                     "'; give the target a unique name. Left empty");
             } else {
-                target = found->second.front();
+                target = named.front();
             }
-        } else if (link.ordinal >= 0 && size_t(link.ordinal) < created.size()) {
-            target = created[size_t(link.ordinal)];
+        } else if (link.ordinal >= 0 && size_t(link.ordinal) < sources[link.source].blocks) {
+            target = created[sources[link.source].firstBlock + size_t(link.ordinal)];
         } else if (link.ordinal >= 0) {
-            warnings.push_back(
-                path + ":" + std::to_string(link.line) + ": entity " + std::to_string(link.ordinal) +
-                " doesn't exist; left empty");
+            warnings.push_back(at + "entity " + std::to_string(link.ordinal) + " doesn't exist; left empty");
         }
         *reinterpret_cast<Entity*>(static_cast<char*>(data) + link.offset) = target;
     }
@@ -733,6 +925,7 @@ bool readScene(
     if (warningsOut) *warningsOut = std::move(warnings);
     return true;
 }
+}   // namespace
 
 void writeSceneSchema(std::ostream& out, const Assets& assets) {
     out << std::setprecision(6);

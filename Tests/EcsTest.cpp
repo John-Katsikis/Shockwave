@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <sstream>
@@ -662,6 +663,97 @@ void sceneIdentities() {
     CHECK(renewPersistentIds(w, copies, true) == 2 && w.has<PersistentIdentity>(copies.back()));
 }
 
+// Scene layers (TW2): a three-file level loads as the same world as one file; saving after a
+// change in one layer writes that file only; a link across layers by identity survives a
+// round trip, and one by name warns; layers are one level deep.
+void sceneLayers() {
+    namespace fs = std::filesystem;
+    Assets assets;
+    std::string error;
+    std::vector<std::string> warnings;
+    const fs::path dir = fs::temp_directory_path() / "shockwave_scene_layers";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    auto write = [&](const std::string& name, const std::string& text) {
+        std::ofstream(dir / name, std::ios::binary) << text;
+    };
+    auto read = [&](const std::string& name) {
+        std::ifstream in(dir / name, std::ios::binary);
+        return std::string((std::istreambuf_iterator<char>(in)), {});
+    };
+    const std::string crate = "entity \"Crate\"\n  Transform\n    position 1 0 0\n  PersistentIdentity\n"
+                              "    id \"33333333-3333-4333-8333-333333333333\"\nend\n";
+    const std::string floor = "entity \"Floor\"\n  Transform\n    scale 10 1 10\nend\n";
+    const std::string lamp = "entity \"Lamp\"\n  Transform\n    position 0 2 0\n  Parent\n"
+                             "    entity @33333333-3333-4333-8333-333333333333\n  Light\n    intensity 2\nend\n";
+    const std::string guard = "entity \"Guard\"\n  Transform\n    position 4 0 0\nend\n";
+    write(
+        "level.swscene", "shockwave_scene 3\nlayer \"Lighting\" level.lighting.swscene\n"
+                         "layer \"Gameplay\" level.gameplay.swscene\n\n" +
+                             crate + "\n" + floor);
+    write("level.lighting.swscene", "shockwave_scene 3\nlayer_of level.swscene\n\n" + lamp);
+    write("level.gameplay.swscene", "shockwave_scene 3\nlayer_of level.swscene\n\n" + guard);
+    write("single.swscene", "shockwave_scene 3\n\n" + crate + "\n" + floor + "\n" + lamp + "\n" + guard);
+
+    World layered, single;
+    CHECK(loadScene(layered, assets, (dir / "level.swscene").string(), error, {}, &warnings));
+    CHECK(warnings.empty() && layered.entityCount() == 4 && layered.sceneLayers().size() == 2);
+    CHECK(loadScene(single, assets, (dir / "single.swscene").string(), error, {}, &warnings) && warnings.empty());
+    std::ostringstream a, b;
+    writeScene(a, layered, assets);   // one stream: every entity, no layers
+    writeScene(b, single, assets);
+    CHECK(a.str() == b.str());
+    CHECK(layered.get<SceneLayer>(layered.entityAt(2))->index == 1);
+    CHECK(parentOf(layered, layered.entityAt(2)) == layered.entityAt(0));   // across layers by @id
+    CHECK(sceneLayerParent(dir / "level.lighting.swscene") == (dir / "level.swscene").lexically_normal());
+    CHECK(sceneLayerParent(dir / "level.swscene").empty() && sceneFiles(dir / "level.swscene").size() == 3);
+
+    // Save untouched: no file changes. Then a change in the Lighting layer writes that file only.
+    std::vector<std::string> written;
+    SceneFileHooks hooks;
+    hooks.written = &written;
+    CHECK(saveScene(layered, assets, (dir / "level.swscene").string(), error, hooks));
+    const std::string parentBefore = read("level.swscene"), gameplayBefore = read("level.gameplay.swscene");
+    const auto parentTime = fs::last_write_time(dir / "level.swscene");
+    written.clear();
+    CHECK(saveScene(layered, assets, (dir / "level.swscene").string(), error, hooks) && written.empty());
+    layered.get<Light>(layered.entityAt(2))->intensity = 3.0f;
+    CHECK(saveScene(layered, assets, (dir / "level.swscene").string(), error, hooks));
+    CHECK(written.size() == 1 && fs::path(written[0]).filename() == "level.lighting.swscene");
+    CHECK(read("level.swscene") == parentBefore && read("level.gameplay.swscene") == gameplayBefore);
+    CHECK(fs::last_write_time(dir / "level.swscene") == parentTime);
+    CHECK(read("level.lighting.swscene").find("layer_of \"level.swscene\"") != std::string::npos);
+
+    // The round trip keeps the cross-layer link and the change.
+    World again;
+    CHECK(loadScene(again, assets, (dir / "level.swscene").string(), error, {}, &warnings) && warnings.empty());
+    CHECK(parentOf(again, again.entityAt(2)) == again.entityAt(0));
+    CHECK(again.get<Light>(again.entityAt(2))->intensity == 3.0f);
+    // An exact round trip in memory keeps the layers too.
+    SceneFileHooks exact;
+    exact.exact = true;
+    std::ostringstream exactText;
+    writeScene(exactText, again, assets, exact);
+    World copy;
+    std::istringstream exactIn(exactText.str());
+    CHECK(readScene(copy, assets, exactIn, "exact", error, exact));
+    CHECK(copy.sceneLayers().size() == 2 && copy.get<SceneLayer>(copy.entityAt(3))->index == 2);
+
+    // A link by name across layers: left empty, with a warning.
+    write(
+        "level.lighting.swscene", "shockwave_scene 3\nlayer_of level.swscene\n\n"
+                                  "entity \"Lamp\"\n  Transform\n  Parent\n    entity \"Floor\"\nend\n");
+    CHECK(loadScene(again, assets, (dir / "level.swscene").string(), error, {}, &warnings));
+    CHECK(warnings.size() == 1 && warnings[0].find("is in another layer") != std::string::npos);
+    // Layers are one level deep; a layered scene read from a stream says so.
+    write("level.gameplay.swscene", "shockwave_scene 3\nlayer \"Deeper\" x.swscene\n");
+    CHECK(!loadScene(again, assets, (dir / "level.swscene").string(), error));
+    CHECK(error.find("one level deep") != std::string::npos);
+    std::istringstream stream(parentBefore);
+    CHECK(!readScene(again, assets, stream, "level.swscene", error));
+    fs::remove_all(dir);
+}
+
 int main() {
     entities();
     recycling();
@@ -677,6 +769,7 @@ int main() {
     hierarchy();
     sceneParents();
     sceneIdentities();
+    sceneLayers();
     authoredScenes();
     lighting();
     cameras();

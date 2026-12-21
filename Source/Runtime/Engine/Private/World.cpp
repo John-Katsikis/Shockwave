@@ -43,6 +43,7 @@ World& World::operator=(const World& other) {
     m_alive = other.m_alive;
     m_free = other.m_free;
     m_count = other.m_count;
+    m_sceneLayers = other.m_sceneLayers;
     m_pools.clear();
     m_pools.resize(other.m_pools.size());
     for (size_t i = 0; i < other.m_pools.size(); ++i) {
@@ -130,6 +131,7 @@ void World::clear() {
     m_free.clear();
     m_count = 0;
     m_pools.clear();
+    m_sceneLayers.clear();
 }
 
 Entity World::entityAt(size_t n) const {

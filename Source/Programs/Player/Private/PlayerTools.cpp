@@ -81,7 +81,10 @@ int Player::check(const std::vector<std::string>& importProblems) {
     if (scenes.empty()) {
         std::error_code ec;
         for (const auto& entry : fs::recursive_directory_iterator(m_project.sceneFolder, ec)) {
-            if (entry.is_regular_file(ec) && entry.path().extension() == ".swscene") scenes.push_back(entry.path());
+            // A layer (TW2) is checked as part of its scene, never as a scene of its own.
+            if (entry.is_regular_file(ec) && entry.path().extension() == ".swscene" &&
+                shockwave::sceneLayerParent(entry.path()).empty())
+                scenes.push_back(entry.path());
         }
         if (std::find(scenes.begin(), scenes.end(), m_project.startupScene) == scenes.end())
             scenes.push_back(m_project.startupScene);
@@ -104,6 +107,12 @@ int Player::check(const std::vector<std::string>& importProblems) {
             const fs::path file = (m_project.root / level.scene).lexically_normal();
             std::error_code ec;
             if (!fs::is_regular_file(file, ec)) continue;   // reported by validateLevelCatalog
+            if (const fs::path parent = shockwave::sceneLayerParent(file); !parent.empty()) {
+                problems.push_back(
+                    catalogShown + ": level \"" + level.id + "\": " + level.scene + " is a layer of " +
+                    m_project.relative(parent) + "; name the scene itself");
+                continue;
+            }
             levelsByScene[file].push_back(&level);
             if (std::find(scenes.begin(), scenes.end(), file) == scenes.end()) scenes.push_back(file);
         }

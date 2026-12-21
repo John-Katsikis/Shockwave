@@ -4,6 +4,7 @@
 
 #include <Assets/BuiltinAssets.h>
 #include <Engine/Prefab.h>
+#include <Engine/SceneFile.h>
 #include <Physics/Physics.h>
 #include <UI/Gui.h>
 
@@ -205,7 +206,9 @@ void Editor::scanScenes() {
     std::error_code ec;
     for (auto it = fs::recursive_directory_iterator(m_project.sceneFolder, ec); !ec && it != fs::end(it);
          it.increment(ec)) {
-        if (it->is_regular_file(ec) && it->path().extension() == ".swscene") m_scenes.push_back(it->path());
+        if (it->is_regular_file(ec) && it->path().extension() == ".swscene" &&
+            shockwave::sceneLayerParent(it->path()).empty())   // layers open with their scene (TW2)
+            m_scenes.push_back(it->path());
     }
     std::sort(m_scenes.begin(), m_scenes.end());
 

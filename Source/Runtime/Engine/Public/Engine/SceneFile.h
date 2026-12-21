@@ -3,6 +3,7 @@
 #include <Assets/Assets.h>
 #include <Engine/World.h>
 
+#include <filesystem>
 #include <functional>
 #include <iosfwd>
 #include <string>
@@ -42,6 +43,27 @@ struct Field;
 //
 // The format is meant to be written by people, tools and AI alike: writeSceneSchema
 // documents every component, and `player --check` validates files.
+// Scene layers (TW2, docs/TeamWorkflow.md#scene-layers): one level in several files, so
+// people each save their own. The scene file lists them after its version line:
+//
+//   shockwave_scene 3
+//   layer "Lighting" factory.lighting.swscene
+//
+// and each layer file starts "shockwave_scene 3" then "layer_of factory.swscene" (paths are
+// relative to the scene's folder). loadScene reads the layers' entities into the same world
+// and tags every entity with SceneLayer; saveScene writes each entity back to its file, and
+// only the files whose text changed. Links by name or block position stay inside a file;
+// across layers they use identities (@id). Layers are one level deep. A scene without layer
+// lines has no SceneLayer anywhere. writeScene and readScene (one stream) never split or
+// follow layers: a save game is one file of every entity.
+struct SceneLayer {   // runtime only: written by exact round trips alone
+    int index = 0;   // 0: the scene file; n: World::sceneLayers()[n - 1]
+};
+// The scene a layer file belongs to ("layer_of"), or empty when it isn't a layer.
+std::filesystem::path sceneLayerParent(const std::filesystem::path& file);
+// A scene's files: itself, then each layer's, as its layer lines name them.
+std::vector<std::filesystem::path> sceneFiles(const std::filesystem::path& scene);
+
 struct SceneFileHooks {
     // Extra top-level lines to write after the version line (an editor camera, say).
     std::function<void(std::ostream&)> writeHeader;
@@ -56,6 +78,10 @@ struct SceneFileHooks {
     // Write every entity in full, prefab parts included, and read them back without
     // remaking prefab copies: an exact round trip in memory (game code hot reload).
     bool exact = false;
+    // saveScene: one file of every entity even for a scene with layers (an autosave).
+    bool oneFile = false;
+    // saveScene: the files it wrote (a scene with layers writes only those that changed).
+    std::vector<std::string>* written = nullptr;
 };
 
 bool saveScene(

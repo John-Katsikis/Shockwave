@@ -43,6 +43,7 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <set>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -634,6 +635,34 @@ private:
     bool reparentSelection(shockwave::Entity dragged, shockwave::Entity parent);
     bool applyTexture(shockwave::Entity e, const std::string& texture);
     void duplicateSelected();
+    // ---- Scene layers (EditorLayers.cpp, TW2) ----
+    int m_activeLayer = 0;   // new entities go here
+    std::set<int> m_hiddenLayers, m_lockedLayers;   // editor only
+    std::vector<std::string> m_savedLayerTexts;   // as last loaded or saved, per file
+    std::vector<bool> m_layerDirty;
+    double m_layerDirtyTimer = 0.0;
+    std::string m_newLayerName;
+    bool m_openNewLayerModal = false, m_openRemoveLayerModal = false;
+    int m_removeLayer = 0;
+    int layerOf(shockwave::Entity e) const;
+    std::string layerName(int layer) const;
+    bool layerBlocksSelection(shockwave::Entity e) const;   // hidden or locked
+    void resetLayerState();
+    std::vector<std::string> layerTexts();
+    void markLayersSaved();
+    void updateLayerDirty(double frameDt);
+    void putNewEntitiesInLayer(const std::vector<shockwave::Entity>& added);
+    void moveSelectionToLayer(int layer);
+    void giveLinkedEntitiesIdentities();
+    void beginNewLayer();
+    void addLayer(const std::string& name);
+    void removeLayer(int layer);
+    void drawLayerModals();
+    void drawLayeredHierarchy(const std::vector<shockwave::Entity>& roots, const ChildMap& children);
+    void drawMoveToLayerMenu();
+    std::vector<std::pair<shockwave::Entity, int>> hideLayersForDrawing();
+    void restoreHiddenLayers(const std::vector<std::pair<shockwave::Entity, int>>& changed);
+
     // TW1: identities. pushUndo marks a check due; the next frame gives entities new since the
     // last undo snapshot a PersistentIdentity (preference identity_for_new_entities).
     bool m_identityCheckDue = false;

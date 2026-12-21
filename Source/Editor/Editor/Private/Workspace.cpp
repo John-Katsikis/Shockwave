@@ -133,6 +133,18 @@ void Editor::drawMenuBar() {
             }
             ImGui::EndMenu();
         }
+        // TW2: another file of this scene, for someone else to save.
+        if (ImGui::MenuItem("New layer...", nullptr, false, m_hasProject && !playing() && !isEditingPrefab()))
+            beginNewLayer();
+        ImGui::SetItemTooltip("Add a file to this scene (lighting, gameplay...) so people each save their own");
+        if (ImGui::BeginMenu("Remove layer", m_hasProject && !playing() && !m_world.sceneLayers().empty())) {
+            for (int layer = 1; layer <= int(m_world.sceneLayers().size()); ++layer)
+                if (ImGui::MenuItem(layerName(layer).c_str())) {
+                    m_removeLayer = layer;
+                    m_openRemoveLayerModal = true;
+                }
+            ImGui::EndMenu();
+        }
         if (ImGui::MenuItem("Save scene", "Ctrl+S", false, m_hasProject && !playing())) saveScene();
         if (ImGui::MenuItem("Save scene as...", "Ctrl+Shift+S", false, m_hasProject && !playing()))
             showSaveSceneDialog();

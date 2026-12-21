@@ -49,6 +49,8 @@ void Editor::watchOpenScene() {
     m_loadedSceneText.clear();
     if (m_scenePath.empty()) return;
     m_fileWatch.remember(m_scenePath);
+    // A scene with layers (TW2): each of its files.
+    for (const fs::path& file : shockwave::sceneFiles(m_scenePath)) m_fileWatch.remember(file);
     // The merge's base (TW1): the file as loaded or saved. Very large files aren't kept.
     std::error_code ec;
     if (fs::file_size(m_scenePath, ec) < (64u << 20) && !ec) {
@@ -165,14 +167,21 @@ void Editor::checkOutsideChanges(double frameDt) {
     m_watchTimer = 0.0;
     m_watchAfterStop = false;
 
-    const FileWatch::Change change = m_fileWatch.changed(m_scenePath);
+    // The scene's file, or one of its layers' (TW2).
+    FileWatch::Change change = FileWatch::Change::None;
+    fs::path changedFile = m_scenePath;
+    for (const auto& [file, c] : m_fileWatch.changes())
+        if (change == FileWatch::Change::None || file == m_scenePath) {
+            change = c;
+            changedFile = file;
+        }
     if (change == FileWatch::Change::None) return;
-    const std::string shown = m_project.relative(m_scenePath);
+    const std::string shown = m_project.relative(changedFile);
     if (change == FileWatch::Change::Deleted) {
         if (!m_outsideChangeDeleted)
             warn(shown + " was deleted on disk. Saving writes it again from what's open here.");
         m_outsideChangeDeleted = true;
-        m_fileWatch.remember(m_scenePath);   // remembered as missing: said once
+        m_fileWatch.remember(changedFile);   // remembered as missing: said once
         return;
     }
     m_outsideChangeDeleted = false;
@@ -192,7 +201,9 @@ bool Editor::reloadFromDisk(bool keepMine) {
         std::error_code ec;
         fs::create_directories(mine.parent_path(), ec);
         std::string err;
-        if (!shockwave::saveScene(m_world, engine().assets(), mine.string(), err)) {
+        shockwave::SceneFileHooks oneFile;
+        oneFile.oneFile = true;   // a scene with layers keeps my edits as one file (TW2)
+        if (!shockwave::saveScene(m_world, engine().assets(), mine.string(), err, oneFile)) {
             error("Couldn't keep your edits before reloading, so nothing was reloaded: " + err);
             return false;
         }
@@ -219,14 +230,18 @@ bool Editor::outsideChangeStopsSave(const fs::path& path) {
         m_openOutsideChangeModal = m_saveAfterOutsideChange = true;
         return true;
     }
-    if (m_fileWatch.changed(path) != FileWatch::Change::Modified) return false;
+    bool modified = m_fileWatch.changed(path) == FileWatch::Change::Modified;
+    for (const auto& [file, c] : m_fileWatch.changes()) modified = modified || c == FileWatch::Change::Modified;
+    if (!modified) return false;
     warn(m_project.relative(path) + " changed on disk since it was loaded: not saved yet, choose which to keep");
     m_outsideChangePending = m_openOutsideChangeModal = m_saveAfterOutsideChange = true;
     return true;
 }
 
 void Editor::keepMyVersion() {
-    m_fileWatch.remember(m_scenePath);   // the disk's version is seen; the next save replaces it
+    m_fileWatch.remember(m_scenePath);
+    for (const fs::path& file : shockwave::sceneFiles(m_scenePath))
+        m_fileWatch.remember(file);   // the disk's version is seen; the next save replaces it
     m_outsideChangePending = false;
     log("Keeping your version of " + sceneDisplayName() + ": the next save overwrites the file on disk");
     if (std::exchange(m_saveAfterOutsideChange, false)) saveScene();
@@ -256,7 +271,8 @@ void Editor::drawOutsideChangeModal() {
     }
     ImGui::SetItemTooltip("Open the file as it is on disk. Your edits are written to an autosave first.");
     ImGui::SameLine();
-    ImGui::BeginDisabled(m_loadedSceneText.empty());
+    // A scene with layers merges file by file with git (docs/TeamWorkflow.md), not here.
+    ImGui::BeginDisabled(m_loadedSceneText.empty() || !m_world.sceneLayers().empty());
     if (gui::button("Merge", ImVec2(130, 0))) {
         ImGui::CloseCurrentPopup();
         mergeOutsideChange();

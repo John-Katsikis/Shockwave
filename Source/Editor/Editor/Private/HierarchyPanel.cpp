@@ -62,7 +62,9 @@ void Editor::drawHierarchy() {
         }
     });
 
-    if (m_hierarchyFilter.empty()) {
+    if (m_hierarchyFilter.empty() && !m_world.sceneLayers().empty()) {
+        drawLayeredHierarchy(roots, children);   // TW2: grouped by the file each is saved in
+    } else if (m_hierarchyFilter.empty()) {
         for (const Entity e : roots) drawHierarchyNode(e, children, 0);
     } else {
         // Searching shows a flat list of matches, wherever they are in the tree.
@@ -265,6 +267,7 @@ void Editor::drawEntityContextMenu(Entity e) {
     if (ImGui::MenuItem("Move to view", "Ctrl+Shift+F", false, count == 1 && m_world.has<shockwave::Transform>(e))) {
         alignSelectedToView();
     }
+    drawMoveToLayerMenu();
     ImGui::Separator();
     drawPrefabMenuItems(e);
     ImGui::Separator();

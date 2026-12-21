@@ -202,3 +202,57 @@ edit against a delete conflicts; two fields of one component both kept; one fiel
 both ways conflicts with ours kept; a file merged with itself over its base is unchanged;
 reordered blocks diff as equal; every merged scene passes `--check`; a duplicated identity
 fails `--check`).
+
+## Scene layers
+
+A big level can be split into **layers**, one file each, so the lighting artist, the level
+designer and the gameplay scripter edit different files and rarely touch the same one. The
+level's own file names its layers:
+
+```text
+layer "Lighting" factory.lighting.swscene
+layer "Gameplay" factory.gameplay.swscene
+```
+
+and each layer file names its parent on its first line:
+
+```text
+layer_of "factory.swscene"
+```
+
+Paths are relative to the parent scene's folder (the plan's example used project-relative
+paths; relative to the scene keeps a level and its layers movable as one folder). Layers are
+one level deep: a layer file can't name layers of its own. A layer file isn't a level of its
+own: `--check`, the navmesh and cover bakes, the editor's scene list and the Levels panel
+skip it, and a catalog level that names a layer is an error ("... is a layer of ...; name
+the scene itself"). Cook and packaging follow the `layer` lines through the asset graph, so
+a packaged level carries all its files.
+
+Loading a layered scene reads every file into one world; each entity remembers its layer.
+Links between entities in one file work as before. A link to an entity in another layer
+uses the target's identity (`@id`, see Identities): a name link across layers is left empty
+with a warning, since another person may rename or add a same-named entity in their file.
+Moving an entity to another layer gives it (and what links to it) an identity first.
+
+Saving writes only the files whose text changed, so a lighting tweak touches only the
+lighting file. Saves, autosaves and `writeScene` outside the editor stay one flat file
+(a save game doesn't care how the level was split).
+
+In the editor (File > New layer..., File > Remove layer):
+
+- the Hierarchy groups entities by layer, with an eye (hide while editing) and a lock (can't
+  be selected) per layer, a `*` on a layer with unsaved changes and `>` on the active layer;
+- new entities go to the active layer (right-click a layer > Make active);
+- right-click an entity > Move to layer, or drag it onto a layer's header;
+- removing a layer moves its entities to the main file and leaves the old file on disk (the
+  log says where), so nothing is deleted behind your back;
+- opening a layer file opens its parent scene;
+- outside-change detection watches every file of the scene; Merge isn't offered for a
+  layered scene yet (Keep mine and Reload theirs are).
+
+Tests: `ecs` (a three-file scene loads to the same world as the single file; an untouched
+save writes nothing; a lighting change rewrites only that file and leaves the others' bytes
+and times alone; a cross-layer `@id` link survives; a cross-layer name link warns; nested
+layers and loading from a stream are errors) and `scene_layers_cli` (a layered startup scene
+passes `--check` with no layer file listed as a level, the cook manifest lists all three
+files, and a cross-layer name link fails `--check`).

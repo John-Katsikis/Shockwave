@@ -575,6 +575,13 @@ add_test(NAME scene_merge_cli COMMAND ${CMAKE_COMMAND}
     -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/SceneMerge
     -P ${CMAKE_CURRENT_SOURCE_DIR}/SceneMergeCheck.cmake)
 set_tests_properties(scene_merge_cli PROPERTIES TIMEOUT 300 LABELS integration)
+# TW2: a layered scene in a copy of Sample: --check, the cook and a link by name across layers.
+add_test(NAME scene_layers_cli COMMAND ${CMAKE_COMMAND}
+    -DPLAYER=$<TARGET_FILE:player>
+    -DPROJECT=${CMAKE_SOURCE_DIR}/Games/Sample
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/SceneLayers
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/SceneLayersCheck.cmake)
+set_tests_properties(scene_layers_cli PROPERTIES TIMEOUT 300 LABELS integration)
 add_executable(surfaces_test SurfacesTest.cpp)
 target_link_libraries(surfaces_test PRIVATE Shockwave::GameFramework)
 shockwave_warnings(surfaces_test)

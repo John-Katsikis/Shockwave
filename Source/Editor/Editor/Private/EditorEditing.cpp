@@ -36,7 +36,7 @@ using shockwave::Transform;
 // ---- Selection ----------------------------------------------------------------------------
 
 void Editor::select(Entity e) {
-    const bool alive = m_world.alive(e);
+    const bool alive = m_world.alive(e) && !layerBlocksSelection(e);   // TW2: hidden or locked layers
     const bool changed = !(m_selection.size() == 1 && m_selection[0] == e) && !(m_selection.empty() && !alive);
     m_selection.clear();
     if (alive) m_selection.push_back(e);
@@ -45,7 +45,7 @@ void Editor::select(Entity e) {
 }
 
 void Editor::toggleSelected(Entity e) {
-    if (!m_world.alive(e)) return;
+    if (!m_world.alive(e) || layerBlocksSelection(e)) return;
     if (isSelected(e)) {
         std::erase(m_selection, e);
     } else {
@@ -514,13 +514,16 @@ void Editor::pushUndo(shockwave::World before) {
 
 void Editor::giveNewEntitiesIdentities() {
     m_identityCheckDue = false;
-    if (!m_prefs.identityForNewEntities || playing() || isEditingPrefab() || m_undo.empty()) return;
+    if (playing() || isEditingPrefab() || m_undo.empty()) return;
     const shockwave::World& before = m_undo.back();
-    std::vector<Entity> added;
+    std::vector<Entity> added, withoutId;
     m_world.forEachEntity([&](Entity e) {
-        if (!before.alive(e) && !m_world.has<shockwave::PersistentIdentity>(e)) added.push_back(e);
+        if (before.alive(e)) return;
+        added.push_back(e);
+        if (!m_world.has<shockwave::PersistentIdentity>(e)) withoutId.push_back(e);
     });
-    shockwave::renewPersistentIds(m_world, added, true);
+    putNewEntitiesInLayer(added);   // TW2: the active layer
+    if (m_prefs.identityForNewEntities) shockwave::renewPersistentIds(m_world, withoutId, true);
 }
 
 void Editor::giveEveryEntityIdentity() {
