@@ -13,6 +13,7 @@
 #include <Engine/BakedLighting.h>
 #include <Engine/ReflectionProbes.h>
 #include <Engine/Engine.h>
+#include <GameFramework/AssetMove.h>
 #include <GameFramework/GameModule.h>
 #include <GameFramework/GameModuleLibrary.h>
 #include <Multiplayer/NetworkSettings.h>
@@ -943,6 +944,14 @@ private:
     PendingAction m_pendingAction = PendingAction::None;
     std::string m_pendingPath;
     bool m_openUnsavedModal = false;
+
+    // ---- Asset moves (EditorAssetMove.cpp, TW3) ----
+    std::string m_assetMoveFrom, m_assetMoveTo;
+    std::optional<shockwave::AssetMovePlan> m_assetMovePlan;   // for m_assetMoveTo as it was checked
+    std::string m_assetMovePlanned;   // the target the plan is for
+    bool m_openAssetMoveModal = false;
+    void beginAssetMove(const std::string& from, const std::string& to);
+    void drawAssetMoveModal();
 
     // ---- Outside changes (EditorOutsideChanges.cpp, TW5) ----
     FileWatch m_fileWatch;   // the open scene (or prefab) as loaded or saved

@@ -532,6 +532,15 @@ target_link_libraries(file_watch_test PRIVATE Shockwave::Network)
 shockwave_warnings(file_watch_test)
 add_test(NAME file_watch COMMAND file_watch_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(file_watch PROPERTIES TIMEOUT 60 LABELS unit)
+
+# TW3: player --move-asset on a copy of Sample: dry run, forced failure, a texture and a
+# folder moved with every reference fixed, refusals.
+add_test(NAME asset_move_cli COMMAND ${CMAKE_COMMAND}
+    -DPLAYER=$<TARGET_FILE:player>
+    -DPROJECT=${CMAKE_SOURCE_DIR}/Games/Sample
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/AssetMove
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/AssetMoveCheck.cmake)
+set_tests_properties(asset_move_cli PROPERTIES TIMEOUT 300 LABELS integration)
 add_executable(surfaces_test SurfacesTest.cpp)
 target_link_libraries(surfaces_test PRIVATE Shockwave::GameFramework)
 shockwave_warnings(surfaces_test)

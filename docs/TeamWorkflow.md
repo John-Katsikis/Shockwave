@@ -30,3 +30,41 @@ same size, forgotten) and `editor_outside_change` (gpu: `editor <project>
 --outside-change-test` has another "program" rewrite the open scene; the editor reloads it
 with the selection kept, then with an unsaved edit a second change stops Save until Keep
 mine).
+
+## Moving assets
+
+Renaming a file on disk breaks everything that names it. Move it with the editor or the
+player instead, and every reference follows:
+
+```sh
+build/bin/player --project <file.swproject> --move-asset textures/wood.png textures/timber/wood.png --dry-run
+build/bin/player --project <file.swproject> --move-asset textures/wood.png textures/timber/wood.png [--json out]
+```
+
+Paths are inside Content. A folder moves with everything in it; an asset's `.swimport`
+goes with it. The plan comes first ("6 references in 4 files will be updated"), with each
+line as it will read; `--dry-run` prints it and changes nothing. In the editor, right-click
+a Content tile for **Rename or move...**, or drop a tile on a folder; the dialog shows the
+same plan, and the open scene is reloaded afterwards when it changed.
+
+How references are found: the asset graph ([AssetResidency.md](AssetResidency.md)) reads
+each format with its own parser and says which file and line name which asset (scenes,
+prefabs, materials, circuits, UI documents and stylesheets, sequences, effects, surfaces,
+post-process profiles). On those lines only the words that resolve to a moving file are
+rewritten, in the form they were written in: a Content name, a path relative to the file
+(an RML document's stylesheet), or a project path (the project's `game_circuit`). A moving
+file's own relative links are rewritten too. Text model files (`.gltf`, `.mtl`) are read
+for relative names. A `#` comment, or a path inside a longer path, is never touched.
+
+Refused, with nothing changed: the source is missing, the target exists, a path leaves
+Content, or a reference isn't where its file says (`AssetMoveUnfound`: fix that line by
+hand). In the editor also: the open scene refers to it and has unsaved changes.
+
+All or nothing: the edits are written first, then the files move; any failure puts every
+file back as it was. The tool doesn't call git: after a move, `git add -A` records it as a
+rename.
+
+Test: `asset_move_cli` (on a copy of Sample: the dry run changes no file, a failure forced
+part-way with `SHOCKWAVE_TEST_ASSET_MOVE_FAIL_AFTER` restores every byte, a texture used by
+scenes, a prefab and a material moves and `--check` stays clean, a folder moves, a comment
+naming a path is untouched, refusals).

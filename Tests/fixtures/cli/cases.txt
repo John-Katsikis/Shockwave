@@ -122,6 +122,8 @@ missing--follow: --follow
 missing--record-inputs: --record-inputs
 missing--replay-inputs: --replay-inputs
 missing--fracture: --fracture
+missing--move-asset: --move-asset a.png
+dry-run-alone: --dry-run
 missing--pieces: --pieces
 missing--clients: --clients
 missing--load: --load

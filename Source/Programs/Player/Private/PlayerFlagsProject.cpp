@@ -216,6 +216,20 @@ void addProjectFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--move-asset"}, 2, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::MoveAsset;
+        s.tool.moveFrom = a.next();
+        s.tool.moveTo = a.next();
+
+        return {};
+    });
+
+    add(flags, {"--dry-run"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.tool.dryRun = true;
+
+        return {};
+    });
+
     add(flags, {"--fracture"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
         s.fractureModel = a.next();
 

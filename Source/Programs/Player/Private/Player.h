@@ -77,8 +77,11 @@ struct Tool {
         AISchema,   // --ai-schema file.md (docs/AISchema.md)
         Surfaces,   // --surfaces [--json out] (docs/Surfaces.md)
         SurfaceSchema,   // --surface-schema file.md (docs/SurfaceSchema.md)
-        Destructibles   // --destructibles [--scene file] [--json out] (docs/Destruction.md)
+        Destructibles,   // --destructibles [--scene file] [--json out] (docs/Destruction.md)
+        MoveAsset   // --move-asset <from> <to> [--dry-run] [--json out] (docs/TeamWorkflow.md)
     } mode = Mode::Play;
+    std::string moveFrom, moveTo;   // --move-asset (TW3)
+    bool dryRun = false;   // --dry-run
     // Cooking (PlayerCook.cpp): --target, and --release for --cook and --check.
     std::string cookTarget;
     bool release = false;
@@ -546,6 +549,7 @@ private:
     int surfaceSchema();
     void checkSurfaceTable(std::vector<std::string>& problems);
     int listDestructibles();   // --destructibles (DS2, PlayerDestruction.cpp)
+    int moveAsset();   // --move-asset (TW3, PlayerTeam.cpp)
     std::vector<fs::path> projectScenes() const;
     // --audio-mix: plays the scene with an offline mixer, writes a .wav and prints levels
     // per channel and what each spatial source sounds like (PlayerAudio.cpp).

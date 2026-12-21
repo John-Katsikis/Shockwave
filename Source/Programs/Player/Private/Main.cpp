@@ -208,7 +208,8 @@ int main(int argc, char** argv) {
                 "--ai-schema",
                 "--surfaces",
                 "--surface-schema",
-                "--destructibles"};
+                "--destructibles",
+                "--move-asset"};
             mode(tool.mode != Tool::Mode::Play, toolNames[int(tool.mode)]);
             mode(package.requested, "--package");
             mode(!tool.screenshot.empty(), "--screenshot");
@@ -298,6 +299,8 @@ int main(int argc, char** argv) {
                 throw player::UsageError("+connect_lobby is a join of its own: drop --host and the join switches");
             if (!fractureModel.empty() && (state.fracturePieces == 0 || output.empty()))
                 throw player::UsageError("--fracture needs --pieces N and --output file.glb");
+            if (tool.dryRun && tool.mode != Tool::Mode::MoveAsset)
+                throw player::UsageError("--dry-run goes with --move-asset");
             if (state.fracturePieces != 0 && fractureModel.empty())
                 throw player::UsageError("--pieces goes with --fracture");
             if (!netEncode.empty() && output.empty())

@@ -550,6 +550,18 @@ void Editor::drawContentItems() {
             ImGui::EndDragDropSource();
         }
 
+        // TW3: drop an asset on a folder to move it there, with every reference fixed.
+        if (tile.kind == TileKind::Folder && m_contentRoot == ContentRoot::Assets && ImGui::BeginDragDropTarget()) {
+            for (const char* kind :
+                 {kAudioPayload, kModelPayload, kUIDocumentPayload, kPrefabPayload, kCircuitPayload, kMaterialPayload,
+                  kMaterialGraphPayload, kTexturePayload})
+                if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kind)) {
+                    const std::string name(static_cast<const char*>(p->Data));
+                    beginAssetMove(name, tile.name + "/" + fs::path(name).filename().generic_string());
+                }
+            ImGui::EndDragDropTarget();
+        }
+
         auto useTexture = [&]() {
             bool any = false;
             for (Entity e : selection()) any |= applyTexture(e, tile.name);
@@ -665,6 +677,8 @@ void Editor::drawContentItems() {
             }
             if (failed && ImGui::MenuItem("Retry imports")) m_retryAssetImports = true;
             ImGui::Separator();
+            if (m_contentRoot == ContentRoot::Assets && !tile.path.empty() && ImGui::MenuItem("Rename or move..."))
+                beginAssetMove(tile.name, tile.name);
             if (ImGui::MenuItem("Copy name")) ImGui::SetClipboardText(tile.name.c_str());
             if (!tile.path.empty() && ImGui::MenuItem("Show in file manager")) {
                 openInFileManager(tile.kind == TileKind::Folder ? tile.path : tile.path.parent_path());

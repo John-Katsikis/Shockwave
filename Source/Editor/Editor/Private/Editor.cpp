@@ -293,6 +293,7 @@ void Editor::onGui() {
     drawUnsavedChangesModal();
     drawRecoveryModal();
     drawOutsideChangeModal();
+    drawAssetMoveModal();
     updateTitle();
 
     // Preference changes are written once the user lets go of the widget.
