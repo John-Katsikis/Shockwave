@@ -86,6 +86,7 @@ const uint kFlipbookMotion = 1u << 6;
 const uint kNormalMap = 1u << 7;
 const uint kUVDistortion = 1u << 8;
 const uint kBlendTexture = 1u << 9;
+const uint kFalloff = 1u << 10;
 const uint kBlendMultiply = 4u;
 // ParticlePushConstants::flags, as in RendererParticles.cpp.
 const uint kPassSceneLighting = 1u << 0;
@@ -333,6 +334,17 @@ void main() {
             if (pc.frame.directionalCount > 0u) shadow = particleShadow(pc.frame.lights[0], -b.lightDirection, 0.0);
             color.rgb *= max(dot(n, -b.lightDirection), 0.0) * shadow * b.lightColor + b.ambient;
         }
+    }
+    // Falloff (PT2, model particles): Renderer/Particles.h particleFalloff, as Effekseer's
+    // model shaders, after lighting: toward the camera's front, against the surface normal.
+    if ((b.flags & kFalloff) != 0u) {
+        vec3 toCamera = vec3(pc.frame.view[0][2], pc.frame.view[1][2], pc.frame.view[2][2]);
+        float facing = clamp(dot(normalize(toCamera), normalize(inNormal)), 0.0, 1.0);
+        vec4 f = mix(b.falloffEnd, b.falloffBegin, pow(facing, b.falloffPower));
+        if (b.falloffMode == 0u) color.rgb += f.rgb;
+        else if (b.falloffMode == 1u) color.rgb -= f.rgb;
+        else color.rgb *= f.rgb;
+        color.a *= f.a;
     }
     // Soft particles: fading alpha fades every blend mode, as each scales by alpha (see
     // below for multiply); opaque batches don't blend, so don't fade.

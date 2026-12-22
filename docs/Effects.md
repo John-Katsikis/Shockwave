@@ -215,9 +215,14 @@ so an effect looks the same here as in the Effekseer editor:
 - *Blend texture*: a second texture laid over the colour by *Blend Type*: over it by its
   alpha, added, subtracted or multiplied, with its own alpha texture and UV distortion.
   Chosen with no texture, it's white, as in Effekseer.
+- *Falloff* (model parts only, as in Effekseer): the colour moves from *Begin Color* where
+  the surface faces the camera to *End Color* edge on, along *Pow*, and is added,
+  subtracted or multiplied after lighting; alpha is multiplied by it. Rims that glow,
+  shells that fade at their edges.
 
 `particle_detail basic` draws without them, pixel for pixel as before (Low does). The
-graphics report's `particles` block counts `uv_distortion_draws` and `blend_texture_draws`.
+graphics report's `particles` block counts `uv_distortion_draws`, `blend_texture_draws`
+and `falloff_draws`.
 
 **Sorting.** Blended effects are drawn back to front, each by the middle of its own
 particles. Its parts draw in the order the effect was made. A `ParticleEffect` with
@@ -468,7 +473,6 @@ across every effect. Past that, new particles aren't spawned.
 - Custom materials made in Effekseer's material editor (`.efkmat`) aren't drawn yet.
   Those parts are skipped, and `player --check` warns about them.
 - Effekseer's GPU particles aren't drawn yet.
-- Falloff is drawn without the colour change toward the edges.
 - Heat haze is one layer: see-through particles drawn before it are covered, and two
   hazes don't bend each other.
 - Particles take shadows (lit parts) but don't cast them.

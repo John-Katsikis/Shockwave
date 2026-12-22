@@ -194,7 +194,13 @@ void nodeFeatures(Effekseer::EffectNode* node, const std::string& path, EffectIn
                         (uses(Texture::Blend) ? "" : " (none chosen: white, as in Effekseer)"),
                     "particle_detail");
             }
-            if (p.EnableFalloff) add("falloff", "unsupported", "drawn without the colour change toward the edges");
+            if (p.EnableFalloff) {
+                static const char* const modes[] = {"added", "subtracted", "multiplied"};
+                const int mode = std::clamp(static_cast<int>(p.FalloffParam.ColorBlendType), 0, 2);
+                add("falloff", "supported",
+                    std::string("a model's colour toward its edges, ") + modes[mode] + " after lighting",
+                    "particle_detail");
+            }
             if (p.SoftParticleDistanceFar > 0.0f || p.SoftParticleDistanceNear > 0.0f) {
                 std::string detail;
                 if (p.SoftParticleDistanceFar > 0.0f)

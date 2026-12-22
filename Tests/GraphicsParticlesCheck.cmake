@@ -21,6 +21,8 @@
 #     it exactly as its plain twin, and two full renders are identical;
 #   - blend textures (PT2): an orange spot is laid over the card's middle with full, basic
 #     draws the plain card exactly;
+#   - falloff (PT2): a grey model sphere's edges turn cyan with full while its middle stays
+#     grey; basic draws the plain sphere exactly;
 #   - the report's particles block and effective settings follow each setting.
 cmake_policy(SET CMP0054 NEW)   # quoted strings in if() are never variables
 file(MAKE_DIRECTORY "${TEMP}")
@@ -270,6 +272,26 @@ if(spot LESS 20 OR orange LESS 60 OR NOT basic EQUAL 0 OR NOT again EQUAL 0)
         "the plain card (${basic}), and renders repeat (${again})")
 endif()
 
+# ---- Falloff (PT2) ----
+render(particles-falloff falloff-full --graphics-set particle_detail=full)
+render(particles-falloff falloff-full-again --graphics-set particle_detail=full)
+render(particles-falloff falloff-basic --graphics-set particle_detail=basic)
+render(particles-falloff-plain falloff-plain --graphics-set particle_detail=full)
+rmse(falloff-full falloff-plain "0.345,0.47,0.03,0.06" rim)
+rmse(falloff-full falloff-plain "0.485,0.47,0.03,0.06" centre)
+rmse(falloff-basic falloff-plain "0,0,1,1" basic)
+rmse(falloff-full falloff-full-again "0,0,1,1" again)
+mean(falloff-full "0.345,0.47,0.03,0.06" edge)
+list(GET edge 0 r)
+list(GET edge 2 b)
+message(STATUS "falloff: full ${rim} RMSE from plain at the edge (rgb ${edge}), ${centre} in the middle, "
+    "basic ${basic}, again ${again}")
+math(EXPR cyan "${b} - ${r}")
+if(rim LESS 40 OR cyan LESS 60 OR NOT centre LESS 10 OR NOT basic EQUAL 0 OR NOT again EQUAL 0)
+    message(FATAL_ERROR "falloff: full should turn the edge cyan (${rim}, rgb ${edge}) and keep the middle (${centre}), "
+        "basic match the plain sphere (${basic}), and renders repeat (${again})")
+endif()
+
 # ---- Effect bundle flash (PT4) ----
 render(particles-soft-empty flash-none --frames 1)
 render(particles-soft-empty flash-1 --frames 1 --play-bundle effects/flash.swfx 0 1.5 -1.5)
@@ -357,6 +379,16 @@ report(particles-blend-texture blend-report --graphics-set particle_detail=full)
 string(JSON blend_draws GET "${json}" particles blend_texture_draws)
 if(NOT blend_draws EQUAL 1)
     message(FATAL_ERROR "expected one blend texture draw: ${json}")
+endif()
+report(particles-falloff falloff-report --graphics-set particle_detail=full)
+string(JSON falloff_draws GET "${json}" particles falloff_draws)
+if(NOT falloff_draws EQUAL 1)
+    message(FATAL_ERROR "expected one falloff draw: ${json}")
+endif()
+report(particles-falloff falloff-report-basic --graphics-set particle_detail=basic)
+string(JSON falloff_draws GET "${json}" particles falloff_draws)
+if(NOT falloff_draws EQUAL 0)
+    message(FATAL_ERROR "particle_detail basic still drew falloff: ${json}")
 endif()
 report(particles-uv-distortion uv-report-basic --graphics-set particle_detail=basic)
 string(JSON uv_draws GET "${json}" particles uv_distortion_draws)

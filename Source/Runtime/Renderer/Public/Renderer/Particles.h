@@ -79,6 +79,10 @@ inline constexpr uint32_t kParticleUVDistortion = 1u << 8;
 // blendAlphaTexture's red * alpha, its uv moved by blendDistortionTexture as UV distortion
 // moves the colour's (particleTextureBlend). Drawn with particle_detail full.
 inline constexpr uint32_t kParticleBlendTexture = 1u << 9;
+// Falloff (PT2, Effekseer's, model particles only): the colour moves from falloffBegin where
+// the surface faces the camera to falloffEnd edge on, combined by falloffMode after
+// lighting; alpha is multiplied by it (particleFalloff). Drawn with particle_detail full.
+inline constexpr uint32_t kParticleFalloff = 1u << 10;
 
 // How a blend texture combines with the colour under it: Effekseer's TextureBlendType.
 enum class ParticleTextureBlend : uint8_t {
@@ -86,6 +90,13 @@ enum class ParticleTextureBlend : uint8_t {
     Add,   // adds its colour times its alpha
     Subtract,   // takes its colour times its alpha away
     Multiply,   // multiplies by its colour times its alpha
+};
+
+// How falloff's colour combines with the surface's: Effekseer's FalloffParameter::BlendType.
+enum class ParticleFalloffBlend : uint8_t {
+    Add,
+    Subtract,
+    Multiply,
 };
 
 struct ParticleBatch {
@@ -101,6 +112,10 @@ struct ParticleBatch {
     TextureHandle blendDistortionTexture;   // moves the blend textures' uv; 0: none
     float blendDistortionIntensity = 0.0f;
     ParticleTextureBlend blendMode = ParticleTextureBlend::Alpha;
+    // kParticleFalloff: linear colours facing the camera and edge on, and the curve between.
+    glm::vec4 falloffBegin{1.0f}, falloffEnd{1.0f};
+    float falloffPower = 1.0f;
+    ParticleFalloffBlend falloffMode = ParticleFalloffBlend::Add;
     glm::vec2 motionScale{0.0f};   // kParticleFlipbookMotion: uv a full vector moves over one frame
     ParticleBlend blend = ParticleBlend::Alpha;
     ParticleCull cull = ParticleCull::None;
@@ -152,6 +167,12 @@ glm::vec2 particleUVDistortionOffset(glm::vec2 redGreen, float intensity);
 // A blend texture over a colour (kParticleBlendTexture; particle.frag does the same, as
 // Effekseer's ApplyTextureBlending): the colour's rgb after, its alpha unchanged.
 glm::vec3 particleTextureBlend(glm::vec3 color, glm::vec4 blend, ParticleTextureBlend mode);
+// Falloff over a lit colour (kParticleFalloff; particle.frag does the same, as Effekseer's
+// model shaders): f = clamp(dot(toCamera, normal), 0, 1) ^ power picks between end (0) and
+// begin (1); rgb is combined by mode, alpha multiplied.
+glm::vec4 particleFalloff(
+    glm::vec4 color, glm::vec3 toCamera, glm::vec3 normal, glm::vec4 begin, glm::vec4 end, float power,
+    ParticleFalloffBlend mode);
 
 // How far a particle's shadow look-up moves toward the light (metres), so a soft card
 // doesn't shadow itself: particle.frag looks the point up at particleShadowPoint.

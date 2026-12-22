@@ -177,6 +177,33 @@ void testParticleFeatures(const fs::path& content) {
             [](const EffectFeature& f) { return f.feature == "blend texture" && f.status == "supported"; }),
         "blend-texture isn't reported supported");
 
+    // Falloff (PT2): model particles only. A sphere model's triangles, flagged with the
+    // node's colours (linear), power and mode; the plain one isn't.
+    e = show("effects/falloff.efkefc", {0, 1, 0});
+    list = frame();
+    checkList(list, "falloff");
+    const ParticleBatch* fo = firstBatch(list, kParticleFalloff);
+    check(list.indices.size() == 16 * 32 * 2 * 3, "falloff's sphere isn't 1024 triangles");
+    check(
+        fo && fo->falloffMode == ParticleFalloffBlend::Add && fo->falloffPower == 2.0f &&
+            fo->falloffBegin == glm::vec4(0, 0, 0, 1) && std::abs(fo->falloffEnd.y - 0.6038f) < 0.01f &&
+            fo->falloffEnd.z == 1.0f,
+        "falloff's batch");
+    world.destroy(e);
+    e = show("effects/falloff-plain.efkefc", {0, 1, 0});
+    list = frame();
+    check(!list.batches.empty() && !firstBatch(list, kParticleFalloff), "falloff-plain flagged falloff");
+    world.destroy(e);
+    const EffectInfo falloffInfo = effects.info("effects/falloff.efkefc");
+    check(
+        std::any_of(
+            falloffInfo.features.begin(), falloffInfo.features.end(),
+            [](const EffectFeature& f) {
+                return f.feature == "falloff" && f.status == "supported" && f.setting == "particle_detail";
+            }),
+        "falloff isn't reported supported");
+    check(effects.validate("effects/falloff.efkefc").empty(), "falloff has problems");
+
     // Soft distances: the effect's own, or ParticleEffect's soft_distance (0 turns it off).
     e = show("effects/soft-alpha.efkefc", {0, 0, 0});
     list = frame();

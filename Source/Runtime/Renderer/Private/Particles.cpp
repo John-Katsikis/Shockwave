@@ -53,6 +53,20 @@ glm::vec3 particleTextureBlend(glm::vec3 color, glm::vec4 blend, ParticleTexture
     return color;
 }
 
+glm::vec4 particleFalloff(
+    glm::vec4 color, glm::vec3 toCamera, glm::vec3 normal, glm::vec4 begin, glm::vec4 end, float power,
+    ParticleFalloffBlend mode) {
+    const float facing = glm::clamp(glm::dot(glm::normalize(toCamera), glm::normalize(normal)), 0.0f, 1.0f);
+    const glm::vec4 f = glm::mix(end, begin, std::pow(facing, power));
+    glm::vec3 rgb(color);
+    switch (mode) {
+    case ParticleFalloffBlend::Add: rgb += glm::vec3(f); break;
+    case ParticleFalloffBlend::Subtract: rgb -= glm::vec3(f); break;
+    case ParticleFalloffBlend::Multiply: rgb *= glm::vec3(f); break;
+    }
+    return {rgb, color.a * f.a};
+}
+
 glm::vec3 particleShadowPoint(glm::vec3 worldPosition, glm::vec3 toLight) {
     return worldPosition + toLight * kParticleShadowLift;
 }

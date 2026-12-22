@@ -145,6 +145,8 @@ struct BatchState {
     float uvDistortion = 0.0f;   // UV distortion intensity
     int32_t textureBlend = -1;   // blend texture mode; -1: none
     float blendUVDistortion = 0.0f;   // the blend texture's own UV distortion intensity
+    bool falloff = false;   // model nodes' falloff
+    Effekseer::FalloffParameter falloffParam;
 };
 
 // One model instance's uv rectangles, one per texture (Effekseer's ModelRendererBase).

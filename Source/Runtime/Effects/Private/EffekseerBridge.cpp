@@ -290,6 +290,8 @@ public:
         state.uvDistortion = basic.UVDistortionIntensity;
         state.textureBlend = basic.TextureBlendType;
         state.blendUVDistortion = basic.BlendUVDistortionIntensity;
+        state.falloff = parameter.EnableFalloff;
+        state.falloffParam = parameter.FalloffParam;
         for (size_t i = 0; i < m_matrixes.size(); ++i) {
             const int32_t frame = m_times[i] % model->GetFrameCount();
             const ModelUVs uvs{m_uv[i],      m_alphaUV[i],      m_uvDistortionUV[i],
@@ -531,6 +533,19 @@ bool CaptureRenderer::beginBatch(const BatchState& state, uint32_t triangles) {
             batch.blendDistortionTexture = slot(distortionSlot + 3);
             batch.blendDistortionIntensity = state.blendUVDistortion;
         }
+        // Falloff (PT2), model nodes only; colours authored in sRGB, as vertex colours.
+        if (state.falloff) {
+            const Effekseer::FalloffParameter& f = state.falloffParam;
+            auto linear = [](const Effekseer::Color& c) {
+                return glm::vec4(
+                    srgbToLinear(c.R / 255.0f), srgbToLinear(c.G / 255.0f), srgbToLinear(c.B / 255.0f), c.A / 255.0f);
+            };
+            batch.flags |= kParticleFalloff;
+            batch.falloffBegin = linear(f.BeginColor);
+            batch.falloffEnd = linear(f.EndColor);
+            batch.falloffPower = f.Pow;
+            batch.falloffMode = static_cast<ParticleFalloffBlend>(std::clamp(static_cast<int>(f.ColorBlendType), 0, 2));
+        }
         const float scale = state.edgeScale;
         batch.edgeColor = glm::vec4(
             srgbToLinear(state.edgeColor[0] / 255.0f) * scale, srgbToLinear(state.edgeColor[1] / 255.0f) * scale,
@@ -554,7 +569,9 @@ bool CaptureRenderer::beginBatch(const BatchState& state, uint32_t triangles) {
             last.uvDistortionIntensity == batch.uvDistortionIntensity &&
             last.blendTexture.id == batch.blendTexture.id && last.blendAlphaTexture.id == batch.blendAlphaTexture.id &&
             last.blendDistortionTexture.id == batch.blendDistortionTexture.id &&
-            last.blendDistortionIntensity == batch.blendDistortionIntensity && last.blendMode == batch.blendMode) {
+            last.blendDistortionIntensity == batch.blendDistortionIntensity && last.blendMode == batch.blendMode &&
+            last.falloffBegin == batch.falloffBegin && last.falloffEnd == batch.falloffEnd &&
+            last.falloffPower == batch.falloffPower && last.falloffMode == batch.falloffMode) {
             last.indexCount += batch.indexCount;
             return true;
         }

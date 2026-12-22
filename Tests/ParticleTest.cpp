@@ -153,6 +153,30 @@ void testDetail() {
     check(near3(particleTextureBlend(grey, orange, ParticleTextureBlend::Subtract), {0.0f, 0.25f, 0.5f}), "subtract");
     check(near3(particleTextureBlend(grey, orange, ParticleTextureBlend::Multiply), {0.25f, 0.125f, 0.0f}), "multiply");
     check(near3(particleTextureBlend(grey, {1, 1, 1, 0}, ParticleTextureBlend::Alpha), grey), "clear blend: unchanged");
+    // Falloff: begin facing the camera, end edge on, the curve between; alpha multiplied.
+    const glm::vec4 begin(0.0f, 0.0f, 0.0f, 1.0f), end(0.0f, 0.5f, 1.0f, 0.5f), surface(0.5f, 0.5f, 0.5f, 1.0f);
+    auto near4 = [](glm::vec4 a, glm::vec4 b) { return glm::length(a - b) < 1e-5f; };
+    const glm::vec3 toCamera(0, 0, 1);
+    check(
+        near4(particleFalloff(surface, toCamera, {0, 0, 2}, begin, end, 2.0f, ParticleFalloffBlend::Add), surface),
+        "falloff facing the camera adds begin");
+    check(
+        near4(
+            particleFalloff(surface, toCamera, {1, 0, 0}, begin, end, 2.0f, ParticleFalloffBlend::Add),
+            {0.5f, 1.0f, 1.5f, 0.5f}),
+        "falloff edge on adds end, alpha times end's");
+    check(
+        near4(
+            particleFalloff(surface, toCamera, {0, 0, -1}, begin, end, 1.0f, ParticleFalloffBlend::Subtract),
+            {0.5f, 0.0f, -0.5f, 0.5f}),
+        "falloff facing away is edge on (subtract)");
+    const glm::vec3 halfway = glm::normalize(glm::vec3(1, 0, 1));   // facing = cos 45 degrees
+    const float f = std::pow(std::sqrt(0.5f), 2.0f);   // 0.5
+    check(
+        near4(
+            particleFalloff(surface, toCamera, halfway, begin, end, 2.0f, ParticleFalloffBlend::Multiply),
+            {0.0f, 0.5f * 0.5f * (1 - f), 0.5f * (1 - f), 1.0f - 0.5f * (1 - f)}),
+        "falloff at 45 degrees, power 2, multiply");
     for (ParticleDetail d : {ParticleDetail::Basic, ParticleDetail::Full}) {
         ParticleDetail parsed = d == ParticleDetail::Basic ? ParticleDetail::Full : ParticleDetail::Basic;
         check(parseParticleDetail(particleDetailName(d), parsed) && parsed == d, particleDetailName(d));

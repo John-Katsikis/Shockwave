@@ -272,6 +272,13 @@ void VulkanRenderer::Impl::drawParticles(const ParticleDrawList& list) {
             data.blendDistortionIntensity = batch.blendDistortionIntensity;
             data.blendMode = static_cast<uint32_t>(batch.blendMode);
         }
+        if (!detail) data.flags &= ~kParticleFalloff;
+        if (data.flags & kParticleFalloff) {
+            data.falloffBegin = batch.falloffBegin;
+            data.falloffEnd = batch.falloffEnd;
+            data.falloffPower = batch.falloffPower;
+            data.falloffMode = static_cast<uint32_t>(batch.falloffMode);
+        }
         particleBatchData.push_back(data);
         // Opaque batches don't blend, so they have nothing to fade.
         const bool soft = batch.blend != ParticleBlend::Opaque && (data.softDistance > 0.0f || data.softNear > 0.0f);
@@ -329,6 +336,7 @@ void VulkanRenderer::Impl::prepareParticles() {
         lastParticleStats.normalMappedDraws += lit && (data.flags & kParticleNormalMap) != 0;
         lastParticleStats.uvDistortionDraws += (data.flags & kParticleUVDistortion) != 0;
         lastParticleStats.blendTextureDraws += (data.flags & kParticleBlendTexture) != 0;
+        lastParticleStats.falloffDraws += (data.flags & kParticleFalloff) != 0;
         particleShadowsThisFrame |= lit && shadows;
     }
     SW_PROFILE_SCOPE("Particles upload");
