@@ -752,6 +752,7 @@ private:
     // Each particle stage on its own (docs/Effects.md, "What it costs"), averaged per frame.
     struct ParticleTotals {
         double waitMs = 0, uploadMs = 0, gpuMs = 0, uploadBytes = 0, particles = 0;
+        double sortMs = 0, sorted = 0;   // per-particle sorting (PT3), inside build
         uint32_t peakParticles = 0;
     } m_particles;
     shockwave::World m_world;

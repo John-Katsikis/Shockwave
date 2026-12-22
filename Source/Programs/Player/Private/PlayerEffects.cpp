@@ -48,6 +48,7 @@ int effectInfo(const fs::path& effect, const fs::path& json) {
     std::snprintf(duration, sizeof(duration), "%.6g", info.duration);
     out += ", \"duration\": " + std::string(duration) + ", \"nodes\": " + std::to_string(info.nodes) +
            ", \"textures\": " + std::to_string(info.textures) + ", \"models\": " + std::to_string(info.models) +
+           ", \"sortable_nodes\": " + std::to_string(info.sortableNodes) +
            ", \"materials\": " + std::to_string(info.materials) + ", \"sounds\": " + std::to_string(info.sounds);
     out += ",\n \"problems\": [";
     for (size_t i = 0; i < info.problems.size(); ++i)
@@ -218,6 +219,13 @@ void Player::checkParticleEffects(
             else
                 problems.push_back(where + " " + effect.effect + ": " + problem.message);
         }
+        // PT3: per-particle sorting orders only see-through sprites and models.
+        if (effect.sorting == shockwave::ParticleEffect::Sorting::PerParticle &&
+            m_effects->info(effect.effect).sortableNodes == 0)
+            std::printf(
+                "warning %s %s: sorting per_particle has nothing to sort (it orders sprites and models with alpha "
+                "or multiply blending); parts is enough\n",
+                where.c_str(), effect.effect.c_str());
     });
 }
 

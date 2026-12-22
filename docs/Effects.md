@@ -228,12 +228,16 @@ and `falloff_draws`.
 particles. Its parts draw in the order the effect was made. A `ParticleEffect` with
 `sorting parts` sorts each of its parts by its own particles instead, for an effect
 spread out far enough that one part can be in front of a neighbouring effect and another
-behind it.
+behind it. `sorting per_particle` sorts its parts too, and inside each see-through part
+(sprites and models with alpha or multiply blending) draws the particles back to front,
+for puffs that pass through each other. It costs a sort of each such part's particles a
+frame (the Stats window's *Sorted* line and `player --benchmark`'s `sort_ms`);
+`player --check` warns when an effect has nothing it would sort.
 
 | Setting | Text name | What it does |
 |---|---|---|
 | Soft distance | `soft_distance` | Metres to fade over in front of geometry. -1 keeps the effect's own, 0 turns it off. |
-| Sorting | `sorting` | `whole` (the default) sorts the effect as one; `parts` sorts each part by itself. |
+| Sorting | `sorting` | `whole` (the default) sorts the effect as one; `parts` sorts each part by itself; `per_particle` also sorts the particles inside each see-through part. |
 
 `player --effect-info` lists each part of an effect and how it's drawn: supported,
 approximated or unsupported, with the graphics setting that turns it off. It needs no
@@ -480,8 +484,9 @@ across every effect. Past that, new particles aren't spawned.
   part) no longer do, because the scene's depth is being read. Solid parts still do.
   `player --effect-info` names those parts.
 - Sounds inside an effect aren't played. Put an `AudioSource` next to the effect instead.
-- Sorting is by effect or by part, never by particle, so two parts that cross each other
-  can still overlap in the wrong order.
+- Particles are sorted one by one only with `sorting per_particle`, and only inside a
+  part: two parts that cross each other can still overlap in the wrong order. Ribbons,
+  rings and tracks keep their order (their pieces are joined).
 
 ## How it works
 
@@ -508,7 +513,10 @@ For people changing the engine:
   cluster lists. The null renderer ignores it.
 - Each running effect is captured as its own group, so batches never merge across
   effects. `sortBatches` orders the groups back to front by the middle of their bounds
-  (or each batch by its own, for `sorting parts`), keeping the made order on ties.
+  (or each batch by its own, for `sorting parts`), keeping the made order on ties. For
+  `sorting per_particle`, `CaptureRenderer::sortParticles` first reorders each Alpha or
+  Multiply batch's indices, a sprite quad or model instance at a time, far to near
+  (a stable radix sort on 16-bit distances; vertices stay put).
 - Effekseer's textures are loaded with Shockwave's image loader into the renderer's
   bindless texture table. Effekseer can free a texture during the simulation job, so the
   handle is queued and freed on the main thread at the next `update()`.

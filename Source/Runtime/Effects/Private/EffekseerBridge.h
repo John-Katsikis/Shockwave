@@ -120,6 +120,7 @@ private:
         size_t offset;
         int32_t count;
         int32_t stride;
+        bool sortable;   // a sprite node's quads (CaptureRenderer::spriteDrawing)
     };
     CaptureRenderer* m_renderer;
     std::vector<uint8_t> m_scratch;
@@ -145,6 +146,9 @@ struct BatchState {
     float uvDistortion = 0.0f;   // UV distortion intensity
     int32_t textureBlend = -1;   // blend texture mode; -1: none
     float blendUVDistortion = 0.0f;   // the blend texture's own UV distortion intensity
+    // Sprite quads and model instances: each one a unit per-particle sorting can move
+    // (PT3). Ribbons, rings and tracks are joined strips and keep their order.
+    bool sortable = false;
     bool falloff = false;   // model nodes' falloff
     Effekseer::FalloffParameter falloffParam;
 };
@@ -175,6 +179,14 @@ public:
     void reorderBatches(const std::vector<uint32_t>& order);
     // Sets a batch's sort depth.
     void setBatchDepth(size_t batch, float depth) { m_batches[batch].depth = depth; }
+    // Per-particle sorting (PT3): inside each Alpha or Multiply batch of a group sorted[]
+    // asks for, its sprite quads and model instances are put far to near by the view
+    // distance of their middles (a stable radix sort on 16-bit distances). Only indices
+    // move. Returns how many units were sorted.
+    uint32_t sortParticles(const glm::vec3& eye, const glm::vec3& front, const std::vector<bool>& sorted);
+    // Set by the sprite renderer while it reserves vertices: those quads are sortable.
+    void setSpriteDrawing(bool drawing) { m_spriteDrawing = drawing; }
+    bool spriteDrawing() const { return m_spriteDrawing; }
     ParticleDrawList drawList() const;
     uint32_t skippedBatches() const { return m_skipped; }
 
@@ -224,6 +236,19 @@ private:
     std::vector<uint32_t> m_indices;
     std::vector<ParticleBatch> m_batches;
     std::vector<uint32_t> m_groups;   // parallel to m_batches
+    // PT3: each batch's sortable units, a range of m_unitStarts (index offsets where a
+    // unit begins); parallel to m_batches.
+    struct Units {
+        bool sortable = false;
+        uint32_t first = 0, count = 0;
+    };
+    std::vector<Units> m_units;
+    std::vector<uint32_t> m_unitStarts;
+    bool m_spriteDrawing = false;
+    // Scratch for sortParticles, kept between frames.
+    std::vector<uint16_t> m_sortKeys;
+    std::vector<uint32_t> m_sortOrder, m_sortSwap, m_sortIndices;
+    std::vector<float> m_sortDistances;
     glm::mat4 m_view{1.0f};
     float m_depth = 0.0f;
     uint32_t m_group = 0;

@@ -188,6 +188,11 @@ void Editor::drawEffectsStats() {
         ImGui::Text(
             "%.3f ms simulation (worker), %.3f ms build", static_cast<double>(s.updateMs),
             static_cast<double>(s.buildMs));
+        if (s.sortedParticles) {
+            gui::propertyLabel("Sorted");
+            ImGui::Text(
+                "%u particles back to front, %.3f ms (in the build)", s.sortedParticles, static_cast<double>(s.sortMs));
+        }
         gui::propertyLabel("Waited");
         ImGui::Text("%.3f ms for the simulation, on the main thread", static_cast<double>(s.waitMs));
         const shockwave::ParticleStats upload = engine().renderer().particleStats();

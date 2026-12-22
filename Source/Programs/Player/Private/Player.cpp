@@ -394,6 +394,8 @@ void Player::benchmark(double dt) {
         m_effectsUpdateMs += effects.updateMs;
         m_effectsBuildMs += effects.buildMs;
         m_particles.waitMs += effects.waitMs;
+        m_particles.sortMs += effects.sortMs;
+        m_particles.sorted += effects.sortedParticles;
         m_particles.particles += effects.particles;
         m_particles.peakParticles = std::max(m_particles.peakParticles, effects.particles);
         const shockwave::ParticleStats upload = engine().renderer().particleStats();
@@ -455,12 +457,13 @@ void Player::reportBenchmark() {
         std::printf(
             "particles:    %.0f average, %u peak (cap %d)\n"
             "  simulate    %.3f ms (worker; main thread waited %.3f ms)\n"
-            "  build quads %.3f ms (main thread)\n"
+            "  build quads %.3f ms (main thread; sorting %.0f particles in it %.3f ms)\n"
             "  upload      %.3f ms (main thread, %.2f MB a frame)\n"
             "  gpu draw    %.3f ms (particles pass)\n",
             m_particles.particles / frames, m_particles.peakParticles, shockwave::Effects::kMaxParticles,
             m_effectsUpdateMs / frames, m_particles.waitMs / frames, m_effectsBuildMs / frames,
-            m_particles.uploadMs / frames, m_particles.uploadBytes / frames / 1e6, m_particles.gpuMs / frames);
+            m_particles.sorted / frames, m_particles.sortMs / frames, m_particles.uploadMs / frames,
+            m_particles.uploadBytes / frames / 1e6, m_particles.gpuMs / frames);
     }
     if (const shockwave::AnimationWorld* animation = session() ? session()->animation() : nullptr) {
         const shockwave::AnimationStats a = animation->stats();
@@ -525,7 +528,9 @@ void Player::reportBenchmark() {
          << "  \"particles\": {\"average\": " << m_particles.particles / frames
          << ", \"peak\": " << m_particles.peakParticles << ", \"cap\": " << shockwave::Effects::kMaxParticles
          << ", \"simulate_ms\": " << m_effectsUpdateMs / frames << ", \"wait_ms\": " << m_particles.waitMs / frames
-         << ", \"build_ms\": " << m_effectsBuildMs / frames << ", \"upload_ms\": " << m_particles.uploadMs / frames
+         << ", \"build_ms\": " << m_effectsBuildMs / frames << ", \"sort_ms\": " << m_particles.sortMs / frames
+         << ", \"sorted_particles\": " << m_particles.sorted / frames
+         << ", \"upload_ms\": " << m_particles.uploadMs / frames
          << ", \"upload_bytes\": " << m_particles.uploadBytes / frames << ", \"gpu_ms\": " << m_particles.gpuMs / frames
          << "},\n"
          << "  \"passes\": [";

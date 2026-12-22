@@ -10,6 +10,7 @@
 #include <glm/gtc/packing.hpp>
 
 #include <algorithm>
+#include <limits>
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -290,6 +291,7 @@ public:
         state.uvDistortion = basic.UVDistortionIntensity;
         state.textureBlend = basic.TextureBlendType;
         state.blendUVDistortion = basic.BlendUVDistortionIntensity;
+        state.sortable = true;   // each instance one unit
         state.falloff = parameter.EnableFalloff;
         state.falloffParam = parameter.FalloffParam;
         for (size_t i = 0; i < m_matrixes.size(); ++i) {
@@ -333,7 +335,7 @@ void CaptureStandardRenderer::BeginRenderingAndRenderingIfRequired(
     // Zeroed, so quads a node reserved but didn't fill come out as nothing.
     if (m_scratch.size() < m_used + bytes) m_scratch.resize(std::max(m_used + bytes, m_scratch.size() * 2));
     std::memset(m_scratch.data() + m_used, 0, bytes);
-    m_chunks.push_back({state, m_used, count, stride});
+    m_chunks.push_back({state, m_used, count, stride, m_renderer->spriteDrawing()});
     data = m_scratch.data() + m_used;
     m_used += bytes;
 }
@@ -361,6 +363,7 @@ void CaptureStandardRenderer::flush() {
         state.uvDistortion = s.UVDistortionIntensity;
         state.textureBlend = s.TextureBlendType;
         state.blendUVDistortion = s.BlendUVDistortionIntensity;
+        state.sortable = chunk.sortable;
         m_renderer->addQuads(state, m_scratch.data() + chunk.offset, chunk.stride, chunk.count);
     }
     m_chunks.clear();
@@ -381,8 +384,27 @@ CaptureRenderer::~CaptureRenderer() { GetImpl()->DeleteProxyTextures(this); }
 
 Effekseer::Backend::GraphicsDeviceRef CaptureRenderer::GetGraphicsDevice() const { return m_device; }
 
+namespace {
+
+// Effekseer's sprite renderer, marking the vertices it reserves as sortable quads (PT3).
+class CaptureSpriteRenderer final : public EffekseerRenderer::SpriteRendererBase<CaptureRenderer, false> {
+public:
+    explicit CaptureSpriteRenderer(CaptureRenderer* renderer)
+        : SpriteRendererBase<CaptureRenderer, false>(renderer), m_capture(renderer) {}
+    void BeginRendering(const NodeParameter& parameter, int32_t count, void* userData) override {
+        m_capture->setSpriteDrawing(true);
+        SpriteRendererBase::BeginRendering(parameter, count, userData);
+        m_capture->setSpriteDrawing(false);
+    }
+
+private:
+    CaptureRenderer* m_capture;
+};
+
+}   // namespace
+
 ::Effekseer::SpriteRendererRef CaptureRenderer::CreateSpriteRenderer() {
-    return ::Effekseer::SpriteRendererRef(new EffekseerRenderer::SpriteRendererBase<CaptureRenderer, false>(this));
+    return ::Effekseer::SpriteRendererRef(new CaptureSpriteRenderer(this));
 }
 ::Effekseer::RibbonRendererRef CaptureRenderer::CreateRibbonRenderer() {
     return ::Effekseer::RibbonRendererRef(new EffekseerRenderer::RibbonRendererBase<CaptureRenderer, false>(this));
@@ -413,6 +435,8 @@ void CaptureRenderer::begin(const glm::mat4& view, const glm::mat4& projection) 
     m_indices.clear();
     m_batches.clear();
     m_groups.clear();
+    m_units.clear();
+    m_unitStarts.clear();
     m_group = 0;
     m_softOverride = -1.0f;
     m_newGroup = false;
@@ -439,14 +463,82 @@ void CaptureRenderer::beginGroup(uint32_t group, float softDistance) {
 void CaptureRenderer::reorderBatches(const std::vector<uint32_t>& order) {
     std::vector<ParticleBatch> batches;
     std::vector<uint32_t> groups;
+    std::vector<Units> units;
     batches.reserve(order.size());
     groups.reserve(order.size());
+    units.reserve(order.size());
     for (uint32_t i : order) {
         batches.push_back(m_batches[i]);
         groups.push_back(m_groups[i]);
+        units.push_back(m_units[i]);
     }
     m_batches.swap(batches);
     m_groups.swap(groups);
+    m_units.swap(units);
+}
+
+uint32_t CaptureRenderer::sortParticles(const glm::vec3& eye, const glm::vec3& front, const std::vector<bool>& sorted) {
+    uint32_t moved = 0;
+    for (size_t b = 0; b < m_batches.size(); ++b) {
+        const ParticleBatch& batch = m_batches[b];
+        const Units& units = m_units[b];
+        // Add and subtract give the same picture in any order; opaque uses depth.
+        if (!units.sortable || units.count < 2 || m_groups[b] >= sorted.size() || !sorted[m_groups[b]] ||
+            (batch.blend != ParticleBlend::Alpha && batch.blend != ParticleBlend::Multiply))
+            continue;
+        const uint32_t count = units.count;
+        const uint32_t end = batch.firstIndex + batch.indexCount;
+        auto unitEnd = [&](uint32_t u) { return u + 1 < count ? m_unitStarts[units.first + u + 1] : end; };
+        // Each unit's distance: the middle of its bounds, along the view.
+        m_sortDistances.resize(count);
+        float nearest = std::numeric_limits<float>::max(), farthest = -std::numeric_limits<float>::max();
+        for (uint32_t u = 0; u < count; ++u) {
+            glm::vec3 lo(std::numeric_limits<float>::max()), hi(-std::numeric_limits<float>::max());
+            for (uint32_t k = m_unitStarts[units.first + u]; k < unitEnd(u); ++k) {
+                const glm::vec3& p = m_vertices[m_indices[k]].position;
+                lo = glm::min(lo, p);
+                hi = glm::max(hi, p);
+            }
+            const float d = glm::dot((lo + hi) * 0.5f - eye, front);
+            m_sortDistances[u] = d;
+            nearest = std::min(nearest, d);
+            farthest = std::max(farthest, d);
+        }
+        // 16-bit keys, 0 the farthest: an ascending sort puts them far to near.
+        const float scale = farthest > nearest ? 65535.0f / (farthest - nearest) : 0.0f;
+        m_sortKeys.resize(count);
+        m_sortOrder.resize(count);
+        m_sortSwap.resize(count);
+        for (uint32_t u = 0; u < count; ++u) {
+            m_sortKeys[u] = static_cast<uint16_t>(std::clamp((farthest - m_sortDistances[u]) * scale, 0.0f, 65535.0f));
+            m_sortOrder[u] = u;
+        }
+        // Two stable 8-bit passes, low byte then high.
+        for (int shift : {0, 8}) {
+            uint32_t offsets[257] = {};
+            for (uint32_t u = 0; u < count; ++u) ++offsets[((m_sortKeys[u] >> shift) & 0xFF) + 1];
+            for (int i = 0; i < 256; ++i) offsets[i + 1] += offsets[i];
+            for (uint32_t u : m_sortOrder) m_sortSwap[offsets[(m_sortKeys[u] >> shift) & 0xFF]++] = u;
+            m_sortOrder.swap(m_sortSwap);
+        }
+        // The batch's indices, unit by unit in the new order; vertices stay put.
+        m_sortIndices.clear();
+        m_sortIndices.reserve(batch.indexCount);
+        for (uint32_t u : m_sortOrder)
+            m_sortIndices.insert(
+                m_sortIndices.end(), m_indices.begin() + m_unitStarts[units.first + u], m_indices.begin() + unitEnd(u));
+        std::copy(m_sortIndices.begin(), m_sortIndices.end(), m_indices.begin() + batch.firstIndex);
+        // The units now start where they were put.
+        uint32_t at = batch.firstIndex;
+        for (uint32_t u = 0; u < count; ++u) {
+            const uint32_t length = unitEnd(m_sortOrder[u]) - m_unitStarts[units.first + m_sortOrder[u]];
+            m_sortSwap[u] = at;
+            at += length;
+        }
+        std::copy(m_sortSwap.begin(), m_sortSwap.begin() + count, m_unitStarts.begin() + units.first);
+        moved += count;
+    }
+    return moved;
 }
 
 ParticleDrawList CaptureRenderer::drawList() const {
@@ -571,13 +663,15 @@ bool CaptureRenderer::beginBatch(const BatchState& state, uint32_t triangles) {
             last.blendDistortionTexture.id == batch.blendDistortionTexture.id &&
             last.blendDistortionIntensity == batch.blendDistortionIntensity && last.blendMode == batch.blendMode &&
             last.falloffBegin == batch.falloffBegin && last.falloffEnd == batch.falloffEnd &&
-            last.falloffPower == batch.falloffPower && last.falloffMode == batch.falloffMode) {
+            last.falloffPower == batch.falloffPower && last.falloffMode == batch.falloffMode &&
+            m_units.back().sortable == state.sortable) {
             last.indexCount += batch.indexCount;
             return true;
         }
     }
     m_batches.push_back(batch);
     m_groups.push_back(m_group);
+    m_units.push_back({state.sortable, static_cast<uint32_t>(m_unitStarts.size()), 0});
     m_newGroup = false;
     return true;
 }
@@ -609,6 +703,10 @@ void CaptureRenderer::addQuads(const BatchState& state, const uint8_t* vertices,
     m_indices.reserve(m_indices.size() + static_cast<size_t>(quads) * 6);
     for (int32_t q = 0; q < quads; ++q) {
         const uint32_t b = base + static_cast<uint32_t>(q) * 4;
+        if (state.sortable) {
+            m_unitStarts.push_back(static_cast<uint32_t>(m_indices.size()));
+            ++m_units.back().count;
+        }
         // Effekseer's quad order (EffekseerRendererGL's index buffer).
         for (uint32_t index : {b + 3, b + 1, b + 0, b + 3, b + 0, b + 2}) m_indices.push_back(index);
     }
@@ -629,6 +727,10 @@ void CaptureRenderer::addModel(
             p.X * m[0][1] + p.Y * m[1][1] + p.Z * m[2][1] + w * m[3][1],
             p.X * m[0][2] + p.Y * m[1][2] + p.Z * m[2][2] + w * m[3][2]);
     };
+    if (state.sortable) {
+        m_unitStarts.push_back(static_cast<uint32_t>(m_indices.size()));
+        ++m_units.back().count;
+    }
     const uint32_t base = static_cast<uint32_t>(m_vertices.size());
     const float threshold = advanced(state.shader) ? alphaThreshold : 0.0f;
     for (int32_t i = 0; i < vertexCount; ++i) {

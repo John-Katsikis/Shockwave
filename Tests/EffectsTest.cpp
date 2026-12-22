@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -249,6 +250,46 @@ void testParticleFeatures(const fs::path& content) {
         list.batches.size() == 2 && list.batches[0].blend == ParticleBlend::Add &&
             list.batches[1].blend == ParticleBlend::Alpha && list.batches[0].depth > list.batches[1].depth,
         "two-layers sorted in parts didn't put the far glow first");
+    world.destroy(e);
+
+    // Per-particle sorting (PT3): two crossing sheets of alpha sprites, one batch. Sorted
+    // whole, the indices are exactly the order they were made in (each quad's vertices
+    // after the last's); per_particle, the quads' middles go far to near, from in front and
+    // from the side.
+    e = show("effects/crossing-sheets.efkefc", {0, 1, 0});
+    list = frame();
+    checkList(list, "crossing-sheets");
+    check(list.batches.size() == 1 && list.indices.size() == 12 * 6, "crossing-sheets isn't one batch of 12 quads");
+    bool made = true;
+    for (size_t q = 1; q < list.indices.size() / 6; ++q)
+        made = made && list.indices[q * 6 + 2] == list.indices[(q - 1) * 6 + 2] + 4;
+    check(made, "sorted whole, crossing-sheets' quads aren't in the order they were made");
+    check(effects.stats().sortedParticles == 0, "sorted whole, crossing-sheets was sorted per particle");
+    world.get<ParticleEffect>(e)->sorting = ParticleEffect::Sorting::PerParticle;
+    frame();   // the component's change reaches the running effect
+    for (const glm::vec3 eye : {glm::vec3(0, 2, 8), glm::vec3(8, 2, 1), glm::vec3(-3, 1.5, -6)}) {
+        const glm::mat4 v = glm::lookAt(eye, glm::vec3(0, 1, 0), glm::vec3(0, 1, 0));
+        const glm::vec3 front = glm::normalize(glm::vec3(0, 1, 0) - eye);
+        list = effects.build(v, projection);
+        checkList(list, "crossing-sheets per particle");
+        float last = std::numeric_limits<float>::max();
+        bool ordered = list.indices.size() == 12 * 6;
+        for (size_t q = 0; q < list.indices.size() / 6; ++q) {
+            glm::vec3 lo(1e9f), hi(-1e9f);
+            for (size_t k = q * 6; k < q * 6 + 6; ++k) {
+                lo = glm::min(lo, list.vertices[list.indices[k]].position);
+                hi = glm::max(hi, list.vertices[list.indices[k]].position);
+            }
+            const float d = glm::dot((lo + hi) * 0.5f - eye, front);
+            ordered = ordered && d <= last + 1e-3f;
+            last = d;
+        }
+        check(ordered, "per_particle didn't put crossing-sheets' quads far to near");
+        check(effects.stats().sortedParticles == 12, "per_particle didn't count 12 sorted particles");
+    }
+    world.destroy(e);
+    check(effects.info("effects/crossing-sheets.efkefc").sortableNodes == 12, "crossing-sheets' sortable nodes");
+    check(effects.info("effects/two-layers.efkefc").sortableNodes == 1, "two-layers' glow is additive: one sortable");
 }
 
 }   // namespace

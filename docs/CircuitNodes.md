@@ -7713,7 +7713,7 @@ Sets the fields given (connected or written) of the entity's ParticleEffect; the
 - In `scale` Float
 - In `color` Color
 - In `soft_distance` Float
-- In `sorting` Int, options 0=whole; 1=parts
+- In `sorting` Int, options 0=whole; 1=parts; 2=per_particle
 
 ### Component.ParticleEffect.Set.color
 
@@ -7783,7 +7783,7 @@ Sets the entity's ParticleEffect sorting.
 - Exec in: `exec`
 - Exec out: `then`
 - In `target` Entity, default self
-- In `sorting` Int, options 0=whole; 1=parts, required
+- In `sorting` Int, options 0=whole; 1=parts; 2=per_particle, required
 
 ### Component.ParticleEffect.Set.speed
 

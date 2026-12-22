@@ -45,8 +45,10 @@ struct ParticleEffect {
     // How it's ordered among other effects' see-through particles, back to front:
     // Whole draws the whole effect at the middle of its particles, keeping the order it
     // was made with; Parts sorts each part (each node) on its own, for big effects like a
-    // smoke plume that other effects sit inside of.
-    enum class Sorting { Whole, Parts };
+    // smoke plume that other effects sit inside of. PerParticle sorts as Parts, and inside
+    // each see-through part (alpha or multiply sprites and models) puts its particles back
+    // to front too, for parts whose particles cross each other (PT3).
+    enum class Sorting { Whole, Parts, PerParticle };
     Sorting sorting = Sorting::Whole;
 };
 // Registers ParticleEffect for scenes, the Inspector and player --schema. The hosts call
@@ -78,6 +80,9 @@ struct EffectInfo {
     float duration = -1.0f;   // seconds; negative: never ends on its own
     uint32_t nodes = 0;   // nodes that draw something
     uint32_t textures = 0, models = 0, materials = 0, sounds = 0;
+    // Nodes whose particles sorting per_particle orders: sprites and models with alpha or
+    // multiply blending (PT3).
+    uint32_t sortableNodes = 0;
     std::vector<EffectFeature> features;
 };
 
@@ -92,6 +97,8 @@ struct EffectsStats {
     float updateMs = 0;   // simulation, on a worker
     float buildMs = 0;   // building the triangles, on the main thread
     float waitMs = 0;   // the main thread waiting for the simulation to finish, before the build
+    float sortMs = 0;   // per-particle sorting, part of buildMs (PT3)
+    uint32_t sortedParticles = 0;   // sprites and model instances it put in order last frame
 };
 
 class Effects {

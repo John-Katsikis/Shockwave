@@ -23,6 +23,9 @@
 #     draws the plain card exactly;
 #   - falloff (PT2): a grey model sphere's edges turn cyan with full while its middle stays
 #     grey; basic draws the plain sphere exactly;
+#   - per-particle sorting (PT3): red and blue puffs through each other, sorted per_particle,
+#     match each sprite drawn as an effect of its own (RMSE under 2); sorted in parts they
+#     don't (made nearest first, they layer wrongly);
 #   - the report's particles block and effective settings follow each setting.
 cmake_policy(SET CMP0054 NEW)   # quoted strings in if() are never variables
 file(MAKE_DIRECTORY "${TEMP}")
@@ -290,6 +293,19 @@ math(EXPR cyan "${b} - ${r}")
 if(rim LESS 40 OR cyan LESS 60 OR NOT centre LESS 10 OR NOT basic EQUAL 0 OR NOT again EQUAL 0)
     message(FATAL_ERROR "falloff: full should turn the edge cyan (${rim}, rgb ${edge}) and keep the middle (${centre}), "
         "basic match the plain sphere (${basic}), and renders repeat (${again})")
+endif()
+
+# ---- Per-particle sorting (PT3) ----
+render(particles-sort-per-particle sort-per-particle)
+render(particles-sort-parts sort-parts)
+render(particles-sort-reference sort-reference)
+rmse(sort-per-particle sort-reference "0,0,1,1" sorted)
+rmse(sort-parts sort-reference "0,0,1,1" unsorted)
+message(STATUS "per-particle sorting: ${sorted} RMSE from the reference, ${unsorted} sorted in parts")
+less_than("${sorted}" "2" 1000 ok)
+if(NOT ok OR unsorted LESS 3)
+    message(FATAL_ERROR "per-particle sorting: per_particle should match the reference (${sorted}, under 2) and "
+        "parts not (${unsorted})")
 endif()
 
 # ---- Effect bundle flash (PT4) ----

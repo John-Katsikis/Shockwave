@@ -40,7 +40,7 @@ void registerEffectsComponents() {
          field("loop", &ParticleEffect::loop), field("speed", &ParticleEffect::speed, 0.01f, 0.0f, 10.0f),
          field("scale", &ParticleEffect::scale, 0.01f, 0.001f, 1000.0f), field("color", &ParticleEffect::color),
          field("soft_distance", &ParticleEffect::softDistance, 0.01f, -1.0f, 100.0f),
-         enumField("sorting", &ParticleEffect::sorting, {"whole", "parts"})},
+         enumField("sorting", &ParticleEffect::sorting, {"whole", "parts", "per_particle"})},
         "Effects");
     registerAssetPathField("ParticleEffect", "effect", AssetKind::Effect);
     // An effect: the textures and models Effekseer opens for it, read the way it plays.
@@ -143,6 +143,11 @@ void nodeFeatures(Effekseer::EffectNode* node, const std::string& path, EffectIn
     if (const char* kind = nodeKind(node->GetType())) {
         ++info.nodes;
         const Effekseer::EffectBasicRenderParameter p = node->GetBasicRenderParameter();
+        const Effekseer::EffectNodeType type = node->GetType();
+        if ((type == Effekseer::EffectNodeType::Sprite || type == Effekseer::EffectNodeType::Model) &&
+            p.MaterialType != RendererMaterialType::BackDistortion &&
+            (p.AlphaBlend == Effekseer::AlphaBlendType::Blend || p.AlphaBlend == Effekseer::AlphaBlendType::Mul))
+            ++info.sortableNodes;
         auto add = [&](std::string feature, const char* status, std::string detail, const char* setting = "") {
             info.features.push_back({path, std::move(feature), status, std::move(detail), setting});
         };
@@ -516,7 +521,7 @@ struct Effects::Impl {
         };
         std::vector<std::pair<float, uint32_t>> keys(list.batches.size());
         for (uint32_t b = 0; b < keys.size(); ++b) {
-            const bool parts = drawOrder[groups[b]].sorting == ParticleEffect::Sorting::Parts;
+            const bool parts = drawOrder[groups[b]].sorting != ParticleEffect::Sorting::Whole;
             const float key = distance(parts ? batchBounds[b] : groupBounds[groups[b]], list.batches[b].depth);
             keys[b] = {key, b};
             capture->setBatchDepth(b, key);
@@ -565,6 +570,17 @@ struct Effects::Impl {
             manager->DrawHandle(drawOrder[i].handle, parameter);
         }
         capture->end();
+        // PT3: particles inside each part of effects sorted per_particle, far to near.
+        const auto sortStart = Clock::now();
+        uint32_t sortedParticles = 0;
+        std::vector<bool> perParticle(drawOrder.size());
+        bool anyPerParticle = false;
+        for (size_t i = 0; i < drawOrder.size(); ++i) {
+            perParticle[i] = drawOrder[i].sorting == ParticleEffect::Sorting::PerParticle;
+            anyPerParticle = anyPerParticle || perParticle[i];
+        }
+        if (anyPerParticle) sortedParticles = capture->sortParticles(eye, front, perParticle);
+        const float sortMs = anyPerParticle ? msSince(sortStart) : 0.0f;
         sortBatches(eye, front);
         ParticleDrawList list = capture->drawList();
         list.lightDirection = lightDirection;
@@ -581,6 +597,8 @@ struct Effects::Impl {
         stats.updateMs = updateMs;
         stats.buildMs = msSince(start);
         stats.waitMs = waitMs;
+        stats.sortMs = sortMs;
+        stats.sortedParticles = sortedParticles;
         return list;
     }
 };

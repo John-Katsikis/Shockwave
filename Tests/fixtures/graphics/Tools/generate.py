@@ -1069,6 +1069,21 @@ def particle_fixtures():
     (fx / 'falloff.efkefc').write_bytes(
         fx_file(fx_sprite((0, 0, 0), falloff=(FX_FALLOFF_ADD, (0, 0, 0, 1), (0, 0.8, 1, 1), 2.0), **ball),
                 color=['textures/white.png'], models=['models/sphere.efkmodel']))
+    # PT3 per-particle sorting. Two crossing sheets of alpha sprites, one along x and one
+    # along z, six each, all one batch (EffectsTest).
+    sheet = dict(size=0.5, color=(0.9, 0.9, 0.9, 0.8), blend=FX_ALPHA)
+    across = [fx_sprite((-1.25 + 0.5 * i, 0, 0), **sheet) for i in range(6)]
+    along = [fx_sprite((0, 0, -1.25 + 0.5 * i), **sheet) for i in range(6)]
+    (fx / 'crossing-sheets.efkefc').write_bytes(fx_file(*across, *along))
+    # Two puffs through each other, red and blue, made red first and each nearest first, so
+    # drawn as made they layer wrongly. puff-red/-blue: one of their sprites each, for the
+    # reference picture, where each sprite is an effect of its own.
+    red, blue = (1, 0.25, 0.2, 0.85), (0.2, 0.45, 1, 0.85)
+    PUFFS = [(red, (-0.3, 0.0, 1.0)), (red, (0.05, 0.1, 0.2)), (red, (0.35, -0.05, -0.6)),
+             (blue, (0.3, 0.05, 0.6)), (blue, (-0.05, -0.1, -0.2)), (blue, (-0.35, 0.0, -1.0))]
+    (fx / 'puffs-crossing.efkefc').write_bytes(fx_file(*[fx_sprite(at, 1.1, color) for color, at in PUFFS]))
+    (fx / 'puff-red.efkefc').write_bytes(fx_file(fx_sprite((0, 0, 0), 1.1, red)))
+    (fx / 'puff-blue.efkefc').write_bytes(fx_file(fx_sprite((0, 0, 0), 1.1, blue)))
     # Two parts made near one first, a far glow behind it: sorted whole they keep that order,
     # sorted in parts the far one goes first (EffectsTest).
     (fx / 'two-layers.efkefc').write_bytes(fx_file(fx_sprite((0, 0, 0), 1.0, (1, 1, 1, 0.8)),
@@ -1193,6 +1208,19 @@ def particle_fixtures():
         lines = head + [f'# {about} particle_detail basic draws', '# every PT2 card as its plain twin. Camera: "Main Camera".',
                         'shockwave_scene 2', ''] + dark + effect('Card', file, (0, 0, 0)) + card_camera
         (root / f'Scenes/{scene}.swscene').write_text('\n'.join(lines))
+
+    # PT3: the crossing puffs sorted per particle, in parts, and the reference: each sprite
+    # an effect of its own, sorted whole (so by its own middle).
+    for scene, sorting in [('particles-sort-per-particle', 'per_particle'), ('particles-sort-parts', 'parts')]:
+        lines = head + [f'# Per-particle sorting (PT3): red and blue puffs through each other, sorted {sorting}.',
+                        '# Camera: "Main Camera".', 'shockwave_scene 2', ''] + dark
+        lines += effect('Puffs', 'puffs-crossing.efkefc', (0, 0, 0), sorting=sorting) + card_camera
+        (root / f'Scenes/{scene}.swscene').write_text('\n'.join(lines))
+    lines = head + ['# Per-particle sorting (PT3) reference: each puff sprite an effect of its own, which',
+                    '# effects sort back to front. Camera: "Main Camera".', 'shockwave_scene 2', ''] + dark
+    for i, (color, at) in enumerate(PUFFS):
+        lines += effect(f'Puff {i + 1}', 'puff-red.efkefc' if color == red else 'puff-blue.efkefc', at)
+    (root / 'Scenes/particles-sort-reference.swscene').write_text('\n'.join(lines + card_camera))
 
     for name in ['lerp', 'motion']:
         lines = head + [
