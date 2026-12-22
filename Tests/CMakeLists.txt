@@ -946,14 +946,16 @@ if(TARGET game_sample)
     set_tests_properties(graphics_clusters_render PROPERTIES
                          ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 420 LABELS gpu)
     # Particles (A04): soft particles in every blend mode, distortion that leaves the
-    # foreground alone, scene-lit smoke, and each setting off costing nothing.
+    # foreground alone, scene-lit smoke, PT1-PT7, and each setting off costing nothing.
     add_test(NAME graphics_particles_render COMMAND ${CMAKE_COMMAND}
         -DPLAYER=$<TARGET_FILE:player>
         -DFIXTURE=${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsParticles
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsParticlesCheck.cmake)
+    # About 40 renders on CI's software driver: 270-340 s before GPU sprites and half-resolution
+    # smoke (PT7) added their on/off pairs and the 16v16 stress scene twice.
     set_tests_properties(graphics_particles_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 420 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 900 LABELS gpu)
     # Colour grading, exposure and fog (A05, A06): each setting off matches the scene without
     # its volume exactly and costs nothing; fog thickens with distance and glows round lamps;
     # grading warms; auto exposure evens out a dark and a bright room.
