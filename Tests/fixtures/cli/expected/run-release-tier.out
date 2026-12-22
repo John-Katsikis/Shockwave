@@ -1,4 +1,4 @@
-Config/ReleaseTier.swtier: fallback low; 1 mandatory, 29 optional
+Config/ReleaseTier.swtier: fallback low; 1 mandatory, 30 optional
 
 setting                use        minimum  fallback  low       medium    high      ultra    
 shadow_quality         mandatory  low      low       low       medium    high      ultra    
@@ -15,6 +15,7 @@ particle_motion_vectors optional   -        false     false     true      true  
 particle_shadows       optional   -        off       off       sun       all       all      
 particle_detail        optional   -        basic     basic     full      full      full     
 particle_quality       optional   -        low       low       medium    high      high     
+particle_gpu_sprites   optional   -        true      true      true      true      true     
 color_grading          optional   -        true      true      true      true      true     
 depth_of_field         optional   -        true      true      true      true      true     
 auto_exposure          optional   -        true      true      true      true      true     

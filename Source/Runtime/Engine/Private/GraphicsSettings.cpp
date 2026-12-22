@@ -329,6 +329,16 @@ std::vector<GraphicsSettingInfo> makeInfo() {
              return false;
          }});
     info.push_back(
+        {"particle_gpu_sprites", "GPU particle sprites", "Quality",
+         "Plain camera-facing particles (most sparks, smoke and dust) are built into their quads by the graphics "
+         "card from one small record each, instead of four corners made and sent from the processor. Saves main "
+         "thread time and upload in busy scenes; off builds every quad on the CPU, exactly as before.",
+         "true, false", kBool, GraphicsApply::Uniform, true,
+         [](const S& s) { return std::string(s.particleGpuSprites ? "true" : "false"); },
+         [](S& s, const std::string& v, std::string& error) {
+             return boolean(v, s.particleGpuSprites, "particle_gpu_sprites", error);
+         }});
+    info.push_back(
         {"color_grading", "Colour grading", "Quality",
          "The scene's colour look from its postprocess profiles: white balance and creative LUTs. Off shows the "
          "colours ungraded, exactly as without them.",
@@ -954,6 +964,7 @@ GraphicsSettings Graphics::running() const {
     s.particleShadows = particles.shadows;
     s.particleDetail = particles.detail;
     s.particleQuality = particles.quality;
+    s.particleGpuSprites = particles.gpuSprites;
     const PostProcessSettings post = r.postProcessSettings();
     s.colorGrading = post.colorGrading;
     s.autoExposure = post.autoExposure;
@@ -1046,10 +1057,10 @@ void Graphics::push(const GraphicsSettings& s, const GraphicsSettings& previous)
     if (s.softParticles != previous.softParticles || s.particleDistortion != previous.particleDistortion ||
         s.particleLighting != previous.particleLighting || s.particleMotionVectors != previous.particleMotionVectors ||
         s.particleShadows != previous.particleShadows || s.particleDetail != previous.particleDetail ||
-        s.particleQuality != previous.particleQuality)
+        s.particleQuality != previous.particleQuality || s.particleGpuSprites != previous.particleGpuSprites)
         r.setParticleSettings(
             {s.softParticles, s.particleDistortion, s.particleLighting, s.particleMotionVectors, s.particleShadows,
-             s.particleDetail, s.particleQuality});
+             s.particleDetail, s.particleQuality, s.particleGpuSprites});
     if (s.colorGrading != previous.colorGrading || s.autoExposure != previous.autoExposure ||
         s.fogQuality != previous.fogQuality || s.depthOfField != previous.depthOfField)
         r.setPostProcessSettings({s.colorGrading, s.autoExposure, s.fogQuality, s.depthOfField});

@@ -534,6 +534,63 @@ int main(int argc, char** argv) {
                 "culling changed what's built on screen");
         }
 
+        {
+            // PT7: GPU sprites. The same firefight built both ways, from one seed: each sprite,
+            // expanded on the CPU, is the quad the triangle path makes (positions within 1e-4,
+            // everything else equal).
+            const glm::mat4 v = glm::lookAt(glm::vec3(1, 3, 10), glm::vec3(0, 1, 0), glm::vec3(0, 1, 0));
+            auto fight = [&](World& w) {
+                for (const std::string& file : firefight) {
+                    const Entity f = w.create();
+                    w.add<Transform>(f, {glm::vec3(0, 1, 0)});
+                    w.add<ParticleEffect>(f, {file});
+                }
+            };
+            World w1, w2;
+            fight(w1);
+            fight(w2);
+            Effects tri(nullptr), spr(nullptr);
+            tri.setContentFolder(content);
+            spr.setContentFolder(content);
+            spr.setGpuSprites(true);
+            std::srand(11);
+            for (int i = 0; i < 90; ++i) tri.update(w1, 1.0 / 60.0);
+            std::srand(11);
+            for (int i = 0; i < 90; ++i) spr.update(w2, 1.0 / 60.0);
+            const ParticleDrawList a = tri.build(v, projection), b = spr.build(v, projection);
+            std::cout << "gpu sprites: " << b.sprites.size() << " sprites, " << b.vertices.size()
+                      << " vertices left of " << a.vertices.size() << "\n";
+            check(a.sprites.empty() && !b.sprites.empty(), "no sprites with GPU sprites off, some with it on");
+            check(a.batches.size() == b.batches.size(), "the same batches either way");
+            size_t compared = 0;
+            float worst = 0.0f;
+            bool same = true;
+            for (size_t k = 0; k < a.batches.size() && k < b.batches.size(); ++k) {
+                const ParticleBatch &ta = a.batches[k], &sb = b.batches[k];
+                if (sb.spriteCount == 0) continue;
+                same = same && ta.indexCount == sb.spriteCount * 6 && ta.texture.id == sb.texture.id &&
+                       ta.blend == sb.blend && ta.flags == sb.flags;
+                for (uint32_t s = 0; s < sb.spriteCount && ta.indexCount == sb.spriteCount * 6; ++s) {
+                    ParticleVertex quad[4];
+                    expandParticleSprite(b.sprites[sb.firstSprite + s], b.view, quad);
+                    const uint32_t base = a.indices[ta.firstIndex + s * 6 + 2];   // the quad's lower left
+                    for (int c = 0; c < 4; ++c) {
+                        const ParticleVertex& want = a.vertices[base + c];
+                        worst = std::max(worst, glm::length(quad[c].position - want.position));
+                        same = same && quad[c].uv == want.uv && quad[c].nextUV == want.nextUV &&
+                               quad[c].color == want.color && quad[c].params == want.params &&
+                               quad[c].normal == want.normal && quad[c].tangent == want.tangent &&
+                               quad[c].alphaUV == want.alphaUV;
+                    }
+                    ++compared;
+                }
+            }
+            std::cout << "gpu sprites: " << compared << " compared, worst position " << worst << " m\n";
+            check(compared > 0 && same, "an expanded sprite differs from the triangle path's quad");
+            check(worst < 1e-4f, "an expanded sprite's corner is more than 1e-4 m from the triangle path's");
+            check(spr.stats().sprites == b.sprites.size(), "stats count the sprites");
+        }
+
         // One-shots and EffectsWorld.
         {
             EffectsWorld game(world, &effects);

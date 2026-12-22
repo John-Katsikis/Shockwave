@@ -36,6 +36,35 @@ struct ParticleVertex {
 };
 static_assert(sizeof(ParticleVertex) == 84, "ParticleVertex is 84 bytes");
 
+// PT7: one camera-facing sprite, which the vertex shader turns into its quad (6 vertices,
+// no index buffer), instead of four ParticleVertex built on the CPU. Only plain sprites
+// (Effekseer's unlit basic shader, Billboard or RotatedBillboard, one colour, a
+// rectangle) use it; everything else keeps the triangle path. The corners are
+//   centre + R * (+-halfSize.x) + U * (+-halfSize.y), R and U from particleSpriteAxes,
+// in Effekseer's order: lower left, lower right, upper left, upper right.
+struct ParticleSprite {
+    glm::vec3 center;   // world space
+    uint32_t color;   // as ParticleVertex::color
+    glm::vec2 halfSize;   // metres, along R and U
+    float rotation;   // radians around the view axis, from Effekseer's billboard right
+    uint32_t params;   // as ParticleVertex::params
+    glm::vec4 uvRect;   // min u, min v, max u, max v
+    glm::vec4 nextUvRect;   // the next flipbook frame, the same way
+};
+static_assert(sizeof(ParticleSprite) == 64, "ParticleSprite is 64 bytes");
+
+// Effekseer's billboard axes for a camera looking along `front` (Effekseer's camera
+// front, as its renderer takes it from the view matrix: (view[0][2], view[1][2], view[2][2]),
+// which points back toward the camera), turned by
+// `rotation`: right = R0 cos + U0 sin, up = U0 cos - R0 sin, with
+// R0 = normalize(cross(+Y, front)), U0 = normalize(cross(front, R0)).
+void particleSpriteAxes(const glm::mat4& view, float rotation, glm::vec3& right, glm::vec3& up);
+// The four ParticleVertex the triangle path would have made for a sprite (lower left,
+// lower right, upper left, upper right), and the six indices per quad it uses. For
+// backends that don't draw sprites (RenderBackend::particleSprites).
+void expandParticleSprite(const ParticleSprite& sprite, const glm::mat4& view, ParticleVertex out[4]);
+inline constexpr uint32_t kParticleQuadIndices[6] = {3, 1, 0, 3, 0, 2};
+
 enum class ParticleBlend : uint8_t {
     Opaque,   // replaces what's behind
     Alpha,   // the usual "over" blend
@@ -101,6 +130,8 @@ enum class ParticleFalloffBlend : uint8_t {
 
 struct ParticleBatch {
     uint32_t firstIndex = 0, indexCount = 0;   // a range of ParticleDrawList::indices
+    // PT7: or a range of ParticleDrawList::sprites; a batch has indices or sprites, never both.
+    uint32_t firstSprite = 0, spriteCount = 0;
     TextureHandle texture;   // color; 0 is white
     TextureHandle alphaTexture;
     TextureHandle motionTexture;   // kParticleFlipbookMotion: laid out like the color flipbook
@@ -206,6 +237,7 @@ struct ParticleSettings {
     ParticleShadows shadows = ParticleShadows::All;   // particle_shadows (PT1); off: unshadowed, as before
     ParticleDetail detail = ParticleDetail::Full;   // particle_detail (PT2); basic: as before
     ParticleQuality quality = ParticleQuality::High;   // particle_quality (PT6); high: as authored
+    bool gpuSprites = true;   // particle_gpu_sprites (PT7); off: every sprite on the triangle path
     bool operator==(const ParticleSettings&) const = default;
 };
 
@@ -213,6 +245,8 @@ struct ParticleDrawList {
     std::span<const ParticleVertex> vertices;
     std::span<const uint32_t> indices;   // into vertices, three per triangle
     std::span<const ParticleBatch> batches;
+    std::span<const ParticleSprite> sprites;   // PT7: for batches with spriteCount
+    glm::mat4 view{1.0f};   // the camera the sprites face (particleSpriteAxes)
     // For lit batches: one directional light and an ambient term, both linear.
     glm::vec3 lightDirection{0.0f, -1.0f, 0.0f};   // where the light shines
     glm::vec3 lightColor{1.0f};
@@ -225,6 +259,7 @@ struct ParticleStats {
     float uploadMs = 0;   // CPU, main thread: gathering the draw lists and copying them to the GPU
     uint64_t uploadBytes = 0;   // vertices, indices and batch data copied to GPU memory
     uint32_t vertices = 0;
+    uint32_t sprites = 0;   // PT7: drawn from one record each by the vertex shader
     uint32_t draws = 0;
     uint32_t softDraws = 0;   // batches faded against the scene's depth
     uint32_t distortionDraws = 0;   // distortion batches drawn

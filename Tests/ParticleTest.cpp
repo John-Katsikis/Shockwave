@@ -3,6 +3,8 @@
 #include <Engine/GraphicsSettings.h>
 #include <Renderer/Particles.h>
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <cmath>
 #include <cstdio>
 #include <limits>
@@ -94,6 +96,15 @@ void testSettings() {
             quality->get(s) == "medium" && !quality->set(s, "ultra", error),
         "particle_quality");
     check(GraphicsSettings{}.particleQuality == ParticleQuality::High, "particle_quality defaults to high");
+    // particle_gpu_sprites (PT7): on by default, in every preset.
+    const GraphicsSettingInfo* sprites = findGraphicsSetting("particle_gpu_sprites");
+    check(
+        sprites && sprites->set(s, "false", error) && !s.particleGpuSprites && sprites->get(s) == "false" &&
+            !sprites->set(s, "some", error),
+        "particle_gpu_sprites");
+    check(GraphicsSettings{}.particleGpuSprites, "particle_gpu_sprites defaults to true");
+    for (GraphicsPreset p : {GraphicsPreset::Low, GraphicsPreset::Medium, GraphicsPreset::High, GraphicsPreset::Ultra})
+        check(graphicsPreset(p, GraphicsSettings{}).particleGpuSprites, "every preset keeps GPU sprites on");
     // Low turns all four down; the others turn them up.
     const GraphicsSettings low = graphicsPreset(GraphicsPreset::Low, s);
     check(
@@ -200,6 +211,29 @@ void testDetail() {
     ParticleQuality quality = ParticleQuality::High;
     check(!parseParticleQuality("ultra", quality) && quality == ParticleQuality::High, "unknown quality refused");
     check(sizeof(ParticleVertex) == 84, "ParticleVertex is 84 bytes");
+    // A sprite's quad (PT7): corners along the billboard axes, Effekseer's uv corners.
+    {
+        const glm::mat4 view = glm::lookAt(glm::vec3(0, 0, 5), glm::vec3(0), glm::vec3(0, 1, 0));
+        ParticleSprite sprite{};
+        sprite.center = {1, 2, 0};
+        sprite.halfSize = {0.5f, 0.25f};
+        sprite.uvRect = {0.0f, 0.0f, 0.5f, 1.0f};
+        sprite.nextUvRect = {0.5f, 0.0f, 1.0f, 1.0f};
+        ParticleVertex quad[4];
+        expandParticleSprite(sprite, view, quad);
+        glm::vec3 right, up;
+        particleSpriteAxes(view, 0.0f, right, up);
+        check(
+            glm::length(glm::cross(right, up) - glm::vec3(0, 0, 1)) < 1e-5f ||
+                glm::length(glm::cross(right, up) + glm::vec3(0, 0, 1)) < 1e-5f,
+            "sprite axes face the camera");
+        check(
+            glm::length(quad[3].position - (sprite.center + right * 0.5f + up * 0.25f)) < 1e-5f, "upper right corner");
+        check(
+            quad[0].uv == glm::vec2(0.0f, 1.0f) && quad[3].uv == glm::vec2(0.5f, 0.0f) &&
+                quad[1].nextUV == glm::vec2(1.0f, 1.0f),
+            "sprite uvs in Effekseer's corner order");
+    }
 }
 
 int main() {

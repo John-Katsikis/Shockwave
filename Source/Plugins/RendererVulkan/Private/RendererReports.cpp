@@ -349,6 +349,9 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
         settings.push_back(
             {"particle_quality", particleQualityName(quality), particleQualityName(quality), "",
              "used by particle effects: which they start and how far they show"});
+        const char* sprites = particleGpuSprites.load(std::memory_order_relaxed) ? "true" : "false";
+        std::snprintf(detail, sizeof(detail), "last frame %u sprites expanded on the GPU", p.sprites);
+        settings.push_back({"particle_gpu_sprites", sprites, sprites, "", detail});
     }
 
     // Character and specialized shading (A07-A09): what last frame drew.
@@ -635,7 +638,7 @@ RendererMemoryReport VulkanRenderer::Impl::memoryReport() const {
         add(GpuMemoryCategory::GameUi, f.uiIndexBuffer.allocation);
     }
     for (const ParticleBuffers& p : particleBuffers)
-        for (const vk::Buffer* b : {&p.vertices, &p.indices, &p.batches})
+        for (const vk::Buffer* b : {&p.vertices, &p.indices, &p.batches, &p.sprites})
             add(GpuMemoryCategory::Particles, b->allocation);
     for (uint32_t id = 0; id < kMaxMeshes; ++id) {
         if (!meshReady[id].load(std::memory_order_acquire)) continue;

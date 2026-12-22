@@ -415,7 +415,7 @@ Each frame, a particle goes through four stages, and `player --benchmark` times 
 | Stage | Where | What it is |
 |---|---|---|
 | simulate | a worker thread | Effekseer moves, spawns and ages every particle. The main thread only pays for it when it has to wait for the worker before building (`main thread waited`). |
-| build quads | main thread | Each particle becomes a camera-facing quad: 4 vertices of 48 bytes. |
+| build quads | main thread | Each particle becomes a camera-facing quad: 4 vertices of 84 bytes, or, for plain sprites with `particle_gpu_sprites` on, one 64-byte record the GPU turns into the quad. |
 | upload | main thread | The renderer gathers the frame's quads and copies them into GPU memory. |
 | gpu draw | GPU | The `particles` pass: every quad blended into the scene. Big, overlapping smoke costs the most here. |
 
@@ -463,10 +463,9 @@ still play in full:
 
 How to read a run, to decide what to change first:
 
-- **build quads and upload are most of the main thread's time**: build each particle's
-  quad on the GPU instead (upload one small record per particle and expand it in the
-  vertex shader). That removes most of the build cost and about three quarters of the
-  bytes uploaded.
+- **build quads and upload are most of the main thread's time**: check that
+  `particle_gpu_sprites` is on (see [GPU sprites](#gpu-sprites)), and that your sprites can
+  use it.
 - **main thread waited is large, or you need more than 20,000 particles**: the
   simulation itself is the limit, which only moving it to compute shaders on the GPU
   fixes.
@@ -479,6 +478,37 @@ Effekseer keeps its particles in a fixed pool, and the triangle lists and GPU bu
 reused, growing only when a frame needs more. By default at most 20,000 particles are
 alive at once, across every effect (the project key `max_particles`). Past that, new
 particles aren't spawned.
+
+## GPU sprites
+
+With `particle_gpu_sprites true` (the default in every preset), plain camera-facing sprites
+skip Effekseer's corner maths and the CPU's triangles: each sprite becomes one 64-byte
+record (`ParticleSprite`), and `particle_sprite.vert` makes its quad. It looks exactly the
+same (the GPU check compares both ways: RMSE 0.0). A sprite uses it when its node is:
+
+- a *Billboard* or *Rotated Billboard* sprite (not fixed-axis or free-rotation),
+- drawn with Effekseer's basic unlit shader (no lighting, distortion, alpha texture, UV
+  distortion, blend texture or custom material),
+- not depth sorted by Effekseer (*Depth sort* off), with no view offset,
+- in an effect not sorted `per_particle`,
+- and the sprite itself is a rectangle with one colour (no per-corner colours or custom
+  corner positions). Those sprites of the node are drawn after the others, on the
+  triangle path.
+
+Everything else (lit smoke, ribbons, tracks, rings, models) keeps the triangle path.
+`particle_gpu_sprites false` puts every sprite back on it, exactly as before. A renderer
+that doesn't draw sprites gets them turned into triangles first (`Renderer::drawParticles`).
+
+The 16v16 stress scene, 1280 x 720 on the software Vulkan driver of the cloud build
+machine (busy, so a few runs each; the GPU numbers are the software driver's):
+
+| | build quads | upload | uploaded a frame |
+|---|---|---|---|
+| `particle_gpu_sprites false` | 7.1 to 7.3 ms | 1.07 ms | 3.4 MB |
+| `particle_gpu_sprites true` | 4.9 to 5.1 ms | 0.18 ms | 0.65 MB |
+
+With the null renderer (build alone), build quads drops 30 to 45% across runs. The rest is
+Effekseer walking its instances, which no drawing change removes.
 
 ## Budget, priority and culling
 

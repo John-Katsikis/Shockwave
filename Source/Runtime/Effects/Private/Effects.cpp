@@ -282,6 +282,9 @@ struct Effects::Impl {
     std::unordered_map<Handle, Instance> instances;
     uint64_t playOrder = 0;
     int maxParticles = kMaxParticles;
+    // particle_gpu_sprites (PT7), from the renderer's settings; without an engine (tools,
+    // tests) off unless setGpuSprites turns it on.
+    bool gpuSprites = false;
     ParticleQuality quality = ParticleQuality::High;
     glm::vec3 eye{0.0f};   // the last build's camera
     bool eyeKnown = false;
@@ -608,6 +611,26 @@ struct Effects::Impl {
 
     // PT6: each drawn effect's furthest vertex from its centre, for the next frames'
     // off-screen test (effects with authored bounds keep theirs).
+    // Every corner a batch draws: its triangles' vertices, or its sprites' corners (PT7),
+    // the same points either way.
+    template <class F>
+    static void forEachPoint(const ParticleDrawList& list, const ParticleBatch& batch, F&& f) {
+        for (uint32_t k = batch.firstIndex; k < batch.firstIndex + batch.indexCount; ++k)
+            f(list.vertices[list.indices[k]].position);
+        if (batch.spriteCount == 0) return;
+        glm::vec3 r0, u0;
+        particleSpriteAxes(list.view, 0.0f, r0, u0);
+        for (uint32_t s = batch.firstSprite; s < batch.firstSprite + batch.spriteCount; ++s) {
+            const ParticleSprite& sprite = list.sprites[s];
+            const float c = std::cos(sprite.rotation), sn = std::sin(sprite.rotation);
+            const glm::vec3 right = (r0 * c + u0 * sn) * sprite.halfSize.x, up = (u0 * c - r0 * sn) * sprite.halfSize.y;
+            f(sprite.center - right - up);
+            f(sprite.center + right - up);
+            f(sprite.center - right + up);
+            f(sprite.center + right + up);
+        }
+    }
+
     void measureBounds(const std::vector<glm::vec4>& spheres) {
         const ParticleDrawList list = capture->drawList();
         const std::vector<uint32_t>& groups = capture->batchGroups();
@@ -616,8 +639,9 @@ struct Effects::Impl {
             const uint32_t g = groups[b];
             const glm::vec3 centre(spheres[g]);
             const ParticleBatch& batch = list.batches[b];
-            for (uint32_t k = batch.firstIndex; k < batch.firstIndex + batch.indexCount; ++k)
-                furthest[g] = std::max(furthest[g], glm::distance(list.vertices[list.indices[k]].position, centre));
+            forEachPoint(list, batch, [&](const glm::vec3& p) {
+                furthest[g] = std::max(furthest[g], glm::distance(p, centre));
+            });
         }
         for (size_t g = 0; g < spheres.size(); ++g)
             if (auto it = instances.find(drawOrder[g].handle); it != instances.end() && it->second.bounds <= 0.0f)
@@ -642,11 +666,10 @@ struct Effects::Impl {
         std::vector<Bounds> batchBounds(list.batches.size()), groupBounds(drawOrder.size());
         for (size_t b = 0; b < list.batches.size(); ++b) {
             const ParticleBatch& batch = list.batches[b];
-            for (uint32_t k = batch.firstIndex; k < batch.firstIndex + batch.indexCount; ++k) {
-                const glm::vec3& p = list.vertices[list.indices[k]].position;
+            forEachPoint(list, batch, [&](const glm::vec3& p) {
                 batchBounds[b].lo = glm::min(batchBounds[b].lo, p);
                 batchBounds[b].hi = glm::max(batchBounds[b].hi, p);
-            }
+            });
             groupBounds[groups[b]].add(batchBounds[b]);
         }
         auto distance = [&](const Bounds& b, float fallback) {
@@ -721,6 +744,8 @@ struct Effects::Impl {
             }
             capture->setDepth(glm::dot(centre - eye, front));
             capture->beginGroup(i, drawOrder[i].softDistance);
+            // PT7: sorted per particle, its sprites stay triangles (the sort moves indices).
+            capture->setGpuSprites(gpuSprites && drawOrder[i].sorting != ParticleEffect::Sorting::PerParticle);
             manager->DrawHandle(drawOrder[i].handle, parameter);
         }
         capture->end();
@@ -748,6 +773,7 @@ struct Effects::Impl {
         stats.particles = static_cast<uint32_t>(std::max(manager->GetTotalInstanceCount(), 0));
         stats.batches = static_cast<uint32_t>(list.batches.size());
         stats.vertices = static_cast<uint32_t>(list.vertices.size());
+        stats.sprites = static_cast<uint32_t>(list.sprites.size());
         stats.skippedBatches = capture->skippedBatches();
         stats.updateMs = updateMs;
         stats.buildMs = msSince(start);
@@ -800,7 +826,10 @@ void Effects::update(World& world, double dt) {
     m->join();
     m->graveyard.flush(m->engine ? &m->engine->renderer() : nullptr);
     if (!m->enabled) return;
-    if (m->engine) m->quality = m->engine->renderer().particleSettings().quality;
+    if (m->engine) {
+        m->quality = m->engine->renderer().particleSettings().quality;
+        m->gpuSprites = m->engine->renderer().particleSettings().gpuSprites;
+    }
     m->farThisFrame = 0;
     m->stats.particles = static_cast<uint32_t>(std::max(m->manager->GetTotalInstanceCount(), 0));
     m->stats.maxParticles = static_cast<uint32_t>(m->maxParticles);
@@ -992,6 +1021,7 @@ EffectsStats Effects::stats() const {
 }
 
 int Effects::maxParticles() const { return m->maxParticles; }
+void Effects::setGpuSprites(bool on) { m->gpuSprites = on; }
 
 void Effects::setQuality(ParticleQuality quality) { m->quality = quality; }
 

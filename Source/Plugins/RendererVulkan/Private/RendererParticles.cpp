@@ -101,6 +101,7 @@ void VulkanRenderer::Impl::createParticlePipelines() {
     vk::check(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &particleLayout), "vkCreatePipelineLayout");
 
     VkShaderModule vert = vk::loadShaderModule(device, shaderPath("particle.vert"));
+    VkShaderModule spriteVert = vk::loadShaderModule(device, shaderPath("particle_sprite.vert"));
     VkShaderModule frag = vk::loadShaderModule(device, shaderPath("particle.frag"));
     VkPipelineShaderStageCreateInfo stages[2]{};
     stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -171,6 +172,12 @@ void VulkanRenderer::Impl::createParticlePipelines() {
     for (size_t i = 0; i < particlePipelines.size() && result == VK_SUCCESS; ++i) {
         setBlend(blendAttachment, static_cast<ParticleBlend>(i));
         result = vkCreateGraphicsPipelines(device, vk::pipelineCache(), 1, &info, nullptr, &particlePipelines[i]);
+        // PT7: built with the others at start, so the first sprite costs no pipeline.
+        stages[0].module = spriteVert;
+        if (result == VK_SUCCESS)
+            result =
+                vkCreateGraphicsPipelines(device, vk::pipelineCache(), 1, &info, nullptr, &particleSpritePipelines[i]);
+        stages[0].module = vert;
     }
     // The reactive mask's (G09): one channel, the greatest of what each particle writes.
     const VkBool32 reactive = VK_TRUE;
@@ -185,6 +192,10 @@ void VulkanRenderer::Impl::createParticlePipelines() {
     rendering.pColorAttachmentFormats = &reactiveFormat;
     if (result == VK_SUCCESS)
         result = vkCreateGraphicsPipelines(device, vk::pipelineCache(), 1, &info, nullptr, &reactiveParticlePipeline);
+    stages[0].module = spriteVert;
+    if (result == VK_SUCCESS)
+        result = vkCreateGraphicsPipelines(device, vk::pipelineCache(), 1, &info, nullptr, &reactiveSpritePipeline);
+    vkDestroyShaderModule(device, spriteVert, nullptr);
     vkDestroyShaderModule(device, frag, nullptr);
     vkDestroyShaderModule(device, vert, nullptr);
     vk::check(result, "vkCreateGraphicsPipelines");
@@ -196,13 +207,19 @@ void VulkanRenderer::Impl::destroyParticles() {
         if (pipeline) vkDestroyPipeline(device, pipeline, nullptr);
         pipeline = VK_NULL_HANDLE;
     }
+    for (VkPipeline& pipeline : particleSpritePipelines) {
+        if (pipeline) vkDestroyPipeline(device, pipeline, nullptr);
+        pipeline = VK_NULL_HANDLE;
+    }
     if (reactiveParticlePipeline) vkDestroyPipeline(device, reactiveParticlePipeline, nullptr);
     reactiveParticlePipeline = VK_NULL_HANDLE;
+    if (reactiveSpritePipeline) vkDestroyPipeline(device, reactiveSpritePipeline, nullptr);
+    reactiveSpritePipeline = VK_NULL_HANDLE;
     if (particleLayout) vkDestroyPipelineLayout(device, particleLayout, nullptr);
     particleLayout = VK_NULL_HANDLE;
     destroyParticleBackground(particleBackground);
     for (ParticleBuffers& buffers : particleBuffers) {
-        for (vk::Buffer* buffer : {&buffers.vertices, &buffers.indices, &buffers.batches})
+        for (vk::Buffer* buffer : {&buffers.vertices, &buffers.indices, &buffers.batches, &buffers.sprites})
             if (buffer->buffer) vmaDestroyBuffer(context->allocator(), buffer->buffer, buffer->allocation);
         buffers = {};
     }
@@ -218,13 +235,18 @@ void VulkanRenderer::Impl::drawParticles(const ParticleDrawList& list) {
     particleVertices.insert(particleVertices.end(), list.vertices.begin(), list.vertices.end());
     particleIndices.reserve(particleIndices.size() + list.indices.size());
     for (uint32_t index : list.indices) particleIndices.push_back(index + vertexBase);
+    const uint32_t spriteBase = static_cast<uint32_t>(particleSpriteRecords.size());
+    particleSpriteRecords.insert(particleSpriteRecords.end(), list.sprites.begin(), list.sprites.end());
     const glm::vec3 lightDirection =
         glm::length(list.lightDirection) > 0.0f ? glm::normalize(list.lightDirection) : glm::vec3(0, -1, 0);
     const bool distortion = particleDistortion.load(std::memory_order_relaxed);
     const bool motion = particleFlipbookMotion.load(std::memory_order_relaxed);
     const bool detail = particleDetail.load(std::memory_order_relaxed) == ParticleDetail::Full;
     for (const ParticleBatch& batch : list.batches) {
-        if (batch.indexCount == 0 || batch.firstIndex + batch.indexCount > list.indices.size()) continue;
+        const bool sprites = batch.spriteCount > 0;
+        if (sprites ? batch.firstSprite + batch.spriteCount > list.sprites.size()
+                    : batch.indexCount == 0 || batch.firstIndex + batch.indexCount > list.indices.size())
+            continue;
         if ((batch.flags & kParticleDistortion) && !distortion) {
             ++particleSkippedDistortion;   // particle_distortion off
             continue;
@@ -282,15 +304,28 @@ void VulkanRenderer::Impl::drawParticles(const ParticleDrawList& list) {
         particleBatchData.push_back(data);
         // Opaque batches don't blend, so they have nothing to fade.
         const bool soft = batch.blend != ParticleBlend::Opaque && (data.softDistance > 0.0f || data.softNear > 0.0f);
-        particleDraws.push_back(
-            {indexBase + batch.firstIndex, batch.indexCount, batch.blend, batch.cull, batch.depthTest, batch.depthWrite,
-             soft, (batch.flags & kParticleDistortion) != 0});
+        ParticleDraw draw{
+            indexBase + batch.firstIndex,
+            batch.indexCount,
+            batch.blend,
+            batch.cull,
+            batch.depthTest,
+            batch.depthWrite,
+            soft,
+            (batch.flags & kParticleDistortion) != 0};
+        if (sprites) {   // six vertices a sprite, pulled by particle_sprite.vert
+            draw.firstIndex = (spriteBase + batch.firstSprite) * 6;
+            draw.indexCount = batch.spriteCount * 6;
+            draw.sprites = true;
+        }
+        particleDraws.push_back(draw);
     }
     particleGatherMs += msSince(start);
 }
 
 void VulkanRenderer::Impl::clearParticles() {
     particleVertices.clear();
+    particleSpriteRecords.clear();
     particleIndices.clear();
     particleBatchData.clear();
     particleDraws.clear();
@@ -364,6 +399,7 @@ void VulkanRenderer::Impl::prepareParticles() {
     const size_t vertexBytes = particleVertices.size() * sizeof(ParticleVertex);
     const size_t indexBytes = particleIndices.size() * sizeof(uint32_t);
     const size_t batchBytes = particleBatchData.size() * sizeof(ParticleBatchData);
+    const size_t spriteBytes = particleSpriteRecords.size() * sizeof(ParticleSprite);
     if (fit(b.vertices, b.vertexData, b.vertexCapacity, vertexBytes, size_t{1} << 20, storage))
         b.vertexAddress = bufferAddress(b.vertices.buffer);
     fit(b.indices, b.indexData, b.indexCapacity, indexBytes, size_t{1} << 19, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
@@ -372,12 +408,20 @@ void VulkanRenderer::Impl::prepareParticles() {
     std::memcpy(b.vertexData, particleVertices.data(), vertexBytes);
     std::memcpy(b.indexData, particleIndices.data(), indexBytes);
     std::memcpy(b.batchData, particleBatchData.data(), batchBytes);
+    if (spriteBytes > 0) {
+        if (fit(b.sprites, b.spriteData, b.spriteCapacity, spriteBytes, size_t{1} << 18, storage))
+            b.spriteAddress = bufferAddress(b.sprites.buffer);
+        std::memcpy(b.spriteData, particleSpriteRecords.data(), spriteBytes);
+    }
     VmaAllocator allocator = context->allocator();
     vk::check(vmaFlushAllocation(allocator, b.vertices.allocation, 0, vertexBytes), "vmaFlushAllocation");
     vk::check(vmaFlushAllocation(allocator, b.indices.allocation, 0, indexBytes), "vmaFlushAllocation");
     vk::check(vmaFlushAllocation(allocator, b.batches.allocation, 0, batchBytes), "vmaFlushAllocation");
+    if (spriteBytes > 0)
+        vk::check(vmaFlushAllocation(allocator, b.sprites.allocation, 0, spriteBytes), "vmaFlushAllocation");
     lastParticleStats.uploadMs = particleGatherMs + msSince(start);
-    lastParticleStats.uploadBytes = vertexBytes + indexBytes + batchBytes;
+    lastParticleStats.uploadBytes = vertexBytes + indexBytes + batchBytes + spriteBytes;
+    lastParticleStats.sprites = static_cast<uint32_t>(particleSpriteRecords.size());
     lastParticleStats.vertices = static_cast<uint32_t>(particleVertices.size());
     lastParticleStats.draws = static_cast<uint32_t>(particleDraws.size());
 }
@@ -493,21 +537,24 @@ void VulkanRenderer::Impl::recordParticles(VkCommandBuffer cmd, bool depthPass) 
         // main pass the rest; without one, every batch is drawn here.
         const bool early = particleDepthPassThisFrame && draw.depthWrite && draw.blend == ParticleBlend::Opaque;
         if (particleDepthPassThisFrame && early != depthPass) continue;
-        const VkPipeline pipeline = particlePipelines[static_cast<size_t>(draw.blend)];
+        const VkPipeline pipeline =
+            (draw.sprites ? particleSpritePipelines : particlePipelines)[static_cast<size_t>(draw.blend)];
         if (pipeline != bound) {
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-            if (!bound) {
-                vkCmdPushConstants(
-                    cmd, particleLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push),
-                    &push);
-            }
+            // The vertex shaders read different buffers through the same push constant.
+            push.vertices = draw.sprites ? b.spriteAddress : b.vertexAddress;
+            vkCmdPushConstants(
+                cmd, particleLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
             bound = pipeline;
         }
         vkCmdSetCullMode(cmd, cullMode(draw.cull));
         vkCmdSetDepthTestEnable(cmd, draw.depthTest);
         // See-through batches that ask to write depth can't over read-only depth.
         vkCmdSetDepthWriteEnable(cmd, draw.depthWrite && !readOnly);
-        vkCmdDrawIndexed(cmd, draw.indexCount, 1, draw.firstIndex, 0, i);   // instance i: its batch
+        if (draw.sprites)
+            vkCmdDraw(cmd, draw.indexCount, 1, draw.firstIndex, i);
+        else
+            vkCmdDrawIndexed(cmd, draw.indexCount, 1, draw.firstIndex, 0, i);   // instance i: its batch
     }
     vkCmdEndRendering(cmd);
 }
@@ -525,11 +572,23 @@ void VulkanRenderer::Impl::recordParticleReactive(VkCommandBuffer cmd) {
     vkCmdPushConstants(
         cmd, particleLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
     vkCmdSetDepthWriteEnable(cmd, VK_FALSE);
+    bool spritesBound = false;
     for (uint32_t i = 0; i < particleDraws.size(); ++i) {
         const ParticleDraw& draw = particleDraws[i];
+        if (draw.sprites != spritesBound) {
+            spritesBound = draw.sprites;
+            vkCmdBindPipeline(
+                cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, spritesBound ? reactiveSpritePipeline : reactiveParticlePipeline);
+            push.vertices = spritesBound ? b.spriteAddress : b.vertexAddress;
+            vkCmdPushConstants(
+                cmd, particleLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
+        }
         vkCmdSetCullMode(cmd, cullMode(draw.cull));
         vkCmdSetDepthTestEnable(cmd, draw.depthTest);
-        vkCmdDrawIndexed(cmd, draw.indexCount, 1, draw.firstIndex, 0, i);
+        if (draw.sprites)
+            vkCmdDraw(cmd, draw.indexCount, 1, draw.firstIndex, i);
+        else
+            vkCmdDrawIndexed(cmd, draw.indexCount, 1, draw.firstIndex, 0, i);
     }
 }
 

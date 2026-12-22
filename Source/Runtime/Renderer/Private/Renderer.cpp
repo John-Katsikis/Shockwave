@@ -137,6 +137,10 @@ struct Renderer::State {
     DecalQuality decalQuality = DecalQuality::High;
     LightCulling lightCulling = LightCulling::Auto;
     ParticleSettings particleSettings;
+    // PT7: sprites turned into triangles for a backend that doesn't draw them; kept between frames.
+    std::vector<ParticleVertex> expandedVertices;
+    std::vector<uint32_t> expandedIndices;
+    std::vector<ParticleBatch> expandedBatches;
     PostProcessDesc postProcess;
     PostProcessSettings postProcessSettings;
     DrawSettings drawSettings;
@@ -916,7 +920,35 @@ void Renderer::drawMeshInstances(
 void Renderer::setWindTime(float seconds) { m->backend->setWindTime(seconds); }
 void Renderer::addLight(const LightDesc& light) { m->backend->addLight(light); }
 void Renderer::drawParticles(const ParticleDrawList& particles) {
-    if (!particles.batches.empty()) m->backend->drawParticles(particles);
+    if (particles.batches.empty()) return;
+    if (particles.sprites.empty() || m->backend->particleSprites()) {
+        m->backend->drawParticles(particles);
+        return;
+    }
+    // A backend without sprites: each one becomes the quad the triangle path would have made.
+    m->expandedVertices.assign(particles.vertices.begin(), particles.vertices.end());
+    m->expandedIndices.assign(particles.indices.begin(), particles.indices.end());
+    m->expandedBatches.assign(particles.batches.begin(), particles.batches.end());
+    for (ParticleBatch& batch : m->expandedBatches) {
+        if (batch.spriteCount == 0) continue;
+        batch.firstIndex = static_cast<uint32_t>(m->expandedIndices.size());
+        batch.indexCount = batch.spriteCount * 6;
+        for (uint32_t s = batch.firstSprite; s < batch.firstSprite + batch.spriteCount && s < particles.sprites.size();
+             ++s) {
+            const uint32_t base = static_cast<uint32_t>(m->expandedVertices.size());
+            ParticleVertex quad[4];
+            expandParticleSprite(particles.sprites[s], particles.view, quad);
+            m->expandedVertices.insert(m->expandedVertices.end(), quad, quad + 4);
+            for (uint32_t i : kParticleQuadIndices) m->expandedIndices.push_back(base + i);
+        }
+        batch.firstSprite = batch.spriteCount = 0;
+    }
+    ParticleDrawList expanded = particles;
+    expanded.vertices = m->expandedVertices;
+    expanded.indices = m->expandedIndices;
+    expanded.batches = m->expandedBatches;
+    expanded.sprites = {};
+    m->backend->drawParticles(expanded);
 }
 
 // ---- Settings ----

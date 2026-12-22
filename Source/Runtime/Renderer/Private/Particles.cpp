@@ -104,3 +104,37 @@ float softParticleFade(float gap, float z, float softDistance, float softNear, f
 }
 
 }   // namespace shockwave
+
+namespace shockwave {
+
+void particleSpriteAxes(const glm::mat4& view, float rotation, glm::vec3& right, glm::vec3& up) {
+    const glm::vec3 front = glm::vec3(view[0][2], view[1][2], view[2][2]);
+    const glm::vec3 r0 = glm::normalize(glm::cross(glm::vec3(0, 1, 0), front));
+    const glm::vec3 u0 = glm::normalize(glm::cross(front, r0));
+    const float c = std::cos(rotation), s = std::sin(rotation);
+    right = r0 * c + u0 * s;
+    up = u0 * c - r0 * s;
+}
+
+void expandParticleSprite(const ParticleSprite& sprite, const glm::mat4& view, ParticleVertex out[4]) {
+    glm::vec3 right, up;
+    particleSpriteAxes(view, sprite.rotation, right, up);
+    // Effekseer's corner order and uvs: lower left (min u, max v), lower right, upper left,
+    // upper right (max u, min v).
+    const float sx[4] = {-1, 1, -1, 1}, sy[4] = {-1, -1, 1, 1};
+    for (int i = 0; i < 4; ++i) {
+        ParticleVertex& v = out[i];
+        v = {};
+        v.position = sprite.center + right * (sx[i] * sprite.halfSize.x) + up * (sy[i] * sprite.halfSize.y);
+        v.color = sprite.color;
+        const bool maxU = sx[i] > 0, maxV = sy[i] < 0;
+        v.uv = {maxU ? sprite.uvRect.z : sprite.uvRect.x, maxV ? sprite.uvRect.w : sprite.uvRect.y};
+        v.nextUV = {maxU ? sprite.nextUvRect.z : sprite.nextUvRect.x, maxV ? sprite.nextUvRect.w : sprite.nextUvRect.y};
+        // The triangle path's defaults for an unlit vertex: normal +Y, tangent +X (unorm8).
+        v.normal = 128u | 255u << 8 | 128u << 16 | 255u << 24;
+        v.tangent = 255u | 128u << 8 | 128u << 16 | 255u << 24;
+        v.params = sprite.params;
+    }
+}
+
+}   // namespace shockwave

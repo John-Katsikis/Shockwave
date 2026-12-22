@@ -1158,19 +1158,25 @@ struct VulkanRenderer::Impl {
         bool depthTest, depthWrite;
         bool soft;   // fades against the scene's depth (softDistance or softNear)
         bool distortion;
+        // PT7: a sprite batch: firstIndex and indexCount are its first vertex and vertex
+        // count (six per sprite) in this frame's sprite buffer, drawn without indices.
+        bool sprites = false;
     };
     // Per frame in flight, persistently mapped, grown (only) when a frame doesn't fit.
     struct ParticleBuffers {
-        vk::Buffer vertices, indices, batches;
-        void *vertexData = nullptr, *indexData = nullptr, *batchData = nullptr;
-        size_t vertexCapacity = 0, indexCapacity = 0, batchCapacity = 0;   // bytes
-        VkDeviceAddress vertexAddress = 0, batchAddress = 0;
+        vk::Buffer vertices, indices, batches, sprites;
+        void *vertexData = nullptr, *indexData = nullptr, *batchData = nullptr, *spriteData = nullptr;
+        size_t vertexCapacity = 0, indexCapacity = 0, batchCapacity = 0, spriteCapacity = 0;   // bytes
+        VkDeviceAddress vertexAddress = 0, batchAddress = 0, spriteAddress = 0;
     };
     std::array<ParticleBuffers, kFramesInFlight> particleBuffers{};
     VkPipelineLayout particleLayout = VK_NULL_HANDLE;
     std::array<VkPipeline, 5> particlePipelines{};   // indexed by ParticleBlend
+    std::array<VkPipeline, 5> particleSpritePipelines{};   // PT7: the same, with particle_sprite.vert
+    VkPipeline reactiveSpritePipeline = VK_NULL_HANDLE;
     // This frame's particles, gathered by drawParticles; capacity is kept between frames.
     std::vector<ParticleVertex> particleVertices;
+    std::vector<ParticleSprite> particleSpriteRecords;   // PT7
     std::vector<uint32_t> particleIndices;
     std::vector<ParticleBatchData> particleBatchData;
     std::vector<ParticleDraw> particleDraws;
@@ -1185,6 +1191,7 @@ struct VulkanRenderer::Impl {
     std::atomic<ParticleShadows> particleShadows{ParticleShadows::All};   // PT1
     std::atomic<ParticleDetail> particleDetail{ParticleDetail::Full};   // PT2
     std::atomic<ParticleQuality> particleQuality{ParticleQuality::High};   // PT6, for the report
+    std::atomic<bool> particleGpuSprites{true};   // PT7, for the report (Effects makes the sprites)
     // Decided by prepareParticles for this frame.
     bool particleSoftThisFrame = false;   // the main particle pass samples scene depth (read-only)
     bool particleDepthPassThisFrame = false;   // opaque depth-writing batches go first, in a pass of their own

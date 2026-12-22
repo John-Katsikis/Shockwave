@@ -100,6 +100,7 @@ struct EffectsStats {
     uint32_t particles = 0;   // live particles (Effekseer instances)
     uint32_t batches = 0;   // draws handed to the renderer last frame
     uint32_t vertices = 0;
+    uint32_t sprites = 0;   // PT7: sprites drawn as one record each (particle_gpu_sprites)
     uint32_t skippedBatches = 0;   // custom materials, not drawn yet
     float updateMs = 0;   // simulation, on a worker
     float buildMs = 0;   // building the triangles, on the main thread
@@ -215,6 +216,10 @@ public:
 
     EffectsStats stats() const;
     int maxParticles() const;
+    // PT7: plain sprites as ParticleSprite records (ParticleDrawList::sprites) instead of
+    // triangles. With an engine it follows particle_gpu_sprites each update; without one
+    // it's off until this turns it on.
+    void setGpuSprites(bool on);
 
     // PT6, particle_quality: low never starts priority 0 effects and shortens max distances
     // to 0.6; medium plays priority 0 only while the pool is under half full, distances
