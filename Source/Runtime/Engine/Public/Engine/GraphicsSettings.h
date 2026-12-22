@@ -56,6 +56,9 @@ struct GraphicsSettings {
     bool particleMotionVectors = true;
     // Shadows on lit particles (PT1): off, the sun's cascades, or every shadowed light.
     ParticleShadows particleShadows = ParticleShadows::All;
+    // Effekseer's advanced texture features (PT2): UV distortion, blend textures and
+    // falloff with full; basic draws without them.
+    ParticleDetail particleDetail = ParticleDetail::Full;
     // Colour and fog (A05, A06): white balance and LUTs from postprocess profiles, their
     // auto exposure, and how fog is drawn. Grading and auto exposure are the scene's look,
     // so presets leave them alone; fog quality follows the preset.

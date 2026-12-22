@@ -108,6 +108,9 @@ that's off costs nothing: no pass in the frame graph, no CPU work, no GPU memory
   Lit particles take every shadow-casting light's shadow, the directional lights' alone,
   or none (docs/Effects.md, *Shadows and normal maps*). Off saves one shadow-map read a
   lit particle pixel.
+- `particle_detail`: `full` (the default; Medium, High, Ultra) or `basic` (Low). Effekseer's
+  advanced texture features: UV distortion, blend textures and falloff (docs/Effects.md,
+  *Texture detail*). Basic draws without them, as before they were added.
 - `color_grading`: `true` (the default) or `false`. Postprocess profiles' white balance
   and LUTs (docs/PostProcess.md). False shows the colours ungraded, pixel for pixel as
   without them. Presets leave it alone.

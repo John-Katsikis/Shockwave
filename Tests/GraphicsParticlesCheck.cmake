@@ -17,6 +17,8 @@
 #     and dark on the other, a flat card evenly, with either particle_lighting;
 #   - effect bundles (PT4): a bundle's light flash beside the wall brightens it on frame 1,
 #     and by frame 40 the wall is as it is with no bundle played;
+#   - UV distortion (PT2): a striped card's stripes wave with particle_detail full; basic draws
+#     it exactly as its plain twin, and two full renders are identical;
 #   - the report's particles block and effective settings follow each setting.
 cmake_policy(SET CMP0054 NEW)   # quoted strings in if() are never variables
 file(MAKE_DIRECTORY "${TEMP}")
@@ -234,6 +236,21 @@ foreach(lighting scene simple)
     endif()
 endforeach()
 
+# ---- UV distortion (PT2) ----
+render(particles-uv-distortion uv-full --graphics-set particle_detail=full)
+render(particles-uv-distortion uv-full-again --graphics-set particle_detail=full)
+render(particles-uv-distortion uv-basic --graphics-set particle_detail=basic)
+render(particles-uv-plain uv-plain --graphics-set particle_detail=full)
+set(card "0.35,0.3,0.3,0.4")
+rmse(uv-full uv-plain "${card}" waved)
+rmse(uv-basic uv-plain "0,0,1,1" basic)
+rmse(uv-full uv-full-again "0,0,1,1" again)
+message(STATUS "UV distortion: full ${waved} RMSE from the plain card, basic ${basic}, two full renders ${again}")
+if(waved LESS 20 OR NOT basic EQUAL 0 OR NOT again EQUAL 0)
+    message(FATAL_ERROR "UV distortion: full should wave the stripes (${waved}), basic match the plain card (${basic}), "
+        "and renders repeat (${again})")
+endif()
+
 # ---- Effect bundle flash (PT4) ----
 render(particles-soft-empty flash-none --frames 1)
 render(particles-soft-empty flash-1 --frames 1 --play-bundle effects/flash.swfx 0 1.5 -1.5)
@@ -310,6 +327,17 @@ report(particles-shadowed shadows-off --graphics-set particle_shadows=off)
 string(JSON shadowed GET "${json}" particles shadowed_draws)
 if(NOT shadowed EQUAL 0)
     message(FATAL_ERROR "particle_shadows off still shadowed ${shadowed} draws")
+endif()
+report(particles-uv-distortion uv-report --graphics-set particle_detail=full)
+string(JSON uv_draws GET "${json}" particles uv_distortion_draws)
+string(JSON detail GET "${json}" particles detail)
+if(NOT uv_draws EQUAL 1 OR NOT detail STREQUAL "full")
+    message(FATAL_ERROR "expected one UV distortion draw with particle_detail full: ${json}")
+endif()
+report(particles-uv-distortion uv-report-basic --graphics-set particle_detail=basic)
+string(JSON uv_draws GET "${json}" particles uv_distortion_draws)
+if(NOT uv_draws EQUAL 0)
+    message(FATAL_ERROR "particle_detail basic still drew UV distortion: ${json}")
 endif()
 report(particles-normal normal --graphics-set particle_lighting=scene)
 string(JSON mapped GET "${json}" particles normal_mapped_draws)

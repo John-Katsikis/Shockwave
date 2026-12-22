@@ -206,6 +206,16 @@ instead of fading: a 16-frame explosion looks like it has many more frames.
 `particle_motion_vectors false` cross-fades every flipbook (Low does). The graphics
 report's `particles` block counts `motion_draws`.
 
+**Texture detail (PT2).** Effekseer's *Advanced Render Settings* are drawn with its own maths,
+so an effect looks the same here as in the Effekseer editor:
+
+- *UV distortion*: a texture whose red and green (0.5 for none) move where the colour,
+  alpha and normal textures are read, by up to the intensity, so they ripple and flow. The
+  texture is read with its stored values, as the Effekseer editor reads it.
+
+`particle_detail basic` draws without them, pixel for pixel as before (Low does). The
+graphics report's `particles` block counts `uv_distortion_draws`.
+
 **Sorting.** Blended effects are drawn back to front, each by the middle of its own
 particles. Its parts draw in the order the effect was made. A `ParticleEffect` with
 `sorting parts` sorts each of its parts by its own particles instead, for an effect
@@ -455,7 +465,7 @@ across every effect. Past that, new particles aren't spawned.
 - Custom materials made in Effekseer's material editor (`.efkmat`) aren't drawn yet.
   Those parts are skipped, and `player --check` warns about them.
 - Effekseer's GPU particles aren't drawn yet.
-- UV distortion, blend textures and falloff are drawn without those touches.
+- Blend textures and falloff are drawn without those touches.
 - Heat haze is one layer: see-through particles drawn before it are covered, and two
   hazes don't bend each other.
 - Particles take shadows (lit parts) but don't cast them.

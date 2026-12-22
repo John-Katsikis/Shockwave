@@ -184,7 +184,9 @@ void nodeFeatures(Effekseer::EffectNode* node, const std::string& path, EffectIn
             if (uses(Texture::Alpha)) add("alpha texture", "supported", "");
             if (p.EdgeParam.Threshold > 0.0f || p.EdgeParam.Color[3] > 0.0f) add("alpha cutoff edge", "supported", "");
             if (uses(Texture::UVDistortion))
-                add("UV distortion", "unsupported", "drawn with its textures' UVs left as they are");
+                add("UV distortion", "supported",
+                    "its textures ripple: read where the distortion texture moves them, as Effekseer does",
+                    "particle_detail");
             if (uses(Texture::Blend)) add("blend texture", "unsupported", "drawn without the blend texture");
             if (p.EnableFalloff) add("falloff", "unsupported", "drawn without the colour change toward the edges");
             if (p.SoftParticleDistanceFar > 0.0f || p.SoftParticleDistanceNear > 0.0f) {

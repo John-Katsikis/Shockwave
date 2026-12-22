@@ -337,6 +337,13 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
             p.normalMappedDraws);
         settings.push_back(
             {"particle_shadows", particleShadowsName(shadows), particleShadowsName(shadows), "", detail});
+        const ParticleDetail particleDetailSetting = particleDetail.load(std::memory_order_relaxed);
+        std::snprintf(
+            detail, sizeof(detail), "last frame %u draws with UV distortion, %u with a blend texture, %u with falloff",
+            p.uvDistortionDraws, p.blendTextureDraws, p.falloffDraws);
+        settings.push_back(
+            {"particle_detail", particleDetailName(particleDetailSetting), particleDetailName(particleDetailSetting),
+             "", detail});
     }
 
     // Character and specialized shading (A07-A09): what last frame drew.

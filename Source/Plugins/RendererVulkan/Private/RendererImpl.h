@@ -1156,9 +1156,21 @@ struct VulkanRenderer::Impl {
         glm::vec2 motionScale;   // uv a full flipbook motion vector moves over one frame
         uint32_t motionTexture;   // kParticleFlipbookMotion
         uint32_t normalTexture;   // kParticleNormalMap (PT1)
-        float pad[2];
+        // PT2, Effekseer's advanced texture features (particle_detail full).
+        uint32_t uvDistortionTexture;   // kParticleUVDistortion
+        float uvDistortionIntensity;
+        uint32_t blendTexture;   // kParticleBlendTexture
+        uint32_t blendAlphaTexture;   // 0: none
+        uint32_t blendDistortionTexture;   // 0: none
+        float blendDistortionIntensity;
+        uint32_t blendMode;   // ParticleTextureBlend
+        uint32_t falloffMode;   // kParticleFalloff: ParticleFalloffBlend
+        float falloffPower;
+        float pad0;
+        glm::vec4 falloffBegin;   // facing the camera
+        glm::vec4 falloffEnd;   // edge on
     };
-    static_assert(sizeof(ParticleBatchData) == 128, "ParticleBatchData must match shaders/particle.frag");
+    static_assert(sizeof(ParticleBatchData) == 192, "ParticleBatchData must match shaders/particle.frag");
     struct ParticleDraw {
         uint32_t firstIndex, indexCount;
         ParticleBlend blend;
@@ -1191,6 +1203,7 @@ struct VulkanRenderer::Impl {
     std::atomic<ParticleLighting> particleLighting{ParticleLighting::Scene};
     std::atomic<bool> particleFlipbookMotion{true};
     std::atomic<ParticleShadows> particleShadows{ParticleShadows::All};   // PT1
+    std::atomic<ParticleDetail> particleDetail{ParticleDetail::Full};   // PT2
     // Decided by prepareParticles for this frame.
     bool particleSoftThisFrame = false;   // the main particle pass samples scene depth (read-only)
     bool particleDepthPassThisFrame = false;   // opaque depth-writing batches go first, in a pass of their own

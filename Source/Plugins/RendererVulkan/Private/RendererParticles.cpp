@@ -222,6 +222,7 @@ void VulkanRenderer::Impl::drawParticles(const ParticleDrawList& list) {
         glm::length(list.lightDirection) > 0.0f ? glm::normalize(list.lightDirection) : glm::vec3(0, -1, 0);
     const bool distortion = particleDistortion.load(std::memory_order_relaxed);
     const bool motion = particleFlipbookMotion.load(std::memory_order_relaxed);
+    const bool detail = particleDetail.load(std::memory_order_relaxed) == ParticleDetail::Full;
     for (const ParticleBatch& batch : list.batches) {
         if (batch.indexCount == 0 || batch.firstIndex + batch.indexCount > list.indices.size()) continue;
         if ((batch.flags & kParticleDistortion) && !distortion) {
@@ -254,6 +255,14 @@ void VulkanRenderer::Impl::drawParticles(const ParticleDrawList& list) {
         if ((data.flags & kParticleNormalMap) && (!(data.flags & kParticleLit) || !isTexture(batch.normalTexture.id)))
             data.flags &= ~kParticleNormalMap;
         if (data.flags & kParticleNormalMap) data.normalTexture = textureSlot(batch.normalTexture.id);
+        // PT2: Effekseer's advanced texture features, with particle_detail full. Basic draws
+        // as before them.
+        if ((data.flags & kParticleUVDistortion) && (!detail || !isTexture(batch.uvDistortionTexture.id)))
+            data.flags &= ~kParticleUVDistortion;
+        if (data.flags & kParticleUVDistortion) {
+            data.uvDistortionTexture = textureSlot(batch.uvDistortionTexture.id);
+            data.uvDistortionIntensity = batch.uvDistortionIntensity;
+        }
         particleBatchData.push_back(data);
         // Opaque batches don't blend, so they have nothing to fade.
         const bool soft = batch.blend != ParticleBlend::Opaque && (data.softDistance > 0.0f || data.softNear > 0.0f);
@@ -309,6 +318,7 @@ void VulkanRenderer::Impl::prepareParticles() {
         const bool lit = (data.flags & (kParticleLit | kParticleDistortion)) == kParticleLit;
         lastParticleStats.shadowedDraws += lit && shadows;
         lastParticleStats.normalMappedDraws += lit && (data.flags & kParticleNormalMap) != 0;
+        lastParticleStats.uvDistortionDraws += (data.flags & kParticleUVDistortion) != 0;
         particleShadowsThisFrame |= lit && shadows;
     }
     SW_PROFILE_SCOPE("Particles upload");

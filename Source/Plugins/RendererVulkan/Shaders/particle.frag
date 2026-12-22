@@ -12,6 +12,8 @@
 // A04: soft particles fade against the scene's depth; distortion batches show the scene
 // behind them, displaced; lit batches can take every light in the frame (scene lighting).
 // PT1: lit batches take the lights' shadows (particle_shadows) and can be normal mapped.
+// PT2: Effekseer's advanced texture features (particle_detail full), with its maths: UV
+// distortion, blend textures and falloff.
 layout(set = 0, binding = 0) uniform texture2D textures[];
 layout(set = 0, binding = 1) uniform sampler linearSampler;
 layout(set = 0, binding = 2) uniform samplerShadow shadowSampler;
@@ -40,7 +42,18 @@ struct ParticleBatchData {
     vec2 motionScale;   // kFlipbookMotion: uv a full motion vector moves over one frame
     uint motionTexture;
     uint normalTexture; // kNormalMap: tangent-space normals at the color uv
-    float pad0, pad1;
+    uint uvDistortionTexture;   // kUVDistortion
+    float uvDistortionIntensity;
+    uint blendTexture;          // kBlendTexture
+    uint blendAlphaTexture;     // 0: none
+    uint blendDistortionTexture;// 0: none
+    float blendDistortionIntensity;
+    uint blendMode;             // ParticleTextureBlend
+    uint falloffMode;           // kFalloff: ParticleFalloffBlend
+    float falloffPower;
+    float pad0;
+    vec4 falloffBegin;          // facing the camera
+    vec4 falloffEnd;            // edge on
 };
 
 layout(buffer_reference, scalar) readonly buffer ParticleVertices {
@@ -71,6 +84,7 @@ const uint kAlphaCutoff = 1u << 4;
 const uint kDistortion = 1u << 5;
 const uint kFlipbookMotion = 1u << 6;
 const uint kNormalMap = 1u << 7;
+const uint kUVDistortion = 1u << 8;
 const uint kBlendMultiply = 4u;
 // ParticlePushConstants::flags, as in RendererParticles.cpp.
 const uint kPassSceneLighting = 1u << 0;
@@ -93,6 +107,8 @@ layout(location = 6) flat in uint inBatch;
 layout(location = 7) in vec3 inWorldPosition;
 layout(location = 8) in vec4 inClipTangent;
 layout(location = 9) in vec4 inClipBinormal;
+layout(location = 10) in vec4 inDistortionBlendUv;   // xy distortion, zw blend
+layout(location = 11) in vec4 inBlendAlphaDistortionUv;   // xy blend alpha, zw blend distortion
 layout(location = 0) out vec4 outColor;
 
 layout(constant_id = 0) const bool kReactive = false;
@@ -108,16 +124,27 @@ vec4 sampleTexture(uint index, vec2 uv, bool clampUv) {
 // b.motionScale (red right, green down, 0.5 for still). The current frame is pushed
 // forward by the rate and the next one pulled back by the rest, so they meet where the
 // smoke is at this moment, and only then cross-fade: no double image.
-vec4 flipbookMotion(ParticleBatchData b, float rate, bool clampUv) {
-    vec2 motion = (sampleTexture(b.motionTexture, inUv, clampUv).rg * 2.0 - 1.0) * b.motionScale;
-    vec2 nextMotion = (sampleTexture(b.motionTexture, inNextUv, clampUv).rg * 2.0 - 1.0) * b.motionScale;
-    vec4 current = sampleTexture(b.texture, inUv - motion * rate, clampUv);
-    vec4 next = sampleTexture(b.texture, inNextUv + nextMotion * (1.0 - rate), clampUv);
+vec4 flipbookMotion(ParticleBatchData b, vec2 uv, vec2 nextUv, float rate, bool clampUv) {
+    vec2 motion = (sampleTexture(b.motionTexture, uv, clampUv).rg * 2.0 - 1.0) * b.motionScale;
+    vec2 nextMotion = (sampleTexture(b.motionTexture, nextUv, clampUv).rg * 2.0 - 1.0) * b.motionScale;
+    vec4 current = sampleTexture(b.texture, uv - motion * rate, clampUv);
+    vec4 next = sampleTexture(b.texture, nextUv + nextMotion * (1.0 - rate), clampUv);
     return mix(current, next, rate);
 }
 
+
 vec3 linearToSrgb(vec3 c) {
     return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+}
+
+// Renderer/Particles.h particleUVDistortionOffset, Effekseer's UVDistortionOffset: red and
+// green, -1..1, green flipped (top-left texture origin), times the intensity. Effekseer
+// takes the texture from its colour images, which Shockwave decodes from sRGB; the offset
+// uses the stored values, as in the Effekseer editor, so they're encoded back. The texture
+// repeats, as Effekseer's do unless set otherwise.
+vec2 uvDistortionOffset(uint texture, vec2 uv, float intensity) {
+    vec2 rg = linearToSrgb(sampleTexture(texture, uv, false).rgb).rg;
+    return vec2(rg.x * 2.0 - 1.0, -(rg.y * 2.0 - 1.0)) * intensity;
 }
 
 // Positive view distance of a reverse-Z device depth at this pixel; the sky (0) is infinitely far.
@@ -214,15 +241,20 @@ vec3 sceneLight(vec3 n, float z) {
 void main() {
     ParticleBatchData b = pc.batches.batches[inBatch];
     bool clampUv = (b.flags & kClampUv) != 0u;
+    // UV distortion moves where the colour, flipbook, normal and alpha textures are read.
+    vec2 uvOffset = vec2(0.0);
+    if ((b.flags & kUVDistortion) != 0u)
+        uvOffset = uvDistortionOffset(b.uvDistortionTexture, inDistortionBlendUv.xy, b.uvDistortionIntensity);
+    vec2 uv = inUv + uvOffset, nextUv = inNextUv + uvOffset;
     vec4 tex;
     if ((b.flags & (kFlipbookBlend | kFlipbookMotion)) == (kFlipbookBlend | kFlipbookMotion)) {
-        tex = flipbookMotion(b, inParams.x, clampUv);
+        tex = flipbookMotion(b, uv, nextUv, inParams.x, clampUv);
     } else {
-        tex = sampleTexture(b.texture, inUv, clampUv);
-        if ((b.flags & kFlipbookBlend) != 0u) tex = mix(tex, sampleTexture(b.texture, inNextUv, clampUv), inParams.x);
+        tex = sampleTexture(b.texture, uv, clampUv);
+        if ((b.flags & kFlipbookBlend) != 0u) tex = mix(tex, sampleTexture(b.texture, nextUv, clampUv), inParams.x);
     }
     if ((b.flags & kAlphaTexture) != 0u) {
-        vec4 a = sampleTexture(b.alphaTexture, inAlphaUv, clampUv);
+        vec4 a = sampleTexture(b.alphaTexture, inAlphaUv + uvOffset, clampUv);
         tex.a *= a.r * a.a;
     }
     float zp = -(pc.frame.view * vec4(inWorldPosition, 1.0)).z;
@@ -271,7 +303,7 @@ void main() {
             vec2 du1 = dFdx(inUv), du2 = dFdy(inUv);
             float det = du1.x * du2.y - du2.x * du1.y;
             vec3 tangent = abs(det) > 1e-12 ? (dp1 * du2.y - dp2 * du1.y) / det : vec3(0.0);
-            n = mappedNormal(n, tangent, sampleTexture(b.normalTexture, inUv, clampUv).rg);
+            n = mappedNormal(n, tangent, sampleTexture(b.normalTexture, uv, clampUv).rg);
         }
         if ((pc.flags & kPassSceneLighting) != 0u) {
             color.rgb *= sceneLight(n, zp);

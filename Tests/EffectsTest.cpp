@@ -142,6 +142,27 @@ void testParticleFeatures(const fs::path& content) {
     check(f && !(f->flags & kParticleFlipbookMotion), "motion vectors flagged without a texture");
     world.destroy(e);
 
+    // UV distortion (PT2): reported supported under particle_detail, and its uvs reach the
+    // vertices (Effekseer's advanced layout), covering the card like the colour's. No
+    // renderer here, so no texture, so no flag: drawn plain.
+    const EffectInfo waves = effects.info("effects/uv-distortion.efkefc");
+    check(
+        std::any_of(
+            waves.features.begin(), waves.features.end(),
+            [](const EffectFeature& f) {
+                return f.feature == "UV distortion" && f.status == "supported" && f.setting == "particle_detail";
+            }),
+        "uv-distortion's UV distortion isn't reported supported");
+    check(effects.validate("effects/uv-distortion.efkefc").empty(), "uv-distortion has problems");
+    e = show("effects/uv-distortion.efkefc", {0, 1, 0});
+    list = frame();
+    checkList(list, "uv-distortion");
+    check(
+        list.vertices.size() == 4 && !firstBatch(list, kParticleUVDistortion), "uv-distortion flagged with no texture");
+    for (const ParticleVertex& v : list.vertices)
+        check(v.distortionUV == v.uv, "the UV distortion uv isn't the colour uv on a plain card");
+    world.destroy(e);
+
     // Soft distances: the effect's own, or ParticleEffect's soft_distance (0 turns it off).
     e = show("effects/soft-alpha.efkefc", {0, 0, 0});
     list = frame();

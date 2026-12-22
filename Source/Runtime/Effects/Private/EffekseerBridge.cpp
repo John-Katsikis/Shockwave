@@ -92,6 +92,12 @@ int alphaTextureSlot(RendererShaderType shader) {
     return -1;
 }
 
+// After the alpha texture: UV distortion, blend, blend alpha and blend UV distortion (PT2).
+int uvDistortionTextureSlot(RendererShaderType shader) {
+    const int alpha = alphaTextureSlot(shader);
+    return alpha >= 0 ? alpha + 1 : -1;
+}
+
 // Effekseer's "Motion vectors" flipbook interpolation (cmake/patches/effekseer/0001): the
 // motion vector texture comes after the alpha, UV distortion and three blend textures.
 constexpr int32_t kFlipbookMotionVectors = 2;
@@ -124,6 +130,7 @@ struct Decoded {
     Effekseer::Color color;
     uint32_t normal = 0, tangent = 0;
     glm::vec2 uv{0.0f}, alphaUv{0.0f};
+    glm::vec2 distortionUv{0.0f}, blendUv{0.0f}, blendAlphaUv{0.0f}, blendDistortionUv{0.0f};   // PT2
     float flipbookIndex = 0.0f, alphaThreshold = 0.0f;
 };
 
@@ -139,6 +146,10 @@ Decoded decodeAs(const uint8_t* data) {
     if constexpr (requires { v.Tangent; }) d.tangent = packColor(v.Tangent);
     if constexpr (requires { v.AlphaUV; }) {
         d.alphaUv = {v.AlphaUV[0], v.AlphaUV[1]};
+        d.distortionUv = {v.UVDistortionUV[0], v.UVDistortionUV[1]};
+        d.blendUv = {v.BlendUV[0], v.BlendUV[1]};
+        d.blendAlphaUv = {v.BlendAlphaUV[0], v.BlendAlphaUV[1]};
+        d.blendDistortionUv = {v.BlendUVDistortionUV[0], v.BlendUVDistortionUV[1]};
         d.flipbookIndex = v.FlipbookIndexAndNextRate;
         d.alphaThreshold = v.AlphaThreshold;
     }
@@ -276,11 +287,16 @@ public:
         state.softNear = basic.SoftParticleDistanceNear;
         state.softNearOffset = basic.SoftParticleDistanceNearOffset;
         state.distortion = basic.DistortionIntensity;
+        state.uvDistortion = basic.UVDistortionIntensity;
+        state.textureBlend = basic.TextureBlendType;
+        state.blendUVDistortion = basic.BlendUVDistortionIntensity;
         for (size_t i = 0; i < m_matrixes.size(); ++i) {
             const int32_t frame = m_times[i] % model->GetFrameCount();
+            const ModelUVs uvs{m_uv[i],      m_alphaUV[i],      m_uvDistortionUV[i],
+                               m_blendUV[i], m_blendAlphaUV[i], m_blendUVDistortionUV[i]};
             m_renderer->addModel(
-                state, *model.Get(), frame, m_matrixes[i], m_uv[i], m_alphaUV[i], m_flipbookIndexAndNextRate[i],
-                m_alphaThreshold[i], m_colors[i]);
+                state, *model.Get(), frame, m_matrixes[i], uvs, m_flipbookIndexAndNextRate[i], m_alphaThreshold[i],
+                m_colors[i]);
         }
     }
 
@@ -340,6 +356,9 @@ void CaptureStandardRenderer::flush() {
         state.softNear = s.SoftParticleDistanceNear;
         state.softNearOffset = s.SoftParticleDistanceNearOffset;
         state.distortion = s.DistortionIntensity;
+        state.uvDistortion = s.UVDistortionIntensity;
+        state.textureBlend = s.TextureBlendType;
+        state.blendUVDistortion = s.BlendUVDistortionIntensity;
         m_renderer->addQuads(state, m_scratch.data() + chunk.offset, chunk.stride, chunk.count);
     }
     m_chunks.clear();
@@ -491,6 +510,16 @@ bool CaptureRenderer::beginBatch(const BatchState& state, uint32_t triangles) {
                 state.flipbook.MotionVectorStrength * glm::vec2(state.flipbook.OneSizeX, state.flipbook.OneSizeY);
             if (batch.motionTexture.id) batch.flags |= kParticleFlipbookMotion;
         }
+        // UV distortion (PT2): only with a texture of its own; Effekseer's stand-in moves nothing.
+        const int distortionSlot = uvDistortionTextureSlot(state.shader);
+        if (distortionSlot >= 0 && distortionSlot < c.TextureCount) {
+            batch.uvDistortionTexture = textureOf(c.Textures[distortionSlot]);
+            batch.uvDistortionIntensity = state.uvDistortion;
+            if (batch.uvDistortionTexture.id && state.uvDistortion != 0.0f)
+                batch.flags |= kParticleUVDistortion;
+            else
+                batch.uvDistortionTexture = {};
+        }
         const float scale = state.edgeScale;
         batch.edgeColor = glm::vec4(
             srgbToLinear(state.edgeColor[0] / 255.0f) * scale, srgbToLinear(state.edgeColor[1] / 255.0f) * scale,
@@ -510,7 +539,8 @@ bool CaptureRenderer::beginBatch(const BatchState& state, uint32_t triangles) {
             last.depthWrite == batch.depthWrite && last.flags == batch.flags && last.emissive == batch.emissive &&
             last.edgeColor == batch.edgeColor && last.softDistance == batch.softDistance &&
             last.softNear == batch.softNear && last.softNearOffset == batch.softNearOffset &&
-            last.distortion == batch.distortion) {
+            last.distortion == batch.distortion && last.uvDistortionTexture.id == batch.uvDistortionTexture.id &&
+            last.uvDistortionIntensity == batch.uvDistortionIntensity) {
             last.indexCount += batch.indexCount;
             return true;
         }
@@ -534,6 +564,10 @@ void CaptureRenderer::addQuads(const BatchState& state, const uint8_t* vertices,
         v.color = packColor(d.color);
         v.uv = d.uv;
         v.alphaUV = d.alphaUv;
+        v.distortionUV = d.distortionUv;
+        v.blendUV = d.blendUv;
+        v.blendAlphaUV = d.blendAlphaUv;
+        v.blendDistortionUV = d.blendDistortionUv;
         float rate = 0.0f;
         flipbook(state.flipbook, d.flipbookIndex, d.uv, v.nextUV, rate);
         v.normal = d.normal ? d.normal : packNormal({0, 1, 0});
@@ -551,8 +585,7 @@ void CaptureRenderer::addQuads(const BatchState& state, const uint8_t* vertices,
 
 void CaptureRenderer::addModel(
     const BatchState& state, const Effekseer::Model& model, int32_t frame, const Effekseer::Matrix44& world,
-    const Effekseer::RectF& uv, const Effekseer::RectF& alphaUv, float flipbookIndex, float alphaThreshold,
-    const Effekseer::Color& color) {
+    const ModelUVs& uvs, float flipbookIndex, float alphaThreshold, const Effekseer::Color& color) {
     const int32_t faceCount = model.GetFaceCount(frame);
     const int32_t vertexCount = model.GetVertexCount(frame);
     if (faceCount <= 0 || vertexCount <= 0 || !beginBatch(state, static_cast<uint32_t>(faceCount))) return;
@@ -572,8 +605,13 @@ void CaptureRenderer::addModel(
         ParticleVertex v{};
         v.position = transform(s.Position, 1.0f);
         v.color = packColor(s.VColor, color);
-        v.uv = {s.UV.X * uv.Width + uv.X, s.UV.Y * uv.Height + uv.Y};
-        v.alphaUV = {s.UV.X * alphaUv.Width + alphaUv.X, s.UV.Y * alphaUv.Height + alphaUv.Y};
+        auto in = [&](const Effekseer::RectF& r) { return glm::vec2(s.UV.X * r.Width + r.X, s.UV.Y * r.Height + r.Y); };
+        v.uv = in(uvs.color);
+        v.alphaUV = in(uvs.alpha);
+        v.distortionUV = in(uvs.distortion);
+        v.blendUV = in(uvs.blend);
+        v.blendAlphaUV = in(uvs.blendAlpha);
+        v.blendDistortionUV = in(uvs.blendDistortion);
         float rate = 0.0f;
         flipbook(state.flipbook, flipbookIndex, v.uv, v.nextUV, rate);
         v.normal = packNormal(transform(s.Normal, 0.0f));

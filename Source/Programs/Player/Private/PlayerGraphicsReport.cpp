@@ -64,17 +64,19 @@ std::string clustersJson(const shockwave::ClusterStats& c) {
 
 // Particles (A04) in the last frame.
 std::string particlesJson(const shockwave::ParticleSettings& s, const shockwave::ParticleStats& p) {
-    char text[512];
+    char text[768];
     std::snprintf(
         text, sizeof(text),
         "{\"soft_particles\": %s, \"distortion\": %s, \"lighting\": \"%s\", \"draws\": %u, \"vertices\": %u, "
         "\"soft_draws\": %u, \"distortion_draws\": %u, \"skipped_distortion\": %u, \"scene_lit_draws\": %u, "
         "\"depth_pass\": %s, \"motion_vectors\": %s, \"motion_draws\": %u, \"shadows\": \"%s\", "
-        "\"shadowed_draws\": %u, \"normal_mapped_draws\": %u}",
+        "\"shadowed_draws\": %u, \"normal_mapped_draws\": %u, \"detail\": \"%s\", \"uv_distortion_draws\": %u, "
+        "\"blend_texture_draws\": %u, \"falloff_draws\": %u}",
         s.softParticles ? "true" : "false", s.distortion ? "true" : "false",
         shockwave::particleLightingName(s.lighting), p.draws, p.vertices, p.softDraws, p.distortionDraws,
         p.skippedDistortion, p.sceneLitDraws, p.depthPass ? "true" : "false", s.flipbookMotion ? "true" : "false",
-        p.motionDraws, shockwave::particleShadowsName(s.shadows), p.shadowedDraws, p.normalMappedDraws);
+        p.motionDraws, shockwave::particleShadowsName(s.shadows), p.shadowedDraws, p.normalMappedDraws,
+        shockwave::particleDetailName(s.detail), p.uvDistortionDraws, p.blendTextureDraws, p.falloffDraws);
     return text;
 }
 

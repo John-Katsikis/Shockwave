@@ -141,6 +141,15 @@ struct BatchState {
     bool materialFile = false;   // a custom .efkmat material
     float softFar = 0.0f, softNear = 0.0f, softNearOffset = 0.0f;   // Effekseer's soft particle distances
     float distortion = 0.0f;   // Effekseer's distortion intensity
+    // PT2, Effekseer's advanced texture features.
+    float uvDistortion = 0.0f;   // UV distortion intensity
+    int32_t textureBlend = -1;   // blend texture mode; -1: none
+    float blendUVDistortion = 0.0f;   // the blend texture's own UV distortion intensity
+};
+
+// One model instance's uv rectangles, one per texture (Effekseer's ModelRendererBase).
+struct ModelUVs {
+    Effekseer::RectF color, alpha, distortion, blend, blendAlpha, blendDistortion;
 };
 
 class CaptureRenderer final : public EffekseerRenderer::Renderer, public Effekseer::ReferenceObject {
@@ -172,8 +181,7 @@ public:
     // Appends a model's triangles for one instance.
     void addModel(
         const BatchState& state, const Effekseer::Model& model, int32_t frame, const Effekseer::Matrix44& world,
-        const Effekseer::RectF& uv, const Effekseer::RectF& alphaUv, float flipbookIndex, float alphaThreshold,
-        const Effekseer::Color& color);
+        const ModelUVs& uvs, float flipbookIndex, float alphaThreshold, const Effekseer::Color& color);
 
     BridgeDevice& device() { return *m_device.Get(); }
 

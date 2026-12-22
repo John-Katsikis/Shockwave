@@ -27,6 +27,21 @@ bool parseParticleShadows(std::string_view text, ParticleShadows& out) {
     return false;
 }
 
+const char* particleDetailName(ParticleDetail detail) { return detail == ParticleDetail::Basic ? "basic" : "full"; }
+
+bool parseParticleDetail(std::string_view text, ParticleDetail& out) {
+    for (ParticleDetail d : {ParticleDetail::Basic, ParticleDetail::Full})
+        if (text == particleDetailName(d)) {
+            out = d;
+            return true;
+        }
+    return false;
+}
+
+glm::vec2 particleUVDistortionOffset(glm::vec2 redGreen, float intensity) {
+    return glm::vec2(redGreen.x * 2.0f - 1.0f, -(redGreen.y * 2.0f - 1.0f)) * intensity;
+}
+
 glm::vec3 particleShadowPoint(glm::vec3 worldPosition, glm::vec3 toLight) {
     return worldPosition + toLight * kParticleShadowLift;
 }

@@ -60,6 +60,7 @@ const std::vector<const char*> kLightCullingChoices = {"auto", "clustered", "bru
 const std::vector<const char*> kOcclusionChoices = {"off", "on"};
 const std::vector<const char*> kParticleLightingChoices = {"simple", "scene"};
 const std::vector<const char*> kParticleShadowChoices = {"off", "sun", "all"};
+const std::vector<const char*> kParticleDetailChoices = {"basic", "full"};
 const std::vector<const char*> kFogChoices = {"off", "analytic", "low", "medium", "high"};
 const std::vector<const char*> kTransmissionChoices = {"off", "low", "medium", "high"};
 const std::vector<const char*> kSkinChoices = {"off", "low", "high"};
@@ -299,6 +300,18 @@ std::vector<GraphicsSettingInfo> makeInfo() {
          [](S& s, const std::string& v, std::string& error) {
              if (choice(kParticleShadowChoices, v, s.particleShadows)) return true;
              error = "particle_shadows must be " + list(kParticleShadowChoices);
+             return false;
+         }});
+    info.push_back(
+        {"particle_detail", "Particle detail", "Quality",
+         "Effects made with Effekseer's texture features draw them: textures that ripple (UV distortion), a "
+         "second texture blended over the first, and colour that changes toward a model's edges (falloff). Basic "
+         "draws without them, a few texture reads a particle pixel fewer.",
+         "basic, full", kParticleDetailChoices, GraphicsApply::Uniform, true,
+         [](const S& s) { return std::string(particleDetailName(s.particleDetail)); },
+         [](S& s, const std::string& v, std::string& error) {
+             if (choice(kParticleDetailChoices, v, s.particleDetail)) return true;
+             error = "particle_detail must be " + list(kParticleDetailChoices);
              return false;
          }});
     info.push_back(
@@ -644,6 +657,7 @@ GraphicsSettings graphicsPreset(GraphicsPreset preset, GraphicsSettings base) {
         base.particleLighting = ParticleLighting::Simple;
         base.particleMotionVectors = false;
         base.particleShadows = ParticleShadows::Off;
+        base.particleDetail = ParticleDetail::Basic;
         base.fogQuality = FogQuality::Analytic;
         base.clearcoat = true;   // one more lobe, no pass
         base.transmissionQuality = TransmissionQuality::Low;
@@ -671,6 +685,7 @@ GraphicsSettings graphicsPreset(GraphicsPreset preset, GraphicsSettings base) {
         base.particleLighting = ParticleLighting::Scene;
         base.particleMotionVectors = true;
         base.particleShadows = ParticleShadows::Sun;
+        base.particleDetail = ParticleDetail::Full;
         base.fogQuality = FogQuality::Low;
         base.clearcoat = true;
         base.transmissionQuality = TransmissionQuality::Medium;
@@ -698,6 +713,7 @@ GraphicsSettings graphicsPreset(GraphicsPreset preset, GraphicsSettings base) {
         base.particleLighting = ParticleLighting::Scene;
         base.particleMotionVectors = true;
         base.particleShadows = ParticleShadows::All;
+        base.particleDetail = ParticleDetail::Full;
         base.fogQuality = FogQuality::Medium;
         base.clearcoat = true;
         base.transmissionQuality = TransmissionQuality::Medium;
@@ -725,6 +741,7 @@ GraphicsSettings graphicsPreset(GraphicsPreset preset, GraphicsSettings base) {
         base.particleLighting = ParticleLighting::Scene;
         base.particleMotionVectors = true;
         base.particleShadows = ParticleShadows::All;
+        base.particleDetail = ParticleDetail::Full;
         base.fogQuality = FogQuality::High;
         base.clearcoat = true;
         base.transmissionQuality = TransmissionQuality::High;
@@ -917,6 +934,7 @@ GraphicsSettings Graphics::running() const {
     s.particleLighting = particles.lighting;
     s.particleMotionVectors = particles.flipbookMotion;
     s.particleShadows = particles.shadows;
+    s.particleDetail = particles.detail;
     const PostProcessSettings post = r.postProcessSettings();
     s.colorGrading = post.colorGrading;
     s.autoExposure = post.autoExposure;
@@ -1008,9 +1026,10 @@ void Graphics::push(const GraphicsSettings& s, const GraphicsSettings& previous)
     if (s.lightCulling != previous.lightCulling) r.setLightCulling(s.lightCulling);
     if (s.softParticles != previous.softParticles || s.particleDistortion != previous.particleDistortion ||
         s.particleLighting != previous.particleLighting || s.particleMotionVectors != previous.particleMotionVectors ||
-        s.particleShadows != previous.particleShadows)
+        s.particleShadows != previous.particleShadows || s.particleDetail != previous.particleDetail)
         r.setParticleSettings(
-            {s.softParticles, s.particleDistortion, s.particleLighting, s.particleMotionVectors, s.particleShadows});
+            {s.softParticles, s.particleDistortion, s.particleLighting, s.particleMotionVectors, s.particleShadows,
+             s.particleDetail});
     if (s.colorGrading != previous.colorGrading || s.autoExposure != previous.autoExposure ||
         s.fogQuality != previous.fogQuality || s.depthOfField != previous.depthOfField)
         r.setPostProcessSettings({s.colorGrading, s.autoExposure, s.fogQuality, s.depthOfField});

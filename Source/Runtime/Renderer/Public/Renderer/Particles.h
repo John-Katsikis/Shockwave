@@ -16,7 +16,8 @@
 
 namespace shockwave {
 
-// 52 bytes, tightly packed: renderers may copy it to the GPU as is.
+// 84 bytes, tightly packed: renderers may copy it to the GPU as is. PT2 added the last
+// four UVs (Effekseer's advanced layout gives each of those textures its own).
 struct ParticleVertex {
     glm::vec3 position;   // world space
     uint32_t color;   // RGBA8, sRGB-encoded rgb (r in the low byte)
@@ -28,8 +29,12 @@ struct ParticleVertex {
     // World tangent (the texture's +u direction), packed like normal: distortion batches
     // displace the scene along it and the binormal (normal x tangent).
     uint32_t tangent;
+    glm::vec2 distortionUV;   // kParticleUVDistortion: ParticleBatch::uvDistortionTexture
+    glm::vec2 blendUV;   // kParticleBlendTexture: ParticleBatch::blendTexture
+    glm::vec2 blendAlphaUV;   // ParticleBatch::blendAlphaTexture
+    glm::vec2 blendDistortionUV;   // ParticleBatch::blendDistortionTexture
 };
-static_assert(sizeof(ParticleVertex) == 52, "ParticleVertex is 52 bytes");
+static_assert(sizeof(ParticleVertex) == 84, "ParticleVertex is 84 bytes");
 
 enum class ParticleBlend : uint8_t {
     Opaque,   // replaces what's behind
@@ -64,6 +69,11 @@ inline constexpr uint32_t kParticleFlipbookMotion = 1u << 6;
 // normalTexture (red and green -1..1 along the tangent and binormal, blue rebuilt), so
 // smoke is lit with volume rather than as a flat card. Follows particle_lighting.
 inline constexpr uint32_t kParticleNormalMap = 1u << 7;
+// UV distortion (PT2, Effekseer's): before the colour, alpha and normal textures are read,
+// their uv moves by ParticleBatch::uvDistortionTexture's red and green, mapped to -1..1
+// (green flipped, as Effekseer), times uvDistortionIntensity (particleUVDistortionOffset).
+// Drawn with particle_detail full; basic reads them undistorted.
+inline constexpr uint32_t kParticleUVDistortion = 1u << 8;
 
 struct ParticleBatch {
     uint32_t firstIndex = 0, indexCount = 0;   // a range of ParticleDrawList::indices
@@ -71,6 +81,8 @@ struct ParticleBatch {
     TextureHandle alphaTexture;
     TextureHandle motionTexture;   // kParticleFlipbookMotion: laid out like the color flipbook
     TextureHandle normalTexture;   // kParticleNormalMap: tangent-space normals, read at the color uv
+    TextureHandle uvDistortionTexture;   // kParticleUVDistortion: read at ParticleVertex::distortionUV
+    float uvDistortionIntensity = 0.0f;   // uv a full offset moves the textures by
     glm::vec2 motionScale{0.0f};   // kParticleFlipbookMotion: uv a full vector moves over one frame
     ParticleBlend blend = ParticleBlend::Alpha;
     ParticleCull cull = ParticleCull::None;
@@ -109,6 +121,17 @@ enum class ParticleShadows : uint8_t {
 const char* particleShadowsName(ParticleShadows shadows);   // "off", "sun", "all"
 bool parseParticleShadows(std::string_view text, ParticleShadows& out);
 
+// Effekseer's advanced texture features (PT2): the particle_detail setting. Basic draws
+// without UV distortion, blend textures and falloff, as before PT2; full draws them.
+enum class ParticleDetail : uint8_t { Basic, Full };
+const char* particleDetailName(ParticleDetail detail);   // "basic", "full"
+bool parseParticleDetail(std::string_view text, ParticleDetail& out);
+
+// The uv offset UV distortion gives (kParticleUVDistortion; particle.frag does the same,
+// as Effekseer's UVDistortionOffset): red and green (0..1) mapped to -1..1, green flipped
+// for top-left texture origins, times the intensity.
+glm::vec2 particleUVDistortionOffset(glm::vec2 redGreen, float intensity);
+
 // How far a particle's shadow look-up moves toward the light (metres), so a soft card
 // doesn't shadow itself: particle.frag looks the point up at particleShadowPoint.
 inline constexpr float kParticleShadowLift = 0.15f;
@@ -134,6 +157,7 @@ struct ParticleSettings {
     ParticleLighting lighting = ParticleLighting::Scene;   // particle_lighting
     bool flipbookMotion = true;   // particle_motion_vectors; off blends flipbook frames by cross-fading
     ParticleShadows shadows = ParticleShadows::All;   // particle_shadows (PT1); off: unshadowed, as before
+    ParticleDetail detail = ParticleDetail::Full;   // particle_detail (PT2); basic: as before
     bool operator==(const ParticleSettings&) const = default;
 };
 
@@ -161,6 +185,8 @@ struct ParticleStats {
     uint32_t motionDraws = 0;   // flipbooks blended along motion vectors (particle_motion_vectors)
     uint32_t shadowedDraws = 0;   // lit batches that take shadows (particle_shadows sun or all)
     uint32_t normalMappedDraws = 0;   // lit batches with a normal map (kParticleNormalMap)
+    // PT2 (particle_detail full): draws with UV distortion, a blend texture, falloff.
+    uint32_t uvDistortionDraws = 0, blendTextureDraws = 0, falloffDraws = 0;
     bool depthPass = false;   // the frame drew depth-writing batches in a pass of their own first
 };
 

@@ -77,12 +77,23 @@ void testSettings() {
     check(
         shadows && !shadows->set(s, "some", error) && error.find("particle_shadows") != std::string::npos,
         "particle_shadows refuses other values");
+    // particle_detail (PT2): basic or full.
+    const GraphicsSettingInfo* detail = findGraphicsSetting("particle_detail");
+    check(
+        detail && detail->set(s, "basic", error) && s.particleDetail == ParticleDetail::Basic &&
+            detail->get(s) == "basic",
+        "particle_detail basic");
+    check(
+        detail && !detail->set(s, "high", error) && error.find("particle_detail") != std::string::npos,
+        "particle_detail refuses other values");
+    check(GraphicsSettings{}.particleDetail == ParticleDetail::Full, "particle_detail defaults to full");
     // Low turns all four down; the others turn them up.
     const GraphicsSettings low = graphicsPreset(GraphicsPreset::Low, s);
     check(
         !low.softParticles && !low.particleDistortion && low.particleLighting == ParticleLighting::Simple &&
             !low.particleMotionVectors && low.particleShadows == ParticleShadows::Off,
         "Low");
+    check(low.particleDetail == ParticleDetail::Basic, "Low: basic particle detail");
     check(graphicsPreset(GraphicsPreset::Medium, low).particleShadows == ParticleShadows::Sun, "Medium: sun shadows");
     check(graphicsPreset(GraphicsPreset::High, low).particleShadows == ParticleShadows::All, "High: every shadow");
     check(graphicsPreset(GraphicsPreset::Ultra, low).particleShadows == ParticleShadows::All, "Ultra: every shadow");
@@ -90,7 +101,7 @@ void testSettings() {
         const GraphicsSettings g = graphicsPreset(p, low);
         check(
             g.softParticles && g.particleDistortion && g.particleLighting == ParticleLighting::Scene &&
-                g.particleMotionVectors,
+                g.particleMotionVectors && g.particleDetail == ParticleDetail::Full,
             std::string(graphicsPresetName(p)));
     }
 }
@@ -123,10 +134,30 @@ void testShadowsAndNormals() {
     check(!parseParticleShadows("both", parsed) && parsed == ParticleShadows::Sun, "unknown shadow name refused");
 }
 
+// PT2: Effekseer's advanced texture maths, as particle.frag does it.
+void testDetail() {
+    auto near2 = [](glm::vec2 a, glm::vec2 b) { return glm::length(a - b) < 1e-5f; };
+    // UV distortion: 0.5 grey moves nothing; full red moves +u, full green -v (Effekseer flips
+    // green for top-left texture origins); the intensity scales it.
+    check(near2(particleUVDistortionOffset({0.5f, 0.5f}, 0.3f), {0, 0}), "grey distortion moves nothing");
+    check(near2(particleUVDistortionOffset({1.0f, 0.5f}, 0.1f), {0.1f, 0}), "red moves along u");
+    check(near2(particleUVDistortionOffset({0.5f, 1.0f}, 0.1f), {0, -0.1f}), "green moves up v");
+    check(near2(particleUVDistortionOffset({0.0f, 0.0f}, 0.2f), {-0.2f, 0.2f}), "black moves the other way");
+    check(near2(particleUVDistortionOffset({1.0f, 1.0f}, 0.0f), {0, 0}), "intensity 0 moves nothing");
+    for (ParticleDetail d : {ParticleDetail::Basic, ParticleDetail::Full}) {
+        ParticleDetail parsed = d == ParticleDetail::Basic ? ParticleDetail::Full : ParticleDetail::Basic;
+        check(parseParticleDetail(particleDetailName(d), parsed) && parsed == d, particleDetailName(d));
+    }
+    ParticleDetail parsed = ParticleDetail::Full;
+    check(!parseParticleDetail("medium", parsed) && parsed == ParticleDetail::Full, "unknown detail name refused");
+    check(sizeof(ParticleVertex) == 84, "ParticleVertex is 84 bytes");
+}
+
 int main() {
     testFade();
     testSettings();
     testShadowsAndNormals();
+    testDetail();
     if (failures) {
         std::fprintf(stderr, "%d particle check(s) failed\n", failures);
         return 1;
