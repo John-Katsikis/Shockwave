@@ -4,6 +4,7 @@
 #include <Assets/ImportSettings.h>
 #include <Assets/Material.h>
 #include <Assets/MeshOptimise.h>
+#include <Assets/SharedTextureCache.h>
 #include <Core/Jobs.h>
 
 #include <filesystem>
@@ -20,6 +21,15 @@ namespace shockwave {
 class JobSystem;
 class Renderer;
 class TextureCompressor;
+
+// Git LFS pointer files (TW4, docs/TeamWorkflow.md#large-files-and-locking): a clone made
+// without Git LFS has a small text file where each texture or model should be. Under 1 KiB
+// and starting with "version https://git-lfs.github.com/spec/v1".
+bool isLfsPointer(const std::filesystem::path& file);
+// "<file> is a Git LFS pointer, not the real file. Install Git LFS and run git lfs pull."
+std::string lfsPointerMessage(const std::string& shown);
+// Every pointer file under folder, sorted.
+std::vector<std::filesystem::path> findLfsPointers(const std::filesystem::path& folder);
 
 // Keeps a folder of source files (Content/ in a project) imported into Assets. Each file
 // is named by its path inside the folder with forward slashes ("textures/bricks.png"),
@@ -129,6 +139,10 @@ public:
     // Without one, textures are compressed again every run.
     void setCacheFolder(std::filesystem::path folder) { m_cacheFolder = std::move(folder); }
     const std::filesystem::path& cacheFolder() const { return m_cacheFolder; }
+    // A second, read-through cache a team shares (TW6, Assets/SharedTextureCache.h): looked
+    // in after the local one, its hits copied into it. Null (the default): not used.
+    void setSharedCache(std::shared_ptr<const SharedTextureCache> cache) { m_sharedCache = std::move(cache); }
+    const std::shared_ptr<const SharedTextureCache>& sharedCache() const { return m_sharedCache; }
     // Off: textures not in the cache stay uncompressed instead of being compressed in the
     // background. For short-lived tools (player --check) that would quit before it's done.
     void setBackgroundCompression(bool on) { m_backgroundCompression = on; }
@@ -213,6 +227,7 @@ private:
     bool m_reimportAll = false;
     bool m_backgroundCompression = true;
     std::filesystem::path m_cacheFolder;
+    std::shared_ptr<const SharedTextureCache> m_sharedCache;
     std::unique_ptr<TextureCompressor> m_compressor;
     // On demand
     struct Batch {

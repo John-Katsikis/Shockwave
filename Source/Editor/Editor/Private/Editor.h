@@ -1,17 +1,21 @@
 #pragma once
 
+#include "FileWatch.h"
 #include "PackageWindow.h"
 #include "Preferences.h"
 #include "LevelsPanel.h"
 #include "ReleaseWindow.h"
 #include "SceneTemplates.h"
+#include "SourceControl.h"
 
 #include <Assets/AssetFolder.h>
 #include <Audio/Audio.h>
 #include <Core/Log.h>
 #include <Engine/BakedLighting.h>
 #include <Engine/ReflectionProbes.h>
+#include <Engine/SceneMerge.h>
 #include <Engine/Engine.h>
+#include <GameFramework/AssetMove.h>
 #include <GameFramework/GameModule.h>
 #include <GameFramework/GameModuleLibrary.h>
 #include <Multiplayer/NetworkSettings.h>
@@ -39,6 +43,7 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <set>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -113,6 +118,11 @@ struct EditorOptions {
     // code, scrub the sequence --sequencer opened, add a binding, a track, keys and an event,
     // undo and redo, end the preview (the scene must be as before), save and read it back.
     bool sequencerTest = false;
+    // --outside-change-test (tests, docs/TeamWorkflow.md#outside-changes): at frame 30 another
+    // "program" rewrites the open scene on disk (an entity moved); the editor must reload it,
+    // keep the selection and say so; then, with an unsaved edit, a second outside change
+    // must stop Save. Prints one line; exit 1 on any problem.
+    bool outsideChangeTest = false;
 };
 
 // The Shockwave Editor: projects, scenes and a live viewport in a docked Dear ImGui UI.
@@ -625,6 +635,39 @@ private:
     bool reparentSelection(shockwave::Entity dragged, shockwave::Entity parent);
     bool applyTexture(shockwave::Entity e, const std::string& texture);
     void duplicateSelected();
+    // ---- Scene layers (EditorLayers.cpp, TW2) ----
+    int m_activeLayer = 0;   // new entities go here
+    std::set<int> m_hiddenLayers, m_lockedLayers;   // editor only
+    std::vector<std::string> m_savedLayerTexts;   // as last loaded or saved, per file
+    std::vector<bool> m_layerDirty;
+    double m_layerDirtyTimer = 0.0;
+    std::string m_newLayerName;
+    bool m_openNewLayerModal = false, m_openRemoveLayerModal = false;
+    int m_removeLayer = 0;
+    int layerOf(shockwave::Entity e) const;
+    std::string layerName(int layer) const;
+    bool layerBlocksSelection(shockwave::Entity e) const;   // hidden or locked
+    void resetLayerState();
+    std::vector<std::string> layerTexts();
+    void markLayersSaved();
+    void updateLayerDirty(double frameDt);
+    void putNewEntitiesInLayer(const std::vector<shockwave::Entity>& added);
+    void moveSelectionToLayer(int layer);
+    void giveLinkedEntitiesIdentities();
+    void beginNewLayer();
+    void addLayer(const std::string& name);
+    void removeLayer(int layer);
+    void drawLayerModals();
+    void drawLayeredHierarchy(const std::vector<shockwave::Entity>& roots, const ChildMap& children);
+    void drawMoveToLayerMenu();
+    std::vector<std::pair<shockwave::Entity, int>> hideLayersForDrawing();
+    void restoreHiddenLayers(const std::vector<std::pair<shockwave::Entity, int>>& changed);
+
+    // TW1: identities. pushUndo marks a check due; the next frame gives entities new since the
+    // last undo snapshot a PersistentIdentity (preference identity_for_new_entities).
+    bool m_identityCheckDue = false;
+    void giveNewEntitiesIdentities();
+    void giveEveryEntityIdentity();   // Edit menu; one undo step
     void deleteSelected();
     void groupSelected();
     void alignSelectedToView();
@@ -937,6 +980,51 @@ private:
     PendingAction m_pendingAction = PendingAction::None;
     std::string m_pendingPath;
     bool m_openUnsavedModal = false;
+
+    // ---- Asset moves (EditorAssetMove.cpp, TW3) ----
+    std::string m_assetMoveFrom, m_assetMoveTo;
+    std::optional<shockwave::AssetMovePlan> m_assetMovePlan;   // for m_assetMoveTo as it was checked
+    std::string m_assetMovePlanned;   // the target the plan is for
+    bool m_openAssetMoveModal = false;
+    void beginAssetMove(const std::string& from, const std::string& to);
+    void drawAssetMoveModal();
+
+    // ---- Outside changes (EditorOutsideChanges.cpp, TW5) ----
+    FileWatch m_fileWatch;   // the open scene (or prefab) as loaded or saved
+    double m_watchTimer = 0.0;
+    bool m_hadFocus = true;
+    bool m_watchAfterStop = false;   // a check is due once Play stops
+    bool m_openOutsideChangeModal = false;
+    bool m_outsideChangePending = false;   // the modal waits for a choice; no more checks meanwhile
+    bool m_outsideChangeDeleted = false;
+    bool m_saveAfterOutsideChange = false;   // Save asked; offer the choice instead
+    std::string m_outsideChangeNote;   // where "Reload theirs" kept my edits
+    void watchOpenScene();   // remember m_scenePath as it is now
+    void checkOutsideChanges(double frameDt);
+    bool reloadFromDisk(bool keepMine);   // keepMine: an autosave of my edits first
+    void drawOutsideChangeModal();
+    void keepMyVersion();   // the modal's "Keep mine": the next save overwrites
+    bool outsideChangeStopsSave(const std::filesystem::path& path);
+    void runOutsideChangeTest();   // --outside-change-test
+    std::string m_loadedSceneText;   // the open scene as loaded or saved: a merge's base (TW1)
+    std::vector<shockwave::SceneMergeConflict> m_mergeConflicts;
+    bool m_openMergeConflicts = false;
+    bool mergeOutsideChange();   // the modal's "Merge"
+    void drawMergeConflicts();
+
+    // ---- Source control (EditorSourceControl.cpp, TW4) ----
+    std::unique_ptr<SourceControl> m_sourceControl;   // preference source_control git, a project open
+    SourceControl::Snapshot m_sourceStatus;   // the last refresh, read each frame
+    std::filesystem::path m_lockedSavePath;   // a save waiting on "Save anyway"
+    std::string m_lockedSaveOwner;
+    bool m_saveLockedAnyway = false, m_openLockedSaveModal = false;
+    void restartSourceControl();   // after opening/closing a project or changing the preference
+    void updateSourceControl();   // each frame: the latest marks and messages
+    const FileStatus* sourceStatus(const std::filesystem::path& file) const;
+    bool lockedSaveStops(const std::filesystem::path& path);   // someone else holds its lock
+    void drawLockedSaveModal();
+    void drawSourceControlMark(const FileStatus& status, ImVec2 tileMin, ImVec2 tileMax);
+    void sourceControlMenu(const std::filesystem::path& file);   // Lock / Unlock items
 
     std::filesystem::path m_recoveryPath;   // an autosave newer than the scene, offered on open
     bool m_openRecoveryModal = false;

@@ -19,7 +19,9 @@ std::vector<fs::path> Player::projectScenes() const {
     if (!scenes.empty()) return scenes;
     std::error_code ec;
     for (const auto& entry : fs::recursive_directory_iterator(m_project.sceneFolder, ec))
-        if (entry.is_regular_file(ec) && entry.path().extension() == ".swscene") scenes.push_back(entry.path());
+        if (entry.is_regular_file(ec) && entry.path().extension() == ".swscene" &&
+            shockwave::sceneLayerParent(entry.path()).empty())   // a layer bakes with its scene (TW2)
+            scenes.push_back(entry.path());
     if (std::find(scenes.begin(), scenes.end(), m_project.startupScene) == scenes.end())
         scenes.push_back(m_project.startupScene);
     std::sort(scenes.begin(), scenes.end());

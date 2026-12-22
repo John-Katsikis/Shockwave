@@ -65,6 +65,12 @@ The project hub offers the sample project and can create a new one. A new projec
 - its own C++ game module and `CMakeLists.txt`, without inheriting the open game's module;
 - input settings and a README with build instructions;
 - a `.gitignore` that ignores `Saved/`;
+- a `.gitattributes` that sends textures, models, audio and fonts through Git LFS (marked
+  `lockable`) and keeps Shockwave's text formats at `\n` line endings
+  ([Team workflow](TeamWorkflow.md#large-files-and-locking)). To have git diff and merge
+  scenes by entity, add `*.swscene diff=swscene merge=swscene` and
+  `*.swprefab diff=swscene merge=swscene` and the two `git config` lines in
+  [Scene diff and merge](TeamWorkflow.md#scene-diff-and-merge);
 - a starter scene with a camera, ground and a light.
 
 The same starter is available without opening the editor:

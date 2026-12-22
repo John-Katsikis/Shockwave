@@ -31,6 +31,8 @@ bool encodeKtx2(
 // supportsTextureFormat), else RGBA8. Fast. Any thread.
 bool transcodeKtx2(std::span<const uint8_t> ktx2, bool bc7, TextureData& texture, std::string& error);
 bool isKtx2File(const std::filesystem::path& path);
+// How many times encodeKtx2 has run in this process (tests: a cache hit compresses nothing).
+uint64_t textureEncodeCount();
 
 // ---- The texture cache: compressed copies of a project's textures between runs ----
 // Files are named after the asset and a key made from its source bytes and how it's

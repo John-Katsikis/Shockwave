@@ -216,6 +216,61 @@ void addProjectFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--move-asset"}, 2, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::MoveAsset;
+        s.tool.moveFrom = a.next();
+        s.tool.moveTo = a.next();
+
+        return {};
+    });
+
+    add(flags, {"--dry-run"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.tool.dryRun = true;
+
+        return {};
+    });
+
+    add(flags, {"--diff-scene"}, 2, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.diffScene = {a.next()};
+        s.diffScene.push_back(a.next());
+
+        return {};
+    });
+
+    add(flags, {"--merge-scene"}, 3, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.mergeScene = {a.next()};
+        s.mergeScene.push_back(a.next());
+        s.mergeScene.push_back(a.next());
+
+        return {};
+    });
+
+    add(flags, {"--cache-info"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.cacheInfo = true;
+
+        return {};
+    });
+
+    add(flags, {"--cache-trim"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        const std::string value = a.next();
+        double gib = -1;
+        try {
+            size_t used = 0;
+            gib = std::stod(value, &used);
+            if (used != value.size()) gib = -1;
+        } catch (...) {}
+        if (!(gib >= 0)) throw player::UsageError("--cache-trim takes a size in GiB, 0 or more (such as 2 or 0.5)");
+        s.cacheTrimGiB = gib;
+
+        return {};
+    });
+
+    add(flags, {"--doctor"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.doctor = true;
+
+        return {};
+    });
+
     add(flags, {"--fracture"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
         s.fractureModel = a.next();
 

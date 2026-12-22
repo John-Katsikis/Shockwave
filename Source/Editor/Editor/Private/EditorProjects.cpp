@@ -4,6 +4,7 @@
 
 #include <Assets/BuiltinAssets.h>
 #include <Engine/Prefab.h>
+#include <Engine/SceneFile.h>
 #include <Physics/Physics.h>
 #include <UI/Gui.h>
 
@@ -70,6 +71,7 @@ bool Editor::openProject(const fs::path& path, const fs::path& sceneToOpen) {
     shockwave::prefabs().setup(m_project.assetFolder, &engine().assets());
     loadEditorState();
     scanScenes();
+    restartSourceControl();
 
     // The scene asked for, else the one open last time, else the startup scene, else any.
     std::error_code ec;
@@ -125,6 +127,7 @@ void Editor::closeProject() {
     clearFoliageUndo();
     m_dirty = false;
     m_scenes.clear();
+    restartSourceControl();   // m_hasProject is false: stops it
 }
 
 bool Editor::createNewProject(const fs::path& folder, const std::string& name) {
@@ -174,7 +177,7 @@ void Editor::saveEditorState() {
     if (!m_hasProject) return;
     std::error_code ec;
     fs::create_directories(m_project.statePath(), ec);
-    std::ofstream out(m_project.statePath() / "editor.swstate", std::ios::trunc);
+    std::ofstream out(m_project.statePath() / "editor.swstate", std::ios::binary | std::ios::trunc);
     out << "# Shockwave Editor state for this project, per user. Safe to delete.\n";
     if (!m_lastScene.empty()) out << "last_scene " << m_lastScene << "\n";
     for (const auto& [scene, c] : m_sceneCameras) {
@@ -203,7 +206,9 @@ void Editor::scanScenes() {
     std::error_code ec;
     for (auto it = fs::recursive_directory_iterator(m_project.sceneFolder, ec); !ec && it != fs::end(it);
          it.increment(ec)) {
-        if (it->is_regular_file(ec) && it->path().extension() == ".swscene") m_scenes.push_back(it->path());
+        if (it->is_regular_file(ec) && it->path().extension() == ".swscene" &&
+            shockwave::sceneLayerParent(it->path()).empty())   // layers open with their scene (TW2)
+            m_scenes.push_back(it->path());
     }
     std::sort(m_scenes.begin(), m_scenes.end());
 

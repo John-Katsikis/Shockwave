@@ -43,6 +43,11 @@ namespace player {
 
 int Player::check(const std::vector<std::string>& importProblems) {
     std::vector<std::string> problems = importProblems;
+    // TW4: a clone without Git LFS has pointer files where the textures and models should be:
+    // one line each, instead of the importer's.
+    std::erase_if(problems, [](const std::string& p) { return p.find("is a Git LFS pointer") != std::string::npos; });
+    for (const fs::path& pointer : shockwave::findLfsPointers(m_project.assetFolder))
+        problems.push_back("AssetLfsPointer: " + shockwave::lfsPointerMessage(m_project.relative(pointer)));
     // What kind of fix each problem needs (docs/Levels.md#checks), in step with `problems`:
     // settle(kind) gives that kind to every problem found since the last settle.
     using shockwave::ProblemKind;
@@ -76,7 +81,10 @@ int Player::check(const std::vector<std::string>& importProblems) {
     if (scenes.empty()) {
         std::error_code ec;
         for (const auto& entry : fs::recursive_directory_iterator(m_project.sceneFolder, ec)) {
-            if (entry.is_regular_file(ec) && entry.path().extension() == ".swscene") scenes.push_back(entry.path());
+            // A layer (TW2) is checked as part of its scene, never as a scene of its own.
+            if (entry.is_regular_file(ec) && entry.path().extension() == ".swscene" &&
+                shockwave::sceneLayerParent(entry.path()).empty())
+                scenes.push_back(entry.path());
         }
         if (std::find(scenes.begin(), scenes.end(), m_project.startupScene) == scenes.end())
             scenes.push_back(m_project.startupScene);
@@ -99,6 +107,12 @@ int Player::check(const std::vector<std::string>& importProblems) {
             const fs::path file = (m_project.root / level.scene).lexically_normal();
             std::error_code ec;
             if (!fs::is_regular_file(file, ec)) continue;   // reported by validateLevelCatalog
+            if (const fs::path parent = shockwave::sceneLayerParent(file); !parent.empty()) {
+                problems.push_back(
+                    catalogShown + ": level \"" + level.id + "\": " + level.scene + " is a layer of " +
+                    m_project.relative(parent) + "; name the scene itself");
+                continue;
+            }
             levelsByScene[file].push_back(&level);
             if (std::find(scenes.begin(), scenes.end(), file) == scenes.end()) scenes.push_back(file);
         }
@@ -135,6 +149,22 @@ int Player::check(const std::vector<std::string>& importProblems) {
         }
         if (isLevel) sceneFacts[sceneKey] = shockwave::levelSceneFacts(world);
         for (const std::string& warning : warnings) report(warning);
+        // TW1: two entities with one identity (what a bad merge makes). A catalog level's
+        // scene reports it as LevelDuplicatePersistentId below.
+        if (!isLevel) {
+            std::map<std::string, std::string> identities;
+            world.each<const shockwave::PersistentIdentity>(
+                [&](shockwave::Entity e, const shockwave::PersistentIdentity& id) {
+                    if (id.id.empty() || world.has<shockwave::PrefabPart>(e)) return;
+                    const auto* name = world.get<shockwave::Name>(e);
+                    const std::string shown = name ? name->value : "?";
+                    const auto [found, added] = identities.emplace(id.id, shown);
+                    if (!added)
+                        report(
+                            scene.string() + ": entity '" + shown + "': PersistentIdentity \"" + id.id +
+                            "\" is also on '" + found->second + "'; give one of them a new identity");
+                });
+        }
         world.each<const shockwave::PrefabInstance>([&](shockwave::Entity e, const shockwave::PrefabInstance& p) {
             if (world.has<shockwave::PrefabPart>(e)) return;
             const auto* name = world.get<shockwave::Name>(e);

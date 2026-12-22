@@ -71,6 +71,11 @@ void Editor::applyOptimisationSettings() {
     defaults.lods = static_cast<uint32_t>(std::clamp(m_project.meshLods, 0, 7));
     if (!(defaults == m_assetFolder->importDefaults())) m_assetFolder->setImportDefaults(defaults);
     m_assetFolder->setCacheFolder(m_project.statePath() / "Cache" / "Textures");
+    // TW6: the preference, else SHOCKWAVE_SHARED_CACHE; with neither, no shared cache.
+    auto shared = shockwave::sharedTextureCacheFor(m_prefs.sharedCache, m_prefs.sharedCacheWrite);
+    const auto& current = m_assetFolder->sharedCache();
+    if (!shared || !current || shared->folder() != current->folder() || shared->writes() != current->writes())
+        m_assetFolder->setSharedCache(std::move(shared));
     engine().renderer().setLodSettings({static_cast<float>(m_project.lodErrorPixels), m_showLodColors});
 }
 

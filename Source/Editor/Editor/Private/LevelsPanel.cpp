@@ -2,6 +2,7 @@
 #include "LevelsPanel.h"
 
 #include <Core/Log.h>
+#include <Engine/SceneFile.h>
 #include <UI/Gui.h>
 
 #include <imgui.h>
@@ -36,7 +37,8 @@ std::vector<std::string> projectScenes(const shockwave::Project& project) {
             it.disable_recursion_pending();
             continue;
         }
-        if (it->is_regular_file(ec) && it->path().extension() == ".swscene")
+        if (it->is_regular_file(ec) && it->path().extension() == ".swscene" &&
+            shockwave::sceneLayerParent(it->path()).empty())   // a layer isn't a level (TW2)
             scenes.push_back(project.relative(it->path()));
     }
     std::sort(scenes.begin(), scenes.end());

@@ -50,6 +50,17 @@ struct Preferences {
     float snapScale = 0.1f;
 
     int autosaveMinutes = 5;   // 0 turns autosave off
+    // TW4 (docs/TeamWorkflow.md#locking): "none", or "git" for status marks and Git LFS
+    // locks on Content tiles. Off by default.
+    std::string sourceControl = "none";
+    // TW1 (docs/TeamWorkflow.md#identities): every entity made in the editor gets a
+    // PersistentIdentity, so links to it are "@<id>" and survive merges. On by default.
+    bool identityForNewEntities = true;
+    // TW6 (docs/TeamWorkflow.md#shared-texture-cache): a folder the team shares compressed
+    // textures through; empty uses SHOCKWAVE_SHARED_CACHE, and with neither it's off. Writing
+    // to it is off for people (the build machine turns it on).
+    std::string sharedCache;
+    bool sharedCacheWrite = false;
 
     void addRecentProject(const std::string& path);
     void addRecentScene(const std::string& path);

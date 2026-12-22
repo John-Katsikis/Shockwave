@@ -133,6 +133,18 @@ void Editor::drawMenuBar() {
             }
             ImGui::EndMenu();
         }
+        // TW2: another file of this scene, for someone else to save.
+        if (ImGui::MenuItem("New layer...", nullptr, false, m_hasProject && !playing() && !isEditingPrefab()))
+            beginNewLayer();
+        ImGui::SetItemTooltip("Add a file to this scene (lighting, gameplay...) so people each save their own");
+        if (ImGui::BeginMenu("Remove layer", m_hasProject && !playing() && !m_world.sceneLayers().empty())) {
+            for (int layer = 1; layer <= int(m_world.sceneLayers().size()); ++layer)
+                if (ImGui::MenuItem(layerName(layer).c_str())) {
+                    m_removeLayer = layer;
+                    m_openRemoveLayerModal = true;
+                }
+            ImGui::EndMenu();
+        }
         if (ImGui::MenuItem("Save scene", "Ctrl+S", false, m_hasProject && !playing())) saveScene();
         if (ImGui::MenuItem("Save scene as...", "Ctrl+Shift+S", false, m_hasProject && !playing()))
             showSaveSceneDialog();
@@ -158,6 +170,8 @@ void Editor::drawMenuBar() {
             if (ImGui::MenuItem("Delete", "Del", false, any)) deleteSelected();
             if (ImGui::MenuItem("Rename", "F2", false, selection().size() == 1)) beginRename(selected());
             if (ImGui::MenuItem("Group", "Ctrl+G", false, any)) groupSelected();
+            if (ImGui::MenuItem("Give every entity an identity", nullptr, false, !playing() && !isEditingPrefab()))
+                giveEveryEntityIdentity();
             ImGui::Separator();
             if (ImGui::MenuItem("Select all", "Ctrl+A")) selectAll();
             if (ImGui::MenuItem("Deselect", "Esc", false, any)) select(kNullEntity);
@@ -735,6 +749,30 @@ void Editor::drawPreferencesWindow() {
         "Autosave every", &m_prefs.autosaveMinutes, 0, 30, m_prefs.autosaveMinutes == 0 ? "off" : "%d min");
     ImGui::SetItemTooltip(
         "Unsaved changes are kept in the project's Saved folder and offered back if the editor stops");
+    bool git = m_prefs.sourceControl == "git";
+    if (ImGui::Checkbox("Git status and locks in Content", &git)) {
+        m_prefs.sourceControl = git ? "git" : "none";
+        changed = true;
+        restartSourceControl();
+    }
+    ImGui::SetItemTooltip("Marks modified, new and locked files on Content tiles, and adds Lock and Unlock (Git LFS). "
+                          "Runs git in the background every 10 seconds and after each save.");
+    if (ImGui::Checkbox("Give new entities an identity", &m_prefs.identityForNewEntities)) changed = true;
+    ImGui::SetItemTooltip("Each entity made here gets a PersistentIdentity, so links to it are saved as @<id> and "
+                          "survive merges, renames and reordering");
+    if (ImGui::InputTextWithHint(
+            "Shared texture cache", "SHOCKWAVE_SHARED_CACHE or off", &m_prefs.sharedCache,
+            ImGuiInputTextFlags_EnterReturnsTrue)) {
+        changed = true;
+        applyOptimisationSettings();
+    }
+    ImGui::SetItemTooltip("A folder the team shares compressed textures through (a network share or a synced "
+                          "folder). Textures found there aren't compressed again here. Press Enter to apply.");
+    if (ImGui::Checkbox("Add new textures to the shared cache", &m_prefs.sharedCacheWrite)) {
+        changed = true;
+        applyOptimisationSettings();
+    }
+    ImGui::SetItemTooltip("Off for people; on for the machine that compresses textures for everyone");
 
     ImGui::SeparatorText("Appearance");
     const std::vector<std::string> themes = findThemes();

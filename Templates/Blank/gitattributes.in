@@ -1,0 +1,19 @@
+# Git set-up for a Shockwave game (docs/TeamWorkflow.md#large-files-and-locking).
+# Large binary files go through Git LFS; run `git lfs install` once per machine.
+# "lockable" lets the editor's source control option lock them (File > Preferences).
+*.png filter=lfs diff=lfs merge=lfs -text lockable
+*.jpg filter=lfs diff=lfs merge=lfs -text lockable
+*.tga filter=lfs diff=lfs merge=lfs -text lockable
+*.exr filter=lfs diff=lfs merge=lfs -text lockable
+*.hdr filter=lfs diff=lfs merge=lfs -text lockable
+*.glb filter=lfs diff=lfs merge=lfs -text lockable
+*.fbx filter=lfs diff=lfs merge=lfs -text lockable
+*.blend filter=lfs diff=lfs merge=lfs -text lockable
+*.ogg filter=lfs diff=lfs merge=lfs -text lockable
+*.wav filter=lfs diff=lfs merge=lfs -text lockable
+*.ttf filter=lfs diff=lfs merge=lfs -text lockable
+*.swnavmesh filter=lfs diff=lfs merge=lfs -text
+# Shockwave's text formats always use "\n", on every platform.
+*.swscene text eol=lf
+*.swprefab text eol=lf
+*.swmaterial text eol=lf

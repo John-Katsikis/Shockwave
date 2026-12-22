@@ -59,11 +59,11 @@ jobs:
           cmake -DBUILD=build -DNAME="Linux tests" -DEXCLUDE_LABELS=gpu -DEXPECT=110 -DPARALLEL=4
           -DREQUIRE_FILE=Tests/RequiredTests.txt -DPLATFORM=linux
           -P cmake/CTestGate.cmake
-      - name: Check the sample, the shipping demo and Arena, unchanged
+      # Every project in the default games list (TW7), each failure reported before the
+      # step fails.
+      - name: Check every game, unchanged
         run: |
-          xvfb-run -a build/bin/player --check Games/Sample/Sample.swproject
-          xvfb-run -a build/bin/player --check Games/ShippingDemo/ShippingDemo.swproject
-          xvfb-run -a build/bin/player --check Games/Arena/Arena.swproject
+          xvfb-run -a cmake -DPLAYER="$PWD/build/bin/player" -DSOURCE=. -P cmake/CheckProjects.cmake
           git diff --exit-code Games/
       - name: Verify generated documentation
         run: |
@@ -107,6 +107,37 @@ jobs:
           name: perf-record-linux
           path: build/perf-records/*.swperf
           if-no-files-found: warn
+      # On the default branch (TW7): a playable build of the shipping demo for designers and
+      # testers, kept 14 days and published nowhere else; and this player build, which the
+      # content-only job below runs instead of compiling. A tar keeps executable bits.
+      - name: Package the shipping demo
+        if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+        env:
+          SDL_VIDEO_DRIVER: offscreen
+        run: |
+          build/bin/player --package --release --no-build --project Games/ShippingDemo/ShippingDemo.swproject \
+            --output build/package-ci | tee build/package-ci.log
+          archive=$(sed -n 's/^archive //p' build/package-ci.log | tail -1)
+          test -f "$archive" || { echo "no archive in the output"; exit 1; }
+          echo "PACKAGE_ARCHIVE=$archive" >> "$GITHUB_ENV"
+      - name: Keep the shipping demo package
+        if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+        uses: actions/upload-artifact@v4
+        with:
+          name: shipping-demo-linux
+          path: ${{ env.PACKAGE_ARCHIVE }}
+          retention-days: 14
+          compression-level: 0
+      - name: Keep the player build
+        if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+        run: tar -cf build/player-linux.tar --exclude='*_test' --exclude='test_*' --exclude='bin/editor' -C build bin
+      - name: Upload the player build
+        if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+        uses: actions/upload-artifact@v4
+        with:
+          name: player-linux
+          path: build/player-linux.tar
+          retention-days: 14
 
   # The GPU tests on Mesa's software Vulkan (lavapipe), in a job of their own so they run
   # beside the others (T1c). A gpu test counts as two processors, so two run at once.
@@ -151,6 +182,16 @@ jobs:
           cmake -DBUILD=build -DNAME="Linux GPU tests" -DLABELS=gpu -DEXPECT=29 -DPARALLEL=4
           -DREQUIRE_FILE=Tests/RequiredTests.txt -DPLATFORM=linux
           -P cmake/CTestGate.cmake
+      # Review aid (TW7): when a picture test fails, its pictures (and diff images) are kept,
+      # so a reviewer sees what changed without running anything.
+      - name: Keep the test pictures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-pictures-linux
+          path: build/Tests/**/*.png
+          retention-days: 14
+          if-no-files-found: ignore
 
   # macOS (Apple silicon) and Windows: build everything and run the tests that need no
   # GPU; installed_game_flow packages, installs and updates the shipping demo there. Hosted
@@ -435,8 +476,18 @@ jobs:
           grep -Ei '^device: .*(llvmpipe|lavapipe)' "$RUNNER_TEMP/report.txt" \
             || { echo "the graphics report doesn't name the software driver"; exit 1; }
       - name: GPU tests (advisory until three green runs on master)
+        id: gpu_tests
         continue-on-error: true
         run: ctest --test-dir build -C Release --output-on-failure -L gpu -j2
+      - name: Keep the test pictures
+        if: steps.gpu_tests.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-pictures-windows
+          path: build/Tests/**/*.png
+          retention-days: 7
+          if-no-files-found: ignore
 
   # Windows with SHOCKWAVE_MODULAR on (P2): engine modules as DLLs, renderers and game code
   # as reloadable plugins, as on Linux. The windows job keeps the default (off) until this
@@ -489,3 +540,98 @@ jobs:
           -DPARALLEL=4 -DREQUIRE="hot_reload;installed_game_flow"
           -DREQUIRE_FILE=Tests/RequiredTests.txt -DPLATFORM=windows
           -P cmake/CTestGate.cmake
+
+  # Content-only pull requests (TW7): when a pull request changes only Games/*/Content,
+  # Games/*/Scenes or Games/*/Config, this job runs the default branch's latest player build
+  # (uploaded by the build job above) instead of compiling, then --check on every game and
+  # the shipping demo's and the Sample's flow tests, so content changes get an answer in
+  # minutes. With no such build yet it builds the player itself. Any other pull request
+  # skips the checks here (the full jobs cover it).
+  content-only:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    env:
+      SDL_AUDIO_DRIVER: dummy
+      SDL_VIDEO_DRIVER: offscreen
+      CMAKE_GENERATOR: Ninja
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Is this pull request content only?
+        id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --name-only "$BASE"...HEAD > "$RUNNER_TEMP/changed.txt"
+          cat "$RUNNER_TEMP/changed.txt"
+          if [ -s "$RUNNER_TEMP/changed.txt" ] && \
+             ! grep -Ev '^Games/[^/]+/(Content|Scenes|Config)/' "$RUNNER_TEMP/changed.txt" > /dev/null; then
+            echo "content=true" >> "$GITHUB_OUTPUT"
+            echo "Content only: checking with the default branch's player."
+          else
+            echo "content=false" >> "$GITHUB_OUTPUT"
+            echo "Not content only (code or other files changed): the full jobs check it."
+          fi
+      - name: Find the default branch's player build
+        id: artifact
+        if: steps.scope.outputs.content == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          run=$(gh api "repos/${{ github.repository }}/actions/workflows/build.yml/runs?branch=$BRANCH&event=push&status=success&per_page=10" \
+            --jq '.workflow_runs[].id' | while read -r id; do
+              if gh api "repos/${{ github.repository }}/actions/runs/$id/artifacts" \
+                   --jq '.artifacts[] | select(.name == "player-linux" and (.expired | not)) | .id' | grep -q .; then
+                echo "$id"; break
+              fi
+            done)
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          if [ -n "$run" ]; then echo "Using the player from run $run"; else echo "No player build yet: building one."; fi
+      - name: Download the player build
+        if: steps.scope.outputs.content == 'true' && steps.artifact.outputs.run != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: player-linux
+          run-id: ${{ steps.artifact.outputs.run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/player
+      - name: Unpack the player build
+        if: steps.scope.outputs.content == 'true' && steps.artifact.outputs.run != ''
+        run: |
+          mkdir -p build
+          tar -xf "$RUNNER_TEMP/player/player-linux.tar" -C build
+      - name: Install Linux dependencies
+        if: steps.scope.outputs.content == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build git pkg-config \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
+            libxi-dev libxtst-dev libxss-dev libxkbcommon-dev libwayland-dev \
+            wayland-protocols libdecor-0-dev libdrm-dev libgbm-dev libegl1-mesa-dev \
+            libgl1-mesa-dev libgles2-mesa-dev libdbus-1-dev libibus-1.0-dev \
+            libusb-1.0-0-dev liburing-dev libvulkan1 mesa-vulkan-drivers glslang-tools
+      - name: Build the player (no build to download)
+        if: steps.scope.outputs.content == 'true' && steps.artifact.outputs.run == ''
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+          cmake --build build -j --target player
+      - name: Check every game
+        if: steps.scope.outputs.content == 'true'
+        run: cmake -DPLAYER="$PWD/build/bin/player" -DSOURCE=. -P cmake/CheckProjects.cmake
+      - name: Flow tests
+        if: steps.scope.outputs.content == 'true'
+        run: |
+          cmake -DPLAYER="$PWD/build/bin/player" -DPROJECT="$PWD/Games/ShippingDemo/ShippingDemo.swproject" \
+            -DFLOWS="$PWD/Games/ShippingDemo/Tests/flow" -DTEMP="$PWD/build/DemoFlow" -DPACKAGE=OFF \
+            -P Games/ShippingDemo/Tests/DemoFlowCheck.cmake
+          for flow in sample-sequence sample-sequence-skip; do
+            build/bin/player --project Games/Sample/Sample.swproject --scene Games/Sample/Scenes/sequence.swscene \
+              --renderer null --flow-test Tests/fixtures/flow/$flow.json
+          done

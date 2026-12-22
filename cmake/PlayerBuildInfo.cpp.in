@@ -1,0 +1,11 @@
+// Generated from cmake/PlayerBuildInfo.cpp.in when the build is configured: what player
+// --doctor (TW7, PlayerDoctor.cpp) compares with the repository.
+
+namespace player {
+
+// The engine folder this build was configured from.
+const char* buildSourceFolder() { return "@SHOCKWAVE_BUILD_SOURCE@"; }
+// The game folders this build builds (SHOCKWAVE_GAMES and SHOCKWAVE_EXTRA_GAMES), separated by ';'.
+const char* buildGameFolders() { return "@SHOCKWAVE_BUILD_GAMES@"; }
+
+}   // namespace player

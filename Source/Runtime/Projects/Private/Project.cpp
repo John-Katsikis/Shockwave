@@ -392,7 +392,7 @@ bool createProject(
         }
     }
     if (!fs::exists(root / ".gitignore", ec)) {
-        std::ofstream ignore(root / ".gitignore");
+        std::ofstream ignore(root / ".gitignore", std::ios::binary);
         ignore << "# Per-user editor state, autosaves and screenshots\nSaved/\n";
     }
     if (!saveProject(result, error)) return false;

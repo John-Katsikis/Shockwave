@@ -292,6 +292,11 @@ void Editor::onGui() {
     gui::focusOutline();
     drawUnsavedChangesModal();
     drawRecoveryModal();
+    drawOutsideChangeModal();
+    drawMergeConflicts();
+    drawLayerModals();
+    drawAssetMoveModal();
+    drawLockedSaveModal();
     updateTitle();
 
     // Preference changes are written once the user lets go of the widget.
@@ -362,6 +367,11 @@ void Editor::onFrame(double dt) {
     updateMaterialGraph();
     if (m_options.materialGraphTest) runMaterialGraphTest();
     if (m_options.sequencerTest) runSequencerTest();
+    if (m_options.outsideChangeTest) runOutsideChangeTest();
+    checkOutsideChanges(dt);
+    updateSourceControl();
+    if (m_identityCheckDue) giveNewEntitiesIdentities();
+    updateLayerDirty(dt);
     if (session()) session()->frame(dt);
     updatePlayerSettings(dt);
     updateGameUI(dt);
@@ -402,9 +412,11 @@ void Editor::onRender(shockwave::Renderer& renderer, double alpha) {
     // Foliage sways (W2a) only while playing, like everything else that moves on its own.
     if (playState() == PlayState::Playing) m_windSeconds += m_frameDt;
     renderer.setWindTime(float(m_windSeconds));
+    const auto hiddenForDrawing = hideLayersForDrawing();   // TW2: the eye on a layer
     shockwave::renderWorld(
         m_world, renderer, engine().jobs(), playState() == PlayState::Playing ? alpha : 1.0, &engine().assets(),
         &m_bakedLighting);
+    restoreHiddenLayers(hiddenForDrawing);
     shockwave::updatePostProcess(m_world, renderer, *m_postProcess, float(m_frameDt));
     renderNavigation(renderer);
     renderMaterialGraphPreview(renderer);

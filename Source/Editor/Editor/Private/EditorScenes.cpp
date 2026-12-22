@@ -59,11 +59,18 @@ void Editor::newScene(SceneTemplate kind) {
     clearFoliageUndo();
     select(kNullEntity);
     m_dirty = false;
+    resetLayerState();
     m_viewThroughCamera = false;
+    watchOpenScene();   // nothing to watch
     log(kind == SceneTemplate::Basic ? "New scene from the Basic template" : "New empty scene");
 }
 
-bool Editor::openScene(const fs::path& path) {
+bool Editor::openScene(const fs::path& requested) {
+    fs::path path = requested;
+    if (const fs::path parent = shockwave::sceneLayerParent(requested); !parent.empty()) {   // TW2
+        log(m_project.relative(requested) + " is a layer of " + m_project.relative(parent) + ": opening that");
+        path = parent;
+    }
     cancelLightingBake();
     stop();
     endSequencePreview();
@@ -101,6 +108,7 @@ bool Editor::openScene(const fs::path& path) {
     clearFoliageUndo();
     select(kNullEntity);
     m_dirty = false;
+    resetLayerState();
     m_viewThroughCamera = false;
     m_autosaveTimer = 0.0;
     m_lastScene = relative;
@@ -108,6 +116,7 @@ bool Editor::openScene(const fs::path& path) {
     m_prefsDirty = true;
     saveEditorState();
     log("Opened " + relative + " (" + std::to_string(m_world.entityCount()) + " entities)");
+    watchOpenScene();   // TW5: notice when it changes on disk
 
     // An autosave newer than the file means the editor stopped with unsaved changes.
     std::error_code ec;
@@ -144,9 +153,14 @@ bool Editor::saveSceneAs(fs::path path) {
     std::error_code ec;
     fs::create_directories(path.parent_path(), ec);
     const fs::path oldAutosave = autosavePath();
+    // TW5: never overwrite a change made on disk since it was loaded without asking.
+    if (outsideChangeStopsSave(path)) return false;
+    if (lockedSaveStops(path)) return false;   // TW4: someone else's Git LFS lock
     std::string err;
     shockwave::SceneFileHooks hooks;
     hooks.prefab = prefab;
+    std::vector<std::string> written;
+    hooks.written = &written;
     if (!shockwave::saveScene(m_world, engine().assets(), path.string(), err, hooks)) {
         error("Couldn't save: " + err);
         return false;
@@ -156,6 +170,7 @@ bool Editor::saveSceneAs(fs::path path) {
     if (prefab) shockwave::prefabs().reload(shockwave::prefabs().pathOf(path));   // copies follow
     fs::remove(oldAutosave, ec);
     m_scenePath = path;
+    watchOpenScene();
     fs::remove(autosavePath(), ec);
     m_dirty = false;
     m_autosaveTimer = 0.0;
@@ -168,7 +183,16 @@ bool Editor::saveSceneAs(fs::path path) {
     m_prefs.addRecentScene(m_scenePath.string());
     m_prefsDirty = true;
     scanScenes();
-    log("Saved " + relative);
+    if (m_world.sceneLayers().empty()) {
+        log("Saved " + relative);
+    } else {   // TW2: say which of the scene's files were written
+        std::string files;
+        for (const std::string& f : written) files += (files.empty() ? "" : ", ") + m_project.relative(f);
+        log(written.empty() ? "Saved " + relative + ": no file changed"
+                            : "Saved " + relative + " (wrote " + files + ")");
+        markLayersSaved();
+    }
+    if (m_sourceControl) m_sourceControl->refreshSoon();
 
     // A project without a working startup scene gets this one.
     if (!prefab && !fs::is_regular_file(m_project.startupScene, ec)) {
@@ -188,7 +212,9 @@ void Editor::autosave(double frameDt) {
     std::error_code ec;
     fs::create_directories(path.parent_path(), ec);
     std::string err;
-    if (shockwave::saveScene(m_world, engine().assets(), path.string(), err)) {
+    shockwave::SceneFileHooks oneFile;
+    oneFile.oneFile = true;   // a scene with layers autosaves as one file (TW2)
+    if (shockwave::saveScene(m_world, engine().assets(), path.string(), err, oneFile)) {
         log("Autosaved " + sceneDisplayName());
     } else {
         warn("Autosave failed: " + err);
@@ -205,7 +231,9 @@ void Editor::onRendererLost(const std::string& reason) {
         std::error_code ec;
         fs::create_directories(path.parent_path(), ec);
         std::string err;
-        if (shockwave::saveScene(m_world, engine().assets(), path.string(), err)) {
+        shockwave::SceneFileHooks oneFile;
+        oneFile.oneFile = true;
+        if (shockwave::saveScene(m_world, engine().assets(), path.string(), err, oneFile)) {
             saved = "Your unsaved changes were kept: opening the scene again offers them back.";
             log("Autosaved " + sceneDisplayName() + " after the GPU device was lost");
         } else {

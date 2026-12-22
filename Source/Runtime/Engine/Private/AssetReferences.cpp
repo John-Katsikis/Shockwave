@@ -158,6 +158,20 @@ void registerEngineAssetProviders() {
     registerAssetProvider("scene", {".swscene", ".swprefab"}, [](AssetReader& r, std::string& error) {
         std::vector<SceneAssetReference> refs;
         const bool ok = sceneAssetReferences(r.text(), r.id(), refs, error);
+        // TW2: a scene's layer files are part of it (header lines before the first entity).
+        {
+            std::istringstream in{std::string(r.text())};
+            std::string line;
+            int number = 0;
+            while (std::getline(in, line)) {
+                ++number;
+                std::istringstream ls(line);
+                std::string key, name, file;
+                if (!(ls >> key) || key == "entity") break;
+                if (key == "layer" && ls >> std::quoted(name) >> std::quoted(file))
+                    r.relative(file, "layer \"" + name + "\"", number, AssetKind::Scene);
+            }
+        }
         for (const SceneAssetReference& ref : refs) {
             const std::string via = "entity '" + ref.entity + "': " + ref.component + "." + ref.field;
             switch (ref.type) {

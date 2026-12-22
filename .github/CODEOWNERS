@@ -1,0 +1,9 @@
+# Who reviews what (TW7). Not in use while Shockwave has one maintainer: GitHub ignores
+# every line here until one is uncommented. When a second maintainer joins, uncomment
+# and fill in, for example:
+#
+# *                              @owner
+# /Source/Runtime/Renderer/      @graphics-maintainer
+# /Source/Plugins/RendererVulkan/ @graphics-maintainer
+# /Games/Arena/                  @arena-maintainer
+# /.github/                      @owner

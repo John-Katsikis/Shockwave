@@ -12,6 +12,7 @@
 #include <tuple>
 #include <type_traits>
 #include <typeinfo>
+#include <string>
 #include <vector>
 
 namespace shockwave {
@@ -144,6 +145,12 @@ private:
 //     the same component type out of each other's way.
 //
 // Worlds copy deeply and cheaply enough for undo history and play mode snapshots.
+// One more file of a scene (TW2, docs/TeamWorkflow.md#scene-layers): its name and its path
+// as the scene's "layer" line gives it, relative to the scene file's folder.
+struct SceneLayerFile {
+    std::string name, path;
+};
+
 class World {
 public:
     World() = default;
@@ -180,6 +187,12 @@ public:
     // A world where exactly these entities are alive, with these very handles, and no
     // components. Save games load into one so EntityRefs game code holds stay valid.
     static World withEntities(std::span<const Entity> live);
+
+    // The layers of the scene this world was loaded from (TW2), in order: entity layer index
+    // n (SceneLayer, SceneFile.h) is sceneLayers()[n - 1]; 0 is the scene file itself. Empty
+    // for a scene in one file. Copies with the world.
+    std::vector<SceneLayerFile>& sceneLayers() { return m_sceneLayers; }
+    const std::vector<SceneLayerFile>& sceneLayers() const { return m_sceneLayers; }
 
     // Visits live entities in index order, which is creation order: indices are only
     // recycled once many are free, so lists of entities stay put while you edit.
@@ -303,6 +316,7 @@ private:
     std::vector<std::unique_ptr<PoolBase>> m_pools;   // indexed by componentId
     uint64_t m_lifetime = newLifetime();
     uint64_t m_levelEpoch = 0;
+    std::vector<SceneLayerFile> m_sceneLayers;
 };
 
 // Structural changes recorded while a Schedule runs and applied once it finishes.

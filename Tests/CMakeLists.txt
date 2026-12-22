@@ -524,6 +524,80 @@ target_link_libraries(fracture_test PRIVATE Shockwave::Assets)
 shockwave_warnings(fracture_test)
 add_test(NAME fracture COMMAND fracture_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(fracture PROPERTIES TIMEOUT 60 LABELS unit)
+
+# TW5: the editor's FileWatch (header-only, no ImGui), which notices outside changes.
+add_executable(file_watch_test FileWatchTest.cpp)
+target_include_directories(file_watch_test PRIVATE ${CMAKE_SOURCE_DIR}/Source/Editor/Editor/Private)
+target_link_libraries(file_watch_test PRIVATE Shockwave::Network)
+shockwave_warnings(file_watch_test)
+add_test(NAME file_watch COMMAND file_watch_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(file_watch PROPERTIES TIMEOUT 60 LABELS unit)
+# TW4: the editor's git status and Git LFS lock marks, from fixed text and a real repository.
+add_executable(source_control_test SourceControlTest.cpp
+    ${CMAKE_SOURCE_DIR}/Source/Editor/Editor/Private/SourceControl.cpp)
+target_include_directories(source_control_test PRIVATE ${CMAKE_SOURCE_DIR}/Source/Editor/Editor/Private)
+target_link_libraries(source_control_test PRIVATE Shockwave::Core)
+shockwave_warnings(source_control_test)
+add_test(NAME source_control COMMAND source_control_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(source_control PROPERTIES TIMEOUT 120 LABELS unit)
+# TW6: the shared texture cache on a real AssetFolder (null renderer): one entry for identical
+# files, a warm shared cache compresses nothing, damaged entries rebuilt, unreachable skipped.
+add_executable(shared_cache_test SharedCacheTest.cpp)
+target_link_libraries(shared_cache_test PRIVATE Shockwave::Engine)
+shockwave_warnings(shared_cache_test)
+shockwave_link_plugins(shared_cache_test)
+add_test(NAME shared_texture_cache COMMAND shared_cache_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(shared_texture_cache PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
+                     TIMEOUT 180 LABELS unit)
+
+# TW3: player --move-asset on a copy of Sample: dry run, forced failure, a texture and a
+# folder moved with every reference fixed, refusals.
+add_test(NAME asset_move_cli COMMAND ${CMAKE_COMMAND}
+    -DPLAYER=$<TARGET_FILE:player>
+    -DPROJECT=${CMAKE_SOURCE_DIR}/Games/Sample
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/AssetMove
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/AssetMoveCheck.cmake)
+set_tests_properties(asset_move_cli PROPERTIES TIMEOUT 300 LABELS integration)
+
+# TW4: every game's text files with "\r\n" line endings pass --check, and a scene written
+# from them uses "\n".
+set(line_ending_games Sample)
+if(TARGET game_shippingdemo)
+    list(APPEND line_ending_games ShippingDemo)
+endif()
+if(TARGET game_arena)
+    list(APPEND line_ending_games Arena)
+endif()
+string(REPLACE ";" "," line_ending_games_arg "${line_ending_games}")
+add_test(NAME line_endings COMMAND ${CMAKE_COMMAND}
+    -DPLAYER=$<TARGET_FILE:player>
+    -DSOURCE=${CMAKE_SOURCE_DIR}
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/LineEndings
+    "-DGAMES=${line_ending_games_arg}"
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/LineEndingsCheck.cmake)
+set_tests_properties(line_endings PROPERTIES TIMEOUT 600 LABELS integration)
+# TW1: player --merge-scene (both sides add, move, edit fields; conflicts keep ours and are
+# listed), --diff-scene, and --check on duplicate identities.
+add_test(NAME scene_merge_cli COMMAND ${CMAKE_COMMAND}
+    -DPLAYER=$<TARGET_FILE:player>
+    -DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/merge
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/SceneMerge
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/SceneMergeCheck.cmake)
+set_tests_properties(scene_merge_cli PROPERTIES TIMEOUT 300 LABELS integration)
+# TW2: a layered scene in a copy of Sample: --check, the cook and a link by name across layers.
+add_test(NAME scene_layers_cli COMMAND ${CMAKE_COMMAND}
+    -DPLAYER=$<TARGET_FILE:player>
+    -DPROJECT=${CMAKE_SOURCE_DIR}/Games/Sample
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/SceneLayers
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/SceneLayersCheck.cmake)
+set_tests_properties(scene_layers_cli PROPERTIES TIMEOUT 300 LABELS integration)
+# TW7: player --doctor reports a Git LFS pointer and unset scene drivers, and passes a clean project.
+add_test(NAME doctor_cli COMMAND ${CMAKE_COMMAND}
+    -DPLAYER=$<TARGET_FILE:player>
+    -DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/merge
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/Doctor
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/DoctorCheck.cmake)
+set_tests_properties(doctor_cli PROPERTIES TIMEOUT 120 LABELS integration)
 add_executable(surfaces_test SurfacesTest.cpp)
 target_link_libraries(surfaces_test PRIVATE Shockwave::GameFramework)
 shockwave_warnings(surfaces_test)
@@ -1238,6 +1312,25 @@ add_test(NAME sequencer_editor COMMAND ${CMAKE_COMMAND}
     -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/SequencerEditor
     -P ${CMAKE_CURRENT_SOURCE_DIR}/SequencerEditorCheck.cmake)
 set_tests_properties(sequencer_editor PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
+                     TIMEOUT 300 LABELS gpu)
+endif()
+# TW5: the editor reloads a scene changed on disk and never saves over one blindly. Draws
+# its interface: gpu.
+if(TARGET editor)
+add_test(NAME editor_outside_change COMMAND ${CMAKE_COMMAND}
+    -DEDITOR=$<TARGET_FILE:editor>
+    -DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/sequence
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/OutsideChange
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/OutsideChangeCheck.cmake)
+set_tests_properties(editor_outside_change PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
+                     TIMEOUT 300 LABELS gpu)
+# TW4: the editor's git marks, outside and inside a repository.
+add_test(NAME editor_source_control COMMAND ${CMAKE_COMMAND}
+    -DEDITOR=$<TARGET_FILE:editor>
+    -DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/sequence
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/SourceControlEditor
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/SourceControlEditorCheck.cmake)
+set_tests_properties(editor_source_control PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 300 LABELS gpu)
 endif()
 # The editor's Player Settings previews (S08): the game's text in French at 1.5x, from the

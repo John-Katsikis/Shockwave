@@ -77,8 +77,11 @@ struct Tool {
         AISchema,   // --ai-schema file.md (docs/AISchema.md)
         Surfaces,   // --surfaces [--json out] (docs/Surfaces.md)
         SurfaceSchema,   // --surface-schema file.md (docs/SurfaceSchema.md)
-        Destructibles   // --destructibles [--scene file] [--json out] (docs/Destruction.md)
+        Destructibles,   // --destructibles [--scene file] [--json out] (docs/Destruction.md)
+        MoveAsset   // --move-asset <from> <to> [--dry-run] [--json out] (docs/TeamWorkflow.md)
     } mode = Mode::Play;
+    std::string moveFrom, moveTo;   // --move-asset (TW3)
+    bool dryRun = false;   // --dry-run
     // Cooking (PlayerCook.cpp): --target, and --release for --cook and --check.
     std::string cookTarget;
     bool release = false;
@@ -406,6 +409,19 @@ int replayInfo(const fs::path& file, const fs::path& json);
 // The fracture tool (PlayerDestruction.cpp, DS3, docs/Destruction.md): --fracture model
 // --pieces N [--seed S] --output file.glb [--json out] cuts one closed convex mesh into
 // Voronoi pieces. No project.
+// TW1 (PlayerTeam.cpp), no project: exit 0 equal / merged, 1 different / conflicts, 2 errors.
+int diffScene(const fs::path& before, const fs::path& after, const fs::path& json);
+int mergeScene(const fs::path& base, const fs::path& ours, const fs::path& theirs, const fs::path& out);
+// TW7 (PlayerDoctor.cpp): the checks a new team member trips over, one line each with a
+// fix. Reads git's configuration, never writes it. Exit 0 when all pass, 1 otherwise.
+int doctor(const fs::path& manifest, const std::string& renderer, const fs::path& json);
+// TW6 (PlayerDoctor.cpp): the local texture cache's and the shared cache's size and entry
+// count; trimming the local one to a size, least recently used first.
+int cacheInfo(const fs::path& manifest, const fs::path& json);
+int cacheTrim(const fs::path& manifest, double gib);
+// Generated from cmake/PlayerBuildInfo.cpp.in.
+const char* buildSourceFolder();
+const char* buildGameFolders();
 int fracture(const fs::path& model, uint32_t pieces, uint64_t seed, const fs::path& output, const fs::path& json);
 // Where recordings go: <saves>/../Replays (Saved/Replays run from source).
 fs::path replaysFolder(const shockwave::Project& project, const shockwave::UserPaths* paths);
@@ -546,6 +562,7 @@ private:
     int surfaceSchema();
     void checkSurfaceTable(std::vector<std::string>& problems);
     int listDestructibles();   // --destructibles (DS2, PlayerDestruction.cpp)
+    int moveAsset();   // --move-asset (TW3, PlayerTeam.cpp)
     std::vector<fs::path> projectScenes() const;
     // --audio-mix: plays the scene with an offline mixer, writes a .wav and prints levels
     // per channel and what each spatial source sounds like (PlayerAudio.cpp).

@@ -2,6 +2,7 @@
 
 #include <Assets/Image.h>
 #include <Assets/ImportSettings.h>
+#include <Assets/SharedTextureCache.h>
 #include <Renderer/TextureData.h>
 
 #include <atomic>
@@ -39,6 +40,9 @@ public:
         std::string variant;   // a texture file's variant (AssetFolder::TextureVariant::key); empty: the file's own
         bool bc7 = false;   // what to transcode to afterwards
         std::filesystem::path cacheFile;   // empty: no cache
+        // Also stored here when it writes (TW6), under cacheKey.
+        std::shared_ptr<const SharedTextureCache> sharedCache;
+        uint64_t cacheKey = 0;
 
         TextureData texture;   // the result
         size_t compressedBytes = 0;   // the .ktx2's size

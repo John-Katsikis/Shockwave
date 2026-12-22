@@ -801,7 +801,7 @@ bool saveGraphicsSettings(const std::filesystem::path& file, const GraphicsSetti
     const auto temp = std::filesystem::path(
         file.string() + "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".tmp");
     {
-        std::ofstream out(temp, std::ios::trunc);
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
         out << graphicsSettingsText(s);
         out.close();
         if (!out) {

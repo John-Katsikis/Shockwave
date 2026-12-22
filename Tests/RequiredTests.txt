@@ -81,6 +81,14 @@ ai_tactics
 surfaces
 destructibles
 fracture
+file_watch
+source_control
+shared_texture_cache
+asset_move_cli
+line_endings
+scene_merge_cli
+scene_layers_cli
+doctor_cli
 replay_file
 replay_playback
 kill_cam

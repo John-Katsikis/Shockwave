@@ -100,6 +100,8 @@ void TextureCompressor::run(Task& task) {
         std::string cacheError;
         if (!task.cacheFile.empty() && !storeCachedTexture(task.cacheFile, ktx2, cacheError))
             task.error = "compressed, but not cached: " + cacheError;
+        if (task.sharedCache && task.sharedCache->writes() && !task.sharedCache->store(task.cacheKey, ktx2, cacheError))
+            task.error = "compressed, but not in the shared cache: " + cacheError;
         std::string transcodeError;
         if (!transcodeKtx2(ktx2, task.bc7, task.texture, transcodeError)) task.error = transcodeError;
     }
