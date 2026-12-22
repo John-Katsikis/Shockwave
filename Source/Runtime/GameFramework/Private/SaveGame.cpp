@@ -1,5 +1,7 @@
 #include <GameFramework/SaveGame.h>
 
+#include <Engine/LightFlash.h>
+
 #include <Assets/Assets.h>
 #include <Core/Jobs.h>
 #include <Core/Diagnostics.h>
@@ -456,6 +458,18 @@ void fillChecksum(std::string& text) {
 }
 
 }   // namespace
+
+// The world to write: a copy without the entities made for presentation (NotSaved: light
+// flashes, PT4), which are gone a moment later and would only be stale in a save.
+std::shared_ptr<const World> saveSnapshot(const World& world) {
+    auto copy = std::make_shared<World>(world);
+    if (copy->count<NotSaved>() > 0) {
+        std::vector<Entity> transient;
+        copy->each<const NotSaved>([&](Entity e, const NotSaved&) { transient.push_back(e); });
+        for (Entity e : transient) copy->destroy(e);
+    }
+    return copy;
+}
 
 void writeSaveGame(std::ostream& out, const World& world, const Assets& assets, const SaveInfo& info) {
     SceneFileHooks hooks;
@@ -1009,7 +1023,7 @@ bool SaveGames::save(std::string_view slot, std::string_view title) {
     if (beforeSave) beforeSave();
     SaveInfo info = envelope(slot, title);
     // The copy is the only part on this thread; it's what makes the save consistent.
-    enqueue(std::move(info), std::make_shared<const World>(m_world), false);
+    enqueue(std::move(info), saveSnapshot(m_world), false);
     return true;
 }
 
@@ -1034,7 +1048,7 @@ bool SaveGames::checkpoint(std::string_view id) {
     SaveInfo info = envelope(kCheckpointSlot, "Checkpoint");
     info.checkpoint = id;
     if (!point->spawn.empty()) info.spawn = point->spawn;
-    enqueue(std::move(info), std::make_shared<const World>(m_world), true);
+    enqueue(std::move(info), saveSnapshot(m_world), true);
     return true;
 }
 

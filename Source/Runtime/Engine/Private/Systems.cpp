@@ -5,6 +5,7 @@
 #include <Engine/CameraRig.h>
 #include <Engine/Camera.h>
 #include <Engine/Decals.h>
+#include <Engine/LightFlash.h>
 #include <Engine/Foliage.h>
 #include <Engine/Hierarchy.h>
 #include <Engine/Pose.h>
@@ -48,6 +49,9 @@ void addBuiltinSystems(Schedule& schedule) {
     Schedule::Access lifetimes;
     lifetimes.exclusive = true;
     schedule.add("DecalLifetime", lifetimes, [](const SystemContext& ctx) { updateDecalLifetimes(ctx.world, ctx.dt); });
+    // Light flashes (PT4, Engine/LightFlash.h) fade and go: destroys entities, so it runs alone.
+    schedule.add(
+        "LightFlash", lifetimes, [](const SystemContext& ctx) { updateLightFlashes(ctx.world, float(ctx.dt)); });
     // CameraTarget and CameraShake (Engine/CameraRig.h).
     addCameraRigSystems(schedule);
 }

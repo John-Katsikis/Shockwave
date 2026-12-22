@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <fstream>
 #include <iomanip>
@@ -238,6 +239,26 @@ void addGraphicsFlags(std::vector<Flag>& flags) {
     add(flags, {"--effect-info"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
         s.effectInfo = a.next();
 
+        return {};
+    });
+
+    add(flags, {"--effect-bundle-schema"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.effectBundleSchema = a.next();
+        return {};
+    });
+
+    add(flags, {"--play-bundle"}, 4, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.tool.playBundle = a.next();
+        if (fs::path(s.tool.playBundle).extension() != ".swfx")
+            throw player::UsageError("--play-bundle takes a .swfx in Content, then x y z");
+        for (float& v : s.tool.playBundleAt) {
+            const std::string value = a.next();
+            char* end = nullptr;
+            const double d = std::strtod(value.c_str(), &end);
+            if (end == value.c_str() || *end != '\0' || !std::isfinite(d))
+                throw player::UsageError("--play-bundle takes a .swfx in Content, then x y z in metres");
+            v = float(d);
+        }
         return {};
     });
 

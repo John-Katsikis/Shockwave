@@ -276,3 +276,12 @@ pieces-alone: --pieces 4
 pieces-zero: --fracture a.glb --pieces 0 --output b.glb
 pieces-too-many: --fracture a.glb --pieces 257 --output b.glb
 fracture-and-replay-info: --fracture a.glb --pieces 4 --output b.glb --replay-info r.swreplay
+
+# Effect bundles (PT4)
+run-effect-bundle-schema: --effect-bundle-schema -
+missing--effect-bundle-schema: --effect-bundle-schema
+run-effect-bundle-info: --effect-info {SOURCE}/Tests/fixtures/graphics/Content/effects/flash.swfx
+run-effect-bundle-info-missing: --effect-info {TEMP}/none.swfx
+play-bundle-not-swfx: --play-bundle effects/flash.efkefc 0 0 0
+play-bundle-bad-number: --play-bundle effects/flash.swfx 0 up 0
+missing--play-bundle: --play-bundle effects/flash.swfx 0 0

@@ -3,7 +3,9 @@
 A bullet hitting metal sparks and rings, wood splinters, glass cracks. One table per project,
 `Config/Surfaces.swsurfaces`, says what each surface does when hit: the mark it leaves (a
 [decal](Decals.md)), a particle [effect](Effects.md) and a sound. Its format and problem
-codes are in [SurfaceSchema.md](SurfaceSchema.md).
+codes are in [SurfaceSchema.md](SurfaceSchema.md). A row can name an
+[effect bundle](EffectBundles.md) (`bundle Effects/impact_metal.swfx`) instead: it plays in
+place of the row's decal, effect and sound, with a flash, shake and noise if it has them.
 
 **Off switch.** A project without `Config/Surfaces.swsurfaces` has no impacts: `spawnImpact`
 returns at once. Delete or rename the file to turn them off. A table with problems is also

@@ -60,6 +60,9 @@ struct Project {
     // Kill cam (RP3, docs/Replays.md#kill-cam): seconds of recent match kept in memory on
     // every network peer; 0 turns kill cams off. 0 to 15.
     int killCamSeconds = 6;
+    // Effect bundles' light flashes (PT4, docs/EffectBundles.md): at most this many at once,
+    // 0 to 64; 0 turns them off (the rest of each bundle still plays).
+    int effectLights = 8;
     // The game's own keys (docs/Projects.md#game-keys): lines named <game_module>_<name>, such
     // as arena_smart_bots, kept in file order for the game (GameContext::gameKey). Any other
     // unknown key is an error, so a mistyped engine key is still caught.

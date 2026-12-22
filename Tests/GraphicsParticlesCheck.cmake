@@ -15,6 +15,8 @@
 #     half only, all darkens the middle too, and its right half stays lit throughout;
 #   - normal maps (PT1): a lit card with a dome normal map is lit on the side facing the light
 #     and dark on the other, a flat card evenly, with either particle_lighting;
+#   - effect bundles (PT4): a bundle's light flash beside the wall brightens it on frame 1,
+#     and by frame 40 the wall is as it is with no bundle played;
 #   - the report's particles block and effective settings follow each setting.
 cmake_policy(SET CMP0054 NEW)   # quoted strings in if() are never variables
 file(MAKE_DIRECTORY "${TEMP}")
@@ -231,6 +233,25 @@ foreach(lighting scene simple)
                             "flat ${f}, towards ${t}, away ${w}")
     endif()
 endforeach()
+
+# ---- Effect bundle flash (PT4) ----
+render(particles-soft-empty flash-none --frames 1)
+render(particles-soft-empty flash-1 --frames 1 --play-bundle effects/flash.swfx 0 1.5 -1.5)
+render(particles-soft-empty flash-40 --frames 40 --play-bundle effects/flash.swfx 0 1.5 -1.5)
+set(wall "0.4,0.3,0.2,0.2")
+mean(flash-none "${wall}" none)
+mean(flash-1 "${wall}" first)
+mean(flash-40 "${wall}" later)
+message(STATUS "flash on the wall: none ${none}, frame 1 ${first}, frame 40 ${later}")
+list(GET none 0 n)
+list(GET first 0 f)
+list(GET later 0 l)
+math(EXPR brighter "${f} - ${n}")
+math(EXPR left "${l} - ${n}")
+if(brighter LESS 30 OR left GREATER 2 OR left LESS -2)
+    message(FATAL_ERROR "the bundle's flash doesn't light the wall on frame 1 (${first}) or is still there on "
+                        "frame 40 (${later}, none ${none})")
+endif()
 
 # ---- Reports ----
 report(particles-soft soft-on --graphics-set soft_particles=true)

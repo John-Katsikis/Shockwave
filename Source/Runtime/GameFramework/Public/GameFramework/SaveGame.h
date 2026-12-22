@@ -141,6 +141,8 @@ bool validSaveKey(std::string_view key);
 // Writes world as a save file (format 2, with a checksum). Any thread, as long as nobody
 // changes world meanwhile.
 void writeSaveGame(std::ostream& out, const World& world, const Assets& assets, const SaveInfo& info);
+// What save() writes: a copy of the world without its NotSaved entities (light flashes).
+std::shared_ptr<const World> saveSnapshot(const World& world);
 // Upgrades a save's text to format 2 and the game's current schema (player --save-migrate):
 // its header is rewritten with the migrated values and a new checksum; its entities stay
 // exactly as they were. upgrade, when set, fills in what an older save lacks (its level,

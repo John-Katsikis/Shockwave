@@ -14,6 +14,7 @@
 #include <Sequencer/SequenceWorld.h>
 #include <Engine/Prefab.h>
 #include <GameFramework/NetworkPump.h>
+#include <GameFramework/EffectBundle.h>
 #include <GameFramework/Surfaces.h>
 #include <GameUI/GameUI.h>
 #include <Multiplayer/NetworkComponents.h>
@@ -57,6 +58,7 @@ void Editor::onStart() {
     shockwave::registerCircuitComponents();
     shockwave::net::registerNetworkComponents();
     shockwave::registerSurfaceAssets();
+    shockwave::registerEffectBundleAssets();
     m_gameUI = std::make_unique<shockwave::GameUI>(&engine());
     shockwave::registerEffectsComponents();
     m_effects = std::make_unique<shockwave::Effects>(&engine());
@@ -270,6 +272,7 @@ void Editor::onGui() {
     if (m_showCircuits) drawCircuitsWindow();
     if (m_showMaterialGraph) drawMaterialGraphWindow();
     if (m_showAI) drawAIWindow();
+    if (m_showEffectBundles) drawEffectBundlesWindow();
     if (m_sequencer.open)
         drawSequencerWindow();
     else if (m_sequencer.previewing)

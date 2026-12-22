@@ -674,7 +674,13 @@ void Editor::drawContentItems() {
                 if (ImGui::MenuItem("Open in text editor"))
                     SDL_OpenURL(("file://" + fs::absolute(tile.path).generic_string()).c_str());
                 break;
-            case TileKind::Other: break;
+            case TileKind::Other:
+                if (tile.path.extension() == ".swfx") {   // effect bundles (PT4)
+                    if (ImGui::MenuItem("Open in text editor"))
+                        SDL_OpenURL(("file://" + fs::absolute(tile.path).generic_string()).c_str());
+                    if (ImGui::MenuItem("Effect bundles window")) m_showEffectBundles = true;
+                }
+                break;
             }
             if (failed && ImGui::MenuItem("Retry imports")) m_retryAssetImports = true;
             ImGui::Separator();

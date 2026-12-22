@@ -1,10 +1,12 @@
 // player --check for particle effects: each ParticleEffect a scene has, then every
 // .efkefc in Content that no scene uses (game code can still play it). Problems fail the
 // check; warnings (parts of an effect that aren't drawn yet) are printed and don't.
-// And --effect-info: one effect's support report (A04).
+// And --effect-info: one effect's support report (A04), or an effect bundle's (PT4), and
+// --effect-bundle-schema.
 #include "Player.h"
 
 #include <Engine/Components.h>
+#include <GameFramework/EffectBundle.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -82,6 +84,119 @@ int effectInfo(const fs::path& effect, const fs::path& json) {
     return problem ? 1 : 0;
 }
 
+namespace {
+
+// Where a bundle's Content paths start, with no project: the nearest folder above it from
+// which every file it names is there, else the nearest named Content, else its own.
+fs::path bundleContentRoot(const fs::path& file, const shockwave::EffectBundle& bundle) {
+    const fs::path start = fs::absolute(file).parent_path();
+    std::vector<std::string> paths;
+    for (const auto& p : bundle.particles) paths.push_back(p.path);
+    for (const auto& s : bundle.sounds) paths.push_back(s.path);
+    if (bundle.decal) paths.push_back(bundle.decal->path);
+    for (fs::path dir = start; !dir.empty(); dir = dir.parent_path()) {
+        std::error_code ec;
+        if (!paths.empty() && std::all_of(paths.begin(), paths.end(), [&](const std::string& p) {
+                return fs::is_regular_file(dir / p, ec);
+            }))
+            return dir;
+        if (dir == dir.parent_path()) break;
+    }
+    for (fs::path dir = start; !dir.empty(); dir = dir.parent_path()) {
+        if (dir.filename() == "Content") return dir;
+        if (dir == dir.parent_path()) break;
+    }
+    return start;
+}
+
+}   // namespace
+
+int effectBundleInfo(const fs::path& file, const fs::path& json) {
+    shockwave::EffectBundle bundle;
+    std::vector<shockwave::Diagnostic> problems;
+    const bool read = shockwave::readEffectBundle(file, file.generic_string(), bundle, problems);
+    const fs::path root = bundleContentRoot(file, bundle);
+    if (read) shockwave::checkEffectBundleFiles(bundle, root, file.generic_string(), problems);
+    std::string out = "{\"bundle\": " + quote(file.generic_string()) + ", \"read\": " + (read ? "true" : "false");
+    char number[96];
+    out += ", \"particles\": [";
+    for (size_t i = 0; i < bundle.particles.size(); ++i) {
+        std::snprintf(number, sizeof number, "%.6g", double(bundle.particles[i].scale));
+        out += std::string(i ? ", " : "") + "{\"path\": " + quote(bundle.particles[i].path) + ", \"scale\": " + number +
+               "}";
+    }
+    out += "], \"light\": ";
+    if (bundle.light) {
+        const auto& l = *bundle.light;
+        std::snprintf(
+            number, sizeof number, "[%.6g, %.6g, %.6g]", double(l.color.r), double(l.color.g), double(l.color.b));
+        out += "{\"color\": " + std::string(number);
+        std::snprintf(
+            number, sizeof number, ", \"intensity\": %.6g, \"range\": %.6g, \"time\": %.6g, \"fade\": %.6g}",
+            double(l.intensity), double(l.range), double(l.time), double(l.fade));
+        out += number;
+    } else {
+        out += "null";
+    }
+    out += ", \"sounds\": [";
+    for (size_t i = 0; i < bundle.sounds.size(); ++i) out += std::string(i ? ", " : "") + quote(bundle.sounds[i].path);
+    out += "], \"decal\": " + (bundle.decal ? quote(bundle.decal->path) : std::string("null"));
+    std::snprintf(
+        number, sizeof number, ", \"shake\": %s, \"noise\": %s", bundle.shake ? "true" : "false",
+        bundle.noise ? "true" : "false");
+    out += number;
+    out += ",\n \"problems\": [";
+    for (size_t i = 0; i < problems.size(); ++i)
+        out += std::string(i ? "," : "") + "\n  " + shockwave::diagnosticJson(problems[i]);
+    out += problems.empty() ? "]}\n" : "\n ]}\n";
+
+    bool failed = !read || shockwave::hasErrors(problems);
+    if (json.empty()) {
+        std::printf("%s: %s\n", file.generic_string().c_str(), read ? "read" : "has problems");
+        for (const auto& p : bundle.particles)
+            std::printf("  particles %s scale %.3g\n", p.path.c_str(), double(p.scale));
+        if (bundle.light)
+            std::printf(
+                "  light intensity %.3g range %.3g for %.3g s, fading %.3g s\n", double(bundle.light->intensity),
+                double(bundle.light->range), double(bundle.light->time), double(bundle.light->fade));
+        for (const auto& s : bundle.sounds) std::printf("  sound %s\n", s.path.c_str());
+        if (bundle.decal) std::printf("  decal %s size %.3g\n", bundle.decal->path.c_str(), double(bundle.decal->size));
+        if (bundle.shake)
+            std::printf(
+                "  shake trauma %.3g radius %.3g\n", double(bundle.shake->trauma), double(bundle.shake->radius));
+        if (bundle.noise) std::printf("  noise radius %.3g\n", double(bundle.noise->radius));
+        for (const auto& p : problems)
+            std::printf("  %s %s\n", shockwave::diagnosticSeverityName(p.severity), p.text().c_str());
+        // Each effect's own report, as --effect-info gives it.
+        for (const auto& p : bundle.particles) {
+            std::error_code ec;
+            if (!fs::is_regular_file(root / p.path, ec)) continue;
+            if (effectInfo(root / p.path, {}) != 0) failed = true;
+        }
+    } else {
+        std::ofstream stream(json);
+        stream << out;
+        stream.close();
+        if (!stream) throw std::runtime_error("can't write " + json.string());
+    }
+    return failed ? 1 : 0;
+}
+
+int effectBundleSchema(const fs::path& file) {
+    const std::string text = shockwave::effectBundleSchemaText();
+    if (file == "-") {
+        std::fputs(text.c_str(), stdout);
+        return 0;
+    }
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    if (!out || !(out << text)) {
+        std::fprintf(stderr, "Player: can't write %s\n", file.string().c_str());
+        return 1;
+    }
+    std::printf("Wrote %s\n", file.string().c_str());
+    return 0;
+}
+
 void Player::checkParticleEffects(
     shockwave::World& world, const std::string& scene, std::vector<std::string>& problems,
     std::vector<std::string>& checkedEffects) {
@@ -120,6 +235,26 @@ void Player::checkUnusedEffects(const std::vector<std::string>& checkedEffects, 
             }
         }
         if (ok) std::printf("ok %s\n", shown.c_str());
+    }
+}
+
+void Player::checkEffectBundles(std::vector<std::string>& problems) {
+    const fs::path content = m_project.assetFolder;
+    std::error_code ec;
+    if (!fs::is_directory(content, ec)) return;
+    std::vector<fs::path> files;
+    for (auto it = fs::recursive_directory_iterator(content, ec); !ec && it != fs::recursive_directory_iterator();
+         it.increment(ec))
+        if (it->is_regular_file(ec) && it->path().extension() == ".swfx") files.push_back(it->path());
+    std::sort(files.begin(), files.end());
+    for (const fs::path& file : files) {
+        const std::string shown = m_project.relative(file);
+        shockwave::EffectBundle bundle;
+        std::vector<shockwave::Diagnostic> found;
+        if (shockwave::readEffectBundle(file, shown, bundle, found))
+            shockwave::checkEffectBundleFiles(bundle, content, shown, found);
+        for (const auto& d : found) problems.push_back(d.text());
+        if (found.empty()) std::printf("ok %s\n", shown.c_str());
     }
 }
 

@@ -59,7 +59,8 @@ struct ParseState {
     std::filesystem::path netDump, netEncode;   // --net-dump, --net-encode
     std::filesystem::path imageStats, imageReference, imageCandidate;   // --image-stats, --image-diff
     std::filesystem::path materialInfo, textureInfo;   // --material-info, --texture-info
-    std::filesystem::path effectInfo;   // --effect-info
+    std::filesystem::path effectInfo;   // --effect-info (.efkefc or .swfx)
+    std::filesystem::path effectBundleSchema;   // --effect-bundle-schema (PT4)
     std::filesystem::path replayInfoFile;   // --replay-info (RP1)
     std::filesystem::path fractureModel;   // --fracture (DS3)
     std::vector<std::filesystem::path> diffScene,

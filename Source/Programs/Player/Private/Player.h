@@ -158,6 +158,9 @@ struct Tool {
     // --screenshot, paused at --at.
     fs::path playReplay;
     float replayAt = 0;
+    // --play-bundle <file.swfx> x y z (PT4): played once Play starts, at that point (up +Y).
+    std::string playBundle;
+    std::array<float, 3> playBundleAt{};
     int replayFollow = 0;
     // --record-inputs / --replay-inputs <file> (docs/InputReplays.md): a developer tool for
     // offline games, one fixed tick a frame.
@@ -403,6 +406,9 @@ int imageDiff(
 int materialInfo(const fs::path& asset, const fs::path& json);
 // --effect-info (PlayerEffects.cpp): an effect file's parts and how each is drawn (A04).
 int effectInfo(const fs::path& effect, const fs::path& json);
+// --effect-info for a .swfx and --effect-bundle-schema (PlayerEffects.cpp, PT4).
+int effectBundleInfo(const fs::path& bundle, const fs::path& json);
+int effectBundleSchema(const fs::path& file);
 // Match replays (PlayerReplays.cpp, RP1, docs/Replays.md). --replay-info file.swreplay
 // [--json out]: the header, length, records by kind, bytes a second and markers. No project.
 int replayInfo(const fs::path& file, const fs::path& json);
@@ -561,6 +567,8 @@ private:
     int listSurfaces();
     int surfaceSchema();
     void checkSurfaceTable(std::vector<std::string>& problems);
+    // --check: every .swfx in Content parses and names files that are there (PT4).
+    void checkEffectBundles(std::vector<std::string>& problems);
     int listDestructibles();   // --destructibles (DS2, PlayerDestruction.cpp)
     int moveAsset();   // --move-asset (TW3, PlayerTeam.cpp)
     std::vector<fs::path> projectScenes() const;

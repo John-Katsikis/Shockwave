@@ -14,6 +14,7 @@
 #include <GameFramework/GameModule.h>
 #include <GameFramework/GameModuleLibrary.h>
 #include <GameFramework/PlaySession.h>
+#include <GameFramework/EffectBundle.h>
 #include <GameFramework/Surfaces.h>
 #include <GameFramework/SaveGame.h>
 #include <Physics/Physics.h>
@@ -404,7 +405,11 @@ int main(int argc, char** argv) {
             return player::materialGraphInfo(
                 state.materialGraph, tool.mode == player::Tool::Mode::CircuitDump, tool.benchmarkJson);
         if (!state.materialGraphSchema.empty()) return player::materialGraphSchema(state.materialGraphSchema);
-        if (!effectInfo.empty()) return player::effectInfo(effectInfo, tool.benchmarkJson);   // no project
+        if (!effectInfo.empty()) {   // no project
+            if (effectInfo.extension() == ".swfx") return player::effectBundleInfo(effectInfo, tool.benchmarkJson);
+            return player::effectInfo(effectInfo, tool.benchmarkJson);
+        }
+        if (!state.effectBundleSchema.empty()) return player::effectBundleSchema(state.effectBundleSchema);
         if (!postProcessSchema.empty()) return player::postProcessSchema(postProcessSchema);
         if (!postProcessInfo.empty()) return player::postProcessInfo(postProcessInfo, tool.benchmarkJson);
         if (!lutNeutral.empty()) return player::lutExportNeutral(lutNeutralSize, lutNeutral);
@@ -824,6 +829,9 @@ int main(int argc, char** argv) {
             surfaces = {};
             if (!shockwave::loadSurfaces(project.root, surfaces, surfaceProblems)) surfaces = {};
         }
+        // Effect bundles (PT4): read from Content; effect_lights caps their flashes.
+        shockwave::effectBundleSettings().contentRoot = project.assetFolder;
+        shockwave::effectBundleSettings().maxLights = uint32_t(project.effectLights);
         if (tool.userPaths) {
             config.pipelineCacheFolder = (tool.userPaths->cache() / "pipeline-cache").string() + "/";
             config.guiSettingsFile = (tool.userPaths->config() / "imgui.ini").string();

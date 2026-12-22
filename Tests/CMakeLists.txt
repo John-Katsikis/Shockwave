@@ -603,6 +603,13 @@ target_link_libraries(surfaces_test PRIVATE Shockwave::GameFramework)
 shockwave_warnings(surfaces_test)
 add_test(NAME surfaces COMMAND surfaces_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(surfaces PROPERTIES TIMEOUT 120 LABELS unit)
+# Effect bundles (PT4): the .swfx parser, flashes, sound choice, the effect_lights budget,
+# saves without flashes, surface rows' bundles, hot reload.
+add_executable(effect_bundle_test EffectBundleTest.cpp)
+target_link_libraries(effect_bundle_test PRIVATE Shockwave::GameFramework)
+shockwave_warnings(effect_bundle_test)
+add_test(NAME effect_bundles COMMAND effect_bundle_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(effect_bundles PROPERTIES TIMEOUT 120 LABELS unit)
 add_executable(ai_combat_test AICombatTest.cpp)
 target_link_libraries(ai_combat_test PRIVATE Shockwave::AI)
 shockwave_warnings(ai_combat_test)

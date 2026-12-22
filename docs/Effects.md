@@ -13,6 +13,9 @@ plugin, and survive a renderer swap or reload.
 New to Shockwave? [Tutorial: your first game in Shockwave](Tutorial.md) walks through a
 whole project first.
 
+
+To play particles together with a flash of light, a sound, a decal, a camera shake and an
+AI noise in one call, wrap them in an [effect bundle](EffectBundles.md) (`.swfx`).
 ## Add an effect to a scene
 
 1. In the editor, use Create > Particle effect. This adds an entity with a

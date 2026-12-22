@@ -1,0 +1,3 @@
+swfx 1
+# PT4 GPU check: a warm flash beside the wall, gone after 0.3 s.
+light color 1 0.6 0.3 intensity 30 range 6 time 0.1 fade 0.2

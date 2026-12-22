@@ -22,6 +22,7 @@
 #include <GameFramework/NetworkPump.h>
 #include <GameFramework/PlaySession.h>
 #include <GameFramework/SaveGame.h>
+#include <GameFramework/EffectBundle.h>
 #include <GameFramework/Surfaces.h>
 #include <Input/InputBinding.h>
 #include <Multiplayer/NetworkComponents.h>
@@ -56,6 +57,7 @@ void Player::onStart() {
     shockwave::registerCircuitComponents();
     shockwave::net::registerNetworkComponents();
     shockwave::registerSurfaceAssets();
+    shockwave::registerEffectBundleAssets();
     const shockwave::GameModule& module = m_module;   // its types are registered already
     shockwave::createBuiltinAssets(engine().renderer(), engine().assets());
     if (module.createAssets) module.createAssets(engine());
@@ -251,6 +253,14 @@ void Player::onStart() {
     if (!m_tool.flowTest.empty()) startFlowTest();
     if (!m_tool.recordInputs.empty() || !m_tool.replayInputs.empty()) startInputs();
     if (!m_tool.renderSequence.empty()) startRenderSequence();
+    if (!m_tool.playBundle.empty()) {
+        // --play-bundle (PT4): once, now, as game code would.
+        shockwave::BundlePlay play;
+        play.position = {m_tool.playBundleAt[0], m_tool.playBundleAt[1], m_tool.playBundleAt[2]};
+        if (!shockwave::playBundle(session()->context(), m_tool.playBundle, play))
+            throw std::runtime_error("can't play the effect bundle " + m_tool.playBundle);
+        SW_LOG(shockwave::LogGame, Info, "played {}", m_tool.playBundle);
+    }
     if (!loadFile.empty()) {
         // Read now; the world is swapped in before the first tick.
         shockwave::SaveGames& saves = *session()->saves();

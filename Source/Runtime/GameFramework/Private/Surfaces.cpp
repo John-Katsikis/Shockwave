@@ -8,6 +8,7 @@
 #include <Effects/EffectsWorld.h>
 #include <Engine/Decals.h>
 #include <Engine/Engine.h>
+#include <GameFramework/EffectBundle.h>
 #include <GameFramework/GameMode.h>
 
 #include <glm/geometric.hpp>
@@ -123,8 +124,10 @@ bool parseSurfaces(
         std::string key;
         while (ok && row >> key) {
             if (key[0] == '#') break;
-            if (key != "decal" && key != "size" && key != "life" && key != "effect" && key != "sound") {
-                problem(number, "SurfacesSyntax", "unknown key '" + key + "' (decal, size, life, effect, sound)");
+            if (key != "decal" && key != "size" && key != "life" && key != "effect" && key != "sound" &&
+                key != "bundle") {
+                problem(
+                    number, "SurfacesSyntax", "unknown key '" + key + "' (decal, size, life, effect, sound, bundle)");
                 ok = false;
                 break;
             }
@@ -164,7 +167,12 @@ bool parseSurfaces(
                 ok = false;
                 break;
             }
-            (key == "decal" ? r.decal : key == "effect" ? r.effect : r.sound) = path;
+            if (key == "bundle" && std::filesystem::path(path).extension() != ".swfx") {
+                problem(number, "SurfacesSyntax", "bundle names a .swfx, not '" + path + "'");
+                ok = false;
+                break;
+            }
+            (key == "decal" ? r.decal : key == "effect" ? r.effect : key == "bundle" ? r.bundle : r.sound) = path;
         }
         if (!ok) continue;
         if (read.exact(r.name)) {
@@ -197,7 +205,7 @@ void checkSurfaceFiles(
     const SurfaceTable& table, const std::filesystem::path& contentRoot, const std::string& file,
     std::vector<Diagnostic>& problems) {
     for (const SurfaceResponse& r : table.surfaces)
-        for (const std::string* path : {&r.decal, &r.effect, &r.sound}) {
+        for (const std::string* path : {&r.decal, &r.effect, &r.sound, &r.bundle}) {
             if (path->empty()) continue;
             std::error_code ec;
             if (std::filesystem::is_regular_file(contentRoot / *path, ec)) continue;
@@ -224,6 +232,7 @@ void registerSurfaceAssets() {
             if (!s.decal.empty()) r.content(s.decal, "surface " + s.name + " decal", s.line, AssetKind::Material);
             if (!s.effect.empty()) r.content(s.effect, "surface " + s.name + " effect", s.line, AssetKind::Effect);
             if (!s.sound.empty()) r.content(s.sound, "surface " + s.name + " sound", s.line, AssetKind::Audio);
+            if (!s.bundle.empty()) r.content(s.bundle, "surface " + s.name + " bundle", s.line);
         }
         return ok;
     });
@@ -243,6 +252,18 @@ Entity spawnImpact(
     if (!r) return kNullEntity;
     const float scale = options.scale > 0 ? options.scale : 1.0f;
     const bool gore = options.gore || r->name != kFlesh;
+    if (!r->bundle.empty()) {
+        // The bundle (PT4) says everything: decal, particles, sound, light.
+        if (!gore) return kNullEntity;
+        BundlePlay play;
+        play.position = point;
+        play.normal = normal;
+        play.scale = scale;
+        play.receiver = options.receiver;
+        play.seed = seedFor(point);
+        playBundle(game, r->bundle, play);
+        return kNullEntity;
+    }
     Entity mark;
     // A decal material that isn't loaded would draw as a plain square: leave the mark out.
     MaterialHandle decalMaterial{};
@@ -310,9 +331,10 @@ one warning per name.
 | `life` | 0 to 3600 | `20` | Seconds the mark stays, fading over the last 2; 0 until removed. |
 | `effect` | a particle effect in Content | none | Played at the hit, its up along the surface normal. |
 | `sound` | an audio clip in Content | none | Played at the hit. |
+| `bundle` | an effect bundle (`.swfx`) in Content | none | Played at the hit instead of the decal, effect and sound (docs/EffectBundles.md). |
 
-Every key is optional. The `flesh` surface's effect and sound are left out when the game
-passes `gore = false` (a player setting).
+Every key is optional. The `flesh` surface's effect and sound (or its bundle) are left out
+when the game passes `gore = false` (a player setting).
 
 | Code | Problem |
 |---|---|
@@ -320,7 +342,7 @@ passes `gore = false` (a player setting).
 | `SurfacesSyntax` | An unknown line or key, a key given twice, a missing value, or a path outside Content. |
 | `SurfacesRange` | `size` or `life` out of range. |
 | `SurfacesDuplicate` | Two surfaces with the same name. |
-| `SurfacesMissingFile` | A decal, effect or sound that isn't in Content (`player --check`). |
+| `SurfacesMissingFile` | A decal, effect, sound or bundle that isn't in Content (`player --check`). |
 | `SurfacesUnknown` | A material names a surface the table doesn't have (`player --check`, a warning). |
 )";
 }
