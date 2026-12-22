@@ -803,6 +803,20 @@ Names a scene can use, built-in and from this project's asset folder.
 - `panel`
 - `grid`
 - `water-ripples`
+- `Decals/Library/cracks.png`
+- `Decals/Library/hole.png`
+- `Decals/Library/scorch.png`
+- `Decals/Library/scuff.png`
+- `Decals/Library/splinter.png`
+- `Effects/Library/Texture/chunk.png`
+- `Effects/Library/Texture/droplet.png`
+- `Effects/Library/Texture/fire.png`
+- `Effects/Library/Texture/glow.png`
+- `Effects/Library/Texture/ring.png`
+- `Effects/Library/Texture/shell.png`
+- `Effects/Library/Texture/smoke.png`
+- `Effects/Library/Texture/smoke_normal.png`
+- `Effects/Library/Texture/spark.png`
 - `Effects/Texture/LaserMain01.png`
 - `Effects/Texture/Particle01.png`
 - `Effects/Texture/Particle02.png`
@@ -820,9 +834,28 @@ Names a scene can use, built-in and from this project's asset folder.
 ### Materials (MeshRenderer.material, ModelRenderer.materials)
 
 - `water`
+- `Decals/Library/cracks.swmaterial`
+- `Decals/Library/hole.swmaterial`
+- `Decals/Library/scorch.swmaterial`
+- `Decals/Library/scuff.swmaterial`
+- `Decals/Library/splinter.swmaterial`
 
 ### Audio clips (AudioSource.clip)
 
+- `Audio/Library/airburst.wav`
+- `Audio/Library/explosion.wav`
+- `Audio/Library/explosion_large.wav`
+- `Audio/Library/impact_concrete.wav`
+- `Audio/Library/impact_dirt.wav`
+- `Audio/Library/impact_flesh.wav`
+- `Audio/Library/impact_glass.wav`
+- `Audio/Library/impact_metal.wav`
+- `Audio/Library/impact_water.wav`
+- `Audio/Library/impact_wood.wav`
+- `Audio/Library/pistol.wav`
+- `Audio/Library/rifle.wav`
+- `Audio/Library/shell.wav`
+- `Audio/Library/smoke_grenade.wav`
 - `Audio/ambient.wav`
 - `Audio/pulse.wav`
 

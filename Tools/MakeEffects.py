@@ -733,6 +733,31 @@ SOUNDS = {
 
 # ---- Writing ------------------------------------------------------------------------------
 
+def last_frame(nodes):
+    """The latest frame any particle of these nodes can still live, whatever the random
+    rolls: the last one made (delay and gaps at their longest) living its longest, and its
+    children's after it. None when a node makes particles without end."""
+    end = 0
+    for node in nodes:
+        if node["count"] >= INFINITE:
+            return None
+        start = node["delay"][1] + (node["count"] - 1) * node["rate"][1]
+        children = last_frame(node["children"])
+        if children is None:
+            return None
+        end = max(end, start + max(node["life"][1], children))
+    return end
+
+
+def stated_seconds(seconds, nodes):
+    """The bundle's seconds: as chosen, raised to the longest it can run when the random
+    rolls (which differ between platforms' runtimes) can make it run longer."""
+    frames = last_frame(nodes)
+    if seconds is None or frames is None:
+        return seconds
+    return max(seconds, math.ceil((frames + 1) / 60 * 10) / 10)
+
+
 def bundle_text(group_name, name, budget, seconds, size, extra):
     lines = [
         "swfx 1",
@@ -768,6 +793,7 @@ def write_library(content):
         nodes = make()
         nodes = nodes if isinstance(nodes, list) else [nodes]
         (effects / f"{name}.efkefc").write_bytes(effect_file(*nodes))
+        seconds = stated_seconds(seconds, nodes)
         (effects / f"{name}.swfx").write_text(bundle_text(group_name, name, budget, seconds, size, extra))
     (effects / "README.md").write_text(README)
 

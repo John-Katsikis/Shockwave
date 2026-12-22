@@ -27,7 +27,7 @@ build/bin/player --project Games/Sample/Sample.swproject --play-bundle Effects/L
 ## The effects
 
 Budget is the most particles alive at once; the `effect_library` test holds every effect to
-it. Seconds is how long a one-shot lasts before it ends by itself; ambient effects run until
+it. Seconds is the longest a one-shot can last before it ends by itself; ambient effects run until
 stopped. Size is roughly how far the effect reaches, in metres, at scale 1.
 
 | Group | Effect | Budget | Seconds | Size | Besides particles |
@@ -38,9 +38,9 @@ stopped. Size is roughly how far the effect reaches, in metres, at scale 1.
 | Weapons | `shell_eject` | 40 | 1.1 | 0.1 | sound (flicks out along +X) |
 | Weapons | `tracer` | 40 | 0.4 | 45 | (flies 180 m/s along the normal) |
 | Impacts | `impact_concrete` | 40 | 2.0 | 0.4 | hole decal, sound |
-| Impacts | `impact_metal` | 40 | 1.6 | 0.4 | scuff decal, sound, spark light |
-| Impacts | `impact_wood` | 40 | 1.8 | 0.4 | splinter decal, sound |
-| Impacts | `impact_glass` | 40 | 1.5 | 0.4 | cracks decal, sound |
+| Impacts | `impact_metal` | 40 | 1.9 | 0.4 | scuff decal, sound, spark light |
+| Impacts | `impact_wood` | 40 | 1.9 | 0.4 | splinter decal, sound |
+| Impacts | `impact_glass` | 40 | 1.9 | 0.4 | cracks decal, sound |
 | Impacts | `impact_dirt` | 40 | 2.0 | 0.5 | hole decal, sound |
 | Impacts | `impact_flesh` | 40 | 0.5 | 0.3 | sound |
 | Impacts | `impact_water` | 40 | 1.0 | 0.5 | sound |
