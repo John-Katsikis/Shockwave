@@ -72,6 +72,9 @@ What each line does:
   `bounds <metres>` set the particles' place in the budget, how far away they still start,
   and their size for culling off screen (docs/Effects.md, "Budget, priority and culling").
   `BundlePlay::priority` overrides the bundle's for one play.
+- **Half-resolution smoke**: `low_res 1` lets the particles' alpha-blended smoke draw at
+  half resolution when the `particle_resolution` setting is `half` (docs/Effects.md,
+  "Half-resolution smoke"). Default 0. For big clouds, not sparks.
 - **Impact bundles**: remove the `bundle` key from a surface row to go back to its own
   decal, effect and sound.
 

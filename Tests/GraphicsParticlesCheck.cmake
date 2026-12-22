@@ -26,6 +26,11 @@
 #   - per-particle sorting (PT3): red and blue puffs through each other, sorted per_particle,
 #     match each sprite drawn as an effect of its own (RMSE under 2); sorted in parts they
 #     don't (made nearest first, they layer wrongly);
+#   - GPU sprites (PT7): fixtures and the 16v16 stress scene look the same with
+#     particle_gpu_sprites on and off;
+#   - half-resolution smoke (PT7b): low_res puffs at half resolution stay close to full
+#     (RMSE under 2), the post in front of them shows no smoke, two half renders are
+#     identical, and full or a scene with no low_res effect has no half pass and no memory;
 #   - the report's particles block and effective settings follow each setting.
 cmake_policy(SET CMP0054 NEW)   # quoted strings in if() are never variables
 file(MAKE_DIRECTORY "${TEMP}")
@@ -458,3 +463,59 @@ if(NOT close)
     message(FATAL_ERROR "16v16 stress scene: GPU sprites differ by RMSE ${diff} (want under 0.5)")
 endif()
 message(STATUS "GPU sprites: 16v16 stress scene ${diff} RMSE on against off")
+
+# ---- Half-resolution smoke (PT7b) ----
+# low_res puffs behind a post: half stays close to full, the post stays clean (as close
+# to the smoke-free picture as full is), and nothing changes where no effect is low_res.
+render(particles-half half-full --graphics-set particle_resolution=full)
+render(particles-half half-half --graphics-set particle_resolution=half)
+render(particles-half half-half-again --graphics-set particle_resolution=half)
+render(particles-half-empty half-empty)
+rmse(half-half half-full "0,0,1,1" diff)
+rmse(half-full half-empty "0,0,1,1" smoke)
+less_than("${diff}" 2.0 1000 close)
+less_than("${smoke}" 3.0 1000 faint)
+if(NOT close OR faint)
+    message(FATAL_ERROR "particle_resolution half: RMSE ${diff} from full (want under 2), the smoke itself "
+                        "${smoke} (want over 3)")
+endif()
+rmse(half-half half-half-again "0,0,1,1" repeat)
+less_than("${repeat}" 0.001 1000 repeat_zero)
+if(NOT repeat_zero)
+    message(FATAL_ERROR "particle_resolution half: two --fixed-step renders differ by RMSE ${repeat}")
+endif()
+set(post "0.47,0.3,0.05,0.45")
+rmse(half-half half-empty "${post}" post_half)
+rmse(half-full half-empty "${post}" post_full)
+less_than("${post_half}" 1.5 1000 clean)
+if(NOT clean)
+    message(FATAL_ERROR "particle_resolution half: the post differs from the smoke-free picture by RMSE "
+                        "${post_half} (full: ${post_full}; want under 1.5): smoke bled onto it")
+endif()
+message(STATUS "Half-resolution smoke: ${diff} RMSE from full (smoke ${smoke}), post ${post_half} (full ${post_full})")
+render(particles-soft soft-res-full --graphics-set particle_resolution=full)
+render(particles-soft soft-res-half --graphics-set particle_resolution=half)
+rmse(soft-res-half soft-res-full "0,0,1,1" same)
+less_than("${same}" 0.001 1000 same_zero)
+if(NOT same_zero)
+    message(FATAL_ERROR "particle_resolution half changed a scene with no low_res effect (RMSE ${same})")
+endif()
+report(particles-half half-report-on --graphics-set particle_resolution=half)
+string(JSON graph GET "${json}" frame_graph)
+string(JSON half_draws GET "${json}" particles half_draws)
+string(JSON bytes GET "${json}" memory categories "half-resolution particles" bytes)
+if(NOT graph MATCHES "particles \\(half\\) composite" OR half_draws EQUAL 0 OR bytes EQUAL 0)
+    message(FATAL_ERROR "particle_resolution half drew no half pass (${half_draws} draws, ${bytes} bytes):\n${graph}")
+endif()
+foreach(case "particles-half;--graphics-set;particle_resolution=full" "particles-soft;--graphics-set;particle_resolution=half")
+    list(GET case 0 scene)
+    list(SUBLIST case 1 -1 args)
+    report(${scene} half-report-off ${args})
+    string(JSON graph GET "${json}" frame_graph)
+    string(JSON half_draws GET "${json}" particles half_draws)
+    string(JSON bytes GET "${json}" memory categories "half-resolution particles" bytes)
+    if(graph MATCHES "particles \\(half\\)" OR NOT half_draws EQUAL 0 OR NOT bytes EQUAL 0)
+        message(FATAL_ERROR "${scene} ${args}: a half pass or memory with nothing at half resolution "
+                            "(${half_draws} draws, ${bytes} bytes):\n${graph}")
+    endif()
+endforeach()

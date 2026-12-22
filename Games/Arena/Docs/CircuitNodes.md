@@ -7944,6 +7944,7 @@ Every field of the entity's ParticleEffect; found is false when it has none.
 - Out `sorting` Int
 - Out `priority` Int
 - Out `max_distance` Float
+- Out `low_res` Bool
 
 ### Component.ParticleEffect.Get.color
 
@@ -7968,6 +7969,14 @@ The entity's ParticleEffect loop.
 - Changes: presentation
 - In `target` Entity, default self
 - Out `loop` Bool
+
+### Component.ParticleEffect.Get.low_res
+
+The entity's ParticleEffect low_res.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `low_res` Bool
 
 ### Component.ParticleEffect.Get.max_distance
 
@@ -8060,6 +8069,7 @@ Sets the fields given (connected or written) of the entity's ParticleEffect; the
 - In `sorting` Int, options 0=whole; 1=parts; 2=per_particle
 - In `priority` Int
 - In `max_distance` Float
+- In `low_res` Bool
 
 ### Component.ParticleEffect.Set.color
 
@@ -8090,6 +8100,16 @@ Sets the entity's ParticleEffect loop.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `loop` Bool, required
+
+### Component.ParticleEffect.Set.low_res
+
+Sets the entity's ParticleEffect low_res.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `low_res` Bool, required
 
 ### Component.ParticleEffect.Set.max_distance
 

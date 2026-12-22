@@ -206,6 +206,7 @@ No fields; the component's presence is what matters.
 | `sorting` | one of: whole, parts, per_particle (or its number, counting from 0) | `whole` |
 | `priority` | whole number; range 0 to 2 | `1` |
 | `max_distance` | number; range 0 to 10000 | `0` |
+| `low_res` | 1 or 0 (true/false also accepted) | `0` |
 
 ### Gameplay
 

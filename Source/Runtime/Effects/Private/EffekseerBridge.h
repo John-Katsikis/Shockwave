@@ -198,6 +198,8 @@ public:
     // triangles (particle_gpu_sprites, and not in an effect sorted per particle).
     void setGpuSprites(bool on) { m_gpuSprites = on; }
     bool gpuSprites() const { return m_gpuSprites; }
+    // PT7b: the group's alpha batches (not distortion) are marked lowRes.
+    void setLowRes(bool on) { m_lowRes = on; }
     // Starts a sprite batch for the state, or extends the last one; false when it's
     // skipped. Then addSprite, once per sprite.
     bool beginSprites(const BatchState& state);
@@ -260,6 +262,7 @@ private:
     std::vector<uint32_t> m_indices;
     std::vector<ParticleSprite> m_sprites;   // PT7
     bool m_gpuSprites = false;
+    bool m_lowRes = false;
     std::vector<ParticleBatch> m_batches;
     std::vector<uint32_t> m_groups;   // parallel to m_batches
     // PT3: each batch's sortable units, a range of m_unitStarts (index offsets where a

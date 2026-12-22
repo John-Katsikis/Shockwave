@@ -63,6 +63,8 @@ struct GraphicsSettings {
     ParticleQuality particleQuality = ParticleQuality::High;
     // Plain sprites built on the GPU from one record each (PT7); off builds every quad on the CPU.
     bool particleGpuSprites = true;
+    // Effects marked low_res drawn into half-size targets and blended in (PT7b); full in every preset.
+    ParticleResolution particleResolution = ParticleResolution::Full;
     // Colour and fog (A05, A06): white balance and LUTs from postprocess profiles, their
     // auto exposure, and how fog is drawn. Grading and auto exposure are the scene's look,
     // so presets leave them alone; fog quality follows the preset.

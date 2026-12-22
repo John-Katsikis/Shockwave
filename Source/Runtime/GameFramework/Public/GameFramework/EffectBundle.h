@@ -87,6 +87,7 @@ struct EffectBundle {
     int priority = 1;
     float maxDistance = 0.0f;
     float bounds = 0.0f;
+    bool lowRes = false;   // PT7b: low_res 1, its smoke may draw at half resolution
 };
 
 // Strict: every problem is reported, with its line (codes BundleHeader, BundleSyntax,

@@ -307,7 +307,7 @@ int main(int argc, char** argv) {
 
         registerEffectsComponents();
         const ComponentInfo* info = findComponent("ParticleEffect");
-        check(info && info->fields.size() == 10, "ParticleEffect isn't registered with its 10 fields");
+        check(info && info->fields.size() == 11, "ParticleEffect isn't registered with its 11 fields");
 
         Effects effects(nullptr);
         effects.setContentFolder(content);

@@ -136,6 +136,17 @@ const std::vector<LineSpec>& lineSpecs() {
          "(particle_quality shortens it). Default 0: always.",
          0.0f,
          100000.0f},
+        {"low_res",
+         nullptr,
+         nullptr,
+         1,
+         1,
+         {},
+         "0 or 1 (PT7b): 1 lets its see-through smoke draw at half resolution when the "
+         "particle_resolution setting is half. For big soft clouds, not sparks. Default 0.",
+         0.0f,
+         1.0f,
+         ""},
         {"bounds",
          nullptr,
          nullptr,
@@ -363,6 +374,12 @@ bool parseEffectBundle(
             read.maxDistance = positional[0];
         } else if (word == "bounds") {
             read.bounds = positional[0];
+        } else if (word == "low_res") {
+            if (positional[0] != 0.0f && positional[0] != 1.0f) {
+                problem(number, "BundleRange", "low_res must be 0 or 1");
+                continue;
+            }
+            read.lowRes = positional[0] == 1.0f;
         }
     }
     if (!header) problem(0, "BundleHeader", "empty file: it must start with 'swfx 1'");
@@ -564,7 +581,8 @@ bool playBundle(GameContext& game, const EffectBundle& bundle, const BundlePlay&
 
     // PT6: the bundle's priority (or the play's), max distance and bounds.
     const Effects::PlayOptions options{
-        std::clamp(play.priority >= 0 ? play.priority : bundle.priority, 0, 2), bundle.maxDistance, bundle.bounds};
+        std::clamp(play.priority >= 0 ? play.priority : bundle.priority, 0, 2), bundle.maxDistance, bundle.bounds,
+        bundle.lowRes};
     for (const BundleParticles& part : bundle.particles)
         game.effects().play(part.path, p, facing, part.scale * scale, options);
 

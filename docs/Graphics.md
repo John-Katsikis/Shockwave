@@ -111,6 +111,14 @@ that's off costs nothing: no pass in the frame graph, no CPU work, no GPU memory
 - `particle_detail`: `full` (the default; Medium, High, Ultra) or `basic` (Low). Effekseer's
   advanced texture features: UV distortion, blend textures and falloff (docs/Effects.md,
   *Texture detail*). Basic draws without them, as before they were added.
+- `particle_gpu_sprites`: `true` (the default in every preset) or `false`. Plain
+  camera-facing sprites are built into quads by the GPU from one record each
+  (docs/Effects.md, *GPU sprites*). False builds every quad on the CPU, as before.
+- `particle_resolution`: `full` (the default in every preset) or `half`. Half draws the
+  smoke of effects marked `low_res` at half width and height and blends it in with a
+  depth-aware upscale (docs/Effects.md, *Half-resolution smoke*). Full draws everything at
+  full size, pixel for pixel as before, with no extra pass or memory; so does half when no
+  effect on screen is `low_res`.
 - `color_grading`: `true` (the default) or `false`. Postprocess profiles' white balance
   and LUTs (docs/PostProcess.md). False shows the colours ungraded, pixel for pixel as
   without them. Presets leave it alone.

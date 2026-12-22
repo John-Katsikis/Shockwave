@@ -38,6 +38,7 @@ after changing it; the outputs are committed so tests don't need Python.
   Scenes/particles-flipbook-*.swscene  each flipbook caught halfway between its cells
   Scenes/particles-soft.swscene, particles-distortion.swscene, particles-lit.swscene, and
                                      particles-soft-empty.swscene (the same room without them)
+  Scenes/particles-half.swscene, particles-half-empty.swscene: low_res smoke behind a post (PT7b)
   Content/postprocess/*.swpostprocess  fog, grading, neutral and auto exposure profiles (A05, A06)
   Content/postprocess/luts/*.cube    a warm grade and an identity LUT, 17 entries a side
   Scenes/postprocess-*.swscene       a foggy avenue with a lamp, a graded colour chart, a dark
@@ -1131,6 +1132,24 @@ def particle_fixtures():
     (root / 'Scenes/particles-soft-empty.swscene').write_text('\n'.join(head + [
         '# particles-soft.swscene without its particles: what soft particles fade to at the floor and',
         '# wall. Camera: "Main Camera".', 'shockwave_scene 2', ''] + room() + camera))
+
+    # PT7b: three alpha puffs marked low_res (drawn at half resolution when particle_resolution
+    # is half) behind a post that must stay clean: the depth-aware upsample keeps the smoke
+    # off its edges. particles-half-empty is the room and post without them.
+    def half_scene(name, comment, puffs):
+        lines = head + comment + ['shockwave_scene 2', ''] + room()
+        if puffs:
+            for i, x in enumerate([-2.2, 0, 2.2]):
+                lines += effect(f'Smoke {i + 1}', 'soft-alpha.efkefc', (x, 0, -0.6), low_res=1)
+        lines += ['entity "Post"', '  Transform', '    position 0 1.5 2', '    scale 0.6 3 0.6', '  MeshRenderer',
+                  '    mesh cube', '    tint 0.9 0.3 0.2 1', 'end', ''] + camera
+        (root / f'Scenes/{name}.swscene').write_text('\n'.join(lines))
+    half_scene('particles-half', [
+        '# Half-resolution smoke (PT7b): three alpha puffs marked low_res behind a red post, drawn',
+        '# at half resolution with particle_resolution half; full draws them as before. The post',
+        '# must show no smoke. Camera: "Main Camera".'], True)
+    half_scene('particles-half-empty', [
+        '# particles-half.swscene without its smoke: what the post looks like. Camera: "Main Camera".'], False)
 
     lines = head + [
         '# Heat haze (A04): a distortion sprite in front of the checker wall, with a post nearer',

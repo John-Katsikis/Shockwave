@@ -403,7 +403,8 @@ void Player::benchmark(double dt) {
         m_particles.uploadMs += upload.uploadMs;
         m_particles.uploadBytes += static_cast<double>(upload.uploadBytes);
         for (const auto& pass : engine().renderer().passTimings())   // the latest frame the GPU finished
-            if (pass.name == "particles") m_particles.gpuMs += pass.gpuMs;
+            if (pass.name == "particles" || pass.name.starts_with("particles (half)"))   // and PT7b's two
+                m_particles.gpuMs += pass.gpuMs;
         ++m_uiFrames;
     }
     if (m_benchmarkMeasuring && m_benchmarkTime >= m_tool.benchmarkSeconds) {

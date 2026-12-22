@@ -43,7 +43,8 @@ void registerEffectsComponents() {
          field("soft_distance", &ParticleEffect::softDistance, 0.01f, -1.0f, 100.0f),
          enumField("sorting", &ParticleEffect::sorting, {"whole", "parts", "per_particle"}),
          field("priority", &ParticleEffect::priority, 1.0f, 0.0f, 2.0f),
-         field("max_distance", &ParticleEffect::maxDistance, 1.0f, 0.0f, 10000.0f)},
+         field("max_distance", &ParticleEffect::maxDistance, 1.0f, 0.0f, 10000.0f),
+         field("low_res", &ParticleEffect::lowRes)},
         "Effects");
     registerAssetPathField("ParticleEffect", "effect", AssetKind::Effect);
     // An effect: the textures and models Effekseer opens for it, read the way it plays.
@@ -260,6 +261,7 @@ struct Effects::Impl {
         uint64_t order = 0;   // when it started: lower is older
         bool hiddenFar = false;   // paused and not drawn: beyond its max distance
         bool stopping = false;   // stopped for the budget
+        bool lowRes = false;   // PT7b: its alpha batches may draw at half resolution
     };
     // An effect instance to draw this frame, and how.
     struct DrawItem {
@@ -426,6 +428,7 @@ struct Effects::Impl {
         instance.priority = std::clamp(options.priority, 0, 2);
         instance.maxDistance = options.maxDistance;
         instance.bounds = std::max(options.bounds, 0.0f);
+        instance.lowRes = options.lowRes;
         instance.order = ++playOrder;
         return handle;
     }
@@ -548,7 +551,7 @@ struct Effects::Impl {
                 } else {
                     // Particles from before still finish, as a one-shot.
                     if (live) oneShots.push_back(r.handle);
-                    r.handle = play(pe.effect, transform, {priority, pe.maxDistance, 0.0f});
+                    r.handle = play(pe.effect, transform, {priority, pe.maxDistance, 0.0f, pe.lowRes});
                     r.started = true;
                     r.stopping = false;
                     r.refused = false;
@@ -566,6 +569,7 @@ struct Effects::Impl {
                 if (auto it = instances.find(r.handle); it != instances.end()) {
                     it->second.priority = priority;
                     it->second.maxDistance = pe.maxDistance;
+                    it->second.lowRes = pe.lowRes;
                     if (far != it->second.hiddenFar) {
                         manager->SetPaused(r.handle, far);
                         it->second.hiddenFar = far;
@@ -746,6 +750,8 @@ struct Effects::Impl {
             capture->beginGroup(i, drawOrder[i].softDistance);
             // PT7: sorted per particle, its sprites stay triangles (the sort moves indices).
             capture->setGpuSprites(gpuSprites && drawOrder[i].sorting != ParticleEffect::Sorting::PerParticle);
+            const auto instance = instances.find(drawOrder[i].handle);
+            capture->setLowRes(instance != instances.end() && instance->second.lowRes);
             manager->DrawHandle(drawOrder[i].handle, parameter);
         }
         capture->end();

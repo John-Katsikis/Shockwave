@@ -352,6 +352,13 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
         const char* sprites = particleGpuSprites.load(std::memory_order_relaxed) ? "true" : "false";
         std::snprintf(detail, sizeof(detail), "last frame %u sprites expanded on the GPU", p.sprites);
         settings.push_back({"particle_gpu_sprites", sprites, sprites, "", detail});
+        const ParticleResolution resolution = particleResolution.load(std::memory_order_relaxed);
+        std::snprintf(
+            detail, sizeof(detail), "last frame %u draws at half resolution; targets %.1f MiB", p.halfDraws,
+            static_cast<double>(imageBytes(particleHalf.color) + imageBytes(particleHalf.depth)) / (1024.0 * 1024.0));
+        settings.push_back(
+            {"particle_resolution", particleResolutionName(resolution), particleResolutionName(resolution), "",
+             detail});
     }
 
     // Character and specialized shading (A07-A09): what last frame drew.
@@ -648,6 +655,8 @@ RendererMemoryReport VulkanRenderer::Impl::memoryReport() const {
             add(GpuMemoryCategory::Meshes, b->allocation);
     }
     add(GpuMemoryCategory::Particles, particleBackground.image.allocation);   // distortion's scene copy
+    add(GpuMemoryCategory::ParticlesHalf, particleHalf.color.allocation);   // PT7b, only while in use
+    add(GpuMemoryCategory::ParticlesHalf, particleHalf.depth.allocation);
     add(GpuMemoryCategory::Transmission, transmissionBackground.image.allocation);   // A07b
     for (const vk::Image* image : {&skinTargets.light, &skinTargets.skin, &skinTargets.scratch})
         add(GpuMemoryCategory::Skin, image->allocation);   // A08

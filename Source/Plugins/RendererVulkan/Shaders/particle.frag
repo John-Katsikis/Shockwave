@@ -93,6 +93,7 @@ const uint kPassSceneLighting = 1u << 0;
 const uint kPassSoft = 1u << 1;
 const uint kPassShadowSun = 1u << 2;   // particle_shadows sun or all: directional lights' cascades
 const uint kPassShadowLocal = 1u << 3;   // particle_shadows all: point and spot lights' maps too
+const uint kPassHalf = 1u << 4;   // PT7b: the half-resolution pass (fragCoord)
 // Renderer/Particles.h kParticleShadowLift: the look-up moves this far toward the light, so
 // a soft card doesn't shadow itself.
 const float kShadowLift = 0.15;
@@ -167,10 +168,16 @@ vec3 blendTexture(ParticleBatchData b, vec3 color) {
     return color * (blend.rgb * blend.a);
 }
 
+// This pixel in full-resolution coordinates: the half-resolution pass (PT7b) draws into an
+// image half the scene's size, so its pixels cover two of the scene's each way.
+vec2 fragCoord() {
+    return (pc.flags & kPassHalf) != 0u ? gl_FragCoord.xy * 2.0 : gl_FragCoord.xy;
+}
+
 // Positive view distance of a reverse-Z device depth at this pixel; the sky (0) is infinitely far.
 float viewDistance(float depth) {
     if (depth <= 0.0) return 1e30;
-    vec2 ndc = vec2(gl_FragCoord.x / pc.frame.renderSize.x * 2.0 - 1.0, 1.0 - gl_FragCoord.y / pc.frame.renderSize.y * 2.0);
+    vec2 ndc = vec2(fragCoord().x / pc.frame.renderSize.x * 2.0 - 1.0, 1.0 - fragCoord().y / pc.frame.renderSize.y * 2.0);
     vec4 h = pc.frame.inverseProjection * vec4(ndc, depth, 1.0);
     return -h.z / h.w;
 }
@@ -182,7 +189,7 @@ float sceneDepth(ivec2 pixel) {
 
 // Renderer/Particles.h softParticleFade: Effekseer's soft particle fade.
 float softFade(ParticleBatchData b, float zp) {
-    float zs = viewDistance(sceneDepth(ivec2(gl_FragCoord.xy)));
+    float zs = viewDistance(sceneDepth(ivec2(fragCoord())));
     float fade = 1.0;
     if (b.softDistance > 0.0) fade = min(fade, (zs - zp) / b.softDistance);
     if (b.softNear > 0.0) fade = min(fade, (zp - b.softNearOffset) / b.softNear);
@@ -246,7 +253,7 @@ vec3 sceneLight(vec3 n, float z) {
     FrameBuffer frame = pc.frame;
     vec3 light = vec3(0.0);
     for (uint i = 0u; i < frame.directionalCount; ++i) light += particleLight(i, n);
-    uint list = clusterListStart(frame, gl_FragCoord.xy, z);
+    uint list = clusterListStart(frame, fragCoord(), z);
     ClusterLists lists = ClusterLists(frame.clusters);
     uint listed = list != kNoCluster ? lists.words[list] : kClusterOverflow;
     if ((listed & kClusterOverflow) != 0u) {
@@ -286,7 +293,7 @@ void main() {
         if (!kReactive && pc.backgroundSlot == 0u) discard;
         vec2 scale = (tex.rg * 2.0 - 1.0) * linearToSrgb(inColor.rgb).rg * b.distortion;
         vec2 size = pc.frame.renderSize;
-        vec2 uv = gl_FragCoord.xy / size;
+        vec2 uv = fragCoord() / size;
         vec2 ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
         vec2 moved = ndc + (inClipTangent.xy / inClipTangent.w - ndc) * scale.x +
                      (inClipBinormal.xy / inClipBinormal.w - ndc) * scale.y;
@@ -355,7 +362,7 @@ void main() {
     // fogged scene; light it adds or takes away only dims (T E, no second S); a multiply
     // fades toward white. Distortion shows the already fogged scene, so takes none.
     if (!kReactive && pc.frame.fogMode != kFogNone && pc.frame.debugView == 0u && (b.flags & kDistortion) == 0u) {
-        vec4 fog = sceneFog(pc.frame, gl_FragCoord.xy, inWorldPosition);
+        vec4 fog = sceneFog(pc.frame, fragCoord(), inWorldPosition);
         if (b.blend == kBlendOpaque || b.blend == kBlendAlpha) color.rgb = fog.rgb + fog.a * color.rgb;
         else if (b.blend == kBlendMultiply) color.rgb = mix(vec3(1.0), color.rgb, fog.a);
         else color.rgb *= fog.a;

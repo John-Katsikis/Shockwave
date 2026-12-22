@@ -51,6 +51,32 @@ bool parseParticleDetail(std::string_view text, ParticleDetail& out) {
     return false;
 }
 
+const char* particleResolutionName(ParticleResolution resolution) {
+    return resolution == ParticleResolution::Half ? "half" : "full";
+}
+
+bool parseParticleResolution(std::string_view text, ParticleResolution& out) {
+    for (ParticleResolution r : {ParticleResolution::Full, ParticleResolution::Half})
+        if (text == particleResolutionName(r)) {
+            out = r;
+            return true;
+        }
+    return false;
+}
+
+float particleHalfDepth(float d00, float d10, float d01, float d11) {
+    return std::min(std::min(d00, d10), std::min(d01, d11));
+}
+
+void particleUpsampleWeights(const float bilinear[4], float fullLinear, const float halfLinear[4], float out[4]) {
+    float total = 0.0f;
+    for (int i = 0; i < 4; ++i) {
+        out[i] = bilinear[i] / (0.001f + std::abs(fullLinear - halfLinear[i]));
+        total += out[i];
+    }
+    for (int i = 0; i < 4; ++i) out[i] = total > 0.0f ? out[i] / total : 0.25f;
+}
+
 glm::vec2 particleUVDistortionOffset(glm::vec2 redGreen, float intensity) {
     return glm::vec2(redGreen.x * 2.0f - 1.0f, -(redGreen.y * 2.0f - 1.0f)) * intensity;
 }

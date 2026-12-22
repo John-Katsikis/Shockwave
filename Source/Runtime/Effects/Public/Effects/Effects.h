@@ -57,6 +57,10 @@ struct ParticleEffect {
     // Metres from the camera beyond which it pauses and hides; 0: never. particle_quality
     // shortens it (low 0.6, medium 0.8).
     float maxDistance = 0.0f;
+    // PT7b: its see-through smoke (alpha-blended, not distortion) may be drawn at half
+    // resolution when the particle_resolution setting is half. For big soft clouds; fine
+    // detail like sparks looks blurred.
+    bool lowRes = false;
 };
 // Registers ParticleEffect for scenes, the Inspector and player --schema. The hosts call
 // it at startup, like registerAudioComponents.
@@ -123,6 +127,7 @@ struct EffectPlayOptions {
     int priority = 1;   // ParticleEffect::priority
     float maxDistance = 0.0f;   // beyond it from the camera it isn't started; 0: always
     float bounds = 0.0f;   // its radius in metres, for off-screen culling; 0: measured
+    bool lowRes = false;   // ParticleEffect::lowRes (PT7b; a bundle's low_res line)
 };
 
 class Effects {

@@ -115,6 +115,17 @@ void parser() {
         !parseEffectBundle("swfx 1\npriority 1.5\n", "x.swfx", budget, problems) &&
             hasProblem(problems, "BundleRange", 2),
         "a fractional priority");
+    // PT7b: low_res 0 or 1.
+    problems.clear();
+    EffectBundle smoke;
+    check(
+        parseEffectBundle("swfx 1\nlow_res 1\n", "x.swfx", smoke, problems) && smoke.lowRes && !EffectBundle{}.lowRes,
+        "low_res parses, default off");
+    problems.clear();
+    check(
+        !parseEffectBundle("swfx 1\nlow_res 0.5\n", "x.swfx", smoke, problems) &&
+            hasProblem(problems, "BundleRange", 2),
+        "low_res must be 0 or 1");
     problems.clear();
     check(
         !parseEffectBundle("swfx 1\nlight time 0 fade 0\n", "x.swfx", out, problems) &&

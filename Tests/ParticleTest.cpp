@@ -105,6 +105,18 @@ void testSettings() {
     check(GraphicsSettings{}.particleGpuSprites, "particle_gpu_sprites defaults to true");
     for (GraphicsPreset p : {GraphicsPreset::Low, GraphicsPreset::Medium, GraphicsPreset::High, GraphicsPreset::Ultra})
         check(graphicsPreset(p, GraphicsSettings{}).particleGpuSprites, "every preset keeps GPU sprites on");
+    // PT7b: particle_resolution full in every preset; half is opt-in.
+    const GraphicsSettingInfo* resolution = findGraphicsSetting("particle_resolution");
+    check(
+        resolution && resolution->set(s, "half", error) && s.particleResolution == ParticleResolution::Half &&
+            resolution->get(s) == "half" && !resolution->set(s, "quarter", error),
+        "particle_resolution");
+    s.particleResolution = ParticleResolution::Full;
+    check(GraphicsSettings{}.particleResolution == ParticleResolution::Full, "particle_resolution defaults to full");
+    for (GraphicsPreset p : {GraphicsPreset::Low, GraphicsPreset::Medium, GraphicsPreset::High, GraphicsPreset::Ultra})
+        check(
+            graphicsPreset(p, GraphicsSettings{}).particleResolution == ParticleResolution::Full,
+            "every preset keeps particles at full resolution");
     // Low turns all four down; the others turn them up.
     const GraphicsSettings low = graphicsPreset(GraphicsPreset::Low, s);
     check(
@@ -210,6 +222,30 @@ void testDetail() {
     }
     ParticleQuality quality = ParticleQuality::High;
     check(!parseParticleQuality("ultra", quality) && quality == ParticleQuality::High, "unknown quality refused");
+    for (ParticleResolution r : {ParticleResolution::Full, ParticleResolution::Half}) {
+        ParticleResolution back = r == ParticleResolution::Full ? ParticleResolution::Half : ParticleResolution::Full;
+        check(parseParticleResolution(particleResolutionName(r), back) && back == r, particleResolutionName(r));
+    }
+    {
+        ParticleResolution r = ParticleResolution::Full;
+        check(!parseParticleResolution("quarter", r) && r == ParticleResolution::Full, "unknown resolution refused");
+        // The half depth keeps the farthest of its 2x2 block: the smallest, in reverse-Z (sky 0).
+        check(particleHalfDepth(0.3f, 0.5f, 0.2f, 0.9f) == 0.2f, "half depth: the farthest of four");
+        check(particleHalfDepth(0.3f, 0.0f, 0.2f, 0.9f) == 0.0f, "half depth: sky wins");
+        // Upsample: equal depths keep the bilinear weights; a half pixel on another surface
+        // (a pillar 5 m nearer) gets almost none.
+        const float bilinear[4] = {0.25f, 0.25f, 0.25f, 0.25f};
+        const float same[4] = {10.0f, 10.0f, 10.0f, 10.0f};
+        float w[4];
+        particleUpsampleWeights(bilinear, 10.0f, same, w);
+        check(std::abs(w[0] - 0.25f) < 1e-5f && std::abs(w[3] - 0.25f) < 1e-5f, "upsample: flat keeps bilinear");
+        const float edge[4] = {10.0f, 10.0f, 5.0f, 5.0f};
+        particleUpsampleWeights(bilinear, 10.0f, edge, w);
+        check(w[2] < 1e-3f && w[3] < 1e-3f && std::abs(w[0] + w[1] - 1.0f) < 1e-3f, "upsample: edges kept apart");
+        const float zero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        particleUpsampleWeights(zero, 10.0f, same, w);
+        check(std::abs(w[0] + w[1] + w[2] + w[3] - 1.0f) < 1e-5f, "upsample: no bilinear weight still adds to 1");
+    }
     check(sizeof(ParticleVertex) == 84, "ParticleVertex is 84 bytes");
     // A sprite's quad (PT7): corners along the billboard axes, Effekseer's uv corners.
     {

@@ -510,6 +510,43 @@ machine (busy, so a few runs each; the GPU numbers are the software driver's):
 With the null renderer (build alone), build quads drops 30 to 45% across runs. The rest is
 Effekseer walking its instances, which no drawing change removes.
 
+## Half-resolution smoke
+
+Big soft clouds are mostly overdraw: many layers of see-through sprites over a lot of the
+screen. Mark such an effect `low_res` (the `ParticleEffect` field, or `low_res 1` in its
+`.swfx` bundle), and with the `particle_resolution half` setting its alpha-blended parts
+are drawn at half the screen's width and height, a quarter of the pixels:
+
+1. *particles (half)*: a half-size depth is made from the scene's, each pixel the farthest
+   of the 2 x 2 under it, so smoke is never hidden by something it's really in front of.
+   Then the marked parts draw into a half-size colour target, premultiplied, tested
+   against that depth (soft particles, lighting and shadows work as at full size).
+2. *particles (half) composite*: the half picture is blended over the scene. Each pixel
+   takes its four nearest half pixels, weighted by distance and by how close their depth is
+   to its own, so the smoke stays off the edges of nearer things (a post in front of a
+   cloud keeps a clean outline).
+
+Only alpha-blended, non-distortion parts go to half size. Additive sparks, heat haze and
+everything in effects that aren't marked stay at full size. Mark clouds, dust and fog
+banks; not sparks or small detailed sprites, which blur.
+
+`particle_resolution full` (the default in every preset) draws everything at full size,
+pixel for pixel as before: no extra passes, no memory. With `half`, the targets are made
+the first frame a marked effect is on screen and freed when none is (or the setting goes
+back to full). `player --graphics-report` shows the passes, `half_draws` and the targets'
+memory under *half-resolution particles*.
+
+Thirty big puffs filling the screen, 1280 x 720 on the software Vulkan driver of the cloud
+build machine:
+
+| | particles' GPU time | difference from full |
+|---|---|---|
+| `particle_resolution full` | 163 ms | |
+| `particle_resolution half` | 58 ms (45 half, 12 composite, 0.4 the rest) | RMSE 0.55 |
+
+A real GPU is far faster at both, but the saving comes from the same place: a quarter of
+the pixels shaded.
+
 ## Budget, priority and culling
 
 Three things keep a busy scene within its particle budget, so the effects that matter are
@@ -570,6 +607,9 @@ effects are still skipped, which changes nothing on screen (tested byte for byte
 - With soft particles on, see-through parts that write depth (*ZWrite* on a blended
   part) no longer do, because the scene's depth is being read. Solid parts still do.
   `player --effect-info` names those parts.
+- Half-resolution smoke is drawn before the other see-through particles, so a full-size
+  spark behind a `low_res` cloud is drawn over it, not through it. Keep `low_res` for
+  clouds that are mostly behind the rest of the effect.
 - Sounds inside an effect aren't played. Put an `AudioSource` next to the effect instead.
 - Particles are sorted one by one only with `sorting per_particle`, and only inside a
   part: two parts that cross each other can still overlap in the wrong order. Ribbons,

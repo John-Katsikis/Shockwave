@@ -93,6 +93,10 @@ Tells the AI (docs/AI.md) it happened: agents of other teams in range remember i
 
 Metres, 0 to 100000: beyond this from the camera the particles aren't started (particle_quality shortens it). Default 0: always.
 
+### low_res
+
+0 or 1 (PT7b): 1 lets its see-through smoke draw at half resolution when the particle_resolution setting is half. For big soft clouds, not sparks. Default 0.
+
 ### bounds
 
 Metres, 0 to 1000: the particles' radius around the position, for skipping them off screen. Default 0: measured as they play.

@@ -340,6 +340,7 @@ void VulkanRenderer::Impl::recreateSwapchain() {
     destroyAoTargets(aoTargets);
     destroyTemporalTargets(temporalTargets);
     destroyParticleBackground(particleBackground);
+    destroyParticleHalf(particleHalf);
     destroyTransmissionBackground(transmissionBackground);
     destroySkinTargets(skinTargets);
     destroyImage(sceneColor);
@@ -1141,6 +1142,32 @@ void VulkanRenderer::Impl::buildGraph(VkCommandBuffer, Frame& f, VkImage swapcha
             uses.insert(uses.end(), particleShadowReads.begin(), particleShadowReads.end());
             graph.addPass(
                 "particles (depth writing)", uses, [this](VkCommandBuffer cmd) { recordParticles(cmd, true); });
+        }
+        if (particleHalfThisFrame) {
+            // PT7b: low_res smoke at half resolution against the farthest of each 2x2 block of
+            // the scene's depth, then blended over the scene before the other blended particles.
+            const vk::RenderGraph::ImageId halfColor = graph.import(
+                "particles (half) colour", particleHalf.color.image, VK_IMAGE_ASPECT_COLOR_BIT, particleHalfColorState,
+                true);
+            const vk::RenderGraph::ImageId halfDepth = graph.import(
+                "particles (half) depth", particleHalf.depth.image, VK_IMAGE_ASPECT_DEPTH_BIT, particleHalfDepthState,
+                true);
+            std::vector<vk::RenderGraph::Use> uses = {
+                {halfColor, ImageUse::ColorAttachment},
+                {halfDepth, ImageUse::DepthAttachment},
+                {depth, ImageUse::DepthSampled}};
+            uses.insert(uses.end(), particleShadowReads.begin(), particleShadowReads.end());
+            std::vector<vk::RenderGraph::BufferAccess> reads;
+            if (clusterLists) reads.push_back({*clusterLists, vk::BufferUse::FragmentShaderRead});
+            if (froxels) reads.push_back({*froxels, vk::BufferUse::FragmentShaderRead});
+            graph.addPass("particles (half)", uses, [this](VkCommandBuffer cmd) { recordParticlesHalf(cmd); }, reads);
+            graph.addPass(
+                "particles (half) composite",
+                {{color, ImageUse::ColorAttachment},
+                 {depth, ImageUse::DepthSampled},
+                 {halfColor, ImageUse::Sampled},
+                 {halfDepth, ImageUse::DepthSampled}},
+                [this](VkCommandBuffer cmd) { recordParticleHalfComposite(cmd); });
         }
         std::vector<vk::RenderGraph::Use> particleUses = {{color, ImageUse::ColorAttachment}};
         particleUses.insert(particleUses.end(), particleShadowReads.begin(), particleShadowReads.end());

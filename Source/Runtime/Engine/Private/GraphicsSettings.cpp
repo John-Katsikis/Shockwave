@@ -62,6 +62,7 @@ const std::vector<const char*> kParticleLightingChoices = {"simple", "scene"};
 const std::vector<const char*> kParticleShadowChoices = {"off", "sun", "all"};
 const std::vector<const char*> kParticleDetailChoices = {"basic", "full"};
 const std::vector<const char*> kParticleQualityChoices = {"low", "medium", "high"};
+const std::vector<const char*> kParticleResolutionChoices = {"full", "half"};
 const std::vector<const char*> kFogChoices = {"off", "analytic", "low", "medium", "high"};
 const std::vector<const char*> kTransmissionChoices = {"off", "low", "medium", "high"};
 const std::vector<const char*> kSkinChoices = {"off", "low", "high"};
@@ -337,6 +338,18 @@ std::vector<GraphicsSettingInfo> makeInfo() {
          [](const S& s) { return std::string(s.particleGpuSprites ? "true" : "false"); },
          [](S& s, const std::string& v, std::string& error) {
              return boolean(v, s.particleGpuSprites, "particle_gpu_sprites", error);
+         }});
+    info.push_back(
+        {"particle_resolution", "Particle resolution", "Quality",
+         "Half draws smoke from effects marked low_res at half the screen's width and height, then blends it in "
+         "with an edge-aware upscale, which saves most of its cost where big clouds cover the screen. Full draws "
+         "every particle at full size, exactly as before.",
+         "full, half", kParticleResolutionChoices, GraphicsApply::Uniform, true,
+         [](const S& s) { return std::string(particleResolutionName(s.particleResolution)); },
+         [](S& s, const std::string& v, std::string& error) {
+             if (choice(kParticleResolutionChoices, v, s.particleResolution)) return true;
+             error = "particle_resolution must be " + list(kParticleResolutionChoices);
+             return false;
          }});
     info.push_back(
         {"color_grading", "Colour grading", "Quality",
@@ -965,6 +978,7 @@ GraphicsSettings Graphics::running() const {
     s.particleDetail = particles.detail;
     s.particleQuality = particles.quality;
     s.particleGpuSprites = particles.gpuSprites;
+    s.particleResolution = particles.resolution;
     const PostProcessSettings post = r.postProcessSettings();
     s.colorGrading = post.colorGrading;
     s.autoExposure = post.autoExposure;
@@ -1057,10 +1071,11 @@ void Graphics::push(const GraphicsSettings& s, const GraphicsSettings& previous)
     if (s.softParticles != previous.softParticles || s.particleDistortion != previous.particleDistortion ||
         s.particleLighting != previous.particleLighting || s.particleMotionVectors != previous.particleMotionVectors ||
         s.particleShadows != previous.particleShadows || s.particleDetail != previous.particleDetail ||
-        s.particleQuality != previous.particleQuality || s.particleGpuSprites != previous.particleGpuSprites)
+        s.particleQuality != previous.particleQuality || s.particleGpuSprites != previous.particleGpuSprites ||
+        s.particleResolution != previous.particleResolution)
         r.setParticleSettings(
             {s.softParticles, s.particleDistortion, s.particleLighting, s.particleMotionVectors, s.particleShadows,
-             s.particleDetail, s.particleQuality, s.particleGpuSprites});
+             s.particleDetail, s.particleQuality, s.particleGpuSprites, s.particleResolution});
     if (s.colorGrading != previous.colorGrading || s.autoExposure != previous.autoExposure ||
         s.fogQuality != previous.fogQuality || s.depthOfField != previous.depthOfField)
         r.setPostProcessSettings({s.colorGrading, s.autoExposure, s.fogQuality, s.depthOfField});

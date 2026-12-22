@@ -760,6 +760,7 @@ bool CaptureRenderer::beginBatch(const BatchState& state, uint32_t triangles, bo
     }
     batch.emissive = state.emissive;
     batch.depth = m_depth;
+    batch.lowRes = m_lowRes && batch.blend == ParticleBlend::Alpha && !(batch.flags & kParticleDistortion);
     batch.indexCount = triangles * 3;
     if (sprites) {   // PT7: filled by addSprite
         batch.indexCount = 0;
@@ -785,7 +786,7 @@ bool CaptureRenderer::beginBatch(const BatchState& state, uint32_t triangles, bo
             last.blendDistortionIntensity == batch.blendDistortionIntensity && last.blendMode == batch.blendMode &&
             last.falloffBegin == batch.falloffBegin && last.falloffEnd == batch.falloffEnd &&
             last.falloffPower == batch.falloffPower && last.falloffMode == batch.falloffMode &&
-            m_units.back().sortable == state.sortable) {
+            last.lowRes == batch.lowRes && m_units.back().sortable == state.sortable) {
             last.indexCount += batch.indexCount;   // sprites: addSprite counts them
             return true;
         }

@@ -152,6 +152,9 @@ struct ParticleBatch {
     ParticleCull cull = ParticleCull::None;
     bool depthTest = true;   // against the scene (reverse-Z)
     bool depthWrite = false;
+    // PT7b: drawn at half resolution with particle_resolution half. Only Alpha-blended,
+    // undistorted batches of effects marked low_res; set by Effects.
+    bool lowRes = false;
     uint32_t flags = 0;
     glm::vec4 tint{1.0f};   // linear, multiplies the color; rgb may exceed 1 for HDR glow
     float emissive = 1.0f;   // multiplies rgb
@@ -196,6 +199,22 @@ bool parseParticleQuality(std::string_view text, ParticleQuality& out);
 const char* particleDetailName(ParticleDetail detail);   // "basic", "full"
 bool parseParticleDetail(std::string_view text, ParticleDetail& out);
 
+// particle_resolution (PT7b): full draws every particle at the scene's resolution; half
+// draws the batches of effects marked low_res (smoke bodies) into a half-size image and
+// blends it back. A performance option for weaker GPUs; no preset uses it.
+enum class ParticleResolution : uint8_t { Full, Half };
+const char* particleResolutionName(ParticleResolution resolution);   // "full", "half"
+bool parseParticleResolution(std::string_view text, ParticleResolution& out);
+
+// The half-size depth image's value for a 2x2 block of full depth: the farthest, which in
+// reverse-Z is the smallest (so smoke is never hidden by something that only covers part
+// of the block; the composite's weights stop it bleeding over that thing).
+float particleHalfDepth(float d00, float d10, float d01, float d11);
+// The composite's weights for one full-resolution pixel from its four nearest half pixels:
+// bilinear weight times 1 / (0.001 + |fullLinear - halfLinear[i]|), normalised to add up to 1.
+// Linear depths are view distances in metres.
+void particleUpsampleWeights(const float bilinear[4], float fullLinear, const float halfLinear[4], float out[4]);
+
 // The uv offset UV distortion gives (kParticleUVDistortion; particle.frag does the same,
 // as Effekseer's UVDistortionOffset): red and green (0..1) mapped to -1..1, green flipped
 // for top-left texture origins, times the intensity.
@@ -238,6 +257,7 @@ struct ParticleSettings {
     ParticleDetail detail = ParticleDetail::Full;   // particle_detail (PT2); basic: as before
     ParticleQuality quality = ParticleQuality::High;   // particle_quality (PT6); high: as authored
     bool gpuSprites = true;   // particle_gpu_sprites (PT7); off: every sprite on the triangle path
+    ParticleResolution resolution = ParticleResolution::Full;   // particle_resolution (PT7b)
     bool operator==(const ParticleSettings&) const = default;
 };
 
@@ -260,6 +280,7 @@ struct ParticleStats {
     uint64_t uploadBytes = 0;   // vertices, indices and batch data copied to GPU memory
     uint32_t vertices = 0;
     uint32_t sprites = 0;   // PT7: drawn from one record each by the vertex shader
+    uint32_t halfDraws = 0;   // PT7b: batches drawn at half resolution (particle_resolution half)
     uint32_t draws = 0;
     uint32_t softDraws = 0;   // batches faded against the scene's depth
     uint32_t distortionDraws = 0;   // distortion batches drawn

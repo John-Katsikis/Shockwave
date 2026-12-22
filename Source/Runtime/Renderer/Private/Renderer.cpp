@@ -102,6 +102,7 @@ const char* gpuMemoryCategoryName(GpuMemoryCategory category) {
     case GpuMemoryCategory::ScreenReflections: return "screen reflections";
     case GpuMemoryCategory::MotionBlur: return "motion blur";
     case GpuMemoryCategory::DepthOfField: return "depth of field";
+    case GpuMemoryCategory::ParticlesHalf: return "half-resolution particles";
     case GpuMemoryCategory::Count: break;
     }
     return "?";
