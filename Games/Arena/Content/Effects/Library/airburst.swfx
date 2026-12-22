@@ -1,0 +1,9 @@
+swfx 1
+# Shockwave effect library (PT5, docs/EffectLibrary.md): explosions. Written by
+# Tools/MakeEffects.py; change it there and run it again.
+# library: budget 150 seconds 4.2 size 8 m
+particles Effects/Library/airburst.efkefc
+light color 1 0.8 0.5 intensity 50 range 14 time 0.08 fade 0.25
+sound Audio/Library/airburst.wav volume 1 pitch_random 0.05
+shake trauma 0.4 radius 20
+noise radius 80

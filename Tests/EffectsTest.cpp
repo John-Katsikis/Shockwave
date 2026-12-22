@@ -209,7 +209,14 @@ int main(int argc, char** argv) {
         const std::vector<std::string> firefight = {
             "Effects/firefight-grenade.efkefc", "Effects/firefight-impact.efkefc", "Effects/firefight-rifle.efkefc",
             "Effects/firefight-smoke.efkefc"};
-        std::vector<std::string> files = firefight;
+        // The effect library (PT5, Effects/Library), then the sample's own, sorted.
+        std::vector<std::string> files;
+        for (const auto& entry : fs::directory_iterator(content / "Effects/Library"))
+            if (entry.path().extension() == ".efkefc")
+                files.push_back("Effects/Library/" + entry.path().filename().string());
+        std::sort(files.begin(), files.end());
+        check(files.size() == 21, "the sample doesn't have the effect library");
+        files.insert(files.end(), firefight.begin(), firefight.end());
         files.push_back("Effects/laser.efkefc");
         check(effects.effectFiles() == files, "effectFiles");
 

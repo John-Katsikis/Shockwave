@@ -15,7 +15,9 @@ whole project first.
 
 
 To play particles together with a flash of light, a sound, a decal, a camera shake and an
-AI noise in one call, wrap them in an [effect bundle](EffectBundles.md) (`.swfx`).
+AI noise in one call, wrap them in an [effect bundle](EffectBundles.md) (`.swfx`). Every new
+project starts with 21 of them for shooters, the [effect library](EffectLibrary.md).
+
 ## Add an effect to a scene
 
 1. In the editor, use Create > Particle effect. This adds an entity with a

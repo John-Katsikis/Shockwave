@@ -79,7 +79,8 @@ The same starter is available without opening the editor:
 ./build/bin/player --new-project /absolute/path/to/MyGame --name "My Game"
 ```
 
-Register the new folder in `SHOCKWAVE_EXTRA_GAMES` and build its module before Play.
+Register the new folder in `SHOCKWAVE_EXTRA_GAMES` and build its module before Play. Its
+Content starts with the [effect library](EffectLibrary.md); `--no-effect-library` leaves it out.
 [Starting projects](StartingProjects.md) gives the complete workflow, including
 projects outside the engine repository and the distinction between Sample and Arena.
 

@@ -471,15 +471,17 @@ int main(int argc, char** argv) {
             const char* base = SDL_GetBasePath();
             if (!base || !shockwave::createGameProject(
                              newProjectFolder, newProjectName, newProjectModule,
-                             std::filesystem::path(base) / "templates" / "Blank", created, error))
+                             std::filesystem::path(base) / "templates" / "Blank", created, error,
+                             state.noEffectLibrary ? std::filesystem::path()
+                                                   : std::filesystem::path(base) / "templates" / "Effects"))
                 throw std::runtime_error(error.empty() ? "can't locate project templates" : error);
             std::printf("project %s\nmodule %s\n", created.file.string().c_str(), created.gameModule.c_str());
             std::puts("Add this folder to SHOCKWAVE_EXTRA_GAMES, then build player/editor before Play. See the project's "
                       "README.md.");
             return 0;
         }
-        if (!newProjectName.empty() || !newProjectModule.empty())
-            throw std::runtime_error("--name and --module require --new-project");
+        if (!newProjectName.empty() || !newProjectModule.empty() || state.noEffectLibrary)
+            throw std::runtime_error("--name, --module and --no-effect-library require --new-project");
         // A packaged game runs the project it ships with, wherever it's started from.
         if (manifest.empty()) manifest = player::packagedProjectFile();
         if (manifest.empty()) {

@@ -1,0 +1,8 @@
+swfx 1
+# Shockwave effect library (PT5, docs/EffectLibrary.md): impacts. Written by
+# Tools/MakeEffects.py; change it there and run it again.
+# library: budget 40 seconds 1.6 size 0.4 m
+particles Effects/Library/impact_metal.efkefc
+decal Decals/Library/scuff.swmaterial size 0.06 life 30
+sound Audio/Library/impact_metal.wav volume 0.6 pitch_random 0.1
+light color 1 0.8 0.5 intensity 3 range 1.5 time 0.02 fade 0.03

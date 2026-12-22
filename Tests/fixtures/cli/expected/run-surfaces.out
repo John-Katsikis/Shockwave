@@ -1,5 +1,5 @@
 Config/Surfaces.swsurfaces: 5 surfaces
-  default decal Decals/bullet_generic.swmaterial size 0.08 life 20 effect Effects/impact_dust.efkefc sound Audio/Impacts/generic.wav, 6 materials
+  default decal Decals/bullet_generic.swmaterial size 0.08 life 20 effect Effects/impact_dust.efkefc sound Audio/Impacts/generic.wav, 11 materials
   metal decal Decals/bullet_metal.swmaterial size 0.06 life 30 effect Effects/impact_sparks.efkefc sound Audio/Impacts/metal.wav, 0 materials
   wood decal Decals/bullet_wood.swmaterial size 0.09 life 30 effect Effects/impact_wood.efkefc sound Audio/Impacts/wood.wav, 0 materials
   glass decal Decals/bullet_glass.swmaterial size 0.2 life 60 effect Effects/impact_glass.efkefc sound Audio/Impacts/glass.wav, 0 materials

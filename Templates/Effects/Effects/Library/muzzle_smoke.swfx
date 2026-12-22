@@ -1,0 +1,5 @@
+swfx 1
+# Shockwave effect library (PT5, docs/EffectLibrary.md): weapons. Written by
+# Tools/MakeEffects.py; change it there and run it again.
+# library: budget 40 seconds 3.2 size 0.6 m
+particles Effects/Library/muzzle_smoke.efkefc

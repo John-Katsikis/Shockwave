@@ -10,8 +10,9 @@ void printHelp() {
               "                                    make a game folder for players (docs/Packaging.md)");
     std::puts(
         "player [project.swproject] [--project path] [--scene file.swscene] [--frames N]\n"
-        "player --new-project folder [--name display-name] [--module module_id]\n"
-        "                                    create an independent C++ starter in an empty folder\n"
+        "player --new-project folder [--name display-name] [--module module_id] [--no-effect-library]\n"
+        "                                    create an independent C++ starter in an empty folder, with\n"
+        "                                    the shooter effect library in Content unless told not to\n"
         "       [--size WxH] [--view "
         "lit|unlit|normals|lighting|cascades|ao|indirect|reflections|decals|motion|reactive|clusters|"
         "navmesh|ai] "

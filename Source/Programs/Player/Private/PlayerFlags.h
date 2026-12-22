@@ -20,6 +20,7 @@ struct ParseState {
     std::filesystem::path manifest;
     std::filesystem::path newProjectFolder;
     std::string newProjectName, newProjectModule;
+    bool noEffectLibrary = false;   // --no-effect-library: a new project without templates/Effects
     int frames = 0;
     float audioVolume = 1;
     Tool tool;

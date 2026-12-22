@@ -47,6 +47,11 @@ void addProjectFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--no-effect-library"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.noEffectLibrary = true;
+        return {};
+    });
+
     add(flags, {"--project"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
         s.manifest = a.next();
         return {};

@@ -1034,6 +1034,7 @@ private:
 
     // Project hub form
     std::string m_newProjectName = "My Game";
+    bool m_newProjectEffects = true;   // the hub copies templates/Effects into a new project (PT5)
     std::string m_newProjectLocation;
     std::string m_hubError;
 

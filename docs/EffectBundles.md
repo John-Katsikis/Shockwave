@@ -124,6 +124,8 @@ Cooks and `--asset-dependencies` follow a bundle to the effects, sounds and deca
   - camera shake by distance;
   - a surface row's bundle;
   - hot reload.
+- `effect_library` checks the 21 bundles of the [effect library](EffectLibrary.md) and keeps
+  each effect to its particle budget and length.
 - `graphics_particles_render` (gpu) plays `Tests/fixtures/graphics/Content/effects/flash.swfx`
   beside a wall. The wall is brighter on frame 1 than with no bundle, and back to the same on
   frame 40.

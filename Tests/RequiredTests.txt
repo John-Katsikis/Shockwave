@@ -94,3 +94,4 @@ replay_playback
 kill_cam
 ai_combat
 effect_bundles
+effect_library

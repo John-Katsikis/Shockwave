@@ -1,0 +1,4 @@
+# Written by Tools/MakeEffects.py; edit that, not this file.
+swmaterial 1
+roughness 0.85
+texture base_color "Decals/Library/scorch.png"

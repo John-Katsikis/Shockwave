@@ -45,6 +45,7 @@ missing--graphics-set: --graphics-set
 missing--anti-aliasing: --anti-aliasing
 missing--render-scale: --render-scale
 missing--new-project: --new-project
+no-effect-library-alone: --no-effect-library
 missing--name: --name
 missing--module: --module
 missing--project: --project

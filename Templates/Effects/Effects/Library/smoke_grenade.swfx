@@ -1,0 +1,7 @@
+swfx 1
+# Shockwave effect library (PT5, docs/EffectLibrary.md): explosions. Written by
+# Tools/MakeEffects.py; change it there and run it again.
+# library: budget 400 seconds 24.0 size 8 m
+particles Effects/Library/smoke_grenade.efkefc
+sound Audio/Library/smoke_grenade.wav volume 0.7 pitch_random 0.05
+noise radius 15

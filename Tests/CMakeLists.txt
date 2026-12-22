@@ -610,6 +610,13 @@ target_link_libraries(effect_bundle_test PRIVATE Shockwave::GameFramework)
 shockwave_warnings(effect_bundle_test)
 add_test(NAME effect_bundles COMMAND effect_bundle_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(effect_bundles PROPERTIES TIMEOUT 120 LABELS unit)
+# The shooter effect library (PT5): Templates/Effects' bundles read cleanly and each effect
+# keeps to its budget and stated length, with no NaN vertices.
+add_executable(effect_library_test EffectLibraryTest.cpp)
+target_link_libraries(effect_library_test PRIVATE Shockwave::GameFramework)
+shockwave_warnings(effect_library_test)
+add_test(NAME effect_library COMMAND effect_library_test ${CMAKE_SOURCE_DIR} WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(effect_library PROPERTIES TIMEOUT 180 LABELS unit)
 add_executable(ai_combat_test AICombatTest.cpp)
 target_link_libraries(ai_combat_test PRIVATE Shockwave::AI)
 shockwave_warnings(ai_combat_test)

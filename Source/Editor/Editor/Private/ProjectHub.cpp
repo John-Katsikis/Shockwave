@@ -135,6 +135,9 @@ void Editor::drawProjectHub() {
         ImGui::PopItemWidth();
         const fs::path folder = fs::path(m_newProjectLocation) / m_newProjectName;
         ImGui::TextDisabled("Creates %s", folder.string().c_str());
+        ImGui::Checkbox("Include the effect library", &m_newProjectEffects);
+        ImGui::SetItemTooltip("Copies 21 shooter effects (muzzle flashes, impacts, explosions, fire, smoke) into "
+                              "Content/Effects/Library, with their sounds and decals (docs/EffectLibrary.md).");
         ImGui::TextWrapped(
             "Creates an independent C++ starter. Register and build its module before Play; instructions are in its "
             "README.md.");
