@@ -139,6 +139,7 @@ void Editor::drawViewport() {
             drawAudioIcons(pos, size);
         }
         if (m_prefs.showCameraIcons || m_showAIView) drawAISenses(pos, size);
+        drawEffectBounds(pos, size);
         drawSkeletons(pos, size);
         drawIKTargets(pos, size);
 

@@ -66,6 +66,14 @@ bool Editor::openProject(const fs::path& path, const fs::path& sceneToOpen) {
     logAssetChanges(
         m_assetFolder->open(m_options.assetFolder.empty() ? m_project.assetFolder : fs::path(m_options.assetFolder)));
     m_gameUI->setContentFolder(m_project.assetFolder);
+    // The project's particle pool (PT6): a new Effects when its size changes.
+    if (m_effects->maxParticles() !=
+        std::clamp(
+            m_project.maxParticles, shockwave::Effects::kMinParticles, shockwave::Effects::kMaxParticlesAllowed)) {
+        const bool enabled = m_effects->enabled();
+        m_effects = std::make_unique<shockwave::Effects>(&engine(), m_project.maxParticles);
+        m_effects->setEnabled(enabled);
+    }
     m_effects->setContentFolder(m_project.assetFolder);
     m_postProcess->setContentFolder(m_project.assetFolder);
     shockwave::prefabs().setup(m_project.assetFolder, &engine().assets());

@@ -115,6 +115,7 @@ entity "Impacts on A 1"
     speed 1
     scale 1
     color 1 1 1 1
+    priority 0
 end
 
 entity "Impacts on A 2"
@@ -128,6 +129,7 @@ entity "Impacts on A 2"
     speed 1
     scale 1
     color 1 1 1 1
+    priority 0
 end
 
 entity "Impacts on A 3"
@@ -141,6 +143,7 @@ entity "Impacts on A 3"
     speed 1
     scale 1
     color 1 1 1 1
+    priority 0
 end
 
 entity "Impacts on A 4"
@@ -154,6 +157,7 @@ entity "Impacts on A 4"
     speed 1
     scale 1
     color 1 1 1 1
+    priority 0
 end
 
 entity "Cover B"
@@ -229,6 +233,7 @@ entity "Impacts on B 1"
     speed 1
     scale 1
     color 1 1 1 1
+    priority 0
 end
 
 entity "Impacts on B 2"
@@ -242,6 +247,7 @@ entity "Impacts on B 2"
     speed 1
     scale 1
     color 1 1 1 1
+    priority 0
 end
 
 entity "Impacts on B 3"
@@ -255,6 +261,7 @@ entity "Impacts on B 3"
     speed 1
     scale 1
     color 1 1 1 1
+    priority 0
 end
 
 entity "Impacts on B 4"
@@ -268,6 +275,7 @@ entity "Impacts on B 4"
     speed 1
     scale 1
     color 1 1 1 1
+    priority 0
 end
 
 entity "Wreck 1"
@@ -291,6 +299,7 @@ entity "Smoke 1"
     speed 1
     scale 1
     color 1 1 1 1
+    priority 0
 end
 
 entity "Grenade 1"
@@ -304,4 +313,5 @@ entity "Grenade 1"
     speed 1
     scale 1
     color 1 1 1 1
+    priority 2
 end

@@ -204,6 +204,8 @@ No fields; the component's presence is what matters.
 | `color` | r g b [a], linear 0..1, alpha optional | `1 1 1 1` |
 | `soft_distance` | number; range -1 to 100 | `-1` |
 | `sorting` | one of: whole, parts, per_particle (or its number, counting from 0) | `whole` |
+| `priority` | whole number; range 0 to 2 | `1` |
+| `max_distance` | number; range 0 to 10000 | `0` |
 
 ### Gameplay
 

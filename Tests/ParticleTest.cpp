@@ -87,6 +87,13 @@ void testSettings() {
         detail && !detail->set(s, "high", error) && error.find("particle_detail") != std::string::npos,
         "particle_detail refuses other values");
     check(GraphicsSettings{}.particleDetail == ParticleDetail::Full, "particle_detail defaults to full");
+    // particle_quality (PT6): low, medium or high; high by default.
+    const GraphicsSettingInfo* quality = findGraphicsSetting("particle_quality");
+    check(
+        quality && quality->set(s, "medium", error) && s.particleQuality == ParticleQuality::Medium &&
+            quality->get(s) == "medium" && !quality->set(s, "ultra", error),
+        "particle_quality");
+    check(GraphicsSettings{}.particleQuality == ParticleQuality::High, "particle_quality defaults to high");
     // Low turns all four down; the others turn them up.
     const GraphicsSettings low = graphicsPreset(GraphicsPreset::Low, s);
     check(
@@ -94,6 +101,9 @@ void testSettings() {
             !low.particleMotionVectors && low.particleShadows == ParticleShadows::Off,
         "Low");
     check(low.particleDetail == ParticleDetail::Basic, "Low: basic particle detail");
+    check(low.particleQuality == ParticleQuality::Low, "Low: low particle quality");
+    check(graphicsPreset(GraphicsPreset::Medium, low).particleQuality == ParticleQuality::Medium, "Medium quality");
+    check(graphicsPreset(GraphicsPreset::Ultra, low).particleQuality == ParticleQuality::High, "Ultra: high quality");
     check(graphicsPreset(GraphicsPreset::Medium, low).particleShadows == ParticleShadows::Sun, "Medium: sun shadows");
     check(graphicsPreset(GraphicsPreset::High, low).particleShadows == ParticleShadows::All, "High: every shadow");
     check(graphicsPreset(GraphicsPreset::Ultra, low).particleShadows == ParticleShadows::All, "Ultra: every shadow");
@@ -183,6 +193,12 @@ void testDetail() {
     }
     ParticleDetail parsed = ParticleDetail::Full;
     check(!parseParticleDetail("medium", parsed) && parsed == ParticleDetail::Full, "unknown detail name refused");
+    for (ParticleQuality q : {ParticleQuality::Low, ParticleQuality::Medium, ParticleQuality::High}) {
+        ParticleQuality back = q == ParticleQuality::High ? ParticleQuality::Low : ParticleQuality::High;
+        check(parseParticleQuality(particleQualityName(q), back) && back == q, particleQualityName(q));
+    }
+    ParticleQuality quality = ParticleQuality::High;
+    check(!parseParticleQuality("ultra", quality) && quality == ParticleQuality::High, "unknown quality refused");
     check(sizeof(ParticleVertex) == 84, "ParticleVertex is 84 bytes");
 }
 

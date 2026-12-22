@@ -18,6 +18,7 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -50,6 +51,12 @@ struct ParticleEffect {
     // to front too, for parts whose particles cross each other (PT3).
     enum class Sorting { Whole, Parts, PerParticle };
     Sorting sorting = Sorting::Whole;
+    // PT6: how much it matters when the particle pool fills up (Effects::play): 0
+    // background, dropped first; 1 normal; 2 important, always plays.
+    int priority = 1;
+    // Metres from the camera beyond which it pauses and hides; 0: never. particle_quality
+    // shortens it (low 0.6, medium 0.8).
+    float maxDistance = 0.0f;
 };
 // Registers ParticleEffect for scenes, the Inspector and player --schema. The hosts call
 // it at startup, like registerAudioComponents.
@@ -99,16 +106,38 @@ struct EffectsStats {
     float waitMs = 0;   // the main thread waiting for the simulation to finish, before the build
     float sortMs = 0;   // per-particle sorting, part of buildMs (PT3)
     uint32_t sortedParticles = 0;   // sprites and model instances it put in order last frame
+    // PT6, the budget: the pool's size (project key max_particles), and since the start
+    // how many plays were refused and how many effects were stopped to make room.
+    uint32_t maxParticles = 0;
+    uint64_t refused = 0, stoppedForBudget = 0;
+    // Last frame: effects not built because they were off screen, and ones paused or not
+    // started because they were beyond their max distance.
+    uint32_t culled = 0, culledFar = 0;
+    // Live particles by priority (0 background, 1 normal, 2 important), at the last update.
+    std::array<uint32_t, 3> particlesByPriority{};
+};
+
+// How a one-shot plays (PT6; an effect bundle's priority, max_distance and bounds lines).
+struct EffectPlayOptions {
+    int priority = 1;   // ParticleEffect::priority
+    float maxDistance = 0.0f;   // beyond it from the camera it isn't started; 0: always
+    float bounds = 0.0f;   // its radius in metres, for off-screen culling; 0: measured
 };
 
 class Effects {
 public:
-    // The most particles alive at once, across every effect. More are not spawned.
+    // The most particles alive at once, across every effect, unless the project's
+    // max_particles key says otherwise (kMinParticles to kMaxParticlesAllowed). More are
+    // not spawned.
     static constexpr int kMaxParticles = 20000;
+    static constexpr int kMinParticles = 1000, kMaxParticlesAllowed = 100000;
+    // PT6: when the pool is this full, priority 0 plays are refused; at the second,
+    // priority 1 too, and the oldest priority 0 effects are stopped (their particles finish).
+    static constexpr float kRefuseBackground = 0.85f, kRefuseNormal = 0.95f;
 
     // engine: where to draw; null for tools and tests (effects still load, simulate and
-    // build triangles; textures are all white).
-    explicit Effects(Engine* engine);
+    // build triangles; textures are all white). maxParticles: the pool (clamped).
+    explicit Effects(Engine* engine, int maxParticles = kMaxParticles);
     ~Effects();
     Effects(const Effects&) = delete;
     Effects& operator=(const Effects&) = delete;
@@ -161,8 +190,11 @@ public:
 
     // ---- Game code (EffectsWorld forwards here) ----
     using Handle = int32_t;   // -1: none
-    // A one-shot at a place in the world; it's gone when it ends.
-    Handle play(std::string_view effect, const glm::mat4& transform);
+    using PlayOptions = EffectPlayOptions;
+    // A one-shot at a place in the world; it's gone when it ends. -1 when it isn't started:
+    // the file doesn't load, it's beyond its max distance, or the pool is too full for its
+    // priority (EffectsStats::refused).
+    Handle play(std::string_view effect, const glm::mat4& transform, const PlayOptions& options = {});
     bool exists(Handle handle) const;
     void stop(Handle handle, bool immediately = false);
     void stopAll();
@@ -182,6 +214,18 @@ public:
     bool enabled() const;
 
     EffectsStats stats() const;
+    int maxParticles() const;
+
+    // PT6, particle_quality: low never starts priority 0 effects and shortens max distances
+    // to 0.6; medium plays priority 0 only while the pool is under half full, distances
+    // 0.8; high is as authored. Every effect also gets it as dynamic input 3 (0, 0.5, 1),
+    // for effects that thin themselves. With an engine, update() follows the graphics
+    // setting; without one (tests, tools), set it here.
+    void setQuality(ParticleQuality quality);
+    ParticleQuality quality() const;
+    // The sphere off-screen culling tests an entity's effect against (centre, radius); false
+    // when it isn't playing or hasn't been measured yet. For the editor.
+    bool bounds(Entity entity, glm::vec4& sphere) const;
 
 private:
     struct Impl;

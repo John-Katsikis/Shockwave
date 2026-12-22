@@ -357,6 +357,8 @@ private:
     void restartEffects();   // when Play starts and stops
     void drawParticleEffectNotes(shockwave::Entity e);
     void drawEffectsStats();
+    // The selected effect's culling sphere (PT6), three rings in the viewport.
+    void drawEffectBounds(const ImVec2& pos, const ImVec2& size);
     shockwave::Entity createParticleEffect(const std::string& effect);
     // Colour grading, exposure and fog (PostProcessPanel.cpp, A05/A06).
     shockwave::Entity createPostProcessVolume();

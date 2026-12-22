@@ -754,6 +754,7 @@ private:
         double waitMs = 0, uploadMs = 0, gpuMs = 0, uploadBytes = 0, particles = 0;
         double sortMs = 0, sorted = 0;   // per-particle sorting (PT3), inside build
         uint32_t peakParticles = 0;
+        double byPriority[3] = {0, 0, 0};   // particles alive, summed per frame (PT6)
     } m_particles;
     shockwave::World m_world;
     shockwave::FlyCamera m_camera;

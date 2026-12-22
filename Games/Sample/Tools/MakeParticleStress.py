@@ -27,6 +27,7 @@ change them here and run the script again.
 """
 
 import math
+import os
 import pathlib
 import random
 import struct
@@ -230,6 +231,12 @@ GAP = 30.0   # metres between the two lines of cover
 SPACING = 2.2   # metres between rifles in a line
 
 
+# Impacts on cover and smoke columns are background (priority 0), rifles normal, grenades
+# important. STRESS_BACKGROUND_PRIORITY=1 makes them normal too, to see the pool fill with
+# nothing giving way (the "before" row in docs/Effects.md).
+BACKGROUND = int(os.environ.get("STRESS_BACKGROUND_PRIORITY", "0"))
+
+
 def entity(name, *components):
     lines = [f'entity "{name}"']
     for component in components:
@@ -238,11 +245,12 @@ def entity(name, *components):
     return "\n".join(lines + ["end", ""])
 
 
-def effect(name, file, position, yaw=0, scale=1):
+def effect(name, file, position, yaw=0, scale=1, priority=1):
+    fields = [f'effect "Effects/{file}"', "playing 1", "loop 1", "speed 1", f"scale {scale:g}", "color 1 1 1 1"]
+    if priority != 1:   # docs/Effects.md, "Budget, priority and culling"
+        fields.append(f"priority {priority}")
     return entity(name, ("Transform", f"position {position[0]:.2f} {position[1]:.2f} {position[2]:.2f}",
-                         f"rotation 0 {yaw:g} 0"),
-                  ("ParticleEffect", f'effect "Effects/{file}"', "playing 1", "loop 1", "speed 1",
-                   f"scale {scale:g}", "color 1 1 1 1"))
+                         f"rotation 0 {yaw:g} 0"), ("ParticleEffect", *fields))
 
 
 def box(name, position, scale, tint):
@@ -285,15 +293,17 @@ def scene(team):
         for k in range(team):
             x = -width / 2 + k * SPACING
             out.append(effect(f"Impacts on {side} {k + 1}", "firefight-impact.efkefc",
-                              (x, 0, cover + toward * 0.32), yaw + 180))
+                              (x, 0, cover + toward * 0.32), yaw + 180, priority=BACKGROUND))
     for k in range(max(1, team // 4)):   # burning wrecks between the lines
         x, z = rand.uniform(-width / 2 - 2, width / 2 + 2), rand.uniform(-GAP / 3, GAP / 3)
         out.append(box(f"Wreck {k + 1}", (x, 0.5, z), (2.4, 1, 1.6), "0.2 0.2 0.22 1"))
-        out.append(effect(f"Smoke {k + 1}", "firefight-smoke.efkefc", (x, 1, z)))
+        # Background: when the pool fills, the smoke columns stop first.
+        out.append(effect(f"Smoke {k + 1}", "firefight-smoke.efkefc", (x, 1, z), priority=BACKGROUND))
     for k in range(max(1, team // 4)):
+        # Important: a grenade going off near you always plays in full.
         out.append(effect(f"Grenade {k + 1}", "firefight-grenade.efkefc",
                           (rand.uniform(-width / 2, width / 2), 0.3,
-                           rand.choice([-1, 1]) * rand.uniform(GAP / 2 - 6, GAP / 2 - 2))))
+                           rand.choice([-1, 1]) * rand.uniform(GAP / 2 - 6, GAP / 2 - 2)), priority=2))
     return "\n".join(out)
 
 

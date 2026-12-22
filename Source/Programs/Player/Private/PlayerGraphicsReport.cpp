@@ -5,6 +5,7 @@
 #include "Player.h"
 
 #include <Assets/AssetFolder.h>
+#include <Effects/Effects.h>
 #include <Engine/GraphicsBudget.h>
 #include <Engine/Foliage.h>
 #include <Engine/Terrain.h>
@@ -71,12 +72,26 @@ std::string particlesJson(const shockwave::ParticleSettings& s, const shockwave:
         "\"soft_draws\": %u, \"distortion_draws\": %u, \"skipped_distortion\": %u, \"scene_lit_draws\": %u, "
         "\"depth_pass\": %s, \"motion_vectors\": %s, \"motion_draws\": %u, \"shadows\": \"%s\", "
         "\"shadowed_draws\": %u, \"normal_mapped_draws\": %u, \"detail\": \"%s\", \"uv_distortion_draws\": %u, "
-        "\"blend_texture_draws\": %u, \"falloff_draws\": %u}",
+        "\"blend_texture_draws\": %u, \"falloff_draws\": %u, \"quality\": \"%s\"}",
         s.softParticles ? "true" : "false", s.distortion ? "true" : "false",
         shockwave::particleLightingName(s.lighting), p.draws, p.vertices, p.softDraws, p.distortionDraws,
         p.skippedDistortion, p.sceneLitDraws, p.depthPass ? "true" : "false", s.flipbookMotion ? "true" : "false",
         p.motionDraws, shockwave::particleShadowsName(s.shadows), p.shadowedDraws, p.normalMappedDraws,
-        shockwave::particleDetailName(s.detail), p.uvDistortionDraws, p.blendTextureDraws, p.falloffDraws);
+        shockwave::particleDetailName(s.detail), p.uvDistortionDraws, p.blendTextureDraws, p.falloffDraws,
+        shockwave::particleQualityName(s.quality));
+    return text;
+}
+
+// Particle effects' budget and culling (PT6) in the last frame: the pool, what was refused
+// and stopped since the start, and what culling skipped.
+std::string effectsJson(const shockwave::EffectsStats& e) {
+    char text[384];
+    std::snprintf(
+        text, sizeof(text),
+        "{\"playing\": %u, \"particles\": %u, \"max_particles\": %u, \"refused\": %llu, "
+        "\"stopped_for_budget\": %llu, \"culled\": %u, \"culled_far\": %u, \"sorted_particles\": %u}",
+        e.playing, e.particles, e.maxParticles, static_cast<unsigned long long>(e.refused),
+        static_cast<unsigned long long>(e.stoppedForBudget), e.culled, e.culledFar, e.sortedParticles);
     return text;
 }
 
@@ -291,6 +306,7 @@ void Player::graphicsReport() {
          << "},\n  \"temporal\": " << temporalJson(renderer.temporalStats())
          << ",\n  \"clusters\": " << clustersJson(renderer.clusterStats())
          << ",\n  \"particles\": " << particlesJson(renderer.particleSettings(), renderer.particleStats())
+         << ",\n  \"effects\": " << effectsJson(m_effects->stats())
          << ",\n  \"postprocess\": " << postProcessJson(renderer.postProcessSettings(), renderer.postProcessStats())
          << ",\n  \"shading\": " << shadingJson(renderer.shadingSettings(), renderer.shadingStats())
          << ",\n  \"pipelines\": {\"created\": " << pipelines << ", \"warmed\": " << renderer.warmedPipelines()

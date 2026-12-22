@@ -178,6 +178,17 @@ void Editor::drawEffectsStats() {
     if (gui::beginPropertyGrid("effects")) {
         gui::propertyLabel("Playing");
         ImGui::Text("%u effects, %u particles", s.playing, s.particles);
+        // PT6: the pool, and what the budget and culling skipped.
+        gui::propertyLabel("Pool");
+        ImGui::Text(
+            "%u of %u particles (%.0f%%; max_particles)", s.particles, s.maxParticles,
+            s.maxParticles ? 100.0 * s.particles / s.maxParticles : 0.0);
+        gui::propertyLabel("Budget");
+        ImGui::Text(
+            "%llu plays refused, %llu effects stopped for room", static_cast<unsigned long long>(s.refused),
+            static_cast<unsigned long long>(s.stoppedForBudget));
+        gui::propertyLabel("Culled");
+        ImGui::Text("%u off screen, %u beyond max distance", s.culled, s.culledFar);
         gui::propertyLabel("Draw list");
         ImGui::Text("%u draws, %u vertices", s.batches, s.vertices);
         if (s.skippedBatches) {
@@ -203,6 +214,31 @@ void Editor::drawEffectsStats() {
         ImGui::EndTable();
     }
     ImGui::TextDisabled("GPU: the \"particles\" pass under GPU time per pass");
+}
+
+void Editor::drawEffectBounds(const ImVec2& pos, const ImVec2& size) {
+    const Entity e = selected();
+    glm::vec4 sphere;
+    if (!m_effects || !e.valid() || !m_world.has<shockwave::ParticleEffect>(e) || !m_effects->bounds(e, sphere)) return;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    ImVec4 c = gui::currentTheme().accent;
+    c.w *= 0.6f;
+    const ImU32 color = gui::semanticColorU32(c);
+    const glm::vec3 centre(sphere);
+    const glm::vec3 axes[3][2] = {{{1, 0, 0}, {0, 1, 0}}, {{1, 0, 0}, {0, 0, 1}}, {{0, 1, 0}, {0, 0, 1}}};
+    for (const auto& axis : axes) {
+        ImVec2 previous;
+        bool previousOk = false;
+        for (int i = 0; i <= 48; ++i) {
+            const float a = glm::two_pi<float>() * static_cast<float>(i) / 48.0f;
+            ImVec2 next;
+            const bool ok =
+                worldToScreen(centre + (axis[0] * std::cos(a) + axis[1] * std::sin(a)) * sphere.w, pos, size, next);
+            if (ok && previousOk) draw->AddLine(previous, next, color, 1.0f);
+            previous = next;
+            previousOk = ok;
+        }
+    }
 }
 
 }   // namespace editor

@@ -59,6 +59,8 @@ struct GraphicsSettings {
     // Effekseer's advanced texture features (PT2): UV distortion, blend textures and
     // falloff with full; basic draws without them.
     ParticleDetail particleDetail = ParticleDetail::Full;
+    // How readily particle effects are skipped by priority and distance (PT6).
+    ParticleQuality particleQuality = ParticleQuality::High;
     // Colour and fog (A05, A06): white balance and LUTs from postprocess profiles, their
     // auto exposure, and how fog is drawn. Grading and auto exposure are the scene's look,
     // so presets leave them alone; fog quality follows the preset.

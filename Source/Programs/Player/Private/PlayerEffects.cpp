@@ -208,6 +208,10 @@ void Player::checkParticleEffects(
         if (!world.has<shockwave::Transform>(e)) problems.push_back(where + " needs a Transform to be placed");
         if (effect.scale <= 0.0f) problems.push_back(where + " scale must be above 0");
         if (effect.speed < 0.0f) problems.push_back(where + " speed can't be negative");
+        // PT6: the budget's fields.
+        if (effect.priority < 0 || effect.priority > 2)
+            problems.push_back(where + " priority must be 0, 1 or 2 (background, normal, important)");
+        if (effect.maxDistance < 0.0f) problems.push_back(where + " max_distance can't be negative (0: never hidden)");
         if (effect.effect.empty()) {
             problems.push_back(where + " has no effect file");
             return;

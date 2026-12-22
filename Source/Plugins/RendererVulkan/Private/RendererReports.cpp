@@ -344,6 +344,11 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
         settings.push_back(
             {"particle_detail", particleDetailName(particleDetailSetting), particleDetailName(particleDetailSetting),
              "", detail});
+        // PT6: Effects reads it (priorities and distances); the renderer draws what it's given.
+        const ParticleQuality quality = particleQuality.load(std::memory_order_relaxed);
+        settings.push_back(
+            {"particle_quality", particleQualityName(quality), particleQualityName(quality), "",
+             "used by particle effects: which they start and how far they show"});
     }
 
     // Character and specialized shading (A07-A09): what last frame drew.

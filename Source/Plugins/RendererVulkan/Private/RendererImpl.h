@@ -10,6 +10,7 @@
 #include <RHI/Pipeline.h>
 #include <RHI/RenderGraph.h>
 #include <RHI/Swapchain.h>
+#include <Renderer/Culling.h>
 
 #include <imgui.h>
 #include <imgui_impl_vulkan.h>
@@ -536,29 +537,8 @@ struct SkinJob {
     uint32_t jointCount;
 };
 
-// A view's six clip planes (Gribb & Hartmann), for testing bounding spheres. Works for any
-// projection with 0..1 depth, reversed or not; a plane a projection doesn't have (the far
-// plane of an infinite one) is left out.
-// The camera's culls the scene's draws (drawMesh); each shadow map's culls its casters.
-struct Frustum {
-    std::array<glm::vec4, 6> planes{};
-    uint32_t count = 0;
-
-    explicit Frustum(const glm::mat4& m) {
-        auto row = [&](int i) { return glm::vec4(m[0][i], m[1][i], m[2][i], m[3][i]); };
-        const glm::vec4 r0 = row(0), r1 = row(1), r2 = row(2), r3 = row(3);
-        for (const glm::vec4& p : {r3 + r0, r3 - r0, r3 + r1, r3 - r1, r2, r3 - r2}) {
-            const float length = glm::length(glm::vec3(p));
-            if (length > 1e-6f) planes[count++] = p / length;
-        }
-    }
-    bool intersects(const glm::vec4& sphere) const {
-        for (uint32_t i = 0; i < count; ++i) {
-            if (glm::dot(glm::vec3(planes[i]), glm::vec3(sphere)) + planes[i].w < -sphere.w) return false;
-        }
-        return true;
-    }
-};
+// Frustum (Renderer/Culling.h): the camera's culls the scene's draws (drawMesh); each
+// shadow map's culls its casters.
 
 // One per thread so drawMesh never takes a lock on the hot path.
 struct alignas(64) DrawList {
@@ -1204,6 +1184,7 @@ struct VulkanRenderer::Impl {
     std::atomic<bool> particleFlipbookMotion{true};
     std::atomic<ParticleShadows> particleShadows{ParticleShadows::All};   // PT1
     std::atomic<ParticleDetail> particleDetail{ParticleDetail::Full};   // PT2
+    std::atomic<ParticleQuality> particleQuality{ParticleQuality::High};   // PT6, for the report
     // Decided by prepareParticles for this frame.
     bool particleSoftThisFrame = false;   // the main particle pass samples scene depth (read-only)
     bool particleDepthPassThisFrame = false;   // opaque depth-writing batches go first, in a pass of their own

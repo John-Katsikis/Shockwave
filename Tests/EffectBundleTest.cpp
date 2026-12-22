@@ -96,6 +96,25 @@ void parser() {
     check(hasProblem(problems, "BundleSyntax", 14), "radius with no number, line 14");
     check(hasProblem(problems, "BundleRange", 15), "offset too far, line 15");
     check(out.particles.empty() && !out.light, "nothing kept from a broken bundle");
+    // PT6: priority, max_distance and bounds.
+    problems.clear();
+    EffectBundle budget;
+    check(
+        parseEffectBundle("swfx 1\npriority 2\nmax_distance 80\nbounds 3.5\n", "x.swfx", budget, problems) &&
+            budget.priority == 2 && budget.maxDistance == 80.0f && budget.bounds == 3.5f,
+        "priority, max_distance and bounds parse");
+    check(EffectBundle{}.priority == 1 && EffectBundle{}.maxDistance == 0.0f, "defaults: priority 1, no distance");
+    problems.clear();
+    check(
+        !parseEffectBundle("swfx 1\npriority 3\nmax_distance -2\nbounds\n", "x.swfx", budget, problems) &&
+            hasProblem(problems, "BundleRange", 2) && hasProblem(problems, "BundleRange", 3) &&
+            hasProblem(problems, "BundleSyntax", 4),
+        "priority out of range, negative distance, bounds with no number");
+    problems.clear();
+    check(
+        !parseEffectBundle("swfx 1\npriority 1.5\n", "x.swfx", budget, problems) &&
+            hasProblem(problems, "BundleRange", 2),
+        "a fractional priority");
     problems.clear();
     check(
         !parseEffectBundle("swfx 1\nlight time 0 fade 0\n", "x.swfx", out, problems) &&

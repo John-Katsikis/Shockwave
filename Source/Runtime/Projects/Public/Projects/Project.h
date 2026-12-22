@@ -63,6 +63,9 @@ struct Project {
     // Effect bundles' light flashes (PT4, docs/EffectBundles.md): at most this many at once,
     // 0 to 64; 0 turns them off (the rest of each bundle still plays).
     int effectLights = 8;
+    // The particle pool (PT6, docs/Effects.md#budget): most particles alive at once across
+    // every effect, 1000 to 100000.
+    int maxParticles = 20000;
     // The game's own keys (docs/Projects.md#game-keys): lines named <game_module>_<name>, such
     // as arena_smart_bots, kept in file order for the game (GameContext::gameKey). Any other
     // unknown key is an error, so a mistyped engine key is still caught.

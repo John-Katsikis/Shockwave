@@ -68,6 +68,10 @@ What each line does:
   alive at once. The default is 8. When the cap is full, a new flash replaces the dimmest
   one. `effect_lights 0` turns flashes off, and the rest of each bundle still plays.
 - **Any part**: leave its line out of the bundle.
+- **Priority and distance**: `priority 0|1|2` (default 1), `max_distance <metres>` and
+  `bounds <metres>` set the particles' place in the budget, how far away they still start,
+  and their size for culling off screen (docs/Effects.md, "Budget, priority and culling").
+  `BundlePlay::priority` overrides the bundle's for one play.
 - **Impact bundles**: remove the `bundle` key from a surface row to go back to its own
   decal, effect and sound.
 

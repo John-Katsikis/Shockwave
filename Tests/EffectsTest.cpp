@@ -17,6 +17,8 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -305,7 +307,7 @@ int main(int argc, char** argv) {
 
         registerEffectsComponents();
         const ComponentInfo* info = findComponent("ParticleEffect");
-        check(info && info->fields.size() == 8, "ParticleEffect isn't registered with its 8 fields");
+        check(info && info->fields.size() == 10, "ParticleEffect isn't registered with its 10 fields");
 
         Effects effects(nullptr);
         effects.setContentFolder(content);
@@ -382,7 +384,9 @@ int main(int argc, char** argv) {
         world.get<Transform>(e)->position = glm::vec3(50, 1, 0);
         run(effects, world, 2);
         glm::vec3 moved(0.0f);
-        const ParticleDrawList list2 = effects.build(view, projection);
+        // Looking at where it went: off screen it wouldn't be built (PT6).
+        const ParticleDrawList list2 =
+            effects.build(glm::lookAt(glm::vec3(25, 2, 30), glm::vec3(25, 1, 0), glm::vec3(0, 1, 0)), projection);
         for (const ParticleVertex& v : list2.vertices) moved += v.position;
         moved /= static_cast<float>(std::max<size_t>(list2.vertices.size(), 1));
         check(moved.x > centre.x + 5.0f, "the effect didn't follow its entity");
@@ -408,6 +412,127 @@ int main(int argc, char** argv) {
         world.remove<ParticleEffect>(e);
         run(effects, world, 1);
         check(effects.handleOf(e) < 0, "the effect outlived its component");
+
+        // PT6: culling, max distance, the budget and particle_quality.
+        {
+            World none;
+            const glm::mat4 lookAtIt = glm::lookAt(glm::vec3(0, 2, 8), glm::vec3(0, 1, 0), glm::vec3(0, 1, 0));
+            const glm::mat4 lookAway = glm::lookAt(glm::vec3(0, 2, 8), glm::vec3(0, 2, 20), glm::vec3(0, 1, 0));
+            auto at = [](float x, float y, float z) { return glm::translate(glm::mat4(1.0f), glm::vec3(x, y, z)); };
+            Effects a(nullptr);
+            a.setContentFolder(content);
+            // Behind the camera: no vertices, and it still runs (it ends on time).
+            const std::string flesh = "Effects/Library/impact_flesh.efkefc";
+            const Effects::Handle shot = a.play(flesh, at(0, 1, 0));
+            run(a, none, 2);
+            check(!a.build(lookAtIt, projection).vertices.empty(), "impact_flesh built nothing on screen");
+            run(a, none, 2);
+            const ParticleDrawList away = a.build(lookAway, projection);
+            check(away.vertices.empty() && a.stats().culled == 1, "an effect behind the camera was built");
+            for (int i = 0; i < 90 && a.exists(shot); ++i) {
+                run(a, none, 1);
+                a.build(lookAway, projection);
+            }
+            check(!a.exists(shot), "an effect off screen stopped running: it outlived its 0.5 s");
+            // Beyond max distance a one-shot isn't started; particle_quality shortens it.
+            Effects::PlayOptions near;
+            near.maxDistance = 20.0f;
+            check(a.play(flesh, at(0, 1, -40), near) == -1, "a one-shot beyond its max distance started");
+            a.build(lookAtIt, projection);
+            check(a.stats().culledFar == 1, "the far one-shot isn't counted");
+            const Effects::Handle mid = a.play(flesh, at(0, 1, -7), near);   // 15 m away
+            check(mid >= 0, "a one-shot within its max distance didn't start");
+            a.setQuality(ParticleQuality::Low);   // 20 m * 0.6 = 12 m
+            check(a.play(flesh, at(0, 1, -7), near) == -1, "particle_quality low didn't shorten the distance");
+            a.stop(mid, true);
+            // An entity's effect beyond its distance waits, starts when near, pauses when far.
+            a.setQuality(ParticleQuality::High);
+            World w;
+            const Entity fx = w.create();
+            w.add<Transform>(fx, {glm::vec3(0, 1, -40)});
+            ParticleEffect far{"Effects/Library/fire_small.efkefc"};
+            far.maxDistance = 20.0f;
+            w.add<ParticleEffect>(fx, far);
+            run(a, w, 3);
+            check(a.handleOf(fx) < 0, "an entity effect beyond its max distance started");
+            w.get<Transform>(fx)->position = glm::vec3(0, 1, 0);
+            run(a, w, 30);
+            check(a.handleOf(fx) >= 0 && !a.build(lookAtIt, projection).vertices.empty(), "it didn't start when near");
+            w.get<Transform>(fx)->position = glm::vec3(0, 1, -40);
+            run(a, w, 2);
+            check(
+                a.handleOf(fx) >= 0 && a.build(lookAtIt, projection).vertices.empty() && a.stats().culledFar == 1,
+                "a running effect beyond its max distance wasn't paused and hidden");
+        }
+        {
+            // The budget: a small pool filled with background explosions refuses priority 0
+            // and 1; an important one still plays, stopping the oldest background one.
+            World none;
+            Effects small(nullptr, 1000);
+            small.setContentFolder(content);
+            check(small.maxParticles() == 1000, "max_particles isn't the pool");
+            Effects::PlayOptions background;
+            background.priority = 0;
+            std::vector<Effects::Handle> fills;
+            for (int i = 0; i < 4; ++i)
+                fills.push_back(small.play(
+                    "Effects/Library/explosion_large.efkefc", glm::translate(glm::mat4(1.0f), glm::vec3(i, 1, 0)),
+                    background));
+            check(std::count(fills.begin(), fills.end(), -1) == 0, "an empty pool refused a background effect");
+            // Up to the frame it's 95% full (the next update would start stopping).
+            for (int i = 0; i < 60 && small.stats().particles < 950; ++i) run(small, none, 1);
+            std::cout << "pool: " << small.stats().particles << " of 1000\n";
+            check(small.stats().particles >= 950, "the explosions didn't fill the pool");
+            const uint64_t refused = small.stats().refused;
+            check(
+                small.play("Effects/Library/impact_flesh.efkefc", glm::mat4(1.0f), background) == -1 &&
+                    small.play("Effects/Library/impact_flesh.efkefc", glm::mat4(1.0f)) == -1 &&
+                    small.stats().refused == refused + 2,
+                "a full pool played a background or normal effect");
+            const uint64_t stopped = small.stats().stoppedForBudget;
+            Effects::PlayOptions important;
+            important.priority = 2;
+            check(
+                small.play("Effects/Library/impact_flesh.efkefc", glm::mat4(1.0f), important) >= 0,
+                "an important effect didn't play in a full pool");
+            check(small.stats().stoppedForBudget == stopped + 1, "it didn't stop the oldest background effect");
+            run(small, none, 1);
+            check(small.stats().stoppedForBudget == stopped + 2, "a nearly full pool didn't stop the next one itself");
+        }
+        {
+            // particle_quality high with the default fields: what's on screen is built exactly
+            // as before culling (a fresh Effects, never culled, builds the same bytes).
+            const glm::mat4 v = glm::lookAt(glm::vec3(0, 3, 10), glm::vec3(0, 1, 0), glm::vec3(0, 1, 0));
+            auto fight = [&](World& w) {
+                for (const std::string& file : firefight) {
+                    const Entity f = w.create();
+                    w.add<Transform>(f, {glm::vec3(0, 1, 0)});
+                    w.add<ParticleEffect>(f, {file});
+                }
+            };
+            // Effekseer draws from the shared rand(): run one after the other from one seed.
+            World w1, w2;
+            fight(w1);
+            fight(w2);
+            Effects once(nullptr), every(nullptr);
+            once.setContentFolder(content);
+            every.setContentFolder(content);
+            std::srand(7);
+            for (int i = 0; i < 120; ++i) once.update(w1, 1.0 / 60.0);
+            std::srand(7);
+            for (int i = 0; i < 120; ++i) {
+                every.update(w2, 1.0 / 60.0);
+                every.build(v, projection);   // measures bounds and culls every frame
+            }
+            const ParticleDrawList l1 = once.build(v, projection), l2 = every.build(v, projection);
+            check(every.quality() == ParticleQuality::High && every.stats().culled == 0, "the firefight was culled");
+            check(
+                l1.vertices.size() == l2.vertices.size() && l1.indices.size() == l2.indices.size() &&
+                    l1.batches.size() == l2.batches.size() && !l1.vertices.empty() &&
+                    std::memcmp(l1.vertices.data(), l2.vertices.data(), l1.vertices.size_bytes()) == 0 &&
+                    std::memcmp(l1.indices.data(), l2.indices.data(), l1.indices.size_bytes()) == 0,
+                "culling changed what's built on screen");
+        }
 
         // One-shots and EffectsWorld.
         {

@@ -85,6 +85,18 @@ Tells the AI (docs/AI.md) it happened: agents of other teams in range remember i
 |---|---|---|---|
 | radius | more than 0 and at most 1000 | 20 | metres the AI hears it from |
 
+### priority
+
+0, 1 or 2 (PT6): when the particle pool fills, 0 (background) is refused first and stopped to make room, 2 (important) always plays. Default 1. BundlePlay::priority can override it.
+
+### max_distance
+
+Metres, 0 to 100000: beyond this from the camera the particles aren't started (particle_quality shortens it). Default 0: always.
+
+### bounds
+
+Metres, 0 to 1000: the particles' radius around the position, for skipping them off screen. Default 0: measured as they play.
+
 ## Problems
 
 | Code | Meaning |

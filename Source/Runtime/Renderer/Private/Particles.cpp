@@ -29,6 +29,19 @@ bool parseParticleShadows(std::string_view text, ParticleShadows& out) {
 
 const char* particleDetailName(ParticleDetail detail) { return detail == ParticleDetail::Basic ? "basic" : "full"; }
 
+const char* particleQualityName(ParticleQuality quality) {
+    return quality == ParticleQuality::Low ? "low" : quality == ParticleQuality::Medium ? "medium" : "high";
+}
+
+bool parseParticleQuality(std::string_view text, ParticleQuality& out) {
+    for (ParticleQuality q : {ParticleQuality::Low, ParticleQuality::Medium, ParticleQuality::High})
+        if (text == particleQualityName(q)) {
+            out = q;
+            return true;
+        }
+    return false;
+}
+
 bool parseParticleDetail(std::string_view text, ParticleDetail& out) {
     for (ParticleDetail d : {ParticleDetail::Basic, ParticleDetail::Full})
         if (text == particleDetailName(d)) {

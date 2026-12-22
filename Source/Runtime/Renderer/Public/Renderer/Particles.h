@@ -157,6 +157,11 @@ bool parseParticleShadows(std::string_view text, ParticleShadows& out);
 // Effekseer's advanced texture features (PT2): the particle_detail setting. Basic draws
 // without UV distortion, blend textures and falloff, as before PT2; full draws them.
 enum class ParticleDetail : uint8_t { Basic, Full };
+// particle_quality (PT6): how readily effects are skipped, by priority and distance
+// (Effects); the renderer draws what it's given either way.
+enum class ParticleQuality : uint8_t { Low, Medium, High };
+const char* particleQualityName(ParticleQuality quality);   // "low", "medium", "high"
+bool parseParticleQuality(std::string_view text, ParticleQuality& out);
 const char* particleDetailName(ParticleDetail detail);   // "basic", "full"
 bool parseParticleDetail(std::string_view text, ParticleDetail& out);
 
@@ -200,6 +205,7 @@ struct ParticleSettings {
     bool flipbookMotion = true;   // particle_motion_vectors; off blends flipbook frames by cross-fading
     ParticleShadows shadows = ParticleShadows::All;   // particle_shadows (PT1); off: unshadowed, as before
     ParticleDetail detail = ParticleDetail::Full;   // particle_detail (PT2); basic: as before
+    ParticleQuality quality = ParticleQuality::High;   // particle_quality (PT6); high: as authored
     bool operator==(const ParticleSettings&) const = default;
 };
 

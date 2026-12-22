@@ -7942,6 +7942,8 @@ Every field of the entity's ParticleEffect; found is false when it has none.
 - Out `color` Color
 - Out `soft_distance` Float
 - Out `sorting` Int
+- Out `priority` Int
+- Out `max_distance` Float
 
 ### Component.ParticleEffect.Get.color
 
@@ -7967,6 +7969,14 @@ The entity's ParticleEffect loop.
 - In `target` Entity, default self
 - Out `loop` Bool
 
+### Component.ParticleEffect.Get.max_distance
+
+The entity's ParticleEffect max_distance.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `max_distance` Float
+
 ### Component.ParticleEffect.Get.playing
 
 The entity's ParticleEffect playing.
@@ -7974,6 +7984,14 @@ The entity's ParticleEffect playing.
 - Changes: presentation
 - In `target` Entity, default self
 - Out `playing` Bool
+
+### Component.ParticleEffect.Get.priority
+
+The entity's ParticleEffect priority.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `priority` Int
 
 ### Component.ParticleEffect.Get.scale
 
@@ -8040,6 +8058,8 @@ Sets the fields given (connected or written) of the entity's ParticleEffect; the
 - In `color` Color
 - In `soft_distance` Float
 - In `sorting` Int, options 0=whole; 1=parts; 2=per_particle
+- In `priority` Int
+- In `max_distance` Float
 
 ### Component.ParticleEffect.Set.color
 
@@ -8071,6 +8091,16 @@ Sets the entity's ParticleEffect loop.
 - In `target` Entity, default self
 - In `loop` Bool, required
 
+### Component.ParticleEffect.Set.max_distance
+
+Sets the entity's ParticleEffect max_distance.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `max_distance` Float, required
+
 ### Component.ParticleEffect.Set.playing
 
 Sets the entity's ParticleEffect playing.
@@ -8080,6 +8110,16 @@ Sets the entity's ParticleEffect playing.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `playing` Bool, required
+
+### Component.ParticleEffect.Set.priority
+
+Sets the entity's ParticleEffect priority.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `priority` Int, required
 
 ### Component.ParticleEffect.Set.scale
 

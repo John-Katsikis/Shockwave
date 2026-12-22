@@ -83,6 +83,10 @@ struct EffectBundle {
     std::optional<BundleDecal> decal;
     std::optional<BundleShake> shake;
     std::optional<BundleNoise> noise;
+    // PT6: how its particles are played (Effects::PlayOptions).
+    int priority = 1;
+    float maxDistance = 0.0f;
+    float bounds = 0.0f;
 };
 
 // Strict: every problem is reported, with its line (codes BundleHeader, BundleSyntax,
@@ -131,6 +135,7 @@ struct BundlePlay {
     int team = -1;   // the source's team for the noise (agents of other teams hear it)
     Entity receiver{};   // what the decal sticks to, if anything
     uint32_t seed = 0;   // picks the sound and pitch; same seed, same choice
+    int priority = -1;   // the particles' priority, 0 to 2 (PT6); -1: the bundle's
 };
 // Plays everything in the bundle (a Content path, as Effects/boom.swfx). Presentation only:
 // safe on a network client. False when the bundle can't be read. Changes the world's

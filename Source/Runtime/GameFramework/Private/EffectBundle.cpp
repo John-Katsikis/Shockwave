@@ -50,6 +50,8 @@ struct LineSpec {
     size_t most;   // lines of this kind a bundle may have
     std::vector<KeySpec> keys;
     const char* meaning;
+    float low = -10.0f, high = 10.0f;   // the positional numbers' range
+    const char* unit = " metres";
 };
 
 const std::vector<LineSpec>& lineSpecs() {
@@ -112,6 +114,38 @@ const std::vector<LineSpec>& lineSpecs() {
          1,
          {{"radius", 1, 0.0f, 1000.0f, true, "20", "metres the AI hears it from"}},
          "Tells the AI (docs/AI.md) it happened: agents of other teams in range remember it."},
+        {"priority",
+         nullptr,
+         nullptr,
+         1,
+         1,
+         {},
+         "0, 1 or 2 (PT6): when the particle pool fills, 0 (background) is refused first and "
+         "stopped to make room, 2 (important) always plays. Default 1. BundlePlay::priority "
+         "can override it.",
+         0.0f,
+         2.0f,
+         ""},
+        {"max_distance",
+         nullptr,
+         nullptr,
+         1,
+         1,
+         {},
+         "Metres, 0 to 100000: beyond this from the camera the particles aren't started "
+         "(particle_quality shortens it). Default 0: always.",
+         0.0f,
+         100000.0f},
+        {"bounds",
+         nullptr,
+         nullptr,
+         1,
+         1,
+         {},
+         "Metres, 0 to 1000: the particles' radius around the position, for skipping them off "
+         "screen. Default 0: measured as they play.",
+         0.0f,
+         1000.0f},
     };
     return specs;
 }
@@ -136,6 +170,12 @@ bool readNumber(std::istringstream& row, float& v) {
     if (end == word.c_str() || *end != '\0' || !std::isfinite(d)) return false;
     v = float(d);
     return true;
+}
+
+std::string numberText(float v) {
+    std::ostringstream o;
+    o << v;
+    return o.str();
 }
 
 std::string rangeText(const KeySpec& k) {
@@ -230,10 +270,17 @@ bool parseEffectBundle(
         std::vector<float> positional(size_t(spec->positional), 0.0f);
         for (float& v : positional)
             if (ok && !readNumber(row, v)) {
-                problem(number, "BundleSyntax", word + " needs " + std::to_string(spec->positional) + " numbers");
+                problem(
+                    number, "BundleSyntax",
+                    word + " needs " +
+                        (spec->positional == 1 ? std::string("a number")
+                                               : std::to_string(spec->positional) + " numbers"));
                 ok = false;
-            } else if (ok && (v < -10.0f || v > 10.0f)) {
-                problem(number, "BundleRange", word + " numbers must be -10 to 10 metres");
+            } else if (ok && (v < spec->low || v > spec->high)) {
+                problem(
+                    number, "BundleRange",
+                    word + (spec->positional == 1 ? " must be " : " numbers must be ") + numberText(spec->low) +
+                        " to " + numberText(spec->high) + spec->unit);
                 ok = false;
             }
         std::map<std::string, std::vector<float>> values;
@@ -306,6 +353,16 @@ bool parseEffectBundle(
             read.shake = BundleShake{get("trauma", 0.3f), get("radius", 10.0f), number};
         } else if (word == "noise") {
             read.noise = BundleNoise{get("radius", 20.0f), number};
+        } else if (word == "priority") {
+            if (positional[0] != std::floor(positional[0])) {
+                problem(number, "BundleRange", "priority must be 0, 1 or 2");
+                continue;
+            }
+            read.priority = static_cast<int>(positional[0]);
+        } else if (word == "max_distance") {
+            read.maxDistance = positional[0];
+        } else if (word == "bounds") {
+            read.bounds = positional[0];
         }
     }
     if (!header) problem(0, "BundleHeader", "empty file: it must start with 'swfx 1'");
@@ -505,7 +562,11 @@ bool playBundle(GameContext& game, const EffectBundle& bundle, const BundlePlay&
     const glm::quat facing = upTo(n);
     const float scale = play.scale > 0.0f ? play.scale : 1.0f;
 
-    for (const BundleParticles& part : bundle.particles) game.effects().play(part.path, p, facing, part.scale * scale);
+    // PT6: the bundle's priority (or the play's), max distance and bounds.
+    const Effects::PlayOptions options{
+        std::clamp(play.priority >= 0 ? play.priority : bundle.priority, 0, 2), bundle.maxDistance, bundle.bounds};
+    for (const BundleParticles& part : bundle.particles)
+        game.effects().play(part.path, p, facing, part.scale * scale, options);
 
     if (bundle.light) {
         LightFlashDesc flash;

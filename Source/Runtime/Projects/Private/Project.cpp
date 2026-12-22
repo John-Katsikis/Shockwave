@@ -116,6 +116,9 @@ bool loadProject(const std::filesystem::path& path, Project& project, std::strin
             } else if (key == "killcam_seconds") {
                 if (!(row >> result.killCamSeconds) || result.killCamSeconds < 0 || result.killCamSeconds > 15)
                     return fail("killcam_seconds must be a whole number from 0 to 15");
+            } else if (key == "max_particles") {
+                if (!(row >> result.maxParticles) || result.maxParticles < 1000 || result.maxParticles > 100000)
+                    return fail("max_particles must be a whole number from 1000 to 100000");
             } else if (key == "effect_lights") {
                 if (!(row >> result.effectLights) || result.effectLights < 0 || result.effectLights > 64)
                     return fail("effect_lights must be a whole number from 0 to 64");
@@ -296,6 +299,7 @@ bool saveProject(const Project& project, std::string& error) {
     if (project.replayRecording != "off") out << "replay_recording " << project.replayRecording << "\n";
     if (project.killCamSeconds != 6) out << "killcam_seconds " << project.killCamSeconds << "\n";
     if (project.effectLights != 8) out << "effect_lights " << project.effectLights << "\n";
+    if (project.maxParticles != 20000) out << "max_particles " << project.maxParticles << "\n";
     if (project.aiQueriesPerTick != 4) out << "ai_queries_per_tick " << project.aiQueriesPerTick << "\n";
     if (project.appShell != "loading error") out << "app_shell " << project.appShell << "\n";
     if (project.defaultLanguage != "en") out << "default_language " << project.defaultLanguage << "\n";

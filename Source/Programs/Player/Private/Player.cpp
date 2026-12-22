@@ -94,7 +94,7 @@ void Player::onStart() {
     }
     m_ui = std::make_unique<shockwave::GameUI>(&engine());
     m_ui->setContentFolder(m_project.assetFolder);
-    m_effects = std::make_unique<shockwave::Effects>(&engine());
+    m_effects = std::make_unique<shockwave::Effects>(&engine(), m_project.maxParticles);
     m_effects->setContentFolder(m_project.assetFolder);
     m_postProcess = std::make_unique<shockwave::PostProcessLibrary>(&engine().renderer());
     m_postProcess->setContentFolder(m_project.assetFolder);
@@ -398,6 +398,7 @@ void Player::benchmark(double dt) {
         m_particles.sorted += effects.sortedParticles;
         m_particles.particles += effects.particles;
         m_particles.peakParticles = std::max(m_particles.peakParticles, effects.particles);
+        for (int i = 0; i < 3; ++i) m_particles.byPriority[i] += effects.particlesByPriority[i];
         const shockwave::ParticleStats upload = engine().renderer().particleStats();
         m_particles.uploadMs += upload.uploadMs;
         m_particles.uploadBytes += static_cast<double>(upload.uploadBytes);
@@ -459,11 +460,17 @@ void Player::reportBenchmark() {
             "  simulate    %.3f ms (worker; main thread waited %.3f ms)\n"
             "  build quads %.3f ms (main thread; sorting %.0f particles in it %.3f ms)\n"
             "  upload      %.3f ms (main thread, %.2f MB a frame)\n"
-            "  gpu draw    %.3f ms (particles pass)\n",
-            m_particles.particles / frames, m_particles.peakParticles, shockwave::Effects::kMaxParticles,
+            "  gpu draw    %.3f ms (particles pass)\n"
+            "  budget      %llu plays refused, %llu effects stopped for room; last frame %u off screen, %u "
+            "beyond max distance\n"
+            "  priority    %.0f background, %.0f normal, %.0f important (average particles)\n",
+            m_particles.particles / frames, m_particles.peakParticles, m_effects->maxParticles(),
             m_effectsUpdateMs / frames, m_particles.waitMs / frames, m_effectsBuildMs / frames,
             m_particles.sorted / frames, m_particles.sortMs / frames, m_particles.uploadMs / frames,
-            m_particles.uploadBytes / frames / 1e6, m_particles.gpuMs / frames);
+            m_particles.uploadBytes / frames / 1e6, m_particles.gpuMs / frames,
+            static_cast<unsigned long long>(effects.refused), static_cast<unsigned long long>(effects.stoppedForBudget),
+            effects.culled, effects.culledFar, m_particles.byPriority[0] / frames, m_particles.byPriority[1] / frames,
+            m_particles.byPriority[2] / frames);
     }
     if (const shockwave::AnimationWorld* animation = session() ? session()->animation() : nullptr) {
         const shockwave::AnimationStats a = animation->stats();
@@ -526,9 +533,13 @@ void Player::reportBenchmark() {
          << "  \"effects_update_ms\": " << m_effectsUpdateMs / frames << ",\n"
          << "  \"effects_build_ms\": " << m_effectsBuildMs / frames << ",\n"
          << "  \"particles\": {\"average\": " << m_particles.particles / frames
-         << ", \"peak\": " << m_particles.peakParticles << ", \"cap\": " << shockwave::Effects::kMaxParticles
-         << ", \"simulate_ms\": " << m_effectsUpdateMs / frames << ", \"wait_ms\": " << m_particles.waitMs / frames
-         << ", \"build_ms\": " << m_effectsBuildMs / frames << ", \"sort_ms\": " << m_particles.sortMs / frames
+         << ", \"peak\": " << m_particles.peakParticles << ", \"cap\": " << m_effects->maxParticles()
+         << ", \"refused\": " << effects.refused << ", \"stopped_for_budget\": " << effects.stoppedForBudget
+         << ", \"culled\": " << effects.culled << ", \"culled_far\": " << effects.culledFar << ", \"by_priority\": ["
+         << m_particles.byPriority[0] / frames << ", " << m_particles.byPriority[1] / frames << ", "
+         << m_particles.byPriority[2] / frames << "]" << ", \"simulate_ms\": " << m_effectsUpdateMs / frames
+         << ", \"wait_ms\": " << m_particles.waitMs / frames << ", \"build_ms\": " << m_effectsBuildMs / frames
+         << ", \"sort_ms\": " << m_particles.sortMs / frames
          << ", \"sorted_particles\": " << m_particles.sorted / frames
          << ", \"upload_ms\": " << m_particles.uploadMs / frames
          << ", \"upload_bytes\": " << m_particles.uploadBytes / frames << ", \"gpu_ms\": " << m_particles.gpuMs / frames

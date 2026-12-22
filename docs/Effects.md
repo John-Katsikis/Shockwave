@@ -443,16 +443,23 @@ GPU), and the CPU stages on the cloud build machine:
 
 | Scene | Particles | Peak | simulate | build quads |
 |---|---|---|---|---|
-| 4v4 | 2,600 | 2,900 | 0.36 ms | 0.79 ms |
-| 8v8 | 5,200 | 5,800 | 0.80 ms | 1.69 ms |
-| 16v16 | 10,500 | 11,200 | 1.75 ms | 3.49 ms |
-| 24v24 | 15,800 | 16,600 | 2.84 ms | 5.41 ms |
-| 32v32 | 18,500 | 18,900 | 3.31 ms | 6.16 ms |
+| 4v4 | 2,700 | 3,000 | 0.51 ms | 1.28 ms |
+| 8v8 | 5,300 | 5,800 | 1.20 ms | 2.95 ms |
+| 16v16 | 10,700 | 11,200 | 2.03 ms | 4.36 ms |
+| 24v24 | 16,000 | 16,700 | 3.57 ms | 5.79 ms |
+| 32v32 | 17,800 | 20,000 | 4.16 ms | 5.50 ms |
 
-32v32 is at the limit: it wants more particles than fit, so some shots don't spawn
-everything. In practice the pool fills at about 18,900 rather than 20,000, because
-Effekseer hands out particles in blocks of 16 and counts the invisible "one shot"
-emitters too.
+32v32 is at the limit: it wants about 21,700 particles, more than the 20,000 budget. The
+scenes give each effect a priority: impacts on cover and smoke columns are background (0),
+rifles normal (1), grenades important (2). When the pool fills, background effects give
+way (see [Budget, priority and culling](#budget-priority-and-culling)), so the grenades
+still play in full:
+
+| 32v32 | Important (grenade) particles, average |
+|---|---|
+| Unlimited pool (`max_particles 100000`) | 432 |
+| Everything normal priority (`STRESS_BACKGROUND_PRIORITY=1`), the old behaviour | 122 |
+| Background effects give way | 431 |
 
 How to read a run, to decide what to change first:
 
@@ -469,8 +476,58 @@ How to read a run, to decide what to change first:
 
 To keep frames steady, effects don't allocate memory each frame once they've settled.
 Effekseer keeps its particles in a fixed pool, and the triangle lists and GPU buffers are
-reused, growing only when a frame needs more. At most 20,000 particles are alive at once,
-across every effect. Past that, new particles aren't spawned.
+reused, growing only when a frame needs more. By default at most 20,000 particles are
+alive at once, across every effect (the project key `max_particles`). Past that, new
+particles aren't spawned.
+
+## Budget, priority and culling
+
+Three things keep a busy scene within its particle budget, so the effects that matter are
+the ones that still play.
+
+**Priority.** `ParticleEffect` has `priority`: 0 background (ambient smoke, dust, impacts
+on scenery), 1 normal (the default), 2 important (explosions near the player, anything
+the player must see). One-shots from code pass it in `Effects::PlayOptions`, and bundles
+have a `priority` line ([EffectBundles.md](EffectBundles.md)). As the pool fills:
+
+| Pool in use | What happens |
+|---|---|
+| under 85% | Everything plays. |
+| 85% | New priority 0 plays are refused. |
+| 95% | New priority 1 plays are refused too, and the oldest priority 0 effect stops making particles each frame (the ones it made finish). |
+| any | Priority 2 always plays. If the pool is past 95%, it stops the oldest priority 0 effect to make room. |
+
+A refused looping effect starts once there's room again. `player --benchmark` and
+Window > Stats count the refused plays and stopped effects, and the benchmark shows live
+particles by priority.
+
+**Off screen.** Each effect has a bounding sphere: its `bounds` radius from a bundle, or
+the furthest particle seen from its centre so far plus 25%. Outside the camera's view its
+triangles aren't built, but it keeps simulating, so it looks right when you turn back. An
+effect that hasn't been drawn yet is always built once, to measure it. Select an entity
+and open Window > Effects to see its bounds as three rings in the viewport.
+
+**Far away.** `max_distance` (metres, 0: never) on `ParticleEffect` and in bundles: beyond
+it a one-shot isn't started, and a running effect is paused and hidden until the camera
+comes back within range.
+
+**particle_quality** (graphics setting: `low`, `medium`, `high`; the Low preset uses low,
+Medium medium, High and Ultra high):
+
+| | high | medium | low |
+|---|---|---|---|
+| `max_distance` | as authored | x 0.8 | x 0.6 |
+| Priority 0 effects | as above | start only under 50% pool use | never start |
+| Effekseer dynamic input 3 | 1 | 0.5 | 0 |
+
+An effect author can read dynamic input 3 in the Effekseer editor (for example to thin a
+spawn rate on lower settings). The engine sets it on every effect it plays and uses no
+other dynamic input.
+
+**Switching it off.** With every priority left at 1 and `max_distance` 0, nothing is
+stopped, nothing is hidden for distance, and only plays that couldn't have spawned anyway
+(pool 95% full) are refused. `particle_quality high` keeps effects as authored; off-screen
+effects are still skipped, which changes nothing on screen (tested byte for byte).
 
 ## Limits
 
