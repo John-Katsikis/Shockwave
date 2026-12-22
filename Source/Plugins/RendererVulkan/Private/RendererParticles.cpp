@@ -263,6 +263,15 @@ void VulkanRenderer::Impl::drawParticles(const ParticleDrawList& list) {
             data.uvDistortionTexture = textureSlot(batch.uvDistortionTexture.id);
             data.uvDistortionIntensity = batch.uvDistortionIntensity;
         }
+        if (!detail) data.flags &= ~kParticleBlendTexture;
+        if (data.flags & kParticleBlendTexture) {
+            auto slotOr0 = [&](TextureHandle t) { return isTexture(t.id) ? textureSlot(t.id) : 0u; };
+            data.blendTexture = slotOr0(batch.blendTexture);   // 0: white, as Effekseer's stand-in
+            data.blendAlphaTexture = slotOr0(batch.blendAlphaTexture);
+            data.blendDistortionTexture = slotOr0(batch.blendDistortionTexture);
+            data.blendDistortionIntensity = batch.blendDistortionIntensity;
+            data.blendMode = static_cast<uint32_t>(batch.blendMode);
+        }
         particleBatchData.push_back(data);
         // Opaque batches don't blend, so they have nothing to fade.
         const bool soft = batch.blend != ParticleBlend::Opaque && (data.softDistance > 0.0f || data.softNear > 0.0f);
@@ -319,6 +328,7 @@ void VulkanRenderer::Impl::prepareParticles() {
         lastParticleStats.shadowedDraws += lit && shadows;
         lastParticleStats.normalMappedDraws += lit && (data.flags & kParticleNormalMap) != 0;
         lastParticleStats.uvDistortionDraws += (data.flags & kParticleUVDistortion) != 0;
+        lastParticleStats.blendTextureDraws += (data.flags & kParticleBlendTexture) != 0;
         particleShadowsThisFrame |= lit && shadows;
     }
     SW_PROFILE_SCOPE("Particles upload");

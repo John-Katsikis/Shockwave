@@ -19,6 +19,8 @@
 #     and by frame 40 the wall is as it is with no bundle played;
 #   - UV distortion (PT2): a striped card's stripes wave with particle_detail full; basic draws
 #     it exactly as its plain twin, and two full renders are identical;
+#   - blend textures (PT2): an orange spot is laid over the card's middle with full, basic
+#     draws the plain card exactly;
 #   - the report's particles block and effective settings follow each setting.
 cmake_policy(SET CMP0054 NEW)   # quoted strings in if() are never variables
 file(MAKE_DIRECTORY "${TEMP}")
@@ -251,6 +253,23 @@ if(waved LESS 20 OR NOT basic EQUAL 0 OR NOT again EQUAL 0)
         "and renders repeat (${again})")
 endif()
 
+# ---- Blend texture (PT2) ----
+render(particles-blend-texture blend-full --graphics-set particle_detail=full)
+render(particles-blend-texture blend-full-again --graphics-set particle_detail=full)
+render(particles-blend-texture blend-basic --graphics-set particle_detail=basic)
+rmse(blend-full uv-plain "0.45,0.45,0.1,0.1" spot)
+rmse(blend-basic uv-plain "0,0,1,1" basic)
+rmse(blend-full blend-full-again "0,0,1,1" again)
+mean(blend-full "0.45,0.45,0.1,0.1" middle)
+list(GET middle 0 r)
+list(GET middle 2 b)
+message(STATUS "blend texture: full ${spot} RMSE from plain in the middle (rgb ${middle}), basic ${basic}, again ${again}")
+math(EXPR orange "${r} - ${b}")
+if(spot LESS 20 OR orange LESS 60 OR NOT basic EQUAL 0 OR NOT again EQUAL 0)
+    message(FATAL_ERROR "blend texture: full should lay orange over the middle (${spot}, rgb ${middle}), basic match "
+        "the plain card (${basic}), and renders repeat (${again})")
+endif()
+
 # ---- Effect bundle flash (PT4) ----
 render(particles-soft-empty flash-none --frames 1)
 render(particles-soft-empty flash-1 --frames 1 --play-bundle effects/flash.swfx 0 1.5 -1.5)
@@ -333,6 +352,11 @@ string(JSON uv_draws GET "${json}" particles uv_distortion_draws)
 string(JSON detail GET "${json}" particles detail)
 if(NOT uv_draws EQUAL 1 OR NOT detail STREQUAL "full")
     message(FATAL_ERROR "expected one UV distortion draw with particle_detail full: ${json}")
+endif()
+report(particles-blend-texture blend-report --graphics-set particle_detail=full)
+string(JSON blend_draws GET "${json}" particles blend_texture_draws)
+if(NOT blend_draws EQUAL 1)
+    message(FATAL_ERROR "expected one blend texture draw: ${json}")
 endif()
 report(particles-uv-distortion uv-report-basic --graphics-set particle_detail=basic)
 string(JSON uv_draws GET "${json}" particles uv_distortion_draws)

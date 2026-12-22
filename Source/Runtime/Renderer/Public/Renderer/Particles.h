@@ -74,6 +74,19 @@ inline constexpr uint32_t kParticleNormalMap = 1u << 7;
 // (green flipped, as Effekseer), times uvDistortionIntensity (particleUVDistortionOffset).
 // Drawn with particle_detail full; basic reads them undistorted.
 inline constexpr uint32_t kParticleUVDistortion = 1u << 8;
+// Blend texture (PT2, Effekseer's): after the colour (and vertex colour), a second texture,
+// read at ParticleVertex::blendUV, is combined by ParticleBatch::blendMode, its alpha times
+// blendAlphaTexture's red * alpha, its uv moved by blendDistortionTexture as UV distortion
+// moves the colour's (particleTextureBlend). Drawn with particle_detail full.
+inline constexpr uint32_t kParticleBlendTexture = 1u << 9;
+
+// How a blend texture combines with the colour under it: Effekseer's TextureBlendType.
+enum class ParticleTextureBlend : uint8_t {
+    Alpha,   // over it, by the blend texture's alpha
+    Add,   // adds its colour times its alpha
+    Subtract,   // takes its colour times its alpha away
+    Multiply,   // multiplies by its colour times its alpha
+};
 
 struct ParticleBatch {
     uint32_t firstIndex = 0, indexCount = 0;   // a range of ParticleDrawList::indices
@@ -83,6 +96,11 @@ struct ParticleBatch {
     TextureHandle normalTexture;   // kParticleNormalMap: tangent-space normals, read at the color uv
     TextureHandle uvDistortionTexture;   // kParticleUVDistortion: read at ParticleVertex::distortionUV
     float uvDistortionIntensity = 0.0f;   // uv a full offset moves the textures by
+    TextureHandle blendTexture;   // kParticleBlendTexture: 0 is white
+    TextureHandle blendAlphaTexture;   // its alpha times this one's red * alpha; 0: none
+    TextureHandle blendDistortionTexture;   // moves the blend textures' uv; 0: none
+    float blendDistortionIntensity = 0.0f;
+    ParticleTextureBlend blendMode = ParticleTextureBlend::Alpha;
     glm::vec2 motionScale{0.0f};   // kParticleFlipbookMotion: uv a full vector moves over one frame
     ParticleBlend blend = ParticleBlend::Alpha;
     ParticleCull cull = ParticleCull::None;
@@ -131,6 +149,9 @@ bool parseParticleDetail(std::string_view text, ParticleDetail& out);
 // as Effekseer's UVDistortionOffset): red and green (0..1) mapped to -1..1, green flipped
 // for top-left texture origins, times the intensity.
 glm::vec2 particleUVDistortionOffset(glm::vec2 redGreen, float intensity);
+// A blend texture over a colour (kParticleBlendTexture; particle.frag does the same, as
+// Effekseer's ApplyTextureBlending): the colour's rgb after, its alpha unchanged.
+glm::vec3 particleTextureBlend(glm::vec3 color, glm::vec4 blend, ParticleTextureBlend mode);
 
 // How far a particle's shadow look-up moves toward the light (metres), so a soft card
 // doesn't shadow itself: particle.frag looks the point up at particleShadowPoint.

@@ -520,6 +520,17 @@ bool CaptureRenderer::beginBatch(const BatchState& state, uint32_t triangles) {
             else
                 batch.uvDistortionTexture = {};
         }
+        // Blend texture (PT2): whenever the node sets a mode, as Effekseer draws it (white
+        // when no texture is chosen).
+        if (state.textureBlend >= 0 && state.textureBlend <= 3 && distortionSlot >= 0) {
+            batch.flags |= kParticleBlendTexture;
+            batch.blendMode = static_cast<ParticleTextureBlend>(state.textureBlend);
+            auto slot = [&](int i) { return i < c.TextureCount ? textureOf(c.Textures[i]) : TextureHandle{}; };
+            batch.blendTexture = slot(distortionSlot + 1);
+            batch.blendAlphaTexture = slot(distortionSlot + 2);
+            batch.blendDistortionTexture = slot(distortionSlot + 3);
+            batch.blendDistortionIntensity = state.blendUVDistortion;
+        }
         const float scale = state.edgeScale;
         batch.edgeColor = glm::vec4(
             srgbToLinear(state.edgeColor[0] / 255.0f) * scale, srgbToLinear(state.edgeColor[1] / 255.0f) * scale,
@@ -540,7 +551,10 @@ bool CaptureRenderer::beginBatch(const BatchState& state, uint32_t triangles) {
             last.edgeColor == batch.edgeColor && last.softDistance == batch.softDistance &&
             last.softNear == batch.softNear && last.softNearOffset == batch.softNearOffset &&
             last.distortion == batch.distortion && last.uvDistortionTexture.id == batch.uvDistortionTexture.id &&
-            last.uvDistortionIntensity == batch.uvDistortionIntensity) {
+            last.uvDistortionIntensity == batch.uvDistortionIntensity &&
+            last.blendTexture.id == batch.blendTexture.id && last.blendAlphaTexture.id == batch.blendAlphaTexture.id &&
+            last.blendDistortionTexture.id == batch.blendDistortionTexture.id &&
+            last.blendDistortionIntensity == batch.blendDistortionIntensity && last.blendMode == batch.blendMode) {
             last.indexCount += batch.indexCount;
             return true;
         }

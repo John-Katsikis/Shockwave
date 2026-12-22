@@ -42,6 +42,17 @@ glm::vec2 particleUVDistortionOffset(glm::vec2 redGreen, float intensity) {
     return glm::vec2(redGreen.x * 2.0f - 1.0f, -(redGreen.y * 2.0f - 1.0f)) * intensity;
 }
 
+glm::vec3 particleTextureBlend(glm::vec3 color, glm::vec4 blend, ParticleTextureBlend mode) {
+    const glm::vec3 rgb(blend);
+    switch (mode) {
+    case ParticleTextureBlend::Alpha: return blend.a * rgb + (1.0f - blend.a) * color;
+    case ParticleTextureBlend::Add: return color + rgb * blend.a;
+    case ParticleTextureBlend::Subtract: return color - rgb * blend.a;
+    case ParticleTextureBlend::Multiply: return color * (rgb * blend.a);
+    }
+    return color;
+}
+
 glm::vec3 particleShadowPoint(glm::vec3 worldPosition, glm::vec3 toLight) {
     return worldPosition + toLight * kParticleShadowLift;
 }

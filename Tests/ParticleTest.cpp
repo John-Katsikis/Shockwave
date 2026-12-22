@@ -144,6 +144,15 @@ void testDetail() {
     check(near2(particleUVDistortionOffset({0.5f, 1.0f}, 0.1f), {0, -0.1f}), "green moves up v");
     check(near2(particleUVDistortionOffset({0.0f, 0.0f}, 0.2f), {-0.2f, 0.2f}), "black moves the other way");
     check(near2(particleUVDistortionOffset({1.0f, 1.0f}, 0.0f), {0, 0}), "intensity 0 moves nothing");
+    // Blend textures, Effekseer's four modes, with the blend's alpha.
+    auto near3 = [](glm::vec3 a, glm::vec3 b) { return glm::length(a - b) < 1e-5f; };
+    const glm::vec3 grey(0.5f);
+    const glm::vec4 orange(1.0f, 0.5f, 0.0f, 0.5f);
+    check(near3(particleTextureBlend(grey, orange, ParticleTextureBlend::Alpha), {0.75f, 0.5f, 0.25f}), "alpha blend");
+    check(near3(particleTextureBlend(grey, orange, ParticleTextureBlend::Add), {1.0f, 0.75f, 0.5f}), "add blend");
+    check(near3(particleTextureBlend(grey, orange, ParticleTextureBlend::Subtract), {0.0f, 0.25f, 0.5f}), "subtract");
+    check(near3(particleTextureBlend(grey, orange, ParticleTextureBlend::Multiply), {0.25f, 0.125f, 0.0f}), "multiply");
+    check(near3(particleTextureBlend(grey, {1, 1, 1, 0}, ParticleTextureBlend::Alpha), grey), "clear blend: unchanged");
     for (ParticleDetail d : {ParticleDetail::Basic, ParticleDetail::Full}) {
         ParticleDetail parsed = d == ParticleDetail::Basic ? ParticleDetail::Full : ParticleDetail::Basic;
         check(parseParticleDetail(particleDetailName(d), parsed) && parsed == d, particleDetailName(d));

@@ -970,6 +970,16 @@ def uv_waves(size=64, waves=2):
     return png(size, size, pixels)
 
 
+def orange_spot(size=64):
+    """A blend texture (PT2): orange, its alpha 0.8 in the middle falling to 0 at the edge."""
+    pixels = []
+    for y in range(size):
+        for x in range(size):
+            r = math.hypot((x + 0.5) / size * 2 - 1, (y + 0.5) / size * 2 - 1)
+            pixels += [255, 140, 20, round(max(0.0, 1 - r) * 0.8 * 255)]
+    return png(size, size, pixels)
+
+
 def particle_fixtures():
     fx = root / 'Content/effects'
     (fx / 'textures').mkdir(parents=True, exist_ok=True)
@@ -980,6 +990,7 @@ def particle_fixtures():
     (fx / 'textures/dome-normals.png').write_bytes(dome_normals())
     (fx / 'textures/stripes.png').write_bytes(stripes())
     (fx / 'textures/uv-waves.png').write_bytes(uv_waves())
+    (fx / 'textures/orange-spot.png').write_bytes(orange_spot())
     soft = (1.0, 0.0, 0.0)   # fade over a metre to the scene behind
     # Big puffs half sunk into the floor and against the wall, in each blend mode, left to right.
     for name, blend, color in [('alpha', FX_ALPHA, (0.85, 0.85, 0.9, 0.9)), ('add', FX_ADD, (1, 0.6, 0.25, 1)),
@@ -1007,6 +1018,10 @@ def particle_fixtures():
     (fx / 'uv-distortion.efkefc').write_bytes(
         fx_file(fx_sprite((0, 0, 0), uv_distortion=(1, 0.08), **stripe_card),
                 color=['textures/stripes.png', 'textures/uv-waves.png']))
+    # PT2 blend texture: the striped card with an orange spot laid over its middle.
+    (fx / 'blend-texture.efkefc').write_bytes(
+        fx_file(fx_sprite((0, 0, 0), blend_texture=(1, FX_TEXTURE_BLEND, -1), **stripe_card),
+                color=['textures/stripes.png', 'textures/orange-spot.png']))
     # Two parts made near one first, a far glow behind it: sorted whole they keep that order,
     # sorted in parts the far one goes first (EffectsTest).
     (fx / 'two-layers.efkefc').write_bytes(fx_file(fx_sprite((0, 0, 0), 1.0, (1, 1, 1, 0.8)),
@@ -1122,6 +1137,8 @@ def particle_fixtures():
     for scene, file, about in [
             ('particles-uv-distortion', 'uv-distortion.efkefc',
              'UV distortion (PT2): a striped card whose stripes wave from side to side.'),
+            ('particles-blend-texture', 'blend-texture.efkefc',
+             'Blend texture (PT2): the striped card with an orange spot blended over its middle.'),
             ('particles-uv-plain', 'uv-plain.efkefc', 'The same striped card without UV distortion.')]:
         lines = head + [f'# {about} particle_detail basic draws', '# every PT2 card as its plain twin. Camera: "Main Camera".',
                         'shockwave_scene 2', ''] + dark + effect('Card', file, (0, 0, 0)) + card_camera

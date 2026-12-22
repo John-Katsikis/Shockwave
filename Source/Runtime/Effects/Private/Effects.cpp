@@ -187,7 +187,13 @@ void nodeFeatures(Effekseer::EffectNode* node, const std::string& path, EffectIn
                 add("UV distortion", "supported",
                     "its textures ripple: read where the distortion texture moves them, as Effekseer does",
                     "particle_detail");
-            if (uses(Texture::Blend)) add("blend texture", "unsupported", "drawn without the blend texture");
+            if (p.TextureBlendType >= 0 && p.TextureBlendType <= 3) {
+                static const char* const modes[] = {"over it", "added", "subtracted", "multiplied"};
+                add("blend texture", "supported",
+                    std::string("a second texture ") + modes[p.TextureBlendType] +
+                        (uses(Texture::Blend) ? "" : " (none chosen: white, as in Effekseer)"),
+                    "particle_detail");
+            }
             if (p.EnableFalloff) add("falloff", "unsupported", "drawn without the colour change toward the edges");
             if (p.SoftParticleDistanceFar > 0.0f || p.SoftParticleDistanceNear > 0.0f) {
                 std::string detail;

@@ -163,6 +163,20 @@ void testParticleFeatures(const fs::path& content) {
         check(v.distortionUV == v.uv, "the UV distortion uv isn't the colour uv on a plain card");
     world.destroy(e);
 
+    // Blend texture (PT2): flagged with its mode (Effekseer draws it even with white).
+    e = show("effects/blend-texture.efkefc", {0, 1, 0});
+    list = frame();
+    const ParticleBatch* bt = firstBatch(list, kParticleBlendTexture);
+    check(bt && bt->blendMode == ParticleTextureBlend::Alpha, "blend-texture's blend batch");
+    for (const ParticleVertex& v : list.vertices) check(v.blendUV == v.uv, "the blend uv isn't the colour uv");
+    world.destroy(e);
+    const EffectInfo blendInfo = effects.info("effects/blend-texture.efkefc");
+    check(
+        std::any_of(
+            blendInfo.features.begin(), blendInfo.features.end(),
+            [](const EffectFeature& f) { return f.feature == "blend texture" && f.status == "supported"; }),
+        "blend-texture isn't reported supported");
+
     // Soft distances: the effect's own, or ParticleEffect's soft_distance (0 turns it off).
     e = show("effects/soft-alpha.efkefc", {0, 0, 0});
     list = frame();

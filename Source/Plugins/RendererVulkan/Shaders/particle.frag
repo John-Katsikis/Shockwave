@@ -85,6 +85,7 @@ const uint kDistortion = 1u << 5;
 const uint kFlipbookMotion = 1u << 6;
 const uint kNormalMap = 1u << 7;
 const uint kUVDistortion = 1u << 8;
+const uint kBlendTexture = 1u << 9;
 const uint kBlendMultiply = 4u;
 // ParticlePushConstants::flags, as in RendererParticles.cpp.
 const uint kPassSceneLighting = 1u << 0;
@@ -145,6 +146,24 @@ vec3 linearToSrgb(vec3 c) {
 vec2 uvDistortionOffset(uint texture, vec2 uv, float intensity) {
     vec2 rg = linearToSrgb(sampleTexture(texture, uv, false).rgb).rg;
     return vec2(rg.x * 2.0 - 1.0, -(rg.y * 2.0 - 1.0)) * intensity;
+}
+
+// Renderer/Particles.h particleTextureBlend, Effekseer's ApplyTextureBlending: the blend
+// texture (its uv moved by its own distortion texture, its alpha times the blend alpha
+// texture's red * alpha) over the colour by b.blendMode. 0 slots: white, or none.
+vec3 blendTexture(ParticleBatchData b, vec3 color) {
+    vec2 offset = vec2(0.0);
+    if (b.blendDistortionTexture != 0u)
+        offset = uvDistortionOffset(b.blendDistortionTexture, inBlendAlphaDistortionUv.zw, b.blendDistortionIntensity);
+    vec4 blend = sampleTexture(b.blendTexture, inDistortionBlendUv.zw + offset, false);
+    if (b.blendAlphaTexture != 0u) {
+        vec4 a = sampleTexture(b.blendAlphaTexture, inBlendAlphaDistortionUv.xy + offset, false);
+        blend.a *= a.r * a.a;
+    }
+    if (b.blendMode == 0u) return blend.a * blend.rgb + (1.0 - blend.a) * color;
+    if (b.blendMode == 1u) return color + blend.rgb * blend.a;
+    if (b.blendMode == 2u) return color - blend.rgb * blend.a;
+    return color * (blend.rgb * blend.a);
 }
 
 // Positive view distance of a reverse-Z device depth at this pixel; the sky (0) is infinitely far.
@@ -283,6 +302,7 @@ void main() {
         color = vec4(background, tex.a * inColor.a * b.tint.a);
     } else {
         color = tex * inColor * b.tint;
+        if ((b.flags & kBlendTexture) != 0u) color.rgb = blendTexture(b, color.rgb);
         color.rgb *= b.emissive;
     }
 
