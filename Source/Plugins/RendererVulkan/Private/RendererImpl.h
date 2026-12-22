@@ -1155,7 +1155,8 @@ struct VulkanRenderer::Impl {
         float distortion;   // metres at full strength (kParticleDistortion)
         glm::vec2 motionScale;   // uv a full flipbook motion vector moves over one frame
         uint32_t motionTexture;   // kParticleFlipbookMotion
-        float pad[3];
+        uint32_t normalTexture;   // kParticleNormalMap (PT1)
+        float pad[2];
     };
     static_assert(sizeof(ParticleBatchData) == 128, "ParticleBatchData must match shaders/particle.frag");
     struct ParticleDraw {
@@ -1189,10 +1190,12 @@ struct VulkanRenderer::Impl {
     std::atomic<bool> particleDistortion{true};
     std::atomic<ParticleLighting> particleLighting{ParticleLighting::Scene};
     std::atomic<bool> particleFlipbookMotion{true};
+    std::atomic<ParticleShadows> particleShadows{ParticleShadows::All};   // PT1
     // Decided by prepareParticles for this frame.
     bool particleSoftThisFrame = false;   // the main particle pass samples scene depth (read-only)
     bool particleDepthPassThisFrame = false;   // opaque depth-writing batches go first, in a pass of their own
     bool particleBackgroundThisFrame = false;   // distortion: the scene is copied before the particles
+    bool particleShadowsThisFrame = false;   // lit batches and particle_shadows on: the pass reads shadow atlases
     VkDeviceAddress particleFrameAddress = 0;
     // Scene depth in the bindless table, for soft particles and distortion; written with
     // the render targets (the GPU is idle then), read in the read-only depth layout.

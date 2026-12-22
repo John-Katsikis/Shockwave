@@ -54,6 +54,8 @@ struct GraphicsSettings {
     bool particleDistortion = true;
     ParticleLighting particleLighting = ParticleLighting::Scene;
     bool particleMotionVectors = true;
+    // Shadows on lit particles (PT1): off, the sun's cascades, or every shadowed light.
+    ParticleShadows particleShadows = ParticleShadows::All;
     // Colour and fog (A05, A06): white balance and LUTs from postprocess profiles, their
     // auto exposure, and how fog is drawn. Grading and auto exposure are the scene's look,
     // so presets leave them alone; fog quality follows the preset.

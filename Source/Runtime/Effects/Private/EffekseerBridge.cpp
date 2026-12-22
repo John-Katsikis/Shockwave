@@ -464,8 +464,13 @@ bool CaptureRenderer::beginBatch(const BatchState& state, uint32_t triangles) {
                                                               : ParticleCull::None;
     batch.depthTest = state.depthTest;
     batch.depthWrite = state.depthWrite;
-    if (state.shader == RendererShaderType::Lit || state.shader == RendererShaderType::AdvancedLit)
+    if (state.shader == RendererShaderType::Lit || state.shader == RendererShaderType::AdvancedLit) {
         batch.flags |= kParticleLit;
+        // Lit shaders' second slot is the normal map (PT1). Effekseer's flat stand-in has
+        // no texture of its own (handle 0), so an effect without one stays unmapped.
+        if (c.TextureCount > 1) batch.normalTexture = textureOf(c.Textures[1]);
+        if (batch.normalTexture.id) batch.flags |= kParticleNormalMap;
+    }
     if (distortionShader(state.shader)) {
         batch.flags |= kParticleDistortion;
         batch.distortion = state.distortion;
@@ -500,11 +505,12 @@ bool CaptureRenderer::beginBatch(const BatchState& state, uint32_t triangles) {
         ParticleBatch& last = m_batches.back();
         if (last.firstIndex + last.indexCount == batch.firstIndex && last.texture.id == batch.texture.id &&
             last.alphaTexture.id == batch.alphaTexture.id && last.motionTexture.id == batch.motionTexture.id &&
-            last.motionScale == batch.motionScale && last.blend == batch.blend && last.cull == batch.cull &&
-            last.depthTest == batch.depthTest && last.depthWrite == batch.depthWrite && last.flags == batch.flags &&
-            last.emissive == batch.emissive && last.edgeColor == batch.edgeColor &&
-            last.softDistance == batch.softDistance && last.softNear == batch.softNear &&
-            last.softNearOffset == batch.softNearOffset && last.distortion == batch.distortion) {
+            last.normalTexture.id == batch.normalTexture.id && last.motionScale == batch.motionScale &&
+            last.blend == batch.blend && last.cull == batch.cull && last.depthTest == batch.depthTest &&
+            last.depthWrite == batch.depthWrite && last.flags == batch.flags && last.emissive == batch.emissive &&
+            last.edgeColor == batch.edgeColor && last.softDistance == batch.softDistance &&
+            last.softNear == batch.softNear && last.softNearOffset == batch.softNearOffset &&
+            last.distortion == batch.distortion) {
             last.indexCount += batch.indexCount;
             return true;
         }

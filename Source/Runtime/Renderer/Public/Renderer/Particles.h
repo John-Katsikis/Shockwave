@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <span>
+#include <string_view>
 
 namespace shockwave {
 
@@ -59,12 +60,17 @@ inline constexpr uint32_t kParticleDistortion = 1u << 5;
 // map to -1..1 and times motionScale give the uv a pixel moves over one frame. Drawn
 // as a cross-fade with the particle_motion_vectors setting off.
 inline constexpr uint32_t kParticleFlipbookMotion = 1u << 6;
+// Normal-mapped lighting (PT1): a lit batch's normal is bent by ParticleBatch::
+// normalTexture (red and green -1..1 along the tangent and binormal, blue rebuilt), so
+// smoke is lit with volume rather than as a flat card. Follows particle_lighting.
+inline constexpr uint32_t kParticleNormalMap = 1u << 7;
 
 struct ParticleBatch {
     uint32_t firstIndex = 0, indexCount = 0;   // a range of ParticleDrawList::indices
     TextureHandle texture;   // color; 0 is white
     TextureHandle alphaTexture;
     TextureHandle motionTexture;   // kParticleFlipbookMotion: laid out like the color flipbook
+    TextureHandle normalTexture;   // kParticleNormalMap: tangent-space normals, read at the color uv
     glm::vec2 motionScale{0.0f};   // kParticleFlipbookMotion: uv a full vector moves over one frame
     ParticleBlend blend = ParticleBlend::Alpha;
     ParticleCull cull = ParticleCull::None;
@@ -94,6 +100,25 @@ enum class ParticleLighting : uint8_t {
 };
 const char* particleLightingName(ParticleLighting lighting);   // "simple", "scene"
 
+// Which lights' shadows fall on lit particles (PT1): the particle_shadows setting.
+enum class ParticleShadows : uint8_t {
+    Off,   // none: as before PT1
+    Sun,   // directional lights' cascades
+    All,   // and spot and point lights' shadow maps
+};
+const char* particleShadowsName(ParticleShadows shadows);   // "off", "sun", "all"
+bool parseParticleShadows(std::string_view text, ParticleShadows& out);
+
+// How far a particle's shadow look-up moves toward the light (metres), so a soft card
+// doesn't shadow itself: particle.frag looks the point up at particleShadowPoint.
+inline constexpr float kParticleShadowLift = 0.15f;
+glm::vec3 particleShadowPoint(glm::vec3 worldPosition, glm::vec3 toLight);
+// A normal-mapped particle's normal (kParticleNormalMap; particle.frag does the same): the
+// map's red and green (0..1) bend the normal along the tangent and binormal (normal x
+// tangent), blue is rebuilt so the result is unit length. No tangent (zero, or along the
+// normal): the normal unchanged.
+glm::vec3 particleMappedNormal(glm::vec3 normal, glm::vec3 tangent, glm::vec2 mapRedGreen);
+
 // The soft particle fade (particle.frag does the same), Effekseer's: 0 hides the
 // fragment, 1 leaves it be. gap: metres from the particle to the scene surface behind it
 // (infinite over the sky); z: the particle's distance in front of the camera. Each fade
@@ -108,6 +133,7 @@ struct ParticleSettings {
     bool distortion = true;   // particle_distortion; off skips distortion batches
     ParticleLighting lighting = ParticleLighting::Scene;   // particle_lighting
     bool flipbookMotion = true;   // particle_motion_vectors; off blends flipbook frames by cross-fading
+    ParticleShadows shadows = ParticleShadows::All;   // particle_shadows (PT1); off: unshadowed, as before
     bool operator==(const ParticleSettings&) const = default;
 };
 
@@ -133,6 +159,8 @@ struct ParticleStats {
     uint32_t skippedDistortion = 0;   // distortion batches not drawn: particle_distortion off
     uint32_t sceneLitDraws = 0;   // lit batches lit by every light (particle_lighting scene)
     uint32_t motionDraws = 0;   // flipbooks blended along motion vectors (particle_motion_vectors)
+    uint32_t shadowedDraws = 0;   // lit batches that take shadows (particle_shadows sun or all)
+    uint32_t normalMappedDraws = 0;   // lit batches with a normal map (kParticleNormalMap)
     bool depthPass = false;   // the frame drew depth-writing batches in a pass of their own first
 };
 

@@ -11,12 +11,15 @@
 //
 // A04: soft particles fade against the scene's depth; distortion batches show the scene
 // behind them, displaced; lit batches can take every light in the frame (scene lighting).
+// PT1: lit batches take the lights' shadows (particle_shadows) and can be normal mapped.
 layout(set = 0, binding = 0) uniform texture2D textures[];
 layout(set = 0, binding = 1) uniform sampler linearSampler;
+layout(set = 0, binding = 2) uniform samplerShadow shadowSampler;
 
 #include "frame.glsl"
 #include "clusters.glsl"
 #include "fog.glsl"
+#include "shadows.glsl"
 
 // Must match ParticleBatchData in RendererImpl.h.
 struct ParticleBatchData {
@@ -36,7 +39,8 @@ struct ParticleBatchData {
     float distortion;   // metres at full strength
     vec2 motionScale;   // kFlipbookMotion: uv a full motion vector moves over one frame
     uint motionTexture;
-    float pad0, pad1, pad2;
+    uint normalTexture; // kNormalMap: tangent-space normals at the color uv
+    float pad0, pad1;
 };
 
 layout(buffer_reference, scalar) readonly buffer ParticleVertices {
@@ -66,10 +70,16 @@ const uint kClampUv = 1u << 3;
 const uint kAlphaCutoff = 1u << 4;
 const uint kDistortion = 1u << 5;
 const uint kFlipbookMotion = 1u << 6;
+const uint kNormalMap = 1u << 7;
 const uint kBlendMultiply = 4u;
 // ParticlePushConstants::flags, as in RendererParticles.cpp.
 const uint kPassSceneLighting = 1u << 0;
 const uint kPassSoft = 1u << 1;
+const uint kPassShadowSun = 1u << 2;   // particle_shadows sun or all: directional lights' cascades
+const uint kPassShadowLocal = 1u << 3;   // particle_shadows all: point and spot lights' maps too
+// Renderer/Particles.h kParticleShadowLift: the look-up moves this far toward the light, so
+// a soft card doesn't shadow itself.
+const float kShadowLift = 0.15;
 // The furthest distortion moves a look-up, in uv: a tenth of the screen.
 const float kMaxDistortionUv = 0.1;
 
@@ -139,22 +149,48 @@ float rangeFalloff(float distance, float range) {
     return window * window / (distance * distance + 1.0);
 }
 
-// One light's diffuse light on a particle: Lambert, without shadows.
+// How much of light l reaches the particle (PT1): one comparison, no filter, taken
+// kShadowLift metres toward the light (Renderer/Particles.h particleShadowPoint). 1 when
+// particle_shadows leaves this kind of light out or it casts none.
+float particleShadow(LightData l, vec3 toLight, float distance) {
+    uint wanted = l.type == 0u ? kPassShadowSun : kPassShadowLocal;
+    if ((pc.flags & wanted) == 0u || l.shadowView == 0xFFFFFFFFu) return 1.0;
+    vec3 p = inWorldPosition + toLight * kShadowLift;
+    float s = lightShadowFiltered(pc.frame, l, p, toLight, toLight, max(distance - kShadowLift, 0.0), 0.0, 0.0, 1u);
+    return mix(1.0, s, l.shadowStrength);
+}
+
+// One light's diffuse light on a particle: Lambert, shadowed as particle_shadows says.
 vec3 particleLight(uint i, vec3 n) {
     LightData l = pc.frame.lights[i];
     vec3 toLight;
     float attenuation = 1.0;
+    float distance = 0.0;
     if (l.type == 0u) {
         toLight = -l.direction;
     } else {
         vec3 offset = l.position - inWorldPosition;
-        float distance = length(offset);
+        distance = length(offset);
         if (distance >= l.range) return vec3(0.0);
         toLight = offset / max(distance, 1e-4);
         attenuation = rangeFalloff(distance, l.range);
         if (l.type == 2u) attenuation *= smoothstep(l.cosOuter, l.cosInner, dot(-toLight, l.direction));
     }
-    return l.color * (max(dot(n, toLight), 0.0) * attenuation);
+    float nDotL = max(dot(n, toLight), 0.0);
+    if (nDotL <= 0.0 || attenuation <= 0.0) return vec3(0.0);
+    return l.color * (nDotL * attenuation * particleShadow(l, toLight, distance));
+}
+
+// Renderer/Particles.h particleMappedNormal: the map's red and green bend the normal along
+// the tangent and binormal (normal x tangent); blue is rebuilt.
+vec3 mappedNormal(vec3 n, vec3 tangent, vec2 rg) {
+    vec3 t = tangent - n * dot(n, tangent);
+    if (dot(t, t) <= 1e-12) return n;
+    t = normalize(t);
+    vec3 bn = cross(n, t);
+    vec2 xy = rg * 2.0 - 1.0;
+    float z = sqrt(max(1.0 - dot(xy, xy), 0.0));
+    return normalize(t * xy.x + bn * xy.y + n * z);
 }
 
 // particle_lighting scene: every directional light, the point and spot lights of this
@@ -229,8 +265,22 @@ void main() {
         // (billboards face the camera; a model's inside shows its back faces).
         vec3 n = normalize(inNormal);
         if (dot(n, pc.frame.cameraPosition - inWorldPosition) < 0.0) n = -n;
-        if ((pc.flags & kPassSceneLighting) != 0u) color.rgb *= sceneLight(n, zp);
-        else color.rgb *= max(dot(n, -b.lightDirection), 0.0) * b.lightColor + b.ambient;
+        if ((b.flags & kNormalMap) != 0u) {
+            // The texture's u direction in the world, from how uv changes across the pixel.
+            vec3 dp1 = dFdx(inWorldPosition), dp2 = dFdy(inWorldPosition);
+            vec2 du1 = dFdx(inUv), du2 = dFdy(inUv);
+            float det = du1.x * du2.y - du2.x * du1.y;
+            vec3 tangent = abs(det) > 1e-12 ? (dp1 * du2.y - dp2 * du1.y) / det : vec3(0.0);
+            n = mappedNormal(n, tangent, sampleTexture(b.normalTexture, inUv, clampUv).rg);
+        }
+        if ((pc.flags & kPassSceneLighting) != 0u) {
+            color.rgb *= sceneLight(n, zp);
+        } else {
+            // Simple lighting: the batch's sun; its shadow is the first directional light's.
+            float shadow = 1.0;
+            if (pc.frame.directionalCount > 0u) shadow = particleShadow(pc.frame.lights[0], -b.lightDirection, 0.0);
+            color.rgb *= max(dot(n, -b.lightDirection), 0.0) * shadow * b.lightColor + b.ambient;
+        }
     }
     // Soft particles: fading alpha fades every blend mode, as each scales by alpha (see
     // below for multiply); opaque batches don't blend, so don't fade.

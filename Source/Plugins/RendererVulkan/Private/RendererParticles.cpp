@@ -35,6 +35,17 @@ struct ParticlePushConstants {
 // ParticlePushConstants::flags, as in particle.frag.
 constexpr uint32_t kParticlePassSceneLighting = 1u << 0;   // lit batches take every light (particle_lighting scene)
 constexpr uint32_t kParticlePassSoft = 1u << 1;   // soft batches fade against scene depth (soft_particles)
+constexpr uint32_t kParticlePassShadowSun = 1u << 2;   // lit batches take the sun's shadow (particle_shadows sun, all)
+constexpr uint32_t kParticlePassShadowLocal = 1u << 3;   // and point and spot lights' (particle_shadows all)
+
+uint32_t particleShadowFlags(ParticleShadows shadows) {
+    switch (shadows) {
+    case ParticleShadows::Off: return 0;
+    case ParticleShadows::Sun: return kParticlePassShadowSun;
+    case ParticleShadows::All: return kParticlePassShadowSun | kParticlePassShadowLocal;
+    }
+    return 0;
+}
 static_assert(sizeof(ParticlePushConstants) == 104, "ParticlePushConstants must match the particle shaders");
 
 void setBlend(VkPipelineColorBlendAttachmentState& state, ParticleBlend blend) {
@@ -239,6 +250,10 @@ void VulkanRenderer::Impl::drawParticles(const ParticleDrawList& list) {
             data.motionTexture = textureSlot(batch.motionTexture.id);
             data.motionScale = batch.motionScale;
         }
+        // Normal maps light lit batches only (they follow particle_lighting), and need a texture.
+        if ((data.flags & kParticleNormalMap) && (!(data.flags & kParticleLit) || !isTexture(batch.normalTexture.id)))
+            data.flags &= ~kParticleNormalMap;
+        if (data.flags & kParticleNormalMap) data.normalTexture = textureSlot(batch.normalTexture.id);
         particleBatchData.push_back(data);
         // Opaque batches don't blend, so they have nothing to fade.
         const bool soft = batch.blend != ParticleBlend::Opaque && (data.softDistance > 0.0f || data.softNear > 0.0f);
@@ -261,6 +276,7 @@ void VulkanRenderer::Impl::clearParticles() {
 void VulkanRenderer::Impl::prepareParticles() {
     lastParticleStats = {};
     particleSoftThisFrame = particleDepthPassThisFrame = particleBackgroundThisFrame = false;
+    particleShadowsThisFrame = false;
     // Distortion off: drawParticles left its batches out, and its copy of the scene is freed.
     const bool distortion = particleDistortion.load(std::memory_order_relaxed);
     lastParticleStats.skippedDistortion = particleSkippedDistortion;
@@ -287,6 +303,14 @@ void VulkanRenderer::Impl::prepareParticles() {
             (particleBatchData[&d - particleDraws.data()].flags & kParticleLit) != 0;
     }
     lastParticleStats.depthPass = particleDepthPassThisFrame;
+    // Shadows (PT1): only lit, undistorted batches are lit, so only they read the atlases.
+    const bool shadows = particleShadows.load(std::memory_order_relaxed) != ParticleShadows::Off;
+    for (const ParticleBatchData& data : particleBatchData) {
+        const bool lit = (data.flags & (kParticleLit | kParticleDistortion)) == kParticleLit;
+        lastParticleStats.shadowedDraws += lit && shadows;
+        lastParticleStats.normalMappedDraws += lit && (data.flags & kParticleNormalMap) != 0;
+        particleShadowsThisFrame |= lit && shadows;
+    }
     SW_PROFILE_SCOPE("Particles upload");
     const auto start = Clock::now();
     // beginFrame waited for the GPU to finish this slot's previous frame, so its buffers
@@ -433,6 +457,7 @@ void VulkanRenderer::Impl::recordParticles(VkCommandBuffer cmd, bool depthPass) 
     if (particleBackgroundThisFrame) push.backgroundSlot = particleBackground.slot;
     if (particleLighting.load(std::memory_order_relaxed) == ParticleLighting::Scene)
         push.flags |= kParticlePassSceneLighting;
+    if (particleShadowsThisFrame) push.flags |= particleShadowFlags(particleShadows.load(std::memory_order_relaxed));
     VkPipeline bound = VK_NULL_HANDLE;
     for (uint32_t i = 0; i < particleDraws.size(); ++i) {
         const ParticleDraw& draw = particleDraws[i];

@@ -162,7 +162,10 @@ void nodeFeatures(Effekseer::EffectNode* node, const std::string& path, EffectIn
                 "lit by every light with particle_lighting scene, by the sun and ambient light with simple",
                 "particle_lighting");
             if (uses(Texture::Normal))
-                add("normal map", "approximated", "lit by the particle's surface normal; the normal map isn't read");
+                add("normal map", "supported", "bends the lighting across each particle, so smoke looks round",
+                    "particle_lighting");
+            add("shadows", "supported", "darkened where the lights' shadows fall (sun, or every light)",
+                "particle_shadows");
         } else {
             add(kind, "supported", "");
         }

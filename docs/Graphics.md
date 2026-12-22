@@ -104,6 +104,10 @@ that's off costs nothing: no pass in the frame graph, no CPU work, no GPU memory
   Effekseer's *Motion vectors* interpolation flow smoothly from frame to frame along
   their motion vector texture (docs/Effects.md, *Smooth flipbooks*). False cross-fades
   them, two texture reads a pixel fewer. Low turns it off.
+- `particle_shadows`: `all` (the default; High, Ultra), `sun` (Medium) or `off` (Low).
+  Lit particles take every shadow-casting light's shadow, the directional lights' alone,
+  or none (docs/Effects.md, *Shadows and normal maps*). Off saves one shadow-map read a
+  lit particle pixel.
 - `color_grading`: `true` (the default) or `false`. Postprocess profiles' white balance
   and LUTs (docs/PostProcess.md). False shows the colours ungraded, pixel for pixel as
   without them. Presets leave it alone.

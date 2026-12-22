@@ -158,9 +158,22 @@ with no copy of the scene and no memory for it.
 them with `particle_lighting scene` (the default above Low): every directional light,
 the point and spot lights that reach them through the light clusters
 (docs/ClusteredLighting.md), and the ambient light, brighter from the sky above than the
-ground below. They face the camera, so the side you see is the lit side. They don't take
-or cast shadows. `particle_lighting simple` lights them by the scene's first directional
-light and the ambient light alone, as before.
+ground below. They face the camera, so the side you see is the lit side.
+`particle_lighting simple` lights them by the scene's first directional light and the
+ambient light alone, as before.
+
+**Shadows and normal maps.** Lit parts take the lights' shadows: smoke in a doorway
+isn't lit by the sun outside, and a wall between a lamp and the smoke darkens it.
+`particle_shadows` picks which: `all` (High and Ultra) every shadow-casting light, `sun`
+(Medium) the directional lights alone, `off` (Low) none. Each pixel makes one shadow-map
+look-up, 0.15 m toward the light so a big soft card doesn't shadow itself; the shadow
+is as sharp as the shadow map, with no filtering. Particles don't cast shadows.
+
+A lit part's *Normal Texture* bends its lighting across each particle, so a puff of
+smoke looks round instead of flat: red is along the texture's u, green along v, and 0.5
+is flat, as Blender and most smoke tools bake them. Save it as data, not colour.
+Normal maps follow `particle_lighting` and cost one texture read a pixel. The graphics
+report's `particles` block counts `shadowed_draws` and `normal_mapped_draws`.
 
 **Smooth flipbooks (motion vectors).** A flipbook (a node's UV *Animation*) shows one
 cell of its texture after another. Effekseer's *Lerp* interpolation cross-fades from one
@@ -213,7 +226,8 @@ Content/Effects/fire.efkefc: loaded
   node 0      supported     soft particles: fades over 0.5 m to the scene behind it [soft_particles]
   node 1      supported     sprite (distortion): bends the scene behind it by up to 0.2 m along its surface; one layer: see-through particles drawn before it are covered by the scene it shows [particle_distortion]
   node 2      supported     sprite (lit): lit by every light with particle_lighting scene, by the sun and ambient light with simple [particle_lighting]
-  node 2      approximated  normal map: lit by the particle's surface normal; the normal map isn't read
+  node 2      supported     normal map: bends the lighting across each particle, so smoke looks round [particle_lighting]
+  node 2      supported     shadows: darkened where the lights' shadows fall (sun, or every light) [particle_shadows]
 ```
 
 It exits with 1 when the effect can't load or has a problem that isn't a warning.
@@ -436,11 +450,10 @@ across every effect. Past that, new particles aren't spawned.
 - Custom materials made in Effekseer's material editor (`.efkmat`) aren't drawn yet.
   Those parts are skipped, and `player --check` warns about them.
 - Effekseer's GPU particles aren't drawn yet.
-- UV distortion, blend textures and falloff are drawn without those touches. Normal maps
-  on lit parts are approximated: they're lit as if flat.
+- UV distortion, blend textures and falloff are drawn without those touches.
 - Heat haze is one layer: see-through particles drawn before it are covered, and two
   hazes don't bend each other.
-- Particles don't take or cast shadows.
+- Particles take shadows (lit parts) but don't cast them.
 - With soft particles on, see-through parts that write depth (*ZWrite* on a blended
   part) no longer do, because the scene's depth is being read. Solid parts still do.
   `player --effect-info` names those parts.

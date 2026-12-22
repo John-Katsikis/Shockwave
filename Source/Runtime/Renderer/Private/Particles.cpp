@@ -9,6 +9,40 @@ const char* particleLightingName(ParticleLighting lighting) {
     return lighting == ParticleLighting::Simple ? "simple" : "scene";
 }
 
+const char* particleShadowsName(ParticleShadows shadows) {
+    switch (shadows) {
+    case ParticleShadows::Off: return "off";
+    case ParticleShadows::Sun: return "sun";
+    case ParticleShadows::All: return "all";
+    }
+    return "off";
+}
+
+bool parseParticleShadows(std::string_view text, ParticleShadows& out) {
+    for (ParticleShadows s : {ParticleShadows::Off, ParticleShadows::Sun, ParticleShadows::All})
+        if (text == particleShadowsName(s)) {
+            out = s;
+            return true;
+        }
+    return false;
+}
+
+glm::vec3 particleShadowPoint(glm::vec3 worldPosition, glm::vec3 toLight) {
+    return worldPosition + toLight * kParticleShadowLift;
+}
+
+glm::vec3 particleMappedNormal(glm::vec3 normal, glm::vec3 tangent, glm::vec2 mapRedGreen) {
+    const glm::vec3 n = glm::normalize(normal);
+    // Gram-Schmidt: the tangent made perpendicular to the normal.
+    glm::vec3 t = tangent - n * glm::dot(n, tangent);
+    if (glm::dot(t, t) <= 1e-12f) return n;   // no direction across the card: nothing to bend along
+    t = glm::normalize(t);
+    const glm::vec3 b = glm::cross(n, t);
+    const glm::vec2 xy = mapRedGreen * 2.0f - 1.0f;
+    const float z = std::sqrt(std::max(1.0f - glm::dot(xy, xy), 0.0f));
+    return glm::normalize(t * xy.x + b * xy.y + n * z);
+}
+
 float softParticleFade(float gap, float z, float softDistance, float softNear, float softNearOffset) {
     float fade = 1.0f;
     if (softDistance > 0.0f) fade = std::min(fade, gap / softDistance);   // gap = inf: 1

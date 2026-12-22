@@ -10,6 +10,11 @@
 #   - flipbook motion vectors (Effekseer patch 0001): a dot moving right, halfway between
 #     its two cells, is one dot in the middle along its motion vectors, and two faint ones,
 #     where the cells have it, cross-faded or with particle_motion_vectors false;
+#   - particle shadows (PT1): a roof hides the lit puff's left half from the sun and a block
+#     hides its middle from a lamp; particle_shadows off lights it all, sun darkens the left
+#     half only, all darkens the middle too, and its right half stays lit throughout;
+#   - normal maps (PT1): a lit card with a dome normal map is lit on the side facing the light
+#     and dark on the other, a flat card evenly, with either particle_lighting;
 #   - the report's particles block and effective settings follow each setting.
 cmake_policy(SET CMP0054 NEW)   # quoted strings in if() are never variables
 file(MAKE_DIRECTORY "${TEMP}")
@@ -174,6 +179,59 @@ if(NOT same)
     message(FATAL_ERROR "particle_motion_vectors false isn't the plain cross-fade (rmse ${off})")
 endif()
 
+# ---- Shadows (PT1) ----
+render(particles-shadowed shadows-off --graphics-set particle_shadows=off)
+render(particles-shadowed shadows-sun --graphics-set particle_shadows=sun)
+render(particles-shadowed shadows-all --graphics-set particle_shadows=all)
+set(roofed "0.40,0.42,0.06,0.12")   # under the roof, from the sun
+set(blocked "0.47,0.42,0.02,0.12")   # behind the block, from the lamp
+set(open "0.54,0.42,0.06,0.12")   # neither
+foreach(image off sun all)
+    foreach(region roofed blocked open)
+        mean(shadows-${image} "${${region}}" ${image}_${region})
+    endforeach()
+    message(STATUS "particle_shadows ${image}: roofed ${${image}_roofed}, blocked ${${image}_blocked}, "
+                   "open ${${image}_open}")
+endforeach()
+list(GET off_roofed 1 a)
+list(GET sun_roofed 1 b)
+math(EXPR darker "${a} - ${b}")
+if(darker LESS 20)
+    message(FATAL_ERROR "particle_shadows sun doesn't darken the puff under the roof: ${off_roofed} -> ${sun_roofed}")
+endif()
+list(GET off_open 1 a)
+list(GET sun_open 1 b)
+math(EXPR darker "${a} - ${b}")
+if(darker GREATER 4 OR darker LESS -4)
+    message(FATAL_ERROR "particle_shadows sun changed the puff in the open: ${off_open} -> ${sun_open}")
+endif()
+list(GET sun_blocked 0 a)
+list(GET all_blocked 0 b)
+math(EXPR darker "${a} - ${b}")
+if(darker LESS 20)
+    message(FATAL_ERROR "particle_shadows all doesn't darken the puff behind the block: ${sun_blocked} -> ${all_blocked}")
+endif()
+
+# ---- Normal maps (PT1) ----
+set(flat "0.25,0.4,0.08,0.2")   # the flat card
+set(towards "0.62,0.4,0.06,0.2")   # the mapped card's side facing the light
+set(away "0.7,0.4,0.05,0.2")   # and its far side
+foreach(lighting scene simple)
+    render(particles-normal normal-${lighting} --graphics-set particle_lighting=${lighting})
+    mean(normal-${lighting} "${flat}" f)
+    mean(normal-${lighting} "${towards}" t)
+    mean(normal-${lighting} "${away}" w)
+    message(STATUS "normal map (${lighting}): flat ${f}, mapped towards the light ${t}, away ${w}")
+    list(GET f 1 f)
+    list(GET t 1 t)
+    list(GET w 1 w)
+    math(EXPR shade "${t} - ${w}")
+    if(shade LESS 60 OR f LESS 60)
+        message(FATAL_ERROR "the normal map doesn't shade the card with particle_lighting ${lighting}: "
+                            "flat ${f}, towards ${t}, away ${w}")
+    endif()
+endforeach()
+
 # ---- Reports ----
 report(particles-soft soft-on --graphics-set soft_particles=true)
 string(JSON soft_draws GET "${json}" particles soft_draws)
@@ -220,4 +278,20 @@ report(particles-flipbook-motion flipbook-off --graphics-set particle_motion_vec
 string(JSON motion GET "${json}" particles motion_draws)
 if(NOT motion EQUAL 0)
     message(FATAL_ERROR "particle_motion_vectors false still blended ${motion} flipbooks along motion vectors")
+endif()
+report(particles-shadowed shadows-all --graphics-set particle_shadows=all)
+string(JSON shadowed GET "${json}" particles shadowed_draws)
+string(JSON setting GET "${json}" particles shadows)
+if(shadowed EQUAL 0 OR NOT setting STREQUAL "all")
+    message(FATAL_ERROR "particle_shadows all shadowed no draws: ${json}")
+endif()
+report(particles-shadowed shadows-off --graphics-set particle_shadows=off)
+string(JSON shadowed GET "${json}" particles shadowed_draws)
+if(NOT shadowed EQUAL 0)
+    message(FATAL_ERROR "particle_shadows off still shadowed ${shadowed} draws")
+endif()
+report(particles-normal normal --graphics-set particle_lighting=scene)
+string(JSON mapped GET "${json}" particles normal_mapped_draws)
+if(NOT mapped EQUAL 1)
+    message(FATAL_ERROR "expected one normal-mapped draw, got ${mapped}: ${json}")
 endif()

@@ -838,13 +838,14 @@ FX_FLIPBOOK_FRAMES = 8   # simulation frames a flipbook cell shows
 
 
 def fx_sprite(at, size, color, blend=FX_ALPHA, material=FX_DEFAULT, soft=(0, 0, 0), distortion=1.0, texture=0,
-              flipbook=None):
+              flipbook=None, normal_map=-1):
     """One still, camera-facing sprite at `at` (metres), size metres wide. soft: Effekseer's
     soft particle distances (far, near, near offset). flipbook: a UV animation, a dict of cells
     (x, y), frame_length (simulation frames a cell), interpolation (FX_LERP or
-    FX_MOTION_VECTORS), and for motion vectors, motion (normal image index, strength)."""
+    FX_MOTION_VECTORS), and for motion vectors, motion (normal image index, strength).
+    normal_map: a lit sprite's normal map, an index into the normal images (PT1)."""
     return dict(at=at, size=size, color=color, blend=blend, material=material, soft=soft, distortion=distortion,
-                texture=texture, flipbook=flipbook)
+                texture=texture, flipbook=flipbook, normal_map=normal_map)
 
 
 def fx_uv(flipbook):
@@ -874,7 +875,7 @@ def fx_node(n, number):
     out += [i32(n['material'])]
     if n['material'] != FX_DISTORTION:
         out += [f32(1)]   # emissive scaling
-    out += [i32(texture, *[-1] * 6), i32(n['blend'])]
+    out += [i32(texture, n['normal_map'], *[-1] * 5), i32(n['blend'])]
     out += [i32(1, 1) * 7, i32(1, 0)]   # linear, clamped textures; depth test, no depth write
     out += [i32(0), i32(0)]   # no fade in or out
     out += [fx_uv(n['flipbook']), i32(0, 0), f32(0.01), i32(0, -1, 0, 0), f32(0.01)]   # no other UV animation
@@ -925,6 +926,20 @@ def dot_motion(cell=64):
     return png(cell * 2, cell, [red, 128, 128, 255] * (cell * 2 * cell))
 
 
+def dome_normals(size=64):
+    """A tangent-space normal map (data, not colour) of a dome filling the square: red along
+    u, green along v (down the image), 0.5 flat; outside the circle, flat."""
+    pixels = []
+    for y in range(size):
+        for x in range(size):
+            u, v = (x + 0.5) / size * 2 - 1, (y + 0.5) / size * 2 - 1
+            if u * u + v * v < 1:
+                pixels += [round((u * 0.5 + 0.5) * 255), round((v * 0.5 + 0.5) * 255), 255, 255]
+            else:
+                pixels += [128, 128, 255, 255]
+    return png(size, size, pixels)
+
+
 def particle_fixtures():
     fx = root / 'Content/effects'
     (fx / 'textures').mkdir(parents=True, exist_ok=True)
@@ -932,6 +947,7 @@ def particle_fixtures():
     (fx / 'textures/ripple.png').write_bytes(ripple())
     (fx / 'textures/dot-flipbook.png').write_bytes(dot_flipbook())
     (fx / 'textures/dot-motion.png').write_bytes(dot_motion())
+    (fx / 'textures/dome-normals.png').write_bytes(dome_normals())
     soft = (1.0, 0.0, 0.0)   # fade over a metre to the scene behind
     # Big puffs half sunk into the floor and against the wall, in each blend mode, left to right.
     for name, blend, color in [('alpha', FX_ALPHA, (0.85, 0.85, 0.9, 0.9)), ('add', FX_ADD, (1, 0.6, 0.25, 1)),
@@ -944,6 +960,13 @@ def particle_fixtures():
     (fx / 'heat-haze.efkefc').write_bytes(
         fx_file(fx_sprite((0, 0, 0), 2.5, (1, 1, 1, 1), FX_ALPHA, FX_DISTORTION, distortion=0.25)))
     (fx / 'lit-smoke.efkefc').write_bytes(fx_file(fx_sprite((0, 0, 0), 2.0, (0.8, 0.8, 0.8, 1), FX_ALPHA, FX_LIT)))
+    # PT1: a lit card, opaque so its lighting reads plainly, with and without a dome normal map.
+    card = dict(size=1.6, color=(0.8, 0.8, 0.8, 1), blend=FX_ALPHA, material=FX_LIT)
+    (fx / 'lit-card.efkefc').write_bytes(fx_file(fx_sprite((0, 0, 0), **card), color=['textures/white.png']))
+    (fx / 'lit-card-normal.efkefc').write_bytes(
+        fx_file(fx_sprite((0, 0, 0), normal_map=0, **card), color=['textures/white.png'],
+                normal=['textures/dome-normals.png']))
+    (fx / 'textures/white.png').write_bytes(png(4, 4, [255] * 64))
     # Two parts made near one first, a far glow behind it: sorted whole they keep that order,
     # sorted in parts the far one goes first (EffectsTest).
     (fx / 'two-layers.efkefc').write_bytes(fx_file(fx_sprite((0, 0, 0), 1.0, (1, 1, 1, 0.8)),
@@ -1014,6 +1037,42 @@ def particle_fixtures():
     lines += ['entity "Main Camera"', '  Transform', '    position 0 1.6 4', '  Camera', '    fov 50',
               '    near_plane 0.1', '    primary 1', 'end', '']
     (root / 'Scenes/particles-lit.swscene').write_text('\n'.join(lines))
+
+    lines = head + [
+        '# Particle shadows (PT1): a big lit puff behind a roof (out of view) that hides its left half',
+        '# from the sun, and a lamp front right of it behind a block. particle_shadows off lights',
+        '# it all; sun darkens the left half; all also darkens the right, where the block hides',
+        '# the lamp. Camera: "Main Camera".', 'shockwave_scene 2', '',
+        'entity "Environment"', '  Environment', '    sky_color 0.35 0.42 0.55 1', '    ground_color 0.2 0.18 0.15 1',
+        '    ambient_intensity 0.15', 'end', '',
+        'entity "Sun"', '  Transform', '    rotation -40 0 0', '  Light', '    type Directional',
+        '    color 1 0.96 0.9 1', '    intensity 2', 'end', '',
+        'entity "Floor"', '  Transform', '    scale 20 1 20', '  MeshRenderer', '    mesh floor',
+        '    texture grid', '    tint 0.8 0.8 0.8 1', 'end', '',
+        'entity "Roof"', '  Transform', '    position -2.5 3.5 2.4', '    scale 5 0.1 3', '  MeshRenderer',
+        '    mesh cube', '    tint 0.6 0.6 0.6 1', 'end', '',
+        'entity "Block"', '  Transform', '    position 1.6 1.5 1.2', '    scale 0.6 0.8 0.3', '  MeshRenderer',
+        '    mesh cube', '    tint 0.6 0.6 0.6 1', 'end', '',
+        'entity "Lamp"', '  Transform', '    position 2.5 1.5 2', '  Light', '    type Point',
+        '    color 1 0.5 0.2 1', '    intensity 8', '    range 6', 'end', '']
+    lines += effect('Smoke', 'lit-smoke.efkefc', (0, 1.5, 0))
+    lines += ['entity "Main Camera"', '  Transform', '    position 0 1.5 4.5', '  Camera', '    fov 50',
+              '    near_plane 0.1', '    primary 1', 'end', '']
+    (root / 'Scenes/particles-shadowed.swscene').write_text('\n'.join(lines))
+
+    lines = head + [
+        '# Normal-mapped particles (PT1): two lit cards in light from the front left, flat on the left,',
+        '# a dome normal map on the right: its left side lit, its right side dark. particle_lighting',
+        '# either way. Camera: "Main Camera".', 'shockwave_scene 2', '',
+        'entity "Environment"', '  Environment', '    sky_color 0.02 0.02 0.03 1', '    ground_color 0.02 0.02 0.03 1',
+        '    ambient_intensity 0', 'end', '',
+        'entity "Sun"', '  Transform', '    rotation -10 -50 0', '  Light', '    type Directional',
+        '    color 1 1 1 1', '    intensity 1', '    cast_shadows 0', 'end', '']
+    lines += effect('Flat card', 'lit-card.efkefc', (-1, 0, 0))
+    lines += effect('Mapped card', 'lit-card-normal.efkefc', (1, 0, 0))
+    lines += ['entity "Main Camera"', '  Transform', '    position 0 0 4', '  Camera', '    fov 50',
+              '    near_plane 0.1', '    primary 1', 'end', '']
+    (root / 'Scenes/particles-normal.swscene').write_text('\n'.join(lines))
 
     for name in ['lerp', 'motion']:
         lines = head + [

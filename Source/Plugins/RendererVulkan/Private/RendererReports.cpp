@@ -331,6 +331,12 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
         std::snprintf(
             detail, sizeof(detail), "last frame %u flipbook draws blended along motion vectors", p.motionDraws);
         settings.push_back({"particle_motion_vectors", onOff(motion), onOff(motion), "", detail});
+        const ParticleShadows shadows = particleShadows.load(std::memory_order_relaxed);
+        std::snprintf(
+            detail, sizeof(detail), "last frame %u lit particle draws took shadows, %u normal mapped", p.shadowedDraws,
+            p.normalMappedDraws);
+        settings.push_back(
+            {"particle_shadows", particleShadowsName(shadows), particleShadowsName(shadows), "", detail});
     }
 
     // Character and specialized shading (A07-A09): what last frame drew.

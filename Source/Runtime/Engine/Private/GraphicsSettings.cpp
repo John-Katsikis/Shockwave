@@ -59,6 +59,7 @@ const std::vector<const char*> kDecalChoices = {"off", "low", "medium", "high"};
 const std::vector<const char*> kLightCullingChoices = {"auto", "clustered", "brute_force"};
 const std::vector<const char*> kOcclusionChoices = {"off", "on"};
 const std::vector<const char*> kParticleLightingChoices = {"simple", "scene"};
+const std::vector<const char*> kParticleShadowChoices = {"off", "sun", "all"};
 const std::vector<const char*> kFogChoices = {"off", "analytic", "low", "medium", "high"};
 const std::vector<const char*> kTransmissionChoices = {"off", "low", "medium", "high"};
 const std::vector<const char*> kSkinChoices = {"off", "low", "high"};
@@ -287,6 +288,18 @@ std::vector<GraphicsSettingInfo> makeInfo() {
          [](const S& s) { return std::string(s.particleMotionVectors ? "true" : "false"); },
          [](S& s, const std::string& v, std::string& error) {
              return boolean(v, s.particleMotionVectors, "particle_motion_vectors", error);
+         }});
+    info.push_back(
+        {"particle_shadows", "Particle shadows", "Quality",
+         "Lit smoke and dust darken where a wall or the player stands between them and a light, so smoke in a "
+         "doorway isn't lit by the sun outside. Sun takes the sun's shadow alone; all adds lamps and spot lights. "
+         "Off lights particles as if nothing were in the way: one shadow-map read a lit particle pixel fewer.",
+         "off, sun, all", kParticleShadowChoices, GraphicsApply::Uniform, true,
+         [](const S& s) { return std::string(particleShadowsName(s.particleShadows)); },
+         [](S& s, const std::string& v, std::string& error) {
+             if (choice(kParticleShadowChoices, v, s.particleShadows)) return true;
+             error = "particle_shadows must be " + list(kParticleShadowChoices);
+             return false;
          }});
     info.push_back(
         {"color_grading", "Colour grading", "Quality",
@@ -630,6 +643,7 @@ GraphicsSettings graphicsPreset(GraphicsPreset preset, GraphicsSettings base) {
         base.particleDistortion = false;
         base.particleLighting = ParticleLighting::Simple;
         base.particleMotionVectors = false;
+        base.particleShadows = ParticleShadows::Off;
         base.fogQuality = FogQuality::Analytic;
         base.clearcoat = true;   // one more lobe, no pass
         base.transmissionQuality = TransmissionQuality::Low;
@@ -656,6 +670,7 @@ GraphicsSettings graphicsPreset(GraphicsPreset preset, GraphicsSettings base) {
         base.particleDistortion = true;
         base.particleLighting = ParticleLighting::Scene;
         base.particleMotionVectors = true;
+        base.particleShadows = ParticleShadows::Sun;
         base.fogQuality = FogQuality::Low;
         base.clearcoat = true;
         base.transmissionQuality = TransmissionQuality::Medium;
@@ -682,6 +697,7 @@ GraphicsSettings graphicsPreset(GraphicsPreset preset, GraphicsSettings base) {
         base.particleDistortion = true;
         base.particleLighting = ParticleLighting::Scene;
         base.particleMotionVectors = true;
+        base.particleShadows = ParticleShadows::All;
         base.fogQuality = FogQuality::Medium;
         base.clearcoat = true;
         base.transmissionQuality = TransmissionQuality::Medium;
@@ -708,6 +724,7 @@ GraphicsSettings graphicsPreset(GraphicsPreset preset, GraphicsSettings base) {
         base.particleDistortion = true;
         base.particleLighting = ParticleLighting::Scene;
         base.particleMotionVectors = true;
+        base.particleShadows = ParticleShadows::All;
         base.fogQuality = FogQuality::High;
         base.clearcoat = true;
         base.transmissionQuality = TransmissionQuality::High;
@@ -899,6 +916,7 @@ GraphicsSettings Graphics::running() const {
     s.particleDistortion = particles.distortion;
     s.particleLighting = particles.lighting;
     s.particleMotionVectors = particles.flipbookMotion;
+    s.particleShadows = particles.shadows;
     const PostProcessSettings post = r.postProcessSettings();
     s.colorGrading = post.colorGrading;
     s.autoExposure = post.autoExposure;
@@ -989,8 +1007,10 @@ void Graphics::push(const GraphicsSettings& s, const GraphicsSettings& previous)
     if (s.decals != previous.decals) r.setDecalQuality(s.decals);
     if (s.lightCulling != previous.lightCulling) r.setLightCulling(s.lightCulling);
     if (s.softParticles != previous.softParticles || s.particleDistortion != previous.particleDistortion ||
-        s.particleLighting != previous.particleLighting || s.particleMotionVectors != previous.particleMotionVectors)
-        r.setParticleSettings({s.softParticles, s.particleDistortion, s.particleLighting, s.particleMotionVectors});
+        s.particleLighting != previous.particleLighting || s.particleMotionVectors != previous.particleMotionVectors ||
+        s.particleShadows != previous.particleShadows)
+        r.setParticleSettings(
+            {s.softParticles, s.particleDistortion, s.particleLighting, s.particleMotionVectors, s.particleShadows});
     if (s.colorGrading != previous.colorGrading || s.autoExposure != previous.autoExposure ||
         s.fogQuality != previous.fogQuality || s.depthOfField != previous.depthOfField)
         r.setPostProcessSettings({s.colorGrading, s.autoExposure, s.fogQuality, s.depthOfField});
