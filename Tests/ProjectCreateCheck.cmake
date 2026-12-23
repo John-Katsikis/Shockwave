@@ -28,6 +28,18 @@ execute_process(COMMAND "${PLAYER}" --new-project "${TEMP}-bare" --name Bare --n
 if(NOT result EQUAL 0 OR EXISTS "${TEMP}-bare/Content/Effects/Library")
     message(FATAL_ERROR "--no-effect-library didn't leave the library out: ${out}\n${err}")
 endif()
+if(NOT EXISTS "${TEMP}/Content/Procedural/Library/Forest.swpcg" OR
+   NOT EXISTS "${TEMP}/Content/Procedural/Library/Placeholders/Tree.swprefab" OR
+   NOT EXISTS "${TEMP}-bare/Content/Procedural/Library/Forest.swpcg")
+    message(FATAL_ERROR "The new project has no procedural library (PG6)")
+endif()
+file(REMOVE_RECURSE "${TEMP}-bare")
+execute_process(COMMAND "${PLAYER}" --new-project "${TEMP}-bare" --name Bare --no-procedural-library
+    RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT result EQUAL 0 OR EXISTS "${TEMP}-bare/Content/Procedural" OR
+   NOT EXISTS "${TEMP}-bare/Content/Effects/Library")
+    message(FATAL_ERROR "--no-procedural-library left out the wrong things: ${out}\n${err}")
+endif()
 file(REMOVE_RECURSE "${TEMP}-bare")
 file(WRITE "${TEMP}/keep.txt" "user content")
 execute_process(COMMAND "${PLAYER}" --new-project "${TEMP}" --name Replacement

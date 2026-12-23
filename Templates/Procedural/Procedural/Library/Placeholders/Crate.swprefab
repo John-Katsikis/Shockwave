@@ -1,0 +1,23 @@
+# A placeholder for a crate, 0.8 m (Clutter.swpcg).
+# Made of built-in meshes: put your own model in its place, with its origin on the ground.
+shockwave_prefab 1
+
+entity "Crate"
+  Transform
+end
+
+entity "Box"
+  Parent
+    entity "Crate"
+  Transform
+    position 0 0.4 0
+    scale 0.8 0.8 0.8
+  MeshRenderer
+    mesh cube
+    texture white
+    tint 0.55 0.42 0.26 1
+    roughness 0.95
+  Collider
+    shape Box
+    half_extents 0.5 0.5 0.5
+end

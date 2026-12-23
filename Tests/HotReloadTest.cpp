@@ -9,10 +9,12 @@
 #include <Engine/World.h>
 #include <GameFramework/GameModuleLibrary.h>
 #include <GameFramework/PlaySession.h>
+#include <Procedural/PcgExecute.h>
 
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
 
 using namespace shockwave;
@@ -101,6 +103,27 @@ int main(int argc, char** argv) {
     World undo = world;
     check(stampedVersion(*library, world, jobs, probe) == 100.0f, "version 1's GameMode runs");
 
+    // Its procedural node is one like any other, held by a compiled graph too.
+    fs::create_directories(dir / "Content");
+    std::ofstream(dir / "Content/Lift.swpcg") << "shockwave_pcg 1\nnode area Source.Volume\nnode up Reload.Lift\n"
+                                                 "  in points = area.points\n  in by = 3\n"
+                                                 "node look Output.Debug\n  in points = up.points\n";
+    prefabs().setup(dir / "Content", &assets);
+    const auto pcgListed = [] {
+        std::ostringstream schema;
+        writePcgSchema(schema);
+        return schema.str().find("Reload.Lift") != std::string::npos;
+    };
+    check(pcgListed(), "version 1's procedural node is in the schema");
+    if (const auto graph = pcgLibrary().load("Lift.swpcg")) {
+        const PcgResult lifted = executePcg(*graph, PcgContext{});
+        check(
+            lifted.ok && lifted.debug.size() == 1 && lifted.debug[0].points->points.at(0).position.y == 3.0f,
+            "version 1's procedural node runs");
+    } else {
+        check(false, "a graph with version 1's node compiles");
+    }
+
     // A rebuild lands on disk; the watcher notices once it has settled.
     RebuildWatcher watcher(0.2);
     watcher.watch(live);
@@ -115,6 +138,11 @@ int main(int argc, char** argv) {
     check(reloadGameModule(library, worlds, assets, error), "version 2 reloads");
     if (!error.empty()) std::fprintf(stderr, "  %s\n", error.c_str());
     check(probeInfo() && probeInfo()->fields.size() == 2, "the component is now version 2's type");
+    std::vector<std::string> problems;
+    check(!pcgListed() && !pcgLibrary().load("Lift.swpcg", &problems), "version 1's procedural node is gone");
+    check(
+        problems.size() == 1 && problems[0].find("Lift.swpcg:3: unknown node type 'Reload.Lift'") == 0,
+        "and the graph that used it says so");
     check(world.alive(probe) && !world.alive(gone), "entity handles are unchanged");
     check(probeField(world, probe, "a") == 5.0f, "component data carries over");
     check(probeField(world, probe, "b") == 7.0f, "a new field starts at its default");

@@ -21,6 +21,7 @@ struct ParseState {
     std::filesystem::path newProjectFolder;
     std::string newProjectName, newProjectModule;
     bool noEffectLibrary = false;   // --no-effect-library: a new project without templates/Effects
+    bool noProceduralLibrary = false;   // --no-procedural-library: without templates/Procedural
     int frames = 0;
     float audioVolume = 1;
     Tool tool;

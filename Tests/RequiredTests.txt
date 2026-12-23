@@ -84,6 +84,7 @@ fracture
 pcg
 pcg_cli
 pcg_edit
+pcg_library
 file_watch
 source_control
 shared_texture_cache

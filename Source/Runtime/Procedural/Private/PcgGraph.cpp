@@ -211,6 +211,9 @@ bool parsePcg(std::istream& in, const std::string& file, PcgDocument& document, 
     auto findNode = [&](std::string_view name) {
         return std::find_if(result.nodes.begin(), result.nodes.end(), [&](const auto& n) { return n.name == name; });
     };
+    auto named = [](const auto& list, std::string_view name) {
+        return std::any_of(list.begin(), list.end(), [&](const auto& each) { return each.name == name; });
+    };
     while (std::getline(in, line)) {
         ++number;
         std::string_view comment;
@@ -268,16 +271,63 @@ bool parsePcg(std::istream& in, const std::string& file, PcgDocument& document, 
                 return fail("'" + param.name + "' isn't a param name (letters, digits, _)");
             if (!parsePcgType(type, param.type)) return fail("unknown type '" + type + "'");
             if (!pcgLiteral(param.type)) return fail("a param can't be " + type);
-            if (std::any_of(
-                    result.params.begin(), result.params.end(), [&](const auto& p) { return p.name == param.name; }))
-                return fail("param '" + param.name + "' is declared twice");
+            if (named(result.params, param.name)) return fail("param '" + param.name + "' is declared twice");
+            if (named(result.inputs, param.name)) return fail("'" + param.name + "' is an input already");
             param.value = rest();
+            if (param.type == PcgType::Float || param.type == PcgType::Int) {
+                if (const size_t at = param.value.find("range"); at != std::string::npos) {
+                    float ends[2];
+                    size_t read = 0;
+                    if (!parseFloats(std::string_view(param.value).substr(at + 5), ends, 2, read) || read != 2 ||
+                        ends[0] >= ends[1])
+                        return fail("a param's range is two numbers, from low to high: range 0 1");
+                    param.hasRange = true;
+                    param.range = {ends[0], ends[1]};
+                    param.value = std::string(trim(std::string_view(param.value).substr(0, at)));
+                }
+            }
             param.comment = std::string(comment);
             param.line = number;
             result.params.push_back(std::move(param));
+        } else if (keyword == "input" || keyword == "output") {
+            node = nullptr;
+            const bool output = keyword == "output";
+            const std::string lines = output ? "output lines are: output <name> <Type> = <node>.<pin>"
+                                             : "input lines are: input <name> <Type>";
+            PcgDocument::Port port;
+            std::string type;
+            if (!(row >> port.name >> type)) return fail(lines);
+            if (!identifier(port.name) || port.name == "true" || port.name == "false")
+                return fail("'" + port.name + "' isn't an " + keyword + " name (letters, digits, _)");
+            if (!parsePcgType(type, port.type)) return fail("unknown type '" + type + "'");
+            auto& ports = output ? result.outputs : result.inputs;
+            if (named(ports, port.name)) return fail(keyword + " '" + port.name + "' is declared twice");
+            if (!output && named(result.params, port.name)) return fail("'" + port.name + "' is a param already");
+            port.source = rest();
+            if (!port.source.empty()) {
+                if (!output || port.source[0] != '=') return fail(lines);
+                port.source = std::string(trim(std::string_view(port.source).substr(1)));
+                const size_t dot = port.source.find('.');
+                if (dot == std::string::npos || !identifier(std::string_view(port.source).substr(0, dot)) ||
+                    !identifier(std::string_view(port.source).substr(dot + 1)))
+                    return fail(lines);
+            }
+            port.comment = std::string(comment);
+            port.line = number;
+            ports.push_back(std::move(port));
         } else if (keyword == "node") {
             PcgDocument::Node next;
-            if (!(row >> next.name >> next.type) || !rest().empty()) return fail("node lines are: node <name> <Type>");
+            if (!(row >> next.name >> next.type)) return fail("node lines are: node <name> <Type>");
+            const std::string graph = rest();
+            if (next.type == kPcgGraphNode) {
+                PcgValue path;
+                std::string why;
+                if (!parsePcgValue(graph, PcgType::Asset, false, path, why))
+                    return fail("a graph's node lines are: node <name> Graph \"<file>.swpcg\"");
+                next.graph = path.text;
+            } else if (!graph.empty()) {
+                return fail("node lines are: node <name> <Type>");
+            }
             if (!identifier(next.name)) return fail("'" + next.name + "' isn't a node name (letters, digits, _)");
             if (findNode(next.name) != result.nodes.end()) return fail("node '" + next.name + "' is defined twice");
             next.line = number;
@@ -302,7 +352,7 @@ bool parsePcg(std::istream& in, const std::string& file, PcgDocument& document, 
             node = nullptr;
             inEditor = true;
         } else {
-            return fail("unknown line '" + keyword + "' (expected param, node, in or editor)");
+            return fail("unknown line '" + keyword + "' (expected param, input, output, node, in or editor)");
         }
         started = true;
     }
@@ -330,11 +380,22 @@ void writePcg(std::ostream& out, const PcgDocument& document) {
     for (const auto& param : document.params) {
         out << "param " << param.name << " " << pcgTypeName(param.type);
         if (!param.value.empty()) out << " " << param.value;
+        if (param.hasRange) out << " range " << formatFloat(param.range.x) << " " << formatFloat(param.range.y);
         if (!param.comment.empty()) out << "   # " << param.comment;
         out << "\n";
     }
+    if (!document.inputs.empty() || !document.outputs.empty()) out << "\n";
+    for (const auto* ports : {&document.inputs, &document.outputs})
+        for (const auto& port : *ports) {
+            out << (ports == &document.inputs ? "input " : "output ") << port.name << " " << pcgTypeName(port.type);
+            if (!port.source.empty()) out << " = " << port.source;
+            if (!port.comment.empty()) out << "   # " << port.comment;
+            out << "\n";
+        }
     for (const auto& node : document.nodes) {
-        out << "\nnode " << node.name << " " << node.type << "\n";
+        out << "\nnode " << node.name << " " << node.type;
+        if (node.type == kPcgGraphNode) out << " " << quote(node.graph);
+        out << "\n";
         for (const auto& input : node.inputs) out << "  in " << input.pin << " = " << input.text << "\n";
     }
     // Positions last, so moving nodes in the editor doesn't touch the logic above.

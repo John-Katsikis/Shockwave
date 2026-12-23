@@ -177,6 +177,18 @@ it's under, starts with tag.
 | in `tag` | String | required |
 | out `points` | Points | |
 
+## Game
+
+### Game.EveryOther
+
+Keeps one point of every step, in order: every other fence post.
+
+| Pin | Type | Default |
+|---|---|---|
+| in `points` | Points | required |
+| in `step` | Int | `2` |
+| out `points` | Points | |
+
 ## Output
 
 ### Output.Debug

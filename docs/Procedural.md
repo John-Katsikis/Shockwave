@@ -23,6 +23,8 @@ Try `Games/Sample/Scenes/pcg.swscene`: rocks over a floor, kept 2 m clear of thr
 changes, there or in a text editor, the Inspector says "out of date" until you generate again;
 laying nodes out differently or changing comments doesn't count. Reshaping a spline it names does. You can also drag a graph from
 Content into the viewport to make a volume there.
+The graph's **params** are under it as sliders, boxes and pickers. A volume shows the graph's own
+value until you change one; **Reset** goes back to it.
 Generated entities are greyed in the Hierarchy, under their volume. **Hide generated** leaves them
 out of the list.
 
@@ -106,7 +108,8 @@ end in an `Output`.
 - `node <name> <Type>` adds a node; `in <pin> = ...` gives an input a literal (`true`, `3`, `2.5`,
   `"text"`, `1 2 3`), a param, or another node's output (`scatter.points`). Range pins take two
   values, from and to (`0 360`).
-- `param <name> <Type> <value>` is a setting a volume can change. Graphs can't.
+- `param <name> <Type> <value>` is a setting a volume can change. Graphs can't. After a Float's or
+  Int's value, `range 0 10` gives the Inspector a slider with those ends.
 - `#` starts a comment, anywhere outside quotes. The editor keeps the ones at the top of the file
   and after params when it saves a graph, and drops the rest.
 - An `editor ... end` block at the end holds node positions.
@@ -121,6 +124,57 @@ so under a roof it finds the roof: give `from_above` a height below it.
 
 **Limits**: 200 nodes in a graph, 2,000,000 points in a set. A node that fails stops the graph with
 its line, and the scene stays as it was.
+
+## Graphs in graphs
+
+A graph can be a node in another one, to use the same steps in several places:
+
+```
+node trees Graph "Procedural/Library/Scatter.swpcg"
+  in area = area.points
+  in spacing = 4
+```
+
+In the graph window, right-click and look under **Graphs**. **Open graph** on such a node goes to its
+file. The node's pins are what that file declares:
+
+```
+param spacing Float 2   # a param is a pin with a default
+input area Points   # an input must be connected
+output points Points = patches.points   # what comes out, from one of its nodes
+
+node spread Sample.Poisson
+  in points = area
+  in spacing = spacing
+```
+
+Inputs are used by name, as params are. Add them in the side panel under **Inputs and outputs**, and
+give a pin one from its **...** menu. A graph with inputs only runs as a node.
+
+What runs is one flat graph: the inner nodes are `trees/spread`, `trees/ground` and so on in problems,
+times and `--dump`. Two uses of one graph make different points, the same ones every run. Output
+nodes inside place things as usual. Graphs can be nested 8 deep, to 1000 nodes in all, and a graph
+that leads back to itself is an error naming both files. Saving an inner graph makes every volume
+that uses it out of date.
+
+## The starter library
+
+New projects have these in `Content/Procedural/Library`. For an older project, copy `Procedural` from
+the engine's `Templates/Procedural` into its Content. `--no-procedural-library`, or the box in the
+project hub, leaves them out.
+
+| Graph | Makes | Needs in the scene |
+|---|---|---|
+| `Forest` | trees in patches, bushes between them, grass | ground |
+| `Rocks` | clumps of rocks, away from things named `Building...` | ground |
+| `Clutter` | boxes about a room, clear of the walls | `Floor...` and `Wall...` entities |
+| `Fence` | sections of fence along a spline | a `Spline` named `Fence` |
+| `Road` | kerbs down both sides and grass that stays off it | a `Spline` named `Road` |
+| `Debris` | broken pieces round things, fewer farther away | entities named `Ruin...` |
+| `Scatter`, `OffRoad` | nodes for your graphs: points on the ground in patches, and points cleared from a road | |
+
+The names are params. So are the models: they start as placeholders made of built-in meshes, in
+`Placeholders`. Pick your own prefabs on the volume, or in the graph for every volume.
 
 ## Splines
 
@@ -226,25 +280,27 @@ volume. It also checks every `Spline`: its points read, and a closed one has thr
 
 ## Your own nodes
 
-Register a node at startup; it needs no state and may only read its inputs and the context:
+A C++ function in your game's module, with its pins in the order it counts them:
 
 ```cpp
 #include <Procedural/PcgNodes.h>
+using namespace shockwave;
 
-shockwave::PcgNodeDesc node;
-node.id = "Game.Lift";
-node.category = "Game";
-node.description = "Raises every point.";
-node.inputs = {{.name = "points", .required = true}, {.name = "by", .type = shockwave::PcgType::Float}};
-node.outputs = {{.name = "points"}};
-node.run = [](shockwave::PcgCall& call) {
-    auto& out = call.output();
+static bool lift(PcgCall& call) {
+    PcgPointSet& out = call.output();
     out = call.points(0);
-    for (auto& point : out.points) point.position.y += call.number(1);
+    for (PcgPoint& point : out.points) point.position.y += call.number(1);
     return true;   // or: return call.fail("why")
-};
-const uint64_t token = shockwave::registerPcgNode(std::move(node));
+}
+SW_PCG_NODE("Game", "Lift", lift, "Raises every point.",
+            pcgNeeds("points", PcgType::Points), pcgIn("by", PcgType::Float, "1"), pcgOut("points"))
 ```
+
+It's `Game.Lift` in the graph window, with a colour and a field for every pin, and in
+`player --pcg-schema`. With no pins listed, it takes points and gives points. It goes and comes back
+with the module on hot reload. `Games/Sample/Source/SampleGame.cpp` has one. A node keeps no state and
+reads only its inputs and the context: several can run at once, away from the main thread. Engine code
+that builds a description itself uses `registerPcgNode`.
 
 For chance use `Pcg32(call.choice(point))` (`Procedural/Random.h`), never `rand()` or the standard
 library's distributions: those differ between machines.
@@ -255,4 +311,5 @@ library's distributions: those differ between machines.
 and orders the nodes, `executePcg` runs them and returns a list of spawns, and `bakePcgVolume` puts
 that in the world. Physics reaches it as a ray callback that
 `GameFramework/PcgBake.h` installs, from a physics world built for the occasion.
-Tests: `pcg` and `pcg_cli`.
+A graph used as a node is put in place of it when compiling, so nothing that runs knows about it.
+Tests: `pcg`, `pcg_edit`, `pcg_library`, `pcg_cli` and `pcg_editor`; `hot_reload` for game nodes.

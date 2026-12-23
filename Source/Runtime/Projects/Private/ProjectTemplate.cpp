@@ -23,7 +23,7 @@ std::string projectModuleId(std::string_view name) {
 bool createGameProject(
     const std::filesystem::path& folder, const std::string& name, const std::string& gameModule,
     const std::filesystem::path& templateFolder, Project& project, std::string& error,
-    const std::filesystem::path& effectLibrary) {
+    const std::vector<std::filesystem::path>& libraries) {
     namespace fs = std::filesystem;
     error.clear();
     if (name.empty() || name.find_first_of("\r\n") != std::string::npos) {
@@ -77,26 +77,26 @@ bool createGameProject(
             data.replace(at, token.size(), gameModule);
         contents.emplace_back(root / destination, std::move(data));
     }
-    // The effect library (PT5) is a Content overlay: its files keep their paths inside it.
-    if (!effectLibrary.empty()) {
-        if (!fs::is_directory(effectLibrary, ec)) {
-            error = "missing effect library: " + effectLibrary.string();
+    // A library is a Content overlay: its files keep their paths inside it.
+    for (const fs::path& library : libraries) {
+        if (!fs::is_directory(library, ec)) {
+            error = "missing library: " + library.string();
             return false;
         }
-        for (auto it = fs::recursive_directory_iterator(effectLibrary, ec);
-             !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        for (auto it = fs::recursive_directory_iterator(library, ec); !ec && it != fs::recursive_directory_iterator();
+             it.increment(ec)) {
             if (!it->is_regular_file(ec)) continue;
             std::ifstream input(it->path(), std::ios::binary);
             std::ostringstream data;
             data << input.rdbuf();
             if (!input) {
-                error = "can't read effect library file: " + it->path().string();
+                error = "can't read library file: " + it->path().string();
                 return false;
             }
-            contents.emplace_back(root / "Content" / it->path().lexically_relative(effectLibrary), data.str());
+            contents.emplace_back(root / "Content" / it->path().lexically_relative(library), data.str());
         }
         if (ec) {
-            error = "can't read the effect library: " + ec.message();
+            error = "can't read " + library.string() + ": " + ec.message();
             return false;
         }
     }

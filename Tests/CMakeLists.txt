@@ -526,6 +526,12 @@ target_link_libraries(pcg_edit_test PRIVATE Shockwave::Procedural)
 shockwave_warnings(pcg_edit_test)
 add_test(NAME pcg_edit COMMAND pcg_edit_test ${CMAKE_SOURCE_DIR}/Games/Sample/Content)
 set_tests_properties(pcg_edit PROPERTIES TIMEOUT 60 LABELS unit)
+# The starter graphs (PG6): each compiles, and fills a flat scene within two seconds.
+add_executable(pcg_library_test PcgLibraryTest.cpp)
+target_link_libraries(pcg_library_test PRIVATE Shockwave::GameFramework)
+shockwave_warnings(pcg_library_test)
+add_test(NAME pcg_library COMMAND pcg_library_test ${CMAKE_SOURCE_DIR}/Templates/Procedural)
+set_tests_properties(pcg_library PROPERTIES TIMEOUT 120 LABELS unit)
 add_test(NAME pcg_cli COMMAND ${CMAKE_COMMAND}
     -DPLAYER=$<TARGET_FILE:player>
     -DPROJECT=${CMAKE_SOURCE_DIR}/Games/Sample

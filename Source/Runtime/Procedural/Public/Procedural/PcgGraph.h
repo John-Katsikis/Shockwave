@@ -28,6 +28,12 @@
 //     area -600 0
 //   end
 //
+// A graph can be a node in another one: `node trees Graph "Procedural/Forest.swpcg"`. Its
+// params are pins there, and so are its inputs and outputs, which only such a graph has:
+//
+//   input ground Points
+//   output trees Points = vary.points
+//
 // docs/Procedural.md is the guide; docs/PcgNodes.md lists the nodes.
 
 #include <Core/Log.h>
@@ -79,6 +85,9 @@ std::string formatPcgValue(const PcgValue& value, bool range);
 std::vector<std::pair<std::string, std::string>> parsePcgParams(std::string_view text);
 std::string formatPcgParams(const std::vector<std::pair<std::string, std::string>>& params);
 
+// The type of a node that is another graph.
+inline constexpr std::string_view kPcgGraphNode = "Graph";
+
 // A .swpcg as written. parsePcg checks only the syntax; compilePcg (PcgProgram.h) checks
 // that it makes sense.
 struct PcgDocument {
@@ -87,9 +96,26 @@ struct PcgDocument {
         PcgType type = PcgType::Float;
         std::string value;   // literal text; empty: the type's zero
         std::string comment;   // after # on its line: what it's for
+        // Float and Int: `range from to` after the value, the ends of the Inspector's slider.
+        // Nothing stops a volume from going past them.
+        bool hasRange = false;
+        glm::vec2 range{0.0f, 1.0f};
         int line = 0;
         bool operator==(const Param& o) const {
-            return name == o.name && type == o.type && value == o.value && comment == o.comment;
+            return name == o.name && type == o.type && value == o.value && comment == o.comment &&
+                   hasRange == o.hasRange && (!hasRange || range == o.range);
+        }
+    };
+    // What another graph connects when this one is a node in it. An input is used by name,
+    // like a param; an output passes on what node.pin has.
+    struct Port {
+        std::string name;
+        PcgType type = PcgType::Points;
+        std::string source;   // outputs only: node.pin; empty: nothing yet
+        std::string comment;
+        int line = 0;
+        bool operator==(const Port& o) const {
+            return name == o.name && type == o.type && source == o.source && comment == o.comment;
         }
     };
     // `in pin = text`: a literal, a param's name, or node.pin.
@@ -100,18 +126,20 @@ struct PcgDocument {
     };
     struct Node {
         std::string name, type;
+        std::string graph;   // type kPcgGraphNode only: the .swpcg it is
         std::string note;   // editor annotation, @note in the editor block
         std::vector<Input> inputs;
         glm::vec2 position{0.0f};
         bool placed = false;
         int line = 0;
         bool operator==(const Node& o) const {
-            return name == o.name && type == o.type && note == o.note && inputs == o.inputs && position == o.position &&
-                   placed == o.placed;
+            return name == o.name && type == o.type && graph == o.graph && note == o.note && inputs == o.inputs &&
+                   position == o.position && placed == o.placed;
         }
     };
     std::string description;   // the comment lines before the first param or node
     std::vector<Param> params;
+    std::vector<Port> inputs, outputs;
     std::vector<Node> nodes;
     bool operator==(const PcgDocument&) const = default;   // lines don't count
 };

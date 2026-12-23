@@ -857,6 +857,145 @@ void testSplines() {
     fails("Road", "Sample.InsideSpline", "isn't closed");
 }
 
+// ---- Graphs in graphs -------------------------------------------------------------------------
+
+void testSubgraphs() {
+    Level level;
+    // Ground in, clumps out: with a setting, an Int going into a Float pin, and an output of its own.
+    const std::string clump =
+        "shockwave_pcg 1\n# Clumps on the ground.\n\n"
+        "param apart Float 2 range 0.5 10   # metres\nparam lift Vec3 0 1 0\n\n"
+        "input ground Points\noutput clumps Points = up.points   # what's left\noutput rest Points = deal.b\n\n"
+        "node fill Sample.Poisson\n  in points = ground.points\n  in spacing = apart\n\n"
+        "node deal Set.Split\n  in points = fill.points\n\n"
+        "node up Transform.Offset\n  in points = deal.a\n  in offset = lift\n";
+    const auto fixed = [&] {   // an input is used by its name, as a param is
+        std::string text = clump;
+        text.replace(text.find("ground.points"), 13, "ground");
+        return text;
+    }();
+    level.write("Clump.swpcg", fixed);
+    PcgDocument document;
+    std::string error;
+    check(parsePcgText(fixed, "Clump.swpcg", document, error), error);
+    check(document.params[0].hasRange && document.params[0].range == glm::vec2(0.5f, 10), "a param's range");
+    same(document.params[0].value, "2", "and its value");
+    same(document.outputs[0].comment, "what's left", "an output's comment");
+    std::ostringstream written;
+    writePcg(written, document);
+    same(written.str(), fixed, "inputs, outputs and ranges are written as they were");
+
+    // Used twice, in one graph: its nodes run under its name, and each use has its own points.
+    const std::string twice =
+        "shockwave_pcg 1\nparam gap Int 3\nnode area Source.Volume\n"
+        "node one Graph \"Clump.swpcg\"\n  in ground = area.points\n  in apart = gap\n"
+        "node two Graph \"Clump.swpcg\"\n  in ground = area.points\n  in apart = gap\n  in lift = 0 5 0\n"
+        "node both Set.Merge\n  in a = one.clumps\n  in b = two.clumps\n"
+        "node look Output.Debug\n  in points = both.points\n";
+    level.write("Posts.swpcg", twice);
+    const auto first = level.bake();
+    check(first.ok, "a graph of graphs runs");
+    const auto again = level.bake();
+    const PcgPointSet& made = *first.run.debug.at(0).points;
+    const PcgPointSet& remade = *again.run.debug.at(0).points;
+    check(
+        std::equal(
+            made.points.begin(), made.points.end(), remade.points.begin(), remade.points.end(),
+            [](const PcgPoint& a, const PcgPoint& b) { return a.position == b.position && a.seed == b.seed; }),
+        "the same points every run");
+    std::vector<glm::vec2> one, two;
+    for (const PcgPoint& p : made.points) {
+        check(p.position.y == 2.0f || p.position.y == 6.0f, "each with its own settings");
+        (p.position.y == 2.0f ? one : two).push_back({p.position.x, p.position.z});
+    }
+    check(one.size() > 8 && two.size() > 8, "both made some");
+    size_t shared = 0;
+    for (const glm::vec2& a : one) shared += std::count(two.begin(), two.end(), a);
+    same(shared, size_t(0), "two uses of one graph differ");
+    std::string names;
+    for (const auto& run : first.run.nodes) names += run.name + " ";
+    same(names, "area one/fill one/deal one/up two/fill two/deal two/up both look ", "its nodes by path");
+
+    const auto program = pcgLibrary().load("Posts.swpcg");
+    same(program->graphs.size(), size_t(1), "it knows what it uses");
+    same(program->groups.at(1).name + " " + program->groups[1].outputs.at(1).first, "two two/deal", "and its outputs");
+
+    // Editing the graph inside makes a volume out of date, and compiles the outer one again.
+    const std::string hash = pcgVolumeHash(level.world, level.volume, error);
+    std::string changed = fixed;
+    changed.replace(changed.find("0 1 0"), 5, "0 2 0");
+    std::ofstream(level.content / "Clump.swpcg", std::ios::binary) << changed;
+    fs::last_write_time(level.content / "Clump.swpcg", fs::file_time_type::clock::now() + std::chrono::seconds(5));
+    const auto recompiled = pcgLibrary().poll(1.0);
+    check(std::count(recompiled.begin(), recompiled.end(), "Posts.swpcg") == 1, "compiled again");
+    check(pcgVolumeHash(level.world, level.volume, error) != hash, "out of date");
+
+    // Problems name the file they're in, on the line of the node that is that file.
+    const auto problems = [&](const std::string& posts) {
+        level.write("Posts.swpcg", posts);
+        std::vector<std::string> out;
+        const auto compiled = pcgLibrary().load("Posts.swpcg", &out);
+        check(!compiled, "it doesn't compile");
+        std::string all;
+        for (const std::string& each : out) all += each + "\n";
+        return all;
+    };
+    const auto expect = [&](const std::string& posts, const std::string& expected) {
+        const std::string got = problems(posts);
+        check(got.find(expected) != std::string::npos, "expected '" + expected + "' in:\n" + got);
+    };
+    const std::string use = "shockwave_pcg 1\nnode a Source.Volume\nnode c Graph \"Clump.swpcg\"\n";
+    const std::string look = "node look Output.Debug\n  in points = c.clumps\n";
+    expect(use + look, "Posts.swpcg:3: node 'c' needs its input 'ground'");
+    expect(
+        use + "  in ground = a.points\n  in apart = \"x\"\n" + look,
+        ":5: node 'c', pin 'apart': '\"x\"' isn't a number");
+    expect(use + "  in ground = 3\n" + look, "Points can only come from another node");
+    expect(
+        use + "  in ground = a.points\n  in gap = 3\n" + look,
+        "Clump.swpcg has no input 'gap' (it has ground, apart, lift)");
+    expect(
+        use + "  in ground = a.points\nnode look Output.Debug\n  in points = c.points\n", "'c' has no output 'points'");
+    expect("shockwave_pcg 1\nnode c Graph \"Gone.swpcg\"\n", "node 'c': 'Gone.swpcg' isn't in Content");
+    expect("shockwave_pcg 1\nnode c Graph \"../Clump.swpcg\"\n", "isn't a path inside Content");
+    expect("shockwave_pcg 1\nnode c Graph \"Post.swprefab\"\n", "isn't a procedural graph");
+    expect("shockwave_pcg 1\nnode c Graph \"Posts.swpcg\"\n", "Posts.swpcg can't be a node in itself");
+    level.write("Bad.swpcg", "shockwave_pcg 1\noutput out Points\nnode a Sample.Grid\n");
+    expect(
+        "shockwave_pcg 1\nnode b Graph \"Bad.swpcg\"\n",
+        "Posts.swpcg:2: Bad.swpcg:3: node 'b/a' needs its input 'points'");
+    expect("shockwave_pcg 1\nnode b Graph \"Bad.swpcg\"\n", "Bad.swpcg:2: output 'out': it comes from nothing yet");
+    level.write("A.swpcg", "shockwave_pcg 1\nnode b Graph \"B.swpcg\"\n");
+    level.write("B.swpcg", "shockwave_pcg 1\nnode a Graph \"A.swpcg\"\n");
+    expect("shockwave_pcg 1\nnode a Graph \"A.swpcg\"\n", "B.swpcg uses A.swpcg, which leads back to it");
+    for (int i = 0; i < 9; ++i)
+        level.write(
+            "Deep" + std::to_string(i) + ".swpcg",
+            i == 8 ? std::string("shockwave_pcg 1\nnode a Source.Volume\n")
+                   : "shockwave_pcg 1\nnode d Graph \"Deep" + std::to_string(i + 1) + ".swpcg\"\n");
+    expect("shockwave_pcg 1\nnode d Graph \"Deep0.swpcg\"\n", "graphs are nested more than 8 deep");
+    // Through a graph and back is still a loop.
+    expect(
+        "shockwave_pcg 1\nnode c Graph \"Clump.swpcg\"\n  in ground = c.clumps\nnode look Output.Debug\n"
+        "  in points = c.clumps\n",
+        "these nodes feed each other in a loop: c/fill, c/deal, c/up");
+
+    // On its own it compiles, for --check, and says why it doesn't run.
+    level.write("Posts.swpcg", fixed);
+    const PcgSource source(level.world, level.assets, level.jobs);
+    const auto alone = generatePcgVolume(level.world, level.assets, source, level.volume);
+    check(
+        !alone.ok &&
+            alone.problems.at(0).find("it has an input, 'ground', so it only runs as a node") != std::string::npos,
+        "a graph with inputs doesn't run alone");
+    PcgDocument::Node node;
+    node.type = kPcgGraphNode;
+    node.graph = "Clump.swpcg";
+    const auto desc = pcgNodeDesc(node, level.content, error);
+    check(desc && desc->inputs.size() == 3 && desc->inputs[0].required && desc->outputs.size() == 2, "as a node");
+    same(desc->description, "Clumps on the ground.", "described by its own first lines");
+}
+
 }   // namespace
 
 int main() {
@@ -872,6 +1011,7 @@ int main() {
         testBake();
         testScene();
         testSplines();
+        testSubgraphs();
         std::cout << "pcg: ok\n";
         return 0;
     } catch (const std::exception& e) {

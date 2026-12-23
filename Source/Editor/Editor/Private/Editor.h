@@ -269,11 +269,13 @@ private:
     void generateProcedural(shockwave::Entity e);
     void clearProcedural(shockwave::Entity e);
     void drawProceduralVolumeNotes(shockwave::Entity e);
+    void drawProceduralParams(shockwave::Entity e);
     void drawProceduralVolume(shockwave::Entity e, const ImVec2& pos, const ImVec2& size, ImU32 color);
     // Window > Procedural graphs (PG2, PcgEditorPanel.cpp).
     void drawPcgWindow();
     void drawPcgSidePanel();
     void drawPcgInspection();
+    void drawPcgPorts();
     void drawPcgCanvas(bool focused, bool fit);
     void drawPcgPinRow(const std::string& node, const shockwave::PcgPinDesc& pin);
     bool pcgValueField(const shockwave::PcgPinDesc& pin, std::string& text, bool canvas, float width);
@@ -287,6 +289,7 @@ private:
     void drawPcgPreview(const ImVec2& pos, const ImVec2& size);
     void runPcgGraphTest();   // --pcg-graph-test
     bool m_showPcgGraphs = false;
+    bool m_pcgGraphsChanged = false;   // a saved .swpcg was compiled again
     std::shared_ptr<struct PcgEditorState> m_pcgEditor;   // created when the window first opens
     void bakeAICover();   // Navigation panel > Bake cover (AI3)
     void drawAIWindow();   // Window > AI (AIPanel.cpp)
@@ -1106,6 +1109,7 @@ private:
     // Project hub form
     std::string m_newProjectName = "My Game";
     bool m_newProjectEffects = true;   // the hub copies templates/Effects into a new project (PT5)
+    bool m_newProjectProcedural = true;   // and templates/Procedural (PG6)
     std::string m_newProjectLocation;
     std::string m_hubError;
 

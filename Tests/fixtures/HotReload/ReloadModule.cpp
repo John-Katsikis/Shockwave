@@ -5,6 +5,8 @@
 
 #include <Shockwave/Game.h>
 
+#include <Procedural/PcgNodes.h>
+
 namespace shockwave {
 namespace {
 
@@ -24,6 +26,17 @@ public:
 };
 
 #if RELOAD_VERSION == 1
+bool lift(PcgCall& call) {
+    PcgPointSet& out = call.output();
+    out = call.points(0);
+    for (PcgPoint& point : out.points) point.position.y += call.number(1);
+    return true;
+}
+// Version 2 has no such node: it must be gone after the reload.
+SW_PCG_NODE(
+    "Reload", "Lift", lift, "Raises every point.", pcgNeeds("points", PcgType::Points),
+    pcgIn("by", PcgType::Float, "1"), pcgOut("points"))
+
 void registerTypes() { registerComponent<ReloadProbe>("ReloadProbe", {field("a", &ReloadProbe::a)}); }
 #endif
 

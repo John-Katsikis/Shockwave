@@ -83,6 +83,20 @@ void PcgEdit::step(const std::string& joining) {
 
 void PcgEdit::changed() {
     m_dirty = true;
+    compile();
+}
+
+void PcgEdit::refresh() {
+    m_graphs.clear();
+    if (!m_path.empty()) compile();
+}
+
+void PcgEdit::release() {
+    m_program.reset();
+    m_graphs.clear();
+}
+
+void PcgEdit::compile() {
     ++m_revision;
     m_problems.clear();
     m_program.reset();
@@ -149,6 +163,26 @@ const PcgDocument::Param* PcgEdit::param(std::string_view name) const {
     return nullptr;
 }
 
+const PcgType* PcgEdit::named(std::string_view name) const {
+    if (const auto* found = param(name)) return &found->type;
+    for (const auto& input : m_document.inputs)
+        if (input.name == name) return &input.type;
+    return nullptr;
+}
+
+std::shared_ptr<const PcgNodeDesc> PcgEdit::descOf(const PcgDocument::Node& node) const {
+    if (node.type != shockwave::kPcgGraphNode) return shockwave::findPcgNode(node.type);
+    const auto [it, added] = m_graphs.try_emplace(node.graph);
+    std::string error;   // the compiler says it
+    if (added) it->second = shockwave::pcgNodeDesc(node, m_content, error);
+    return it->second;
+}
+
+std::shared_ptr<const PcgNodeDesc> PcgEdit::desc(std::string_view name) const {
+    const int i = find(name);
+    return i < 0 ? nullptr : descOf(m_document.nodes[static_cast<size_t>(i)]);
+}
+
 std::vector<PcgEdit::Link> PcgEdit::links() const {
     std::vector<Link> links;
     for (const auto& node : m_document.nodes) {
@@ -157,7 +191,7 @@ std::vector<PcgEdit::Link> PcgEdit::links() const {
             if (!splitLink(input.text, source, output)) continue;
             const int from = find(source);
             if (from < 0) continue;
-            const auto desc = shockwave::findPcgNode(m_document.nodes[static_cast<size_t>(from)].type);
+            const auto desc = descOf(m_document.nodes[static_cast<size_t>(from)]);
             const PcgPinDesc* pin = desc ? pinOf(desc->outputs, output) : nullptr;
             if (pin) links.push_back({{source, output, true}, {node.name, input.pin, false}, pin->type});
         }
@@ -173,8 +207,8 @@ std::string PcgEdit::connectable(Pin a, Pin b) const {
     if (a.node == b.node) return "A node can't connect to itself";
     const int from = find(a.node), to = find(b.node);
     if (from < 0 || to < 0) return "No such node";
-    const auto source = shockwave::findPcgNode(m_document.nodes[static_cast<size_t>(from)].type);
-    const auto target = shockwave::findPcgNode(m_document.nodes[static_cast<size_t>(to)].type);
+    const auto source = descOf(m_document.nodes[static_cast<size_t>(from)]);
+    const auto target = descOf(m_document.nodes[static_cast<size_t>(to)]);
     if (!source || !target) return "Unknown node type";
     const PcgPinDesc* output = pinOf(source->outputs, a.pin);
     const PcgPinDesc* input = pinOf(target->inputs, b.pin);
@@ -224,7 +258,7 @@ void PcgEdit::setInput(const std::string& name, const std::string& pin, const st
     else {
         // In the order the node lists its pins, however they were given.
         inputs.push_back({pin, value, 0});
-        if (const auto desc = shockwave::findPcgNode(target->type))
+        if (const auto desc = descOf(*target))
             std::stable_sort(inputs.begin(), inputs.end(), [&](const auto& a, const auto& b) {
                 return pinOf(desc->inputs, a.pin) < pinOf(desc->inputs, b.pin);
             });
@@ -246,12 +280,18 @@ std::string PcgEdit::addNode(const std::string& type, glm::vec2 position, const 
     step();
     PcgDocument::Node added;
     added.type = type;
-    added.name = unusedName(baseName(type));
+    if (type.starts_with(std::string(shockwave::kPcgGraphNode) + " ")) {
+        added.type = shockwave::kPcgGraphNode;
+        added.graph = type.substr(added.type.size() + 1);
+    }
+    // "Procedural/Forest.swpcg" -> "forest".
+    added.name =
+        unusedName(baseName(added.graph.empty() ? type : std::filesystem::path(added.graph).stem().generic_string()));
     added.position = position;
     added.placed = true;
     const std::string name = added.name;
     m_document.nodes.push_back(std::move(added));
-    if (const auto desc = wire ? shockwave::findPcgNode(type) : nullptr) {
+    if (const auto desc = wire ? descOf(m_document.nodes.back()) : nullptr) {
         for (const PcgPinDesc& pin : wire->output ? desc->inputs : desc->outputs) {
             const Pin end{name, pin.name, !wire->output};
             if (!connectable(*wire, end).empty()) continue;
@@ -276,6 +316,10 @@ void PcgEdit::removeNodes(const std::set<std::string>& names) {
             std::string source, output;
             return splitLink(input.text, source, output) && names.contains(source);
         });
+    for (auto& port : m_document.outputs) {
+        std::string source, output;
+        if (splitLink(port.source, source, output) && names.contains(source)) port.source.clear();
+    }
     changed();
 }
 
@@ -289,6 +333,10 @@ bool PcgEdit::renameNode(const std::string& from, const std::string& to) {
             std::string source, output;
             if (splitLink(input.text, source, output) && source == from) input.text = to + "." + output;
         }
+    for (auto& port : m_document.outputs) {
+        std::string source, output;
+        if (splitLink(port.source, source, output) && source == from) port.source = to + "." + output;
+    }
     changed();
     return true;
 }
@@ -312,7 +360,7 @@ void PcgEdit::setNote(const std::string& name, const std::string& note) {
 // ---- Params ------------------------------------------------------------------------------
 
 bool PcgEdit::addParam(const std::string& name, PcgType type) {
-    if (!identifier(name) || param(name) || !shockwave::pcgLiteral(type)) return false;
+    if (!identifier(name) || named(name) || !shockwave::pcgLiteral(type)) return false;
     step();
     PcgDocument::Param added;
     added.name = name;
@@ -342,7 +390,7 @@ void PcgEdit::removeParam(const std::string& name) {
 }
 
 bool PcgEdit::renameParam(const std::string& from, const std::string& to) {
-    if (!param(from) || !identifier(to) || param(to)) return false;
+    if (!param(from) || !identifier(to) || named(to)) return false;
     step();
     for (auto& each : m_document.params)
         if (each.name == from) each.name = to;
@@ -370,19 +418,101 @@ void PcgEdit::setParamType(const std::string& name, PcgType type) {
         step();
         each.type = type;
         each.value.clear();
+        each.hasRange = false;
         changed();
         return;
     }
+}
+
+void PcgEdit::setParamRange(const std::string& name, bool on, glm::vec2 range) {
+    for (auto& each : m_document.params) {
+        if (each.name != name || (on && range.x >= range.y)) continue;
+        if (each.hasRange == on && (!on || each.range == range)) return;
+        step(name + " range");
+        each.hasRange = on;
+        each.range = range;
+        changed();
+        return;
+    }
+}
+
+// ---- Inputs and outputs ------------------------------------------------------------------
+
+PcgDocument::Port* PcgEdit::port(bool output, std::string_view name) {
+    for (auto& each : output ? m_document.outputs : m_document.inputs)
+        if (each.name == name) return &each;
+    return nullptr;
+}
+
+bool PcgEdit::addPort(bool output, const std::string& name, PcgType type) {
+    if (!identifier(name) || (output ? port(true, name) != nullptr : named(name) != nullptr)) return false;
+    step();
+    PcgDocument::Port added;
+    added.name = name;
+    added.type = type;
+    (output ? m_document.outputs : m_document.inputs).push_back(std::move(added));
+    changed();
+    return true;
+}
+
+void PcgEdit::removePort(bool output, const std::string& name) {
+    if (!port(output, name)) return;
+    step();
+    std::erase_if(output ? m_document.outputs : m_document.inputs, [&](const auto& each) { return each.name == name; });
+    if (!output)
+        for (auto& node : m_document.nodes)
+            std::erase_if(node.inputs, [&](const auto& input) { return input.text == name; });
+    changed();
+}
+
+bool PcgEdit::renamePort(bool output, const std::string& from, const std::string& to) {
+    if (!port(output, from) || !identifier(to) || (output ? port(true, to) != nullptr : named(to) != nullptr))
+        return false;
+    step();
+    port(output, from)->name = to;
+    if (!output)
+        for (auto& node : m_document.nodes)
+            for (auto& input : node.inputs)
+                if (input.text == from) input.text = to;
+    changed();
+    return true;
+}
+
+void PcgEdit::setPort(bool output, const std::string& name, PcgType type, const std::string& comment) {
+    PcgDocument::Port* target = port(output, name);
+    if (!target || (target->type == type && target->comment == comment)) return;
+    step(name + (output ? " output" : " input"));
+    target->type = type;
+    target->comment = comment;
+    changed();
+}
+
+void PcgEdit::setOutputSource(const std::string& name, const std::string& source) {
+    PcgDocument::Port* target = port(true, name);
+    if (!target || target->source == source) return;
+    step();
+    target->source = source;
+    std::string from, pin;
+    if (splitLink(source, from, pin))
+        if (const auto node = desc(from))
+            if (const PcgPinDesc* output = pinOf(node->outputs, pin)) target->type = output->type;
+    changed();
 }
 
 // ---- Clipboard ---------------------------------------------------------------------------
 
 std::string PcgEdit::copy(const std::set<std::string>& names) const {
     PcgDocument part;
+    for (const auto& input : m_document.inputs)   // and the params and inputs they use, for another graph
+        if (std::ranges::any_of(m_document.nodes, [&](const auto& node) {
+                return names.contains(node.name) &&
+                       std::ranges::any_of(node.inputs, [&](const auto& each) { return each.text == input.name; });
+            }))
+            part.inputs.push_back(input);
     for (const auto& node : m_document.nodes) {
         if (!names.contains(node.name)) continue;
         part.nodes.push_back(node);
-        for (const auto& input : node.inputs)   // the params they use, for another graph
+        for (const auto& input : node.inputs)
             if (const auto* used = param(input.text);
                 used && std::none_of(part.params.begin(), part.params.end(), [&](const auto& p) {
                     return p.name == used->name;
@@ -401,7 +531,9 @@ std::vector<std::string> PcgEdit::paste(const std::string& text, glm::vec2 offse
     if (!shockwave::parsePcgText(text, "clipboard", part, error) || part.nodes.empty()) return {};
     step();
     for (const auto& each : part.params)
-        if (!param(each.name)) m_document.params.push_back(each);
+        if (!named(each.name)) m_document.params.push_back(each);
+    for (const auto& each : part.inputs)
+        if (!named(each.name)) m_document.inputs.push_back(each);
     std::map<std::string, std::string> renamed;
     std::vector<std::string> names;
     const size_t first = m_document.nodes.size();

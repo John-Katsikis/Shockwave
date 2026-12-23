@@ -129,12 +129,12 @@ bool createProject(
 // Refuses nonempty destinations; reads all template files before writing anything.
 // gameModule must contain only lowercase ASCII letters, digits and underscores,
 // starting with a letter. templateFolder is the installed templates/Blank directory.
-// effectLibrary: the installed templates/Effects (PT5, docs/EffectLibrary.md), copied into
-// the new project's Content; empty leaves it out.
+// libraries: folders copied into the new project's Content, from the installed templates/Effects
+// (PT5, docs/EffectLibrary.md) and templates/Procedural (PG6, docs/Procedural.md).
 bool createGameProject(
     const std::filesystem::path& folder, const std::string& name, const std::string& gameModule,
     const std::filesystem::path& templateFolder, Project& project, std::string& error,
-    const std::filesystem::path& effectLibrary = {});
+    const std::vector<std::filesystem::path>& libraries = {});
 // Stable default module id derived from the project name, prefixed with "project_".
 std::string projectModuleId(std::string_view name);
 }   // namespace shockwave

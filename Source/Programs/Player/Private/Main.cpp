@@ -478,19 +478,22 @@ int main(int argc, char** argv) {
             shockwave::Project created;
             std::string error;
             const char* base = SDL_GetBasePath();
-            if (!base || !shockwave::createGameProject(
-                             newProjectFolder, newProjectName, newProjectModule,
-                             std::filesystem::path(base) / "templates" / "Blank", created, error,
-                             state.noEffectLibrary ? std::filesystem::path()
-                                                   : std::filesystem::path(base) / "templates" / "Effects"))
+            const std::filesystem::path templates = std::filesystem::path(base ? base : "") / "templates";
+            std::vector<std::filesystem::path> libraries;
+            if (!state.noEffectLibrary) libraries.push_back(templates / "Effects");
+            if (!state.noProceduralLibrary) libraries.push_back(templates / "Procedural");
+            if (!base ||
+                !shockwave::createGameProject(
+                    newProjectFolder, newProjectName, newProjectModule, templates / "Blank", created, error, libraries))
                 throw std::runtime_error(error.empty() ? "can't locate project templates" : error);
             std::printf("project %s\nmodule %s\n", created.file.string().c_str(), created.gameModule.c_str());
             std::puts("Add this folder to SHOCKWAVE_EXTRA_GAMES, then build player/editor before Play. See the project's "
                       "README.md.");
             return 0;
         }
-        if (!newProjectName.empty() || !newProjectModule.empty() || state.noEffectLibrary)
-            throw std::runtime_error("--name, --module and --no-effect-library require --new-project");
+        if (!newProjectName.empty() || !newProjectModule.empty() || state.noEffectLibrary || state.noProceduralLibrary)
+            throw std::runtime_error(
+                "--name, --module, --no-effect-library and --no-procedural-library require --new-project");
         // A packaged game runs the project it ships with, wherever it's started from.
         if (manifest.empty()) manifest = player::packagedProjectFile();
         if (manifest.empty()) {

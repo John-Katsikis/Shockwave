@@ -29,6 +29,8 @@ void registerProceduralComponents() {
         for (const auto& param : document.params)
             if (param.type == PcgType::Asset) refer(param.value, AssetKind::Other, "param " + param.name, param.line);
         for (const auto& node : document.nodes) {
+            if (node.type == kPcgGraphNode)
+                r.content(node.graph, "node " + node.name, node.line, AssetKind::Procedural);
             const auto desc = findPcgNode(node.type);
             if (!desc) continue;
             for (const auto& input : node.inputs) {

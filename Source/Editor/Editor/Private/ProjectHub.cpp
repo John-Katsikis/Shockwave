@@ -138,6 +138,9 @@ void Editor::drawProjectHub() {
         ImGui::Checkbox("Include the effect library", &m_newProjectEffects);
         ImGui::SetItemTooltip("Copies 21 shooter effects (muzzle flashes, impacts, explosions, fire, smoke) into "
                               "Content/Effects/Library, with their sounds and decals (docs/EffectLibrary.md).");
+        ImGui::Checkbox("Include the procedural library", &m_newProjectProcedural);
+        ImGui::SetItemTooltip("Copies graphs that make forests, rocks, room clutter, fences, roadsides and debris "
+                              "into Content/Procedural/Library, with placeholder models (docs/Procedural.md).");
         ImGui::TextWrapped(
             "Creates an independent C++ starter. Register and build its module before Play; instructions are in its "
             "README.md.");

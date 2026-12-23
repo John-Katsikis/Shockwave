@@ -1,6 +1,8 @@
 // The node registry and what a running node is given.
 #include <Procedural/PcgNodes.h>
 
+#include <Procedural/PcgProgram.h>
+
 #include <Procedural/PcgExecute.h>
 #include <Procedural/Random.h>
 
@@ -44,12 +46,15 @@ Registry& registry() {
 uint64_t registerPcgNode(PcgNodeDesc node) { return addTo(registry(), std::move(node)); }
 
 void unregisterPcgNode(std::string_view id, uint64_t token) {
-    Registry& r = registry();
-    std::lock_guard lock(r.mutex);
-    const auto it = r.nodes.find(id);
-    if (it == r.nodes.end() || it->second.first != token) return;
-    r.nodes.erase(it);
-    ++r.version;
+    {
+        Registry& r = registry();
+        std::lock_guard lock(r.mutex);
+        const auto it = r.nodes.find(id);
+        if (it == r.nodes.end() || it->second.first != token) return;
+        r.nodes.erase(it);
+        ++r.version;
+    }
+    pcgLibrary().clear();   // compiled graphs may hold the node, and its code is about to go
 }
 
 std::shared_ptr<const PcgNodeDesc> findPcgNode(std::string_view id) {

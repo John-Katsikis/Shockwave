@@ -244,7 +244,7 @@ void Editor::onGui() {
         logAssetChanges(m_assetFolder->refresh(true));
     } else if (!networkPlay()) {   // network play keeps content fixed until Stop
         logAssetChanges(m_assetFolder->poll(dt));
-        shockwave::pcgLibrary().poll(dt);   // logs a saved graph's problems
+        if (!shockwave::pcgLibrary().poll(dt).empty()) m_pcgGraphsChanged = true;   // logs a saved graph's problems
     }
     // Prefab files saved here or in any program update their copies (not mid-Play: Stop
     // brings back the authored scene, which catches up then).

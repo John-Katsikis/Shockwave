@@ -149,9 +149,11 @@ bool Editor::createNewProject(const fs::path& folder, const std::string& name) {
     // Every project owns its module; never inherit the currently open game's behavior.
     const std::string module = shockwave::projectModuleId(name);
     const char* base = SDL_GetBasePath();
-    if (!base || !shockwave::createGameProject(
-                     folder, name, module, fs::path(base) / "templates" / "Blank", project, err,
-                     m_newProjectEffects ? fs::path(base) / "templates" / "Effects" : fs::path())) {
+    const fs::path templates = fs::path(base ? base : "") / "templates";
+    std::vector<fs::path> libraries;
+    if (m_newProjectEffects) libraries.push_back(templates / "Effects");
+    if (m_newProjectProcedural) libraries.push_back(templates / "Procedural");
+    if (!base || !shockwave::createGameProject(folder, name, module, templates / "Blank", project, err, libraries)) {
         m_hubError = err;
         error("Couldn't create the project: " + err);
         return false;

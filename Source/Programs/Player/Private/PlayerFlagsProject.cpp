@@ -52,6 +52,11 @@ void addProjectFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--no-procedural-library"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.noProceduralLibrary = true;
+        return {};
+    });
+
     add(flags, {"--project"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
         s.manifest = a.next();
         return {};

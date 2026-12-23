@@ -9,6 +9,8 @@
 
 #include <Shockwave/Game.h>
 
+#include <Procedural/PcgNodes.h>
+
 using namespace shockwave;
 
 // Scales an entity's tint up and down over time. speed and strength are saved in scenes
@@ -136,5 +138,18 @@ private:
     double m_time = 0.0;
     UIValue m_log;
 };
+
+// A node for the Sample's procedural graphs (docs/Procedural.md#your-own-nodes).
+static bool everyOther(PcgCall& call) {
+    const PcgPointSet& in = call.points(0);
+    std::vector<uint32_t> keep;
+    const int step = std::max(call.integer(1), 1);
+    for (size_t i = 0; i < in.size(); i += static_cast<size_t>(step)) keep.push_back(static_cast<uint32_t>(i));
+    call.output() = in.pick(keep);
+    return true;
+}
+SW_PCG_NODE(
+    "Game", "EveryOther", everyOther, "Keeps one point of every step, in order: every other fence post.",
+    pcgNeeds("points", PcgType::Points), pcgIn("step", PcgType::Int, "2"), pcgOut("points"))
 
 SW_GAME("sample", SampleGame)

@@ -232,6 +232,67 @@ void testPreview() {
     check(stats[1].name == "clump" && stats[1].min == -3 && stats[1].max == 1 && stats[1].mean == 0, "clump");
 }
 
+// Graphs as nodes, and what a graph shows when it's one.
+void testGraphs(const fs::path& content) {
+    std::string error;
+    PcgEdit inner;
+    check(inner.open("Procedural/Inner.swpcg", kGraph, content, error), error);
+    check(
+        inner.addPort(false, "ground", PcgType::Points) && !inner.addPort(false, "ground", PcgType::Float), "an input");
+    check(
+        !inner.addPort(false, "gap", PcgType::Float) && !inner.addParam("ground", PcgType::Float),
+        "one name, one thing");
+    inner.setInput("scatter", "points", "ground");
+    check(inner.addPort(true, "made", PcgType::Float) && !inner.program(), "an output that comes from nothing");
+    inner.setOutputSource("made", "scatter.points");
+    check(inner.program() != nullptr, inner.problems().empty() ? "" : inner.problems()[0].message);
+    check(inner.document().outputs[0].type == PcgType::Points, "an output is what it comes from");
+    check(
+        inner.renameNode("scatter", "spread") && inner.document().outputs[0].source == "spread.points",
+        "and follows it");
+    check(
+        inner.renamePort(false, "ground", "floor") && given(inner, "spread", "points") == "floor",
+        "renamed where used");
+    inner.setParamRange("gap", true, {1, 4});
+    inner.setParamRange("gap", true, {4, 1});
+    check(inner.document().params[0].range == glm::vec2(1, 4), "a slider goes from low to high");
+    const std::string text = inner.text();
+    inner.removeNodes({"spread"});
+    check(inner.document().outputs[0].source.empty(), "an output of a removed node");
+    inner.undo();
+    same(inner.text(), text, "one step");
+    inner.removePort(false, "floor");
+    same(given(inner, "spread", "points"), std::string("(nothing)"), "an input that's gone");
+    inner.undo();
+    std::ofstream(content / "Procedural/Inner.swpcg", std::ios::binary) << text;
+
+    PcgEdit edit;
+    check(edit.open("Procedural/Outer.swpcg", "shockwave_pcg 1\n\nnode area Source.Volume\n", content, error), error);
+    const PcgEdit::Pin area = out("area");
+    const std::string node = edit.addNode("Graph Procedural/Inner.swpcg", {200, 0}, &area);
+    same(node, std::string("inner"), "named after its file");
+    same(given(edit, "inner", "floor"), std::string("area.points"), "connected to the input that fits");
+    check(
+        edit.desc("inner")->inputs.size() == 2 && edit.connectable(out("inner", "made"), in("area")) != "", "its pins");
+    const PcgEdit::Pin made = out("inner", "made");
+    edit.addNode("Output.Debug", {400, 0}, &made);
+    check(edit.program() && edit.program()->groups.size() == 1, "it compiles");
+    same(edit.links().size(), size_t(2), "wires to and from it");
+
+    // The inner graph changes: known after refresh, without a step or unsaved changes.
+    edit.saved();
+    std::string changed = text;
+    changed.replace(changed.find("output made"), 11, "output done");
+    std::ofstream(content / "Procedural/Inner.swpcg", std::ios::binary) << changed;
+    edit.refresh();
+    check(!edit.program() && !edit.dirty(), "a pin that's gone is a problem");
+    same(edit.problems().at(0).node, std::string("debug"), "of the node that used it");
+    edit.release();
+    std::ofstream(content / "Procedural/Inner.swpcg", std::ios::binary) << text;
+    edit.refresh();
+    check(edit.program() != nullptr, "and back");
+}
+
 }   // namespace
 
 int main(int argc, char** argv) {
@@ -242,6 +303,11 @@ int main(int argc, char** argv) {
         testValuesAndParams();
         testRebuild(argv[1]);
         testPreview();
+        const fs::path content = fs::temp_directory_path() / "shockwave-pcg-edit-test";
+        fs::remove_all(content);
+        fs::create_directories(content / "Procedural");
+        testGraphs(content);
+        fs::remove_all(content);
         std::cout << "pcg edit: ok\n";
         return 0;
     } catch (const std::exception& e) {

@@ -1,0 +1,24 @@
+# A placeholder for a broken block (Debris.swpcg).
+# Made of built-in meshes: put your own model in its place, with its origin on the ground.
+shockwave_prefab 1
+
+entity "Chunk"
+  Transform
+end
+
+entity "Block"
+  Parent
+    entity "Chunk"
+  Transform
+    position 0 0.14 0
+    rotation 12 0 7
+    scale 0.42 0.32 0.36
+  MeshRenderer
+    mesh cube
+    texture white
+    tint 0.52 0.5 0.47 1
+    roughness 0.95
+  Collider
+    shape Box
+    half_extents 0.5 0.5 0.5
+end

@@ -1,0 +1,31 @@
+shockwave_pcg 1
+# A fence along a Spline (+ Add > Spline), standing on the ground under it. Name the
+# spline's entity in path, put a Procedural volume anywhere and generate. The fence is a
+# placeholder from Placeholders/, a section of 2 m around its post: pick your own, and give
+# its length in section.
+
+param path String "Fence"   # the name of the entity with the Spline
+param section Float 2 range 0.5 10   # metres from post to post; fitted to the whole length
+param piece Asset "Procedural/Library/Placeholders/Fence.swprefab"
+
+node line Source.Spline
+  in entity = path
+
+node posts Sample.AlongSpline
+  in spline = line.spline
+  in spacing = section
+  in fit = true
+
+node ground Transform.ProjectToGround
+  in points = posts.points
+
+node place Output.Prefab
+  in points = ground.points
+  in prefab = piece
+
+editor
+  line 0 0
+  posts 240 0
+  ground 520 0
+  place 800 0
+end

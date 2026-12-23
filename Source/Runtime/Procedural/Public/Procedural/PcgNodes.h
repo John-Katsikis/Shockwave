@@ -90,4 +90,71 @@ uint64_t pcgNodeVersion();   // changes when nodes are registered or removed
 // The Markdown reference player --pcg-schema writes (docs/PcgNodes.md).
 void writePcgSchema(std::ostream& out);
 
+// Pins for SW_PCG_NODE.
+struct PcgPin {
+    PcgPinDesc desc;
+    bool output = false;
+};
+inline PcgPin pcgIn(std::string name, PcgType type, std::string defaultValue = {}) {
+    PcgPin pin;
+    pin.desc.name = std::move(name);
+    pin.desc.type = type;
+    pin.desc.defaultValue = std::move(defaultValue);
+    return pin;
+}
+inline PcgPin pcgNeeds(std::string name, PcgType type) {   // must be given
+    PcgPin pin = pcgIn(std::move(name), type);
+    pin.desc.required = true;
+    return pin;
+}
+inline PcgPin pcgOut(std::string name, PcgType type = PcgType::Points) {
+    PcgPin pin = pcgIn(std::move(name), type);
+    pin.output = true;
+    return pin;
+}
+
+namespace detail {
+
+inline void addPcgPart(PcgNodeDesc& node, PcgPin pin) {
+    (pin.output ? node.outputs : node.inputs).push_back(std::move(pin.desc));
+}
+inline void addPcgPart(PcgNodeDesc& node, const char* description) { node.description = description; }
+
+template <class... Parts>
+PcgNodeDesc pcgFunctionNode(const char* category, const char* name, PcgNodeFn run, Parts&&... parts) {
+    PcgNodeDesc node;
+    node.id = std::string(category) + "." + name;
+    node.category = category;
+    node.run = std::move(run);
+    (addPcgPart(node, std::forward<Parts>(parts)), ...);
+    // Without pins of its own it takes points and gives points.
+    if (node.inputs.empty() && node.outputs.empty()) {
+        addPcgPart(node, pcgNeeds("points", PcgType::Points));
+        addPcgPart(node, pcgOut("points"));
+    }
+    return node;
+}
+
+// One per SW_PCG_NODE: registers when the game module loads, unregisters when it unloads.
+struct AutoPcgNode {
+    std::string id;
+    uint64_t token = 0;
+    explicit AutoPcgNode(PcgNodeDesc node) : id(node.id), token(registerPcgNode(std::move(node))) {}
+    ~AutoPcgNode() { unregisterPcgNode(id, token); }
+    AutoPcgNode(const AutoPcgNode&) = delete;
+    AutoPcgNode& operator=(const AutoPcgNode&) = delete;
+};
+
+}   // namespace detail
 }   // namespace shockwave
+
+#define SW_PCG_NODE_CONCAT_INNER(a, b) a##b
+#define SW_PCG_NODE_CONCAT(a, b) SW_PCG_NODE_CONCAT_INNER(a, b)
+
+// A C++ function, bool(PcgCall&), as a node in every procedural graph:
+//   SW_PCG_NODE("Game", "EveryOther", everyOther, "Keeps every other point.");
+// Pins follow it in the order the function counts them, inputs and outputs apart:
+//   pcgNeeds("points", PcgType::Points), pcgIn("step", PcgType::Int, "2"), pcgOut("points")
+#define SW_PCG_NODE(category, name, ...)                                                                               \
+    static const ::shockwave::detail::AutoPcgNode SW_PCG_NODE_CONCAT(swPcgNode_, __COUNTER__){                         \
+        ::shockwave::detail::pcgFunctionNode(category, name, __VA_ARGS__)};

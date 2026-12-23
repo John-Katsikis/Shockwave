@@ -98,7 +98,12 @@ bool hashGraph(PcgHash& hash, const std::filesystem::path& path) {
     std::string error;
     if (!in || !parsePcg(in, path.string(), document, error)) return false;
     document.description.clear();
-    for (PcgDocument::Param& param : document.params) param.comment.clear();
+    for (PcgDocument::Param& param : document.params) {
+        param.comment.clear();
+        param.hasRange = false;
+    }
+    for (auto* ports : {&document.inputs, &document.outputs})
+        for (PcgDocument::Port& port : *ports) port.comment.clear();
     for (PcgDocument::Node& node : document.nodes) {
         node.note.clear();
         node.placed = false;
@@ -130,6 +135,7 @@ std::string pcgVolumeHash(const World& world, Entity volume, std::string& error)
         return {};
     }
     std::set<std::string> files{v->graph}, texts;
+    files.insert(program->graphs.begin(), program->graphs.end());
     for (const PcgValue& value : program->constants) {
         if (value.type == PcgType::Asset) files.insert(value.text);
         if (value.type == PcgType::String) texts.insert(value.text);
@@ -150,7 +156,7 @@ std::string pcgVolumeHash(const World& world, Entity volume, std::string& error)
     for (const std::string& file : files) {
         hash.text(file);
         const auto path = pcgLibrary().file(file);
-        if (file == v->graph ? hashGraph(hash, path) : hashFile(hash, path)) continue;
+        if (file.ends_with(".swpcg") ? hashGraph(hash, path) : hashFile(hash, path)) continue;
         error = "can't read " + file;
         return {};
     }

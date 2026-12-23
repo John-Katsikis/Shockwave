@@ -1,0 +1,23 @@
+# A placeholder for 1 m of kerb, along the way it faces (Road.swpcg).
+# Made of built-in meshes: put your own model in its place, with its origin on the ground.
+shockwave_prefab 1
+
+entity "Kerb"
+  Transform
+end
+
+entity "Stone"
+  Parent
+    entity "Kerb"
+  Transform
+    position 0 0.06 0
+    scale 0.18 0.2 1
+  MeshRenderer
+    mesh cube
+    texture white
+    tint 0.6 0.6 0.58 1
+    roughness 0.95
+  Collider
+    shape Box
+    half_extents 0.5 0.5 0.5
+end

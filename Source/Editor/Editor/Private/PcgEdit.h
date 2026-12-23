@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
@@ -37,6 +38,10 @@ public:
     // content is where the assets a graph names must exist (compilePcg).
     bool open(std::string path, const std::string& text, std::filesystem::path content, std::string& error);
     void close() { *this = {}; }
+    // Compiles it again after a file it uses changed: another graph, or a game's nodes.
+    void refresh();
+    // Lets go of nodes whose code is about to be unloaded. refresh() gets them back.
+    void release();
     std::string text() const;   // the file as it would be saved
     void saved() { m_dirty = false; }
 
@@ -53,11 +58,15 @@ public:
     const std::string* input(std::string_view node, std::string_view pin) const;   // null: not given
     std::vector<Link> links() const;
     const shockwave::PcgDocument::Param* param(std::string_view name) const;
+    // What a pin can be given by name: a param or an input of this graph. Null: neither.
+    const shockwave::PcgType* named(std::string_view name) const;
+    // A node's pins; for one that is another graph, that graph's inputs, params and outputs.
+    std::shared_ptr<const shockwave::PcgNodeDesc> desc(std::string_view node) const;
 
     // Why these two can't be connected, or "" when they can. Either may be the output.
     std::string connectable(Pin a, Pin b) const;
     std::string connect(const Pin& a, const Pin& b);   // the same, and does it
-    // Adds a node after the others, connected to this pin if one of its own fits. Its name.
+    // Adds a node after the others (type "Graph Procedural/Forest.swpcg": that graph), connected to this pin if one of its own fits. Its name.
     std::string addNode(const std::string& type, glm::vec2 position, const Pin* wire = nullptr);
     void removeNodes(const std::set<std::string>& names);
     bool renameNode(const std::string& from, const std::string& to);
@@ -73,6 +82,14 @@ public:
     bool renameParam(const std::string& from, const std::string& to);
     void setParam(const std::string& name, const std::string& value, const std::string& comment);
     void setParamType(const std::string& name, shockwave::PcgType type);
+    void setParamRange(const std::string& name, bool on, glm::vec2 range);   // the slider's ends
+
+    // The graph's own inputs and outputs, for when it's a node in another.
+    bool addPort(bool output, const std::string& name, shockwave::PcgType type);
+    void removePort(bool output, const std::string& name);   // an input's pins go back to nothing
+    bool renamePort(bool output, const std::string& from, const std::string& to);
+    void setPort(bool output, const std::string& name, shockwave::PcgType type, const std::string& comment);
+    void setOutputSource(const std::string& name, const std::string& source);   // node.pin; its type follows
 
     // Nodes as text, for the clipboard, and back: with new names where they're taken, and
     // without the wires that led to nodes left behind. The names of what was added.
@@ -87,6 +104,9 @@ public:
 private:
     void step(const std::string& joining = {});   // before a change: keeps what was there
     void changed();
+    void compile();
+    std::shared_ptr<const shockwave::PcgNodeDesc> descOf(const shockwave::PcgDocument::Node& node) const;
+    shockwave::PcgDocument::Port* port(bool output, std::string_view name);
     std::string unusedName(const std::string& base) const;
     shockwave::PcgDocument::Node* node(std::string_view name);
 
@@ -97,6 +117,8 @@ private:
     std::string m_joining;   // what the last step changed, while more of the same joins it
     std::vector<Problem> m_problems;
     std::shared_ptr<const shockwave::PcgProgram> m_program;
+    // Of the graphs that are nodes here, by path, once asked for. Null: it can't be read.
+    mutable std::map<std::string, std::shared_ptr<const shockwave::PcgNodeDesc>> m_graphs;
     uint64_t m_revision = 0;
     bool m_dirty = false;
 };

@@ -30,6 +30,9 @@ PcgResult executePcg(
         return std::move(result);
     };
 
+    if (!program.inputs.empty())
+        return stop(1, "it has an input, '" + program.inputs.front() + "', so it only runs as a node in another graph");
+
     std::vector<PcgValue> params;
     params.reserve(program.params.size());
     for (const PcgProgram::Param& param : program.params) params.push_back(param.value);

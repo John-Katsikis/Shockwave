@@ -46,6 +46,7 @@ missing--anti-aliasing: --anti-aliasing
 missing--render-scale: --render-scale
 missing--new-project: --new-project
 no-effect-library-alone: --no-effect-library
+no-procedural-library-alone: --no-procedural-library
 missing--name: --name
 missing--module: --module
 missing--project: --project

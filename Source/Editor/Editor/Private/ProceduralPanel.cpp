@@ -6,6 +6,7 @@
 #include <Engine/Levels.h>
 #include <GameFramework/PcgBake.h>
 #include <Procedural/PcgComponents.h>
+#include <Procedural/PcgProgram.h>
 
 #include <UI/Gui.h>
 
@@ -16,6 +17,7 @@ namespace editor {
 
 using shockwave::Entity;
 namespace gui = shockwave::gui;
+using shockwave::PcgType;
 using shockwave::PcgVolume;
 
 std::vector<std::string> Editor::proceduralGraphs() const {
@@ -88,6 +90,82 @@ void Editor::clearProcedural(Entity e) {
     log(std::format("{}: removed {} generated entities", displayName(e), removed));
 }
 
+// The graph's params, each with the graph's own value until this volume has another
+// (PcgVolume::params).
+void Editor::drawProceduralParams(Entity e) {
+    const auto program = shockwave::pcgLibrary().load(m_world.get<PcgVolume>(e)->graph);
+    if (!program || program->params.empty()) return;   // the status below says what's wrong
+    const auto overrides = shockwave::parsePcgParams(m_world.get<PcgVolume>(e)->params);
+    const auto set = [&](const std::string& name, const std::string& text) {   // "" goes back to the graph's
+        auto changed = overrides;
+        const auto it = std::ranges::find_if(changed, [&](const auto& each) { return each.first == name; });
+        if (it == changed.end())
+            changed.emplace_back(name, text);
+        else if (text.empty())
+            changed.erase(it);
+        else
+            it->second = text;
+        m_world.get<PcgVolume>(e)->params = shockwave::formatPcgParams(changed);
+        m_pcgStatus = {};
+    };
+    ImGui::SeparatorText("Graph params");
+    for (const auto& param : program->params) {
+        ImGui::PushID(param.name.c_str());
+        const auto given = std::ranges::find_if(overrides, [&](const auto& each) { return each.first == param.name; });
+        const bool own = given != overrides.end();
+        const std::string graphs = shockwave::formatPcgValue(param.value, false);
+        ImGui::AlignTextToFramePadding();
+        if (own)
+            ImGui::TextUnformatted(param.name.c_str());
+        else
+            ImGui::TextDisabled("%s", param.name.c_str());
+        ImGui::SetItemTooltip(
+            "%s%sThe graph's own value: %s", param.comment.c_str(), param.comment.empty() ? "" : "\n", graphs.c_str());
+        ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.4f);
+        const float reset = own ? gui::buttonWidth("Reset") + ImGui::GetStyle().ItemSpacing.x : 0.0f;
+        const float width = ImGui::GetContentRegionAvail().x - reset;
+        std::string text = own ? given->second : graphs;
+        shockwave::PcgValue value;
+        std::string why;
+        const PcgType type = param.value.type;
+        const bool slider = param.hasRange && shockwave::parsePcgValue(text, type, false, value, why);
+        // One undo step from grabbing it to letting go; what's picked from a list is one at once.
+        const bool atOnce = type == PcgType::Bool || type == PcgType::Asset;
+        const auto apply = [&](bool changed) {
+            if (atOnce) {
+                if (changed) pushUndo(m_world);
+            } else {
+                trackEdit();
+            }
+            if (changed) set(param.name, text);
+        };
+        if (slider) {
+            ImGui::SetNextItemWidth(width);
+            const bool changed = type == PcgType::Int
+                                     ? ImGui::SliderInt("##v", &value.i, int(param.range.x), int(param.range.y))
+                                     : ImGui::SliderFloat("##v", &value.low.x, param.range.x, param.range.y, "%.4g");
+            value.high = value.low;
+            if (changed) text = shockwave::formatPcgValue(value, false);
+            apply(changed);
+        } else {
+            shockwave::PcgPinDesc pin;
+            pin.type = type;
+            pin.asset = param.asset;
+            pin.required = true;   // there's no "none" to pick
+            apply(pcgValueField(pin, text, false, width));
+        }
+        if (own) {
+            ImGui::SameLine();
+            if (gui::button("Reset")) {
+                pushUndo(m_world);
+                set(param.name, {});
+            }
+            ImGui::SetItemTooltip("Back to the graph's own value, %s", graphs.c_str());
+        }
+        ImGui::PopID();
+    }
+}
+
 void Editor::drawProceduralVolumeNotes(Entity e) {
     auto* volume = m_world.get<PcgVolume>(e);
     if (!volume) return;
@@ -104,6 +182,8 @@ void Editor::drawProceduralVolumeNotes(Entity e) {
         }
         ImGui::EndCombo();
     }
+
+    if (!volume->graph.empty()) drawProceduralParams(e);
 
     // Reads the graph's files, so not every frame.
     const double now = ImGui::GetTime();

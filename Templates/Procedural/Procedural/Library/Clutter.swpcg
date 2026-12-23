@@ -1,0 +1,73 @@
+shockwave_pcg 1
+# Boxes on the floor of a room, clear of the walls and of each other. The room's floor and
+# walls are entities whose names start with floor and wall. Put a Procedural volume in the
+# room and generate; its top must be under the ceiling. The boxes are placeholders from
+# Placeholders/: pick your own.
+
+param spacing Float 1.6 range 0.5 10   # metres between things, at least
+param amount Float 0.6 range 0 1   # the share of the places that get something
+param floor String "Floor"   # what they stand on
+param wall String "Wall"   # what they stay clear of
+param room_min Vec3 -0.6 0.05 -0.6   # the space each one needs, around its place on the floor
+param room_max Vec3 0.6 1 0.6
+param headroom Float 1.5   # metres above the volume's middle to look for the floor from
+param large Asset "Procedural/Library/Placeholders/Crate.swprefab"
+param small Asset "Procedural/Library/Placeholders/Carton.swprefab"
+
+node area Source.Volume
+
+node spread Sample.Poisson
+  in points = area.points
+  in spacing = spacing
+
+node ground Transform.ProjectToGround
+  in points = spread.points
+  in from_above = headroom
+
+node on_floor Filter.Tag
+  in points = ground.points
+  in tag = floor
+
+node some Filter.Density
+  in points = on_floor.points
+  in keep = amount
+
+node turned Transform.Randomise
+  in points = some.points
+  in yaw = 0 360
+
+node space Transform.SetBounds
+  in points = turned.points
+  in min = room_min
+  in max = room_max
+
+node walls Source.Entities
+  in tag = wall
+
+node off_walls Set.Difference
+  in points = space.points
+  in remove = walls.points
+
+node apart Filter.SelfPrune
+  in points = off_walls.points
+
+node place Output.Prefab
+  in points = apart.points
+  in prefab = large
+  in weight = 1
+  in prefab_2 = small
+  in weight_2 = 2
+
+editor
+  area 0 0
+  spread 220 0
+  ground 460 0
+  on_floor 740 0
+  some 960 0
+  turned 0 240
+  space 300 240
+  walls 300 440
+  off_walls 600 240
+  apart 840 240
+  place 1080 240
+end

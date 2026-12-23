@@ -1,0 +1,23 @@
+# A placeholder for a small box (Clutter.swpcg).
+# Made of built-in meshes: put your own model in its place, with its origin on the ground.
+shockwave_prefab 1
+
+entity "Carton"
+  Transform
+end
+
+entity "Box"
+  Parent
+    entity "Carton"
+  Transform
+    position 0 0.18 0
+    scale 0.5 0.36 0.4
+  MeshRenderer
+    mesh cube
+    texture white
+    tint 0.66 0.55 0.4 1
+    roughness 0.95
+  Collider
+    shape Box
+    half_extents 0.5 0.5 0.5
+end

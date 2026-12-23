@@ -24,6 +24,7 @@
 #include <fstream>
 #include <future>
 #include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 
@@ -54,12 +55,13 @@ struct PcgEditorState {
     std::string focusNode;
     std::string renaming, renameText;
     std::string clipboard;
-    std::string newParam;
+    std::string newParam, newInput, newOutput;
 
     // The preview.
     bool preview = true;
     PcgPreviewClock clock;
     uint64_t revision = 0;   // of edit, when the clock last heard
+    uint64_t nodeVersion = shockwave::pcgNodeVersion();   // that edit was compiled with
     struct Target {   // the volume it runs for, as it was
         Entity volume;
         glm::mat4 matrix{1.0f};
@@ -127,19 +129,26 @@ std::string oneLine(std::string text) {
 
 class PcgGraphHost : public GraphEditorHost {
 public:
+    explicit PcgGraphHost(std::vector<std::string> graphs) : m_graphs(std::move(graphs)) {}
     std::vector<GraphNodeCategory> categories() const override {
         std::vector<GraphNodeCategory> categories{{"Source", true}, {"Sample", true}, {"Output", true}};
         std::set<std::string> seen{"Source", "Sample", "Output"};
         for (const auto& node : shockwave::allPcgNodes())
             if (seen.insert(node->category).second) categories.insert(categories.end() - 1, {node->category, true});
+        if (!m_graphs.empty()) categories.push_back({"Graphs", true});
         return categories;
     }
     std::vector<GraphNodeCatalogEntry> catalog() const override {
         std::vector<GraphNodeCatalogEntry> entries;
         for (const auto& node : shockwave::allPcgNodes())
             entries.push_back({node->id, node->category, oneLine(node->description)});
+        for (const std::string& graph : m_graphs)
+            entries.push_back({"Graph " + graph, "Graphs", "The whole graph as one node"});
         return entries;
     }
+
+private:
+    std::vector<std::string> m_graphs;   // .swpcg files it could use
 };
 
 uint32_t idOf(PcgEditorState& s, const std::string& node) {
@@ -155,8 +164,7 @@ const std::string* nodeOf(const PcgEditorState& s, uint32_t id) {
 }
 
 std::shared_ptr<const shockwave::PcgNodeDesc> descOf(const PcgEditorState& s, const std::string& node) {
-    const int i = s.edit.find(node);
-    return i < 0 ? nullptr : shockwave::findPcgNode(s.edit.document().nodes[size_t(i)].type);
+    return s.edit.desc(node);
 }
 
 // A canvas pin as the graph knows it.
@@ -193,7 +201,38 @@ const shockwave::PcgNodeRun* runOf(const PcgEditorState& s, const std::string& n
     return nullptr;
 }
 
+// What a node did, or for one that is a graph, all the nodes in that together.
+struct NodeSummary {
+    double ms = 0.0;
+    size_t points = 0;
+};
+std::optional<NodeSummary> summaryOf(const PcgEditorState& s, const std::string& node) {
+    if (!s.finished) return std::nullopt;
+    if (const auto* run = runOf(s, node)) return NodeSummary{run->ms, run->points};
+    std::optional<NodeSummary> sum;
+    for (const auto& run : s.result.nodes) {
+        if (!run.name.starts_with(node + "/")) continue;
+        if (!sum) sum.emplace();
+        sum->ms += run.ms;
+    }
+    if (!sum || !s.edit.program()) return sum;
+    for (const auto& group : s.edit.program()->groups) {
+        if (group.name != node) continue;
+        for (const auto& [step, pin] : group.outputs)
+            if (const auto* run = runOf(s, step); run && pin < run->outputs.size() && run->outputs[pin].points)
+                sum->points += run->outputs[pin].points->size();
+    }
+    return sum;
+}
+
 const PcgPointSet* pointsOut(const PcgEditorState& s, const std::string& node) {
+    if (s.edit.program())
+        for (const auto& group : s.edit.program()->groups) {
+            if (group.name != node) continue;
+            for (const auto& [step, pin] : group.outputs)
+                if (const auto* run = runOf(s, step); run && pin < run->outputs.size() && run->outputs[pin].points)
+                    return run->outputs[pin].points.get();
+        }
     if (const auto* run = runOf(s, node))
         for (const auto& value : run->outputs)
             if (value.points) return value.points.get();
@@ -285,6 +324,7 @@ void Editor::openPcgGraph(const std::string& path) {
     s.pendingOpen.clear();
     s.forgetResult();
     resetCanvas(s);
+    m_pcgGraphsChanged = true;
 }
 
 std::string Editor::newPcgGraph(const std::string& folder) {
@@ -328,6 +368,7 @@ bool Editor::savePcgGraph() {
     }
     edit.saved();
     shockwave::pcgLibrary().poll(1.0);   // the Inspector and Generate read this version
+    m_pcgGraphsChanged = true;
     m_pcgStatus = {};
     const auto errors = std::count_if(
         edit.problems().begin(), edit.problems().end(), [](const auto& problem) { return !problem.warning; });
@@ -361,6 +402,14 @@ void Editor::updatePcgPreview() {
     if (!m_pcgEditor) return;
     PcgEditorState& s = *m_pcgEditor;
     const double now = nowSeconds();
+    // A graph this one uses may have been saved, or a game's nodes reloaded.
+    if (m_pcgGraphsChanged || s.nodeVersion != shockwave::pcgNodeVersion()) {
+        m_pcgGraphsChanged = false;
+        s.nodeVersion = shockwave::pcgNodeVersion();
+        s.edit.refresh();
+        for (const auto& node : s.edit.document().nodes)   // the library watches the files it has loaded
+            if (!node.graph.empty()) shockwave::pcgLibrary().load(node.graph);
+    }
     if (s.run.valid() && s.run.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         shockwave::PcgResult result = s.run.get();
         if (!result.cancelled) {
@@ -419,6 +468,8 @@ void Editor::updatePcgPreview() {
 void Editor::stopPcgPreview() {
     if (!m_pcgEditor) return;
     m_pcgEditor->stopRun();
+    m_pcgEditor->edit.release();
+    m_pcgEditor->nodeVersion = 0;   // compile again
     m_pcgEditor->clock.change();
 }
 
@@ -611,8 +662,13 @@ void Editor::drawPcgPinRow(const std::string& node, const PcgPinDesc& pin) {
     const bool wired = given && std::ranges::any_of(edit.links(), [&](const auto& link) {
                            return link.to.node == node && link.to.pin == pin.name;
                        });
-    if (wired || (given && edit.param(text))) {
-        ImGui::TextColored(typeColor(pin.type), "%s %s", wired ? "from" : "param", text.c_str());
+    if (wired || (given && edit.named(text))) {
+        ImGui::TextColored(
+            typeColor(pin.type), "%s %s",
+            wired              ? "from"
+            : edit.param(text) ? "param"
+                               : "input",
+            text.c_str());
     } else if (pcgValueField(pin, text, false, width))
         edit.setInput(node, pin.name, text);
     if (ImGui::IsItemDeactivated()) edit.endStep();
@@ -626,6 +682,14 @@ void Editor::drawPcgPinRow(const std::string& node, const PcgPinDesc& pin) {
             any = true;
             if (ImGui::MenuItem(("Use param " + param.name).c_str(), nullptr, text == param.name)) {
                 edit.setInput(node, pin.name, param.name);
+                edit.endStep();
+            }
+        }
+        for (const auto& input : edit.document().inputs) {
+            if (input.type != pin.type && !(input.type == PcgType::Int && pin.type == PcgType::Float)) continue;
+            any = true;
+            if (ImGui::MenuItem(("Use input " + input.name).c_str(), nullptr, text == input.name)) {
+                edit.setInput(node, pin.name, input.name);
                 edit.endStep();
             }
         }
@@ -681,8 +745,12 @@ void Editor::drawPcgSidePanel() {
     if (const int index = edit.find(s.selected); index >= 0) {
         const auto node = edit.document().nodes[size_t(index)];   // a copy: the fields below change it
         ImGui::SeparatorText(node.name.c_str());
-        const auto desc = shockwave::findPcgNode(node.type);
-        ImGui::TextDisabled("%s", node.type.c_str());
+        const auto desc = edit.desc(node.name);
+        ImGui::TextDisabled("%s", (node.graph.empty() ? node.type : node.graph).c_str());
+        if (!node.graph.empty()) {
+            if (gui::button("Open graph")) openPcgGraph(node.graph);
+            ImGui::SetItemTooltip("Edit that graph; every graph that uses it changes");
+        }
         if (desc) {
             ImGui::PushTextWrapPos(0.0f);
             ImGui::TextDisabled("%s", oneLine(desc->description).c_str());
@@ -729,6 +797,19 @@ void Editor::drawPcgSidePanel() {
         std::string value = param.value;
         if (pcgValueField(pin, value, false, -FLT_MIN)) edit.setParam(param.name, value, param.comment);
         if (ImGui::IsItemDeactivated()) edit.endStep();
+        if (param.type == PcgType::Float || param.type == PcgType::Int) {
+            bool slider = param.hasRange;
+            glm::vec2 range = param.range;
+            if (ImGui::Checkbox("Slider", &slider)) edit.setParamRange(param.name, slider, range);
+            ImGui::SetItemTooltip("On volumes, the Inspector shows a slider with these ends");
+            if (param.hasRange) {
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(-FLT_MIN);
+                if (ImGui::DragFloat2("##range", &range.x, 0.05f, 0.0f, 0.0f, "%.4g"))
+                    edit.setParamRange(param.name, true, range);
+                if (ImGui::IsItemDeactivated()) edit.endStep();
+            }
+        }
         std::string comment = param.comment;
         ImGui::SetNextItemWidth(-FLT_MIN);
         if (ImGui::InputTextWithHint("##comment", "what it's for", &comment))
@@ -740,9 +821,11 @@ void Editor::drawPcgSidePanel() {
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - gui::buttonWidth("Add") - 4.0f * dpi);
     ImGui::InputTextWithHint("##newparam", "new param", &s.newParam);
     ImGui::SameLine();
-    ImGui::BeginDisabled(!graphIdentifier(s.newParam) || edit.param(s.newParam));
+    ImGui::BeginDisabled(!graphIdentifier(s.newParam) || edit.named(s.newParam));
     if (gui::button("Add") && edit.addParam(s.newParam, PcgType::Float)) s.newParam.clear();
     ImGui::EndDisabled();
+
+    drawPcgPorts();
 
     ImGui::SeparatorText("Problems");
     if (edit.problems().empty()) ImGui::TextDisabled("None: the graph compiles.");
@@ -776,7 +859,7 @@ void Editor::drawPcgSidePanel() {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         if (ImGui::Selectable(run->name.c_str(), run->name == s.selected, ImGuiSelectableFlags_SpanAllColumns))
-            s.focusNode = run->name;
+            s.focusNode = run->name.substr(0, run->name.find('/'));
         ImGui::TableNextColumn();
         ImGui::Text("%.2f ms", run->ms);
         ImGui::TableNextColumn();
@@ -785,10 +868,79 @@ void Editor::drawPcgSidePanel() {
     ImGui::EndTable();
 }
 
+// The graph's own inputs and outputs: what makes it a node other graphs can use.
+void Editor::drawPcgPorts() {
+    PcgEditorState& s = *m_pcgEditor;
+    PcgEdit& edit = s.edit;
+    const bool any = !edit.document().inputs.empty() || !edit.document().outputs.empty();
+    if (!ImGui::CollapsingHeader("Inputs and outputs", any ? ImGuiTreeNodeFlags_DefaultOpen : 0)) return;
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextDisabled(
+        "For using this graph as a node in another one: right-click there and look under Graphs. Its params are pins "
+        "too. With an input it only runs that way.");
+    ImGui::PopTextWrapPos();
+    const float button = ImGui::GetFrameHeight();
+    for (const bool output : {false, true}) {
+        ImGui::PushID(output ? "outputs" : "inputs");
+        const auto ports = output ? edit.document().outputs : edit.document().inputs;   // copies: changed below
+        std::string remove;
+        for (const auto& port : ports) {
+            ImGui::PushID(port.name.c_str());
+            std::string name = port.name;
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
+            if (ImGui::InputText("##name", &name, ImGuiInputTextFlags_EnterReturnsTrue))
+                edit.renamePort(output, port.name, name);
+            ImGui::SetItemTooltip("%s. Press Enter to rename", output ? "Output" : "Input");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - button - ImGui::GetStyle().ItemSpacing.x);
+            if (output) {   // where it comes from, and so its type
+                if (ImGui::BeginCombo("##source", port.source.empty() ? "from..." : port.source.c_str())) {
+                    for (const auto& node : edit.document().nodes) {
+                        const auto desc = edit.desc(node.name);
+                        for (size_t k = 0; desc && k < desc->outputs.size(); ++k) {
+                            const std::string source = node.name + "." + desc->outputs[k].name;
+                            if (!ImGui::Selectable(source.c_str(), source == port.source)) continue;
+                            edit.setOutputSource(port.name, source);
+                            break;   // the document just changed
+                        }
+                        if (edit.document().outputs != ports) break;
+                    }
+                    ImGui::EndCombo();
+                }
+            } else if (ImGui::BeginCombo("##type", shockwave::pcgTypeName(port.type))) {
+                for (const PcgType type :
+                     {PcgType::Points, PcgType::Spline, PcgType::Float, PcgType::Int, PcgType::Bool, PcgType::Vec3,
+                      PcgType::String, PcgType::Asset})
+                    if (ImGui::Selectable(shockwave::pcgTypeName(type), type == port.type)) {
+                        edit.setPort(false, port.name, type, port.comment);
+                        edit.endStep();
+                    }
+                ImGui::EndCombo();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("x", ImVec2(button, 0))) remove = port.name;
+            ImGui::SetItemTooltip("Remove it; graphs that connect it will say so");
+            ImGui::PopID();
+        }
+        if (!remove.empty()) edit.removePort(output, remove);
+        std::string& fresh = output ? s.newOutput : s.newInput;
+        ImGui::SetNextItemWidth(
+            ImGui::GetContentRegionAvail().x - gui::buttonWidth("Add") - ImGui::GetStyle().ItemSpacing.x);
+        ImGui::InputTextWithHint("##new", output ? "new output" : "new input", &fresh);
+        ImGui::SameLine();
+        const bool taken = output ? std::ranges::any_of(ports, [&](const auto& port) { return port.name == fresh; })
+                                  : edit.named(fresh) != nullptr;
+        ImGui::BeginDisabled(!graphIdentifier(fresh) || taken);
+        if (gui::button("Add") && edit.addPort(output, fresh, PcgType::Points)) fresh.clear();
+        ImGui::EndDisabled();
+        ImGui::PopID();
+    }
+}
+
 // The selected node's points in numbers, and what colours them in the viewport.
 void Editor::drawPcgInspection() {
     PcgEditorState& s = *m_pcgEditor;
-    const auto* run = runOf(s, s.selected);
+    const auto run = summaryOf(s, s.selected);
     if (!run) {
         ImGui::TextDisabled("%s", s.finished ? "It hasn't run yet." : "Runs with the preview.");
         return;
@@ -889,7 +1041,7 @@ void Editor::drawPcgCanvas(bool focused, bool fit) {
     std::map<std::string, bool> troubled;   // node, and whether it's an error
     for (const auto& problem : edit.problems()) troubled[problem.node] |= !problem.warning;
     for (const auto& node : nodes) {
-        const auto desc = shockwave::findPcgNode(node.type);
+        const auto desc = edit.desc(node.name);
         const uint32_t id = idOf(s, node.name);
         const auto trouble = troubled.find(node.name);
         if (trouble != troubled.end())
@@ -899,9 +1051,12 @@ void Editor::drawPcgCanvas(bool focused, bool fit) {
         ImGui::PushID(static_cast<int>(id));
         ImGui::TextUnformatted(node.name.c_str());
         ImGui::SameLine();
-        ImGui::TextDisabled("%s", node.type.c_str());
+        ImGui::TextDisabled(
+            "%s", (node.graph.empty() ? node.type : fs::path(node.graph).stem().generic_string()).c_str());
         if (!node.note.empty()) ImGui::TextDisabled("%s", node.note.c_str());
-        if (!desc) ImGui::TextColored(gui::semanticColor(theme.error), "Unknown node type");
+        if (!desc)
+            ImGui::TextColored(
+                gui::semanticColor(theme.error), "%s", node.graph.empty() ? "Unknown node type" : "Can't read it");
         ImGui::BeginGroup();
         for (size_t k = 0; desc && k < desc->inputs.size(); ++k) {
             const PcgPinDesc& pin = desc->inputs[k];
@@ -916,11 +1071,12 @@ void Editor::drawPcgCanvas(bool focused, bool fit) {
             else
                 ImGui::TextDisabled("%s", pin.name.c_str());
             ed::EndPin();
-            if (wired || !shockwave::pcgLiteral(pin.type)) continue;
+            std::string text = given ? *given : std::string();
+            const bool byName = given && edit.named(text);
+            if (wired || (!byName && !shockwave::pcgLiteral(pin.type))) continue;
             ImGui::SameLine();
             ImGui::PushID(static_cast<int>(k));
-            std::string text = given ? *given : std::string();
-            if (given && edit.param(text))
+            if (byName)
                 ImGui::TextColored(typeColor(pin.type), "%s", text.c_str());
             else if (pcgValueField(pin, text, true, (pin.range || pin.type == PcgType::Vec3 ? 130.0f : 80.0f) * dpi))
                 edits.push_back({node.name, pin.name, text});
@@ -941,7 +1097,7 @@ void Editor::drawPcgCanvas(bool focused, bool fit) {
         const bool givesPoints = desc && std::ranges::any_of(desc->outputs, [](const PcgPinDesc& pin) {
                                      return pin.type == PcgType::Points;
                                  });
-        const auto* run = s.finished ? runOf(s, node.name) : nullptr;
+        const auto run = summaryOf(s, node.name);
         if (run && (givesPoints || (desc && desc->outputs.empty()))) ImGui::TextDisabled("%zu", run->points);
         ImGui::EndGroup();
         ImGui::PopID();
@@ -994,16 +1150,23 @@ void Editor::drawPcgCanvas(bool focused, bool fit) {
     if (ed::ShowBackgroundContextMenu()) s.add.open(0, ed::ScreenToCanvas(ImGui::GetMousePos()));
     if (ed::ShowNodeContextMenu(&menuNode)) ImGui::OpenPopup("Node");
     if (ed::ShowLinkContextMenu(&menuLink)) ImGui::OpenPopup("Wire");
-    if (std::string type; s.add.draw(PcgGraphHost(), dpi, type)) {
+    std::vector<std::string> usableGraphs = proceduralGraphs();
+    std::erase(usableGraphs, edit.path());   // the compiler finds longer circles
+    if (std::string type; s.add.draw(PcgGraphHost(usableGraphs), dpi, type)) {
         PcgEdit::Pin wire;
         const bool wired = s.add.from && pinAt(s, s.add.from, wire);
+        m_pcgGraphsChanged = true;   // it may be a graph not watched yet
         const std::string name = edit.addNode(type, {s.add.at.x, s.add.at.y}, wired ? &wire : nullptr);
         ed::SetNodePosition(idOf(s, name), s.add.at);
         s.add.from = 0;
     }
+    std::string openGraph;   // after the canvas, which it replaces
     if (ImGui::BeginPopup("Node")) {
         if (const std::string* name = nodeOf(s, uint32_t(menuNode.Get()))) {
             ImGui::TextDisabled("%s", name->c_str());
+            if (const std::string graph = nodes[size_t(edit.find(*name))].graph;
+                !graph.empty() && ImGui::MenuItem("Open graph"))
+                openGraph = graph;
             if (ImGui::MenuItem("Rename...")) s.renaming = s.renameText = *name;
             if (ImGui::MenuItem("Delete")) ed::DeleteNode(menuNode);
         }
@@ -1065,6 +1228,7 @@ void Editor::drawPcgCanvas(bool focused, bool fit) {
         }
     s.placeNodes = s.navigate = false;
     ed::SetCurrentEditor(nullptr);
+    if (!openGraph.empty()) openPcgGraph(openGraph);
 }
 
 // ---- The window --------------------------------------------------------------------------
