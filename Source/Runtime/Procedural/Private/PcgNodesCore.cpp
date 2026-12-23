@@ -60,8 +60,9 @@ PcgPinDesc asset(std::string name, AssetKind kind, bool required) {
     pin.required = required;
     return pin;
 }
-const PcgPinDesc kPoints = needs("points", PcgType::Points);
-const PcgPinDesc kOut = in("points", PcgType::Points);
+// Functions, not constants: a game can register a node, and so these, before this file's constants exist.
+PcgPinDesc pointsIn() { return needs("points", PcgType::Points); }
+PcgPinDesc pointsOut() { return in("points", PcgType::Points); }
 
 // The input's points, to change in place.
 PcgPointSet& copyPoints(PcgCall& call) {
@@ -982,7 +983,7 @@ bool outputDebug(PcgCall& call) {
 void registerCorePcgNodes(void (*add)(PcgNodeDesc)) {
     using enum PcgType;
     auto node = [&](const char* id, const char* description, std::vector<PcgPinDesc> inputs, PcgNodeFn run,
-                    std::vector<PcgPinDesc> outputs = {kOut}, PcgTerrainUse terrain = PcgTerrainUse::None) {
+                    std::vector<PcgPinDesc> outputs = {pointsOut()}, PcgTerrainUse terrain = PcgTerrainUse::None) {
         PcgNodeDesc desc;
         desc.id = id;
         desc.category = desc.id.substr(0, desc.id.find('.'));
@@ -1028,23 +1029,23 @@ void registerCorePcgNodes(void (*add)(PcgNodeDesc)) {
         "Source.Terrain",
         "Rows of points over the part of the volume that has terrain, spacing metres apart, on the\n"
         "ground and turned so up points out of it.",
-        {in("spacing", Float, "2")}, sourceTerrain, {kOut}, PcgTerrainUse::Heights);
+        {in("spacing", Float, "2")}, sourceTerrain, {pointsOut()}, PcgTerrainUse::Heights);
 
     node(
         "Sample.Grid",
         "Rows of points in each point's bounds, spacing metres apart, at the middle height. With a\n"
         "height_spacing, layers of them from bottom to top.",
-        {kPoints, in("spacing", Float, "1"), in("height_spacing", Float, "0")}, sampleGrid);
+        {pointsIn(), in("spacing", Float, "1"), in("height_spacing", Float, "0")}, sampleGrid);
     node(
         "Sample.Random",
         "Points anywhere in each point's bounds: count of them, or per_m2 to the square metre. At the\n"
         "middle height, or with any_height from bottom to top.",
-        {kPoints, in("count", Int), in("per_m2", Float), in("any_height", Bool, "false")}, sampleRandom);
+        {pointsIn(), in("count", Int), in("per_m2", Float), in("any_height", Bool, "false")}, sampleRandom);
     node(
         "Sample.Poisson",
         "Points spread over each point's bounds at the middle height, none closer together than\n"
         "spacing metres and with no large gaps. What most scattering starts with.",
-        {kPoints, in("spacing", Float, "1")}, samplePoisson);
+        {pointsIn(), in("spacing", Float, "1")}, samplePoisson);
 
     node(
         "Sample.AlongSpline",
@@ -1065,133 +1066,136 @@ void registerCorePcgNodes(void (*add)(PcgNodeDesc)) {
         "Drops every point onto what's below it, looking from from_above metres over the point to\n"
         "max_drop metres under it. Points over nothing are removed. align turns them to stand on\n"
         "the slope. What each landed on is kept for Filter.Tag.",
-        {kPoints, in("align", Bool, "false"), in("max_drop", Float, "100"), in("from_above", Float, "50")},
-        projectToGround, {kOut}, PcgTerrainUse::Heights);
+        {pointsIn(), in("align", Bool, "false"), in("max_drop", Float, "100"), in("from_above", Float, "50")},
+        projectToGround, {pointsOut()}, PcgTerrainUse::Heights);
     node(
         "Transform.ProjectToTerrain",
         "Puts every point on the terrain over or under it, however far that is, and removes those\n"
         "beside it. align turns them to stand on the slope. Much faster than ProjectToGround, and\n"
         "sees nothing but terrain.",
-        {kPoints, in("align", Bool, "false")}, projectToTerrain, {kOut}, PcgTerrainUse::Heights);
+        {pointsIn(), in("align", Bool, "false")}, projectToTerrain, {pointsOut()}, PcgTerrainUse::Heights);
     node(
         "Transform.Randomise",
         "Moves each point by a random offset (metres, along the world's axes), turns it by a random\n"
         "yaw (degrees, about its own up) and scales it by a random factor.",
-        {kPoints, range("offset", Vec3, "0 0 0"), range("yaw", Float, "0 0"), range("scale", Float, "1 1")}, randomise);
+        {pointsIn(), range("offset", Vec3, "0 0 0"), range("yaw", Float, "0 0"), range("scale", Float, "1 1")},
+        randomise);
     node(
         "Transform.Offset", "Moves every point by offset metres: along the world's axes, or with local along its own.",
-        {kPoints, needs("offset", Vec3), in("local", Bool, "false")}, offsetPoints);
+        {pointsIn(), needs("offset", Vec3), in("local", Bool, "false")}, offsetPoints);
     node(
         "Transform.AlignTo", "Turns every point so its up points in direction.",
-        {kPoints, in("direction", Vec3, "0 1 0")}, alignTo);
+        {pointsIn(), in("direction", Vec3, "0 1 0")}, alignTo);
     node(
         "Transform.SetBounds",
         "Gives every point a box from min to max, around the point and before its scale. Overlap\n"
         "tests and Sample nodes use it.",
-        {kPoints, needs("min", Vec3), needs("max", Vec3)}, setBounds);
+        {pointsIn(), needs("min", Vec3), needs("max", Vec3)}, setBounds);
 
     node(
-        "Filter.Density", "Keeps each point with the chance density * keep.", {kPoints, in("keep", Float, "0.5")},
+        "Filter.Density", "Keeps each point with the chance density * keep.", {pointsIn(), in("keep", Float, "0.5")},
         filterDensity);
     node(
         "Filter.Slope", "Keeps points whose up leans from the world's up by min_degrees to max_degrees.",
-        {kPoints, in("min_degrees", Float, "0"), in("max_degrees", Float, "90")}, filterSlope);
+        {pointsIn(), in("min_degrees", Float, "0"), in("max_degrees", Float, "90")}, filterSlope);
     node(
         "Filter.Height", "Keeps points from min to max metres high in the world. Leave one out for no limit.",
-        {kPoints, in("min", Float), in("max", Float)}, filterHeight);
+        {pointsIn(), in("min", Float), in("max", Float)}, filterHeight);
     node(
         "Filter.Attribute", "Keeps points whose attribute is at least above and at most below.",
-        {kPoints, needs("name", String), in("above", Float), in("below", Float)}, filterAttribute);
+        {pointsIn(), needs("name", String), in("above", Float), in("below", Float)}, filterAttribute);
     node(
         "Filter.InsideVolume",
-        "Removes points outside the volume, where ProjectToGround or an offset may have put them.", {kPoints},
+        "Removes points outside the volume, where ProjectToGround or an offset may have put them.", {pointsIn()},
         filterInsideVolume);
     node(
         "Filter.DistanceTo",
         "Keeps points whose nearest point in others is at least min and at most max metres away.\n"
         "flat measures across the ground, ignoring height.",
-        {kPoints, across(needs("others", Points), PcgAcross::Reach, {2, 3}), in("min", Float, "0"), in("max", Float),
+        {pointsIn(), across(needs("others", Points), PcgAcross::Reach, {2, 3}), in("min", Float, "0"), in("max", Float),
          in("flat", Bool, "false")},
         filterDistanceTo);
     node(
         "Filter.NearSpline",
         "Keeps points at least min and at most max metres from a curve, across the ground. With\n"
         "neither, points its width covers; with min alone, everything farther: what clears a road.",
-        {kPoints, needs("spline", PcgType::Spline), in("min", Float), in("max", Float)}, filterNearSpline);
+        {pointsIn(), needs("spline", PcgType::Spline), in("min", Float), in("max", Float)}, filterNearSpline);
     node(
         "Filter.SelfPrune",
         "Removes points that overlap one that's kept, by their boxes or by spheres around those. The\n"
         "denser point stays; between equals, the lower seed.",
-        {kPoints, choice("by", {"bounds", "spheres"})}, filterSelfPrune);
+        {pointsIn(), choice("by", {"bounds", "spheres"})}, filterSelfPrune);
     node(
         "Filter.Tag",
         "Keeps points that Transform.ProjectToGround put on an entity whose name, or that of anything\n"
         "it's under, starts with tag.",
-        {kPoints, needs("tag", String)}, filterTag);
+        {pointsIn(), needs("tag", String)}, filterTag);
 
     node(
         "Set.Merge", "The points of both. Attributes only one side has are 0 on the other's points.",
         {needs("a", Points), needs("b", Points)}, setMerge);
     node(
         "Set.Difference", "Removes points whose bounds overlap any point's in remove.",
-        {kPoints, across(needs("remove", Points), PcgAcross::Seam)}, setDifference);
+        {pointsIn(), across(needs("remove", Points), PcgAcross::Seam)}, setDifference);
     node(
         "Set.Split", "Deals the points into two sets at random: about fraction of them into a, the others into b.",
-        {kPoints, in("fraction", Float, "0.5")}, setSplit, {in("a", Points), in("b", Points)});
-    node("Set.Count", "How many points there are.", {kPoints}, setCount, {in("count", Int)});
+        {pointsIn(), in("fraction", Float, "0.5")}, setSplit, {in("a", Points), in("b", Points)});
+    node("Set.Count", "How many points there are.", {pointsIn()}, setCount, {in("count", Int)});
 
     node(
         "Attribute.Noise",
         "Writes smooth noise from 0 to 1 at each point's position. frequency is how many bumps to the\n"
         "metre (0.05: one every 20 m); more octaves add finer ones.",
-        {kPoints, needs("name", String), in("frequency", Float, "0.1"), in("octaves", Int, "3"),
+        {pointsIn(), needs("name", String), in("frequency", Float, "0.1"), in("octaves", Int, "3"),
          choice("kind", {"gradient", "value"})},
         attributeNoise);
     node(
         "Attribute.Distance",
         "Writes how far the nearest point in others is, in metres (1000000 when there are none). flat\n"
         "ignores height. In a volume with cells, others farther than one count as none.",
-        {kPoints, across(needs("others", Points), PcgAcross::Reach), needs("name", String), in("flat", Bool, "false")},
+        {pointsIn(), across(needs("others", Points), PcgAcross::Reach), needs("name", String),
+         in("flat", Bool, "false")},
         attributeDistance);
     node(
         "Attribute.SplineDistance",
         "Writes how far each point is from a curve across the ground, in metres. Less than 0 inside\n"
         "a closed one.",
-        {kPoints, needs("spline", PcgType::Spline), needs("name", String)}, attributeSplineDistance);
+        {pointsIn(), needs("spline", PcgType::Spline), needs("name", String)}, attributeSplineDistance);
     node(
         "Attribute.TerrainLayer",
         "Writes how much of the terrain is painted with layer (0 to 3) at each point, from 0 to 1.\n"
         "0 where there's no terrain.",
-        {kPoints, needs("layer", Int), needs("name", String)}, attributeTerrainLayer, {kOut}, PcgTerrainUse::Layers);
+        {pointsIn(), needs("layer", Int), needs("name", String)}, attributeTerrainLayer, {pointsOut()},
+        PcgTerrainUse::Layers);
     node(
         "Attribute.Remap",
         "Rescales an attribute so the range from becomes to_low to to_high, which can go down. clamp\n"
         "keeps what's outside from at the ends.",
-        {kPoints, needs("name", String), range("from", Float, "0 1"), in("to_low", Float, "0"),
+        {pointsIn(), needs("name", String), range("from", Float, "0 1"), in("to_low", Float, "0"),
          in("to_high", Float, "1"), in("clamp", Bool, "true")},
         attributeRemap);
     node(
         "Attribute.ToDensity", "Copies an attribute into the points' density, kept within 0 to 1.",
-        {kPoints, needs("name", String)}, attributeToDensity);
+        {pointsIn(), needs("name", String)}, attributeToDensity);
 
     node(
         "Output.Prefab", "Places a prefab at every point. With more than one, each point picks by weight.",
-        {kPoints, asset("prefab", AssetKind::Prefab, true), in("weight", Float, "1"),
+        {pointsIn(), asset("prefab", AssetKind::Prefab, true), in("weight", Float, "1"),
          asset("prefab_2", AssetKind::Prefab, false), in("weight_2", Float, "1"),
          asset("prefab_3", AssetKind::Prefab, false), in("weight_3", Float, "1"),
          asset("prefab_4", AssetKind::Prefab, false), in("weight_4", Float, "1")},
         outputPrefab, {});
     node(
         "Output.Model", "Places a model at every point, with no prefab: nothing but its looks.",
-        {kPoints, asset("model", AssetKind::Model, true)}, outputModel, {});
+        {pointsIn(), asset("model", AssetKind::Model, true)}, outputModel, {});
     node(
         "Output.Foliage",
         "Adds an instance at every point to foliage the scene shows, in a file of the volume's own.\n"
         "type is the model's name in it. For grass by the thousand: no entities. It stands upright.",
-        {kPoints, asset("foliage", AssetKind::Foliage, true), needs("type", String)}, outputFoliage, {});
+        {pointsIn(), asset("foliage", AssetKind::Foliage, true), needs("type", String)}, outputFoliage, {});
     node(
         "Output.Debug", "Places nothing; the points can be looked at while the graph is made.",
-        {kPoints, in("color", Vec3, "1 0.6 0")}, outputDebug, {});
+        {pointsIn(), in("color", Vec3, "1 0.6 0")}, outputDebug, {});
 
     node(
         "Terrain.FlattenAlong",

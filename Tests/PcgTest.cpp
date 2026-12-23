@@ -37,6 +37,13 @@ namespace fs = std::filesystem;
 
 namespace {
 
+// A node of a game's own, registered before main: possibly before anything else in the
+// engine is set up, which must not cost the core nodes any of their pins.
+SW_PCG_NODE("Test", "Early", [](PcgCall& call) {
+    call.output() = call.points(0);
+    return true;
+});
+
 void check(bool value, const std::string& message) {
     if (!value) throw std::runtime_error(message);
 }

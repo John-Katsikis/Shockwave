@@ -176,13 +176,13 @@ void testValuesAndParams() {
 // What someone does in the window to make Games/Sample's rocks.
 void testRebuild(const fs::path& content) {
     std::ifstream file(content / "Procedural/Rocks.swpcg", std::ios::binary);
-    std::ostringstream text;
-    text << file.rdbuf();
+    std::string text{std::istreambuf_iterator<char>(file), {}};
+    std::erase(text, '\r');   // git may have checked it out with "\r\n"
     std::string error;
     PcgEdit wanted;
-    check(wanted.open("Procedural/Rocks.swpcg", text.str(), content, error), "the Sample's graph: " + error);
+    check(wanted.open("Procedural/Rocks.swpcg", text, content, error), "the Sample's graph: " + error);
     check(wanted.program() != nullptr, "compiles");
-    same(wanted.text(), text.str(), "is written as the editor writes it");
+    same(wanted.text(), text, "is written as the editor writes it");
 
     PcgEdit edit;
     check(edit.open("Procedural/Mine.swpcg", "shockwave_pcg 1\n", content, error), error);
