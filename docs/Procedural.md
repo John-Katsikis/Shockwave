@@ -19,8 +19,10 @@ Try `Games/Sample/Scenes/pcg.swscene`: rocks over a floor, kept 2 m clear of thr
 2. Pick a graph in the Inspector.
 3. Press **Generate**. One undo step takes all of it back.
 
-**Clear** removes what the volume made. **Open graph** opens the `.swpcg` in your text editor; the
-editor notices when you save it, and the Inspector says "out of date" until you generate again.
+**Clear** removes what the volume made. **Open graph** opens it in the graph window. When the graph
+changes, there or in a text editor, the Inspector says "out of date" until you generate again;
+laying nodes out differently or changing comments doesn't count. You can also drag a graph from
+Content into the viewport to make a volume there.
 Generated entities are greyed in the Hierarchy, under their volume. **Hide generated** leaves them
 out of the list.
 
@@ -32,6 +34,29 @@ out of the list.
 | `params` | the graph's params where this volume differs: `spacing=2; keep_from="Tower"` |
 | `enabled` | off: generating skips this volume and leaves what's there |
 | `baked_hash` | written by generating; how "out of date" is known |
+
+## The graph window
+
+**Window > Procedural graphs**, or double-click a `.swpcg` in Content. The file stays the text
+described below, so you can go back and forth.
+
+- **Add a node** with a right click, or drop a wire on empty space to get one already connected.
+  Delete removes what's selected; Ctrl+C, V and D copy, paste and duplicate; Ctrl+Z and Y undo and
+  redo. Every edit is checked, and a problem shows on its node and in the list.
+- **Preview.** With a volume in the scene that uses the graph (the selected one, or else the first),
+  a box is drawn in the viewport wherever something would be placed, and follows as you edit.
+  It runs in the background and changes nothing: only **Generate** does. After moving things in the
+  scene, press **Refresh**. Untick **Preview in the viewport** to turn it off.
+- **See what a node does.** Click it: its points are drawn as crosses, coloured by density or by an
+  attribute you pick, with their count, each attribute's smallest, mean and largest value, and how
+  long it took. A node that places things shows the points it was given. This is the quickest way to
+  find where points go missing: click along the wires and watch the count.
+- **Time** lists the nodes, slowest first.
+
+Values can be changed on the node or in the side panel; assets, choices and "use this param" are in
+the side panel. While a value is dragged the preview updates at most every 0.3 s, and a run that an
+edit made out of date is stopped. In a volume with a great many results only some are drawn, and the
+line at the bottom of the viewport says so.
 
 ## Write a graph
 

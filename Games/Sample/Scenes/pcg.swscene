@@ -164,7 +164,7 @@ entity "Rocks"
     seed 7
     params ""
     enabled 1
-    baked_hash "69f71ae790460ebf"
+    baked_hash "8632ee676daefa9b"
 end
 
 entity "Boulder 1"

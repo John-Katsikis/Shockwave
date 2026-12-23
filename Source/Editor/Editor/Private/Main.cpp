@@ -143,6 +143,10 @@ int main(int argc, char** argv) {
                 options.materialGraphOnStart = value();
             else if (arg == "--material-graph-test")
                 options.materialGraphTest = true;
+            else if (arg == "--pcg-graph")
+                options.pcgGraphOnStart = value();
+            else if (arg == "--pcg-graph-test")
+                options.pcgGraphTest = true;
             else if (arg == "--sequencer")
                 options.sequencerOnStart = value();
             else if (arg == "--sequencer-test")

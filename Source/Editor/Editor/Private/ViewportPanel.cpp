@@ -140,6 +140,7 @@ void Editor::drawViewport() {
             drawAudioIcons(pos, size);
         }
         if (m_prefs.showCameraIcons || m_showAIView) drawAISenses(pos, size);
+        drawPcgPreview(pos, size);
         drawEffectBounds(pos, size);
         drawSkeletons(pos, size);
         drawIKTargets(pos, size);
@@ -783,6 +784,11 @@ void Editor::acceptViewportDrop(const ImVec2& pos, const ImVec2& size) {
         const auto model = engine().assets().model(engine().assets().findModel(name));
         at.y = model ? -model->data.bounds.min.y : 0.0f;
         spawnModel(name, at);
+    }
+    if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kPcgGraphPayload)) {
+        glm::vec3 hit, normal;
+        const Entity ground = pick(mouse, pos, size, nullptr, &hit, &normal);
+        createProceduralVolume(static_cast<const char*>(payload->Data), ground.valid() ? hit : placementPoint());
     }
     if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(
             kCircuitPayload, ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {

@@ -519,6 +519,13 @@ target_link_libraries(pcg_test PRIVATE Shockwave::GameFramework)
 shockwave_warnings(pcg_test)
 add_test(NAME pcg COMMAND pcg_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(pcg PROPERTIES TIMEOUT 60 LABELS unit)
+# The Procedural graphs window's editing and preview rules (PG2), without the window.
+add_executable(pcg_edit_test PcgEditTest.cpp ${CMAKE_SOURCE_DIR}/Source/Editor/Editor/Private/PcgEdit.cpp)
+target_include_directories(pcg_edit_test PRIVATE ${CMAKE_SOURCE_DIR}/Source/Editor/Editor/Private)
+target_link_libraries(pcg_edit_test PRIVATE Shockwave::Procedural)
+shockwave_warnings(pcg_edit_test)
+add_test(NAME pcg_edit COMMAND pcg_edit_test ${CMAKE_SOURCE_DIR}/Games/Sample/Content)
+set_tests_properties(pcg_edit PROPERTIES TIMEOUT 60 LABELS unit)
 add_test(NAME pcg_cli COMMAND ${CMAKE_COMMAND}
     -DPLAYER=$<TARGET_FILE:player>
     -DPROJECT=${CMAKE_SOURCE_DIR}/Games/Sample
@@ -1330,6 +1337,18 @@ add_test(NAME material_graph_editor COMMAND ${CMAKE_COMMAND}
     -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/MaterialGraphEditor
     -P ${CMAKE_CURRENT_SOURCE_DIR}/MaterialGraphEditorCheck.cmake)
 set_tests_properties(material_graph_editor PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
+                     TIMEOUT 300 LABELS gpu)
+endif()
+# The Procedural graphs window (PG2, Tests/PcgEditorCheck.cmake): preview, look at nodes,
+# change, undo, save and generate on the Sample's rocks. Draws its interface: gpu.
+if(TARGET game_sample AND TARGET editor)
+add_test(NAME pcg_editor COMMAND ${CMAKE_COMMAND}
+    -DEDITOR=$<TARGET_FILE:editor>
+    -DPLAYER=$<TARGET_FILE:player>
+    -DPROJECT=${CMAKE_SOURCE_DIR}/Games/Sample
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/PcgEditor
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/PcgEditorCheck.cmake)
+set_tests_properties(pcg_editor PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 300 LABELS gpu)
 endif()
 # The Sequencer panel (CN4, Tests/SequencerEditorCheck.cmake): scrub, bind, track, keys, an

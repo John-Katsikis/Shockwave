@@ -53,14 +53,14 @@ node place Output.Prefab
   in weight_3 = 4
 
 editor
-  area -900 0
-  scatter -700 0
-  ground -500 0
-  flat -300 0
-  noise -100 0
-  clumps 100 0
-  pillars 100 180
-  clear 300 0
-  vary 500 0
-  place 700 0
+  area 0 0
+  scatter 220 0
+  ground 460 0
+  flat 780 0
+  noise 0 240
+  clumps 300 240
+  pillars 300 440
+  clear 580 240
+  vary 860 240
+  place 1240 60
 end

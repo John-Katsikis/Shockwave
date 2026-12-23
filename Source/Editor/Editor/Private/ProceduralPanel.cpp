@@ -9,14 +9,11 @@
 
 #include <UI/Gui.h>
 
-#include <SDL3/SDL_misc.h>
-
 #include <algorithm>
 #include <format>
 
 namespace editor {
 
-namespace fs = std::filesystem;
 using shockwave::Entity;
 namespace gui = shockwave::gui;
 using shockwave::PcgVolume;
@@ -31,13 +28,18 @@ std::vector<std::string> Editor::proceduralGraphs() const {
 }
 
 Entity Editor::createProceduralVolume() {
+    const auto graphs = proceduralGraphs();
+    return createProceduralVolume(graphs.empty() ? std::string() : graphs.front(), placementPoint());
+}
+
+Entity Editor::createProceduralVolume(const std::string& graph, const glm::vec3& at) {
     pushUndo(m_world);
     const Entity e = m_world.create();
     m_world.add<shockwave::Name>(e, {uniqueName("Procedural volume")});
-    m_world.add<shockwave::Transform>(e, {placementPoint()});
+    m_world.add<shockwave::Transform>(e, {at});
     m_world.add<shockwave::PersistentIdentity>(e, {shockwave::newPersistentId()});
     PcgVolume volume;
-    if (const auto graphs = proceduralGraphs(); !graphs.empty()) volume.graph = graphs.front();
+    volume.graph = graph;
     m_world.add<PcgVolume>(e, volume);
     select(e);
     log("Created " + displayName(e) +
@@ -84,11 +86,6 @@ void Editor::clearProcedural(Entity e) {
     const size_t removed = shockwave::clearPcgVolume(m_world, e);
     m_pcgStatus = {};
     log(std::format("{}: removed {} generated entities", displayName(e), removed));
-}
-
-void Editor::openProceduralGraph(const std::string& path) {
-    const std::string url = "file://" + fs::absolute(m_project.assetFolder / path).generic_string();
-    if (!SDL_OpenURL(url.c_str())) warn("Can't open " + path + ": " + SDL_GetError());
 }
 
 void Editor::drawProceduralVolumeNotes(Entity e) {
@@ -142,9 +139,9 @@ void Editor::drawProceduralVolumeNotes(Entity e) {
     ImGui::SetItemTooltip("Remove what this volume generated");
     gui::toolbarNext(gui::buttonWidth("Open graph"));
     ImGui::BeginDisabled(volume->graph.empty());
-    if (gui::button("Open graph")) openProceduralGraph(volume->graph);
+    if (gui::button("Open graph")) openPcgGraph(volume->graph);
     ImGui::EndDisabled();
-    ImGui::SetItemTooltip("Open the .swpcg in your text editor; saving it is picked up here");
+    ImGui::SetItemTooltip("Edit it in Window > Procedural graphs, with a preview");
     // Last: both can remake the component this has been reading.
     if (generate) generateProcedural(e);
     if (clear) clearProcedural(e);

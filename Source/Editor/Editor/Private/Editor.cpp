@@ -141,6 +141,7 @@ void Editor::onStart() {
     if (m_hasProject && m_options.playOnStart) play();
     if (m_hasProject && !m_options.circuitOnStart.empty()) openCircuit(m_options.circuitOnStart);
     if (m_hasProject && !m_options.materialGraphOnStart.empty()) openMaterialGraph(m_options.materialGraphOnStart);
+    if (m_hasProject && !m_options.pcgGraphOnStart.empty()) openPcgGraph(m_options.pcgGraphOnStart);
     if (m_hasProject && !m_options.sequencerOnStart.empty()) openSequence(m_options.sequencerOnStart);
 }
 
@@ -158,6 +159,7 @@ void Editor::onShutdown() {
     m_gameUI.reset();
     m_navOverlay.release(engine().renderer());
     releaseMaterialGraphPreview();
+    m_pcgEditor.reset();   // waits for its preview to stop
     m_bakedLighting.release();
     m_reflections.release();
     m_effects.reset();
@@ -274,6 +276,7 @@ void Editor::onGui() {
     if (m_showPlayerSettings) drawPlayerSettingsWindow();
     if (m_showCircuits) drawCircuitsWindow();
     if (m_showMaterialGraph) drawMaterialGraphWindow();
+    if (m_showPcgGraphs) drawPcgWindow();
     if (m_showAI) drawAIWindow();
     if (m_showEffectBundles) drawEffectBundlesWindow();
     if (m_sequencer.open)
@@ -372,6 +375,8 @@ void Editor::onFrame(double dt) {
     if (m_options.packageRelease) runPackageRelease();
     updateMaterialGraph();
     if (m_options.materialGraphTest) runMaterialGraphTest();
+    updatePcgPreview();
+    if (m_options.pcgGraphTest) runPcgGraphTest();
     if (m_options.sequencerTest) runSequencerTest();
     if (m_options.outsideChangeTest) runOutsideChangeTest();
     checkOutsideChanges(dt);

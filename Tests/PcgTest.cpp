@@ -560,6 +560,14 @@ void testBake() {
     for (const Entity e : level.generated()) after.insert(world.get<PersistentIdentity>(e)->id);
     check(after == identities, "renaming a node changes nothing");
     std::string error;
+    std::string moved = renamed;
+    moved.replace(moved.find("# Kept in clumps."), 17, "# Close together.");
+    if (const size_t at = moved.find("\neditor\n"); at != std::string::npos) moved.resize(at + 1);
+    level.write("Posts.swpcg", moved + "editor\n  area 40 -40\nend\n");
+    pcgLibrary().clear();
+    same(
+        pcgVolumeHash(world, level.volume, error), world.get<PcgVolume>(level.volume)->bakedHash,
+        "comments and layout leave it up to date");
     world.get<PcgVolume>(level.volume)->seed = 4;
     check(pcgVolumeHash(world, level.volume, error) != world.get<PcgVolume>(level.volume)->bakedHash, "out of date");
     level.bake();

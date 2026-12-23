@@ -40,8 +40,8 @@ void registerProceduralComponents();
 // its own last result and the order volumes are baked in doesn't matter.
 World pcgSourceWorld(const World& world);
 
-// The hash of everything a bake is made from except the scene around it: the graph file,
-// the assets it names, and the volume's params, seed, size and place. 16 hex digits; empty
+// The hash of everything a bake is made from except the scene around it: the graph (not its
+// layout or comments), the assets it names, and the volume's params, seed, size and place. 16 hex digits; empty
 // with error when the graph doesn't compile.
 std::string pcgVolumeHash(const World& world, Entity volume, std::string& error);
 

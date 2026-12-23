@@ -31,6 +31,7 @@
 #include <GameUI/GameUI.h>
 #include <Navigation/Navigation.h>
 #include <Physics/Physics.h>
+#include <Procedural/PcgNodes.h>
 #include <Projects/Project.h>
 #include <Sequencer/SequenceEdit.h>
 #include <SteamServices/SteamServices.h>
@@ -65,6 +66,7 @@ inline constexpr const char* kUIDocumentPayload = "SW_UI_DOCUMENT";
 inline constexpr const char* kPrefabPayload = "SW_PREFAB";   // path inside Content
 inline constexpr const char* kCircuitPayload = "SW_CIRCUIT";   // path inside Content
 inline constexpr const char* kMaterialPayload = "SW_MATERIAL";   // path inside Content
+inline constexpr const char* kPcgGraphPayload = "SW_PCG_GRAPH";   // path inside Content (PG2)
 inline constexpr const char* kMaterialGraphPayload = "SW_MATERIAL_GRAPH";   // path inside Content (W4)
 // Labels for shockwave::ShadowQuality, indexed by its value.
 inline constexpr const char* kShadowQualityNames[] = {"Off", "Low", "Medium", "High", "Ultra"};
@@ -113,6 +115,11 @@ struct EditorOptions {
     // code, add a node to the graph --material-graph opened, wait for the background compile,
     // check a broken node's problem lands on it, undo, save and read the file back; exit 1 on failure.
     bool materialGraphTest = false;
+    std::string pcgGraphOnStart;   // --pcg-graph: open it in the Procedural graphs window
+    // --pcg-graph-test (tests, docs/Procedural.md#the-graph-window): with the window's own
+    // code, preview the graph --pcg-graph opened, look at each node's points, change it, undo,
+    // save, and generate what the preview showed; exit 1 on failure.
+    bool pcgGraphTest = false;
     std::string sequencerOnStart;   // --sequencer: open this .swsequence in the Sequencer window
     // --sequencer-test (tests, docs/Sequences.md#the-sequencer-panel): with the panel's own
     // code, scrub the sequence --sequencer opened, add a binding, a track, keys and an event,
@@ -228,13 +235,30 @@ private:
     void drawAudioIcons(const ImVec2& pos, const ImVec2& size);
     void drawAISenses(const ImVec2& pos, const ImVec2& size);
     // Procedural volumes (PG1, ProceduralPanel.cpp).
-    shockwave::Entity createProceduralVolume();
+    shockwave::Entity createProceduralVolume();   // in front of the camera, with the first graph
+    shockwave::Entity createProceduralVolume(const std::string& graph, const glm::vec3& at);
     std::vector<std::string> proceduralGraphs() const;   // every .swpcg in Content
     void generateProcedural(shockwave::Entity e);
     void clearProcedural(shockwave::Entity e);
-    void openProceduralGraph(const std::string& path);
     void drawProceduralVolumeNotes(shockwave::Entity e);
     void drawProceduralVolume(shockwave::Entity e, const ImVec2& pos, const ImVec2& size, ImU32 color);
+    // Window > Procedural graphs (PG2, PcgEditorPanel.cpp).
+    void drawPcgWindow();
+    void drawPcgSidePanel();
+    void drawPcgInspection();
+    void drawPcgCanvas(bool focused, bool fit);
+    void drawPcgPinRow(const std::string& node, const shockwave::PcgPinDesc& pin);
+    bool pcgValueField(const shockwave::PcgPinDesc& pin, std::string& text, bool canvas, float width);
+    void openPcgGraph(const std::string& path);   // inside Content
+    std::string newPcgGraph(const std::string& folder);   // makes and opens one; its path, or ""
+    bool savePcgGraph();
+    shockwave::Entity pcgPreviewVolume();   // the one the open graph is previewed for
+    void updatePcgPreview();   // every frame: starts and collects the background run
+    void stopPcgPreview();
+    void drawPcgPreview(const ImVec2& pos, const ImVec2& size);
+    void runPcgGraphTest();   // --pcg-graph-test
+    bool m_showPcgGraphs = false;
+    std::shared_ptr<struct PcgEditorState> m_pcgEditor;   // created when the window first opens
     void bakeAICover();   // Navigation panel > Bake cover (AI3)
     void drawAIWindow();   // Window > AI (AIPanel.cpp)
     void drawEffectBundlesWindow();   // Window > Effect bundles (EffectsPanel.cpp, PT4)

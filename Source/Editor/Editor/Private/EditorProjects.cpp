@@ -78,6 +78,7 @@ bool Editor::openProject(const fs::path& path, const fs::path& sceneToOpen) {
     m_effects->setContentFolder(m_project.assetFolder);
     m_postProcess->setContentFolder(m_project.assetFolder);
     shockwave::prefabs().setup(m_project.assetFolder, &engine().assets());
+    m_pcgEditor.reset();   // waits for its preview to stop
     shockwave::pcgLibrary().clear();
     loadEditorState();
     scanScenes();
@@ -129,6 +130,7 @@ void Editor::closeProject() {
     m_effects->setContentFolder({});
     m_postProcess->setContentFolder({});
     shockwave::prefabs().setup({}, nullptr);
+    m_pcgEditor.reset();   // waits for its preview to stop
     shockwave::pcgLibrary().clear();
     m_scenePath.clear();
     m_selection.clear();

@@ -17,6 +17,7 @@
 #include <iterator>
 #include <map>
 #include <set>
+#include <sstream>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -89,6 +90,25 @@ void hashRounded(PcgHash& hash, const glm::vec3& v) {
     for (int axis = 0; axis < 3; ++axis)
         hash.number(static_cast<uint64_t>(static_cast<int64_t>(std::llround(double(v[axis]) * 1000.0))));
 }
+// A graph by what it does: laying it out differently, or commenting it, leaves what's
+// baked up to date.
+bool hashGraph(PcgHash& hash, const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    PcgDocument document;
+    std::string error;
+    if (!in || !parsePcg(in, path.string(), document, error)) return false;
+    document.description.clear();
+    for (PcgDocument::Param& param : document.params) param.comment.clear();
+    for (PcgDocument::Node& node : document.nodes) {
+        node.note.clear();
+        node.placed = false;
+    }
+    std::ostringstream text;
+    writePcg(text, document);
+    hash.text(text.str());
+    return true;
+}
+
 }   // namespace
 
 World pcgSourceWorld(const World& world) {
@@ -126,7 +146,8 @@ std::string pcgVolumeHash(const World& world, Entity volume, std::string& error)
     hash.text("pcg 1");
     for (const std::string& file : files) {
         hash.text(file);
-        if (hashFile(hash, pcgLibrary().file(file))) continue;
+        const auto path = pcgLibrary().file(file);
+        if (file == v->graph ? hashGraph(hash, path) : hashFile(hash, path)) continue;
         error = "can't read " + file;
         return {};
     }
