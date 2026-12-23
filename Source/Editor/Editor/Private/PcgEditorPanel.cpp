@@ -991,7 +991,7 @@ void Editor::drawPcgCanvas(bool focused, bool fit) {
     ed::Begin("procedural graph");
 
     const auto selectedNodes = [&] {
-        std::vector<ed::NodeId> ids(size_t(ed::GetSelectedObjectCount()));
+        std::vector<ed::NodeId> ids(static_cast<size_t>(ed::GetSelectedObjectCount()));
         ids.resize(size_t(ed::GetSelectedNodes(ids.data(), int(ids.size()))));
         std::set<std::string> names;
         for (const ed::NodeId id : ids)
