@@ -70,10 +70,10 @@ bool includeMatch(std::string_view pattern, std::string_view text) {
 // Files whose text names other files: an absolute path in one is a path that only works
 // on the machine it was made on.
 bool textFile(std::string_view id) {
-    static const char* extensions[] = {".swscene",    ".swprefab",    ".swmat",     ".rml",       ".rcss",
-                                       ".swcircuit",  ".swpost",      ".swstrings", ".swinput",   ".swprefs",
-                                       ".swlevels",   ".swgraphics",  ".swnetwork", ".swrelease", ".swproject",
-                                       ".swlighting", ".swreflection"};
+    static const char* extensions[] = {".swscene",    ".swprefab",     ".swmat",     ".rml",       ".rcss",
+                                       ".swcircuit",  ".swpost",       ".swstrings", ".swinput",   ".swprefs",
+                                       ".swlevels",   ".swgraphics",   ".swnetwork", ".swrelease", ".swproject",
+                                       ".swlighting", ".swreflection", ".swpcg"};
     const std::string ext = fs::path(id).extension().string();
     return std::find(std::begin(extensions), std::end(extensions), ext) != std::end(extensions);
 }

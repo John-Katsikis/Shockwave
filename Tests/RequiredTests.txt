@@ -81,6 +81,8 @@ ai_tactics
 surfaces
 destructibles
 fracture
+pcg
+pcg_cli
 file_watch
 source_control
 shared_texture_cache

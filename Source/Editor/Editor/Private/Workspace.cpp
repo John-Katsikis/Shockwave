@@ -94,6 +94,8 @@ void Editor::drawCreateMenuItems(Entity parent) {
     if (ImGui::MenuItem("Postprocess volume")) createPostProcessVolume();
     ImGui::SetItemTooltip("Exposure, white balance, a LUT, bloom and fog where the camera is (a .swpostprocess "
                           "profile)");
+    if (ImGui::MenuItem("Procedural volume")) createProceduralVolume();
+    ImGui::SetItemTooltip("A box a .swpcg graph fills with things (docs/Procedural.md)");
 }
 
 void Editor::drawMenuBar() {

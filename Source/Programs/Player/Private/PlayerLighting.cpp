@@ -65,23 +65,6 @@ Payload payloadOf(const fs::path& file) {
            : ext == ".swprobe" ? Payload::Probes
                                : Payload::Unknown;
 }
-// A scene loaded for a tool, keeping top-level lines it doesn't know (editor_camera).
-struct ToolScene {
-    shockwave::World world;
-    std::vector<std::string> header;
-    shockwave::SceneFileHooks hooks;
-    ToolScene() {
-        hooks.readHeader = [this](const std::string& key, std::istream& in) {
-            std::string rest;
-            std::getline(in, rest);
-            header.push_back(key + rest);
-        };
-        hooks.writeHeader = [this](std::ostream& out) {
-            for (const std::string& line : header) out << line << '\n';
-        };
-    }
-};
-
 }   // namespace
 
 int lightingSchema(const fs::path& file) {

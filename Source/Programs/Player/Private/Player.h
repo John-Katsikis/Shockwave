@@ -8,6 +8,7 @@
 #include <Engine/BakedLighting.h>
 #include <Engine/ReflectionProbes.h>
 #include <Engine/Engine.h>
+#include <Engine/SceneFile.h>
 #include <GameFramework/AppShell.h>
 #include <GameFramework/FlowTest.h>
 #include <GameFramework/GameModule.h>
@@ -48,6 +49,23 @@ namespace player {
 
 namespace fs = std::filesystem;
 
+// A scene loaded for a tool, keeping top-level lines it doesn't know (editor_camera).
+struct ToolScene {
+    shockwave::World world;
+    std::vector<std::string> header;
+    shockwave::SceneFileHooks hooks;
+    ToolScene() {
+        hooks.readHeader = [this](const std::string& key, std::istream& in) {
+            std::string rest;
+            std::getline(in, rest);
+            header.push_back(key + rest);
+        };
+        hooks.writeHeader = [this](std::ostream& out) {
+            for (const std::string& line : header) out << line << '\n';
+        };
+    }
+};
+
 // What the player was asked to do. Tools run in a hidden window and quit before the
 // first frame; they need the renderer only to import assets the way the game does.
 struct Tool {
@@ -78,10 +96,16 @@ struct Tool {
         Surfaces,   // --surfaces [--json out] (docs/Surfaces.md)
         SurfaceSchema,   // --surface-schema file.md (docs/SurfaceSchema.md)
         Destructibles,   // --destructibles [--scene file] [--json out] (docs/Destruction.md)
-        MoveAsset   // --move-asset <from> <to> [--dry-run] [--json out] (docs/TeamWorkflow.md)
+        MoveAsset,   // --move-asset <from> <to> [--dry-run] [--json out] (docs/TeamWorkflow.md)
+        PcgSchema,   // --pcg-schema file.md (docs/PcgNodes.md)
+        PcgDump,   // --pcg <file.swpcg> --dump (docs/Procedural.md)
+        PcgBake,   // --pcg-bake [--scene file] [--volume name] [--dry-run] [--json out]
+        PcgClean   // --pcg-clean --scene file
     } mode = Mode::Play;
     std::string moveFrom, moveTo;   // --move-asset (TW3)
     bool dryRun = false;   // --dry-run
+    std::string pcgGraph;   // --pcg: a .swpcg, inside Content or a path to one (PG1)
+    std::string pcgVolume;   // --volume: the one PcgVolume --pcg-bake bakes
     // Cooking (PlayerCook.cpp): --target, and --release for --cook and --check.
     std::string cookTarget;
     bool release = false;
@@ -571,6 +595,14 @@ private:
     void checkEffectBundles(std::vector<std::string>& problems);
     int listDestructibles();   // --destructibles (DS2, PlayerDestruction.cpp)
     int moveAsset();   // --move-asset (TW3, PlayerTeam.cpp)
+    // Procedural generation (PG1, PlayerProcedural.cpp): the tools, and --check for a
+    // scene's volumes and for every .swpcg in Content.
+    int pcgSchema();
+    int dumpPcgGraph();
+    int pcgBake();
+    int pcgClean();
+    void checkPcgVolumes(const shockwave::World& world, const std::string& scene, std::vector<std::string>& problems);
+    void checkPcgGraphs(std::vector<std::string>& problems);
     std::vector<fs::path> projectScenes() const;
     // --audio-mix: plays the scene with an offline mixer, writes a .wav and prints levels
     // per channel and what each spatial source sounds like (PlayerAudio.cpp).

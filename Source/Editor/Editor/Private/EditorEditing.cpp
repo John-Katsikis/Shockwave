@@ -11,6 +11,7 @@
 #include <Engine/Prefab.h>
 #include <Multiplayer/NetworkComponents.h>
 #include <Physics/Physics.h>
+#include <Procedural/PcgComponents.h>
 #include <UI/Gui.h>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -131,6 +132,7 @@ std::string Editor::kindLabel(Entity e) {
     }
     if (m_world.has<shockwave::ParticleEffect>(e)) return "Particle effect";
     if (m_world.has<shockwave::PostProcessVolume>(e)) return "Postprocess volume";
+    if (m_world.has<shockwave::PcgVolume>(e)) return "Procedural volume";
     if (m_world.has<shockwave::CharacterController>(e)) return "Character";
     if (m_world.has<shockwave::PhysicsSettings>(e)) return "Physics";
     if (m_world.has<shockwave::Collider>(e)) {
@@ -389,6 +391,8 @@ void Editor::duplicateSelected() {
     if (!isEditingPrefab())
         for (Entity copy : copies)
             shockwave::renewPersistentIds(m_world, shockwave::subtree(m_world, copy), m_prefs.identityForNewEntities);
+    // What a copied procedural volume made belongs to the copy; a copied rock is just a rock.
+    for (Entity copy : copies) shockwave::relinkPcgGenerated(m_world, shockwave::subtree(m_world, copy));
     m_selection = copies;
     m_rangeAnchor = copies.back();
     log(copies.size() == 1 ? "Duplicated as " + displayName(copies[0])

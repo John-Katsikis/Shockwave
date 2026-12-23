@@ -392,7 +392,39 @@ void addProjectFlags(std::vector<Flag>& flags) {
     });
 
     add(flags, {"--dump"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
-        s.tool.mode = Tool::Mode::CircuitDump;
+        if (s.tool.mode != Tool::Mode::PcgDump) s.tool.mode = Tool::Mode::CircuitDump;
+
+        return {};
+    });
+
+    add(flags, {"--pcg-schema"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::PcgSchema;
+        s.tool.schemaOut = a.next();
+
+        return {};
+    });
+
+    add(flags, {"--pcg"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::PcgDump;
+        s.tool.pcgGraph = a.next();
+
+        return {};
+    });
+
+    add(flags, {"--pcg-bake"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::PcgBake;
+
+        return {};
+    });
+
+    add(flags, {"--pcg-clean"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.tool.mode = Tool::Mode::PcgClean;
+
+        return {};
+    });
+
+    add(flags, {"--volume"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
+        s.tool.pcgVolume = a.next();
 
         return {};
     });

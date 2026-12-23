@@ -242,9 +242,9 @@ void validateNetworkManifest(
 // ---- Content digest -----------------------------------------------------------------------
 
 bool contentTextFile(std::string_view path) {
-    static constexpr std::string_view kText[] = {
-        ".swscene", ".swprefab", ".swcircuit", ".swnetmanifest", ".swnetwork", ".swimport", ".swinput",
-        ".swtheme", ".rml",      ".rcss",      ".txt",           ".md",        ".json",     ".csv"};
+    static constexpr std::string_view kText[] = {".swscene",  ".swprefab", ".swcircuit", ".swnetmanifest", ".swnetwork",
+                                                 ".swimport", ".swinput",  ".swpcg",     ".swtheme",       ".rml",
+                                                 ".rcss",     ".txt",      ".md",        ".json",          ".csv"};
     for (const std::string_view ext : kText)
         if (path.ends_with(ext)) return true;
     return false;

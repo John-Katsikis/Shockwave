@@ -512,6 +512,20 @@ target_link_libraries(ai_tactics_test PRIVATE Shockwave::GameFramework)
 shockwave_warnings(ai_tactics_test)
 add_test(NAME ai_tactics COMMAND ai_tactics_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(ai_tactics PROPERTIES TIMEOUT 120 LABELS unit)
+# Procedural graphs without a GPU (PG1, docs/Procedural.md): compiler, random numbers, every
+# node, and bakes that are the same every time; then the same from the command line.
+add_executable(pcg_test PcgTest.cpp)
+target_link_libraries(pcg_test PRIVATE Shockwave::GameFramework)
+shockwave_warnings(pcg_test)
+add_test(NAME pcg COMMAND pcg_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(pcg PROPERTIES TIMEOUT 60 LABELS unit)
+add_test(NAME pcg_cli COMMAND ${CMAKE_COMMAND}
+    -DPLAYER=$<TARGET_FILE:player>
+    -DPROJECT=${CMAKE_SOURCE_DIR}/Games/Sample
+    -DDOCS=${CMAKE_SOURCE_DIR}/docs
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/PcgCli
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/PcgCheck.cmake)
+set_tests_properties(pcg_cli PROPERTIES TIMEOUT 300 LABELS integration)
 add_executable(destructibles_test DestructiblesTest.cpp)
 target_link_libraries(destructibles_test PRIVATE Shockwave::GameFramework)
 shockwave_warnings(destructibles_test)

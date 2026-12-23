@@ -100,6 +100,7 @@ const char* assetKindName(AssetKind kind) {
     case AssetKind::Terrain: return "terrain";
     case AssetKind::Foliage: return "foliage";
     case AssetKind::MaterialGraph: return "material graph";
+    case AssetKind::Procedural: return "procedural graph";
     }
     return "file";
 }
@@ -123,6 +124,7 @@ AssetKind assetKindOf(std::string_view path) {
     if (ext == ".swterrain") return AssetKind::Terrain;
     if (ext == ".swfoliage") return AssetKind::Foliage;
     if (ext == ".swmatgraph") return AssetKind::MaterialGraph;
+    if (ext == ".swpcg") return AssetKind::Procedural;
     const fs::path p{std::string(path)};
     if (isAudioFile(p)) return AssetKind::Audio;
     if (isImageFile(p) || ext == ".ktx2") return AssetKind::Texture;

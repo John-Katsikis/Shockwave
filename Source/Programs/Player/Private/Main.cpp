@@ -210,7 +210,11 @@ int main(int argc, char** argv) {
                 "--surfaces",
                 "--surface-schema",
                 "--destructibles",
-                "--move-asset"};
+                "--move-asset",
+                "--pcg-schema",
+                "--pcg --dump",
+                "--pcg-bake",
+                "--pcg-clean"};
             mode(tool.mode != Tool::Mode::Play, toolNames[int(tool.mode)]);
             mode(package.requested, "--package");
             mode(!tool.screenshot.empty(), "--screenshot");
@@ -264,7 +268,8 @@ int main(int argc, char** argv) {
                 "--levels",       "--level-schema",   "--asset-dependencies", "--cook",
                 "--cook-info",    "--release-tier",   "--perf-run",           "--diagnostics",
                 "--symbolize",    "--verify-install", "--fracture",           "--diff-scene",
-                "--merge-scene",  "--doctor",         "--cache-info",         "--cache-trim"};
+                "--merge-scene",  "--doctor",         "--cache-info",         "--cache-trim",
+                "--pcg-schema",   "--pcg --dump",     "--pcg-bake",           "--pcg-clean"};
             const bool anyStrict = std::any_of(modes.begin(), modes.end(), [](const std::string& m) {
                 return std::find(strict.begin(), strict.end(), m) != strict.end();
             });
@@ -285,8 +290,12 @@ int main(int argc, char** argv) {
                 throw player::UsageError("--merge-scene needs --out <file> (git: --out %A)");
             if (!fractureModel.empty() && (state.fracturePieces == 0 || output.empty()))
                 throw player::UsageError("--fracture needs --pieces N and --output file.glb");
-            if (tool.dryRun && tool.mode != Tool::Mode::MoveAsset)
-                throw player::UsageError("--dry-run goes with --move-asset");
+            if (tool.dryRun && tool.mode != Tool::Mode::MoveAsset && tool.mode != Tool::Mode::PcgBake)
+                throw player::UsageError("--dry-run goes with --move-asset or --pcg-bake");
+            if (!tool.pcgVolume.empty() && tool.mode != Tool::Mode::PcgBake)
+                throw player::UsageError("--volume goes with --pcg-bake");
+            if (tool.mode == Tool::Mode::PcgClean && tool.scene.empty())
+                throw player::UsageError("--pcg-clean needs --scene file.swscene");
             if (state.fracturePieces != 0 && fractureModel.empty())
                 throw player::UsageError("--pieces goes with --fracture");
             if (!netEncode.empty() && output.empty())

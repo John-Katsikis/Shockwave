@@ -1,0 +1,66 @@
+shockwave_pcg 1
+# Rocks on gentle ground, in clumps, kept clear of anything whose name starts with keep_from.
+
+param spacing Float 1.6   # metres between rocks, at least
+param clumping Float 0.5   # 0 covers everything, 1 nothing
+param keep_from String "Pillar"   # names of the things to stay away from
+param clearance Float 2   # metres to stay away from them
+
+node area Source.Volume
+
+node scatter Sample.Poisson
+  in points = area.points
+  in spacing = spacing
+
+node ground Transform.ProjectToGround
+  in points = scatter.points
+  in align = true
+
+node flat Filter.Slope
+  in points = ground.points
+  in max_degrees = 25
+
+node noise Attribute.Noise
+  in points = flat.points
+  in name = "clump"
+  in frequency = 0.18
+
+node clumps Filter.Attribute
+  in points = noise.points
+  in name = "clump"
+  in above = clumping
+
+node pillars Source.Entities
+  in tag = keep_from
+
+node clear Filter.DistanceTo
+  in points = clumps.points
+  in others = pillars.points
+  in min = clearance
+  in flat = true
+
+node vary Transform.Randomise
+  in points = clear.points
+  in yaw = 0 360
+  in scale = 0.6 1.3
+
+node place Output.Prefab
+  in points = vary.points
+  in prefab = "Prefabs/Boulder.swprefab"
+  in prefab_2 = "Prefabs/Slab.swprefab"
+  in weight_2 = 2
+  in prefab_3 = "Prefabs/Stone.swprefab"
+  in weight_3 = 4
+
+editor
+  area -900 0
+  scatter -700 0
+  ground -500 0
+  flat -300 0
+  noise -100 0
+  clumps 100 0
+  pillars 100 180
+  clear 300 0
+  vary 500 0
+  place 700 0
+end

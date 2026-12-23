@@ -21,6 +21,7 @@
 #include <AI/AIComponents.h>
 #include <Navigation/Navigation.h>
 #include <Physics/Physics.h>
+#include <Procedural/PcgComponents.h>
 #include <UI/Gui.h>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -56,6 +57,7 @@ void Editor::onStart() {
     shockwave::registerAnimationComponents();
     shockwave::registerSequencerComponents();
     shockwave::registerCircuitComponents();
+    shockwave::registerProceduralComponents();
     shockwave::net::registerNetworkComponents();
     shockwave::registerSurfaceAssets();
     shockwave::registerEffectBundleAssets();
@@ -240,6 +242,7 @@ void Editor::onGui() {
         logAssetChanges(m_assetFolder->refresh(true));
     } else if (!networkPlay()) {   // network play keeps content fixed until Stop
         logAssetChanges(m_assetFolder->poll(dt));
+        shockwave::pcgLibrary().poll(dt);   // logs a saved graph's problems
     }
     // Prefab files saved here or in any program update their copies (not mid-Play: Stop
     // brings back the authored scene, which catches up then).

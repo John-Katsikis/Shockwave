@@ -143,6 +143,9 @@ Each item links to the guide that covers it in detail.
 - **Give enemies senses and brains.** Agents see in a cone, behind walls only when a ray
   gets through, hear noises and remember what they noticed, then act through behaviour
   trees written as text, or a brain of your own plugged in by name. See [AI](docs/AI.md).
+- **Let graphs fill your levels.** Draw a box, and a node graph scatters rocks, trees or crates
+  in it by your rules: on gentle ground, in clumps, clear of the road. The same seed gives
+  the same level. See [Procedural generation](docs/Procedural.md).
 - **Add particle effects.** Fire, smoke, sparks and lasers made in the free Effekseer
   editor, played in scenes or from game code. See [Particle effects](docs/Effects.md).
 - **Use any controller.** Gamepads, flight sticks, wheels and more, bound to named
@@ -654,6 +657,7 @@ Shockwave/
       Lighting/           the lighting baker: lightmaps (xatlas) and diffuse probes (docs/Lighting.md)
       Physics/            Jolt physics (PhysicsWorld)
       Navigation/         navigation meshes, paths and agents with Recast & Detour (NavigationWorld)
+      Procedural/         node graphs that fill volumes with things (docs/Procedural.md)
       GameFramework/      GameMode, GameInstance, GameModule, PlaySession
     Plugins/            renderer plugins, loaded at runtime and hot-swappable (docs/Plugins.md)
       RendererVulkan/     the Vulkan renderer; engine shaders (GLSL) in Shaders/

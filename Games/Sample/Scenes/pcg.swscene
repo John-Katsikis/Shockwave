@@ -1,0 +1,1593 @@
+# Shockwave scene
+shockwave_scene 3
+editor_camera 0 11 19 0 -0.5
+
+entity "Environment"
+  Environment
+    sky_color 0.5 0.6 0.75 1
+    ground_color 0.22 0.19 0.15 1
+    ambient_intensity 0.5
+    environment_map white
+    environment_intensity 1
+    environment_rotation 0
+    show_environment 1
+    exposure 0
+    tonemapper ACES
+    bloom_intensity 0.04
+    shadow_distance 60
+    shadow_cascades 4
+    ao_radius 0.3
+    ao_intensity 1
+    cluster_far 250
+end
+
+entity "Floor"
+  Transform
+    position 0 -0.25 0
+    rotation 0 0 0
+    scale 30 0.5 30
+  MeshRenderer
+    mesh cube
+    texture white
+    tint 0.36 0.4 0.26 1
+    tiling 1 1
+    visible 1
+    roughness 0.95
+    metallic 0
+    emissive 0 0 0 1
+    emissive_intensity 1
+    cast_shadows 1
+  Collider
+    shape Box
+    half_extents 0.5 0.5 0.5
+    radius 0.5
+    half_height 0.5
+    offset 0 0 0
+    enabled 1
+end
+
+entity "Main Camera"
+  Transform
+    position 0 9 17
+    rotation -28 0 0
+    scale 1 1 1
+  Camera
+    fov 55
+    near_plane 0.1
+    primary 1
+end
+
+entity "Sun"
+  Transform
+    position 0 10 0
+    rotation -45 30 0
+    scale 1 1 1
+  Light
+    type Directional
+    color 1 0.92 0.8 1
+    intensity 2
+    range 10
+    spot_angle 30
+    spot_softness 0.2
+    enabled 1
+    cast_shadows 1
+    shadow_strength 1
+    shadow_softness 0.3
+    shadow_bias 1
+end
+
+entity "Pillar 1"
+  Transform
+    position -5 1.5 -3
+    rotation 0 0 0
+    scale 1 3 1
+  MeshRenderer
+    mesh cube
+    texture white
+    tint 0.75 0.72 0.66 1
+    tiling 1 1
+    visible 1
+    roughness 0.6
+    metallic 0
+    emissive 0 0 0 1
+    emissive_intensity 1
+    cast_shadows 1
+  Collider
+    shape Box
+    half_extents 0.5 0.5 0.5
+    radius 0.5
+    half_height 0.5
+    offset 0 0 0
+    enabled 1
+end
+
+entity "Pillar 2"
+  Transform
+    position 5 1.5 -4
+    rotation 0 0 0
+    scale 1 3 1
+  MeshRenderer
+    mesh cube
+    texture white
+    tint 0.75 0.72 0.66 1
+    tiling 1 1
+    visible 1
+    roughness 0.6
+    metallic 0
+    emissive 0 0 0 1
+    emissive_intensity 1
+    cast_shadows 1
+  Collider
+    shape Box
+    half_extents 0.5 0.5 0.5
+    radius 0.5
+    half_height 0.5
+    offset 0 0 0
+    enabled 1
+end
+
+entity "Pillar 3"
+  Transform
+    position 1 1.5 4
+    rotation 0 0 0
+    scale 1 3 1
+  MeshRenderer
+    mesh cube
+    texture white
+    tint 0.75 0.72 0.66 1
+    tiling 1 1
+    visible 1
+    roughness 0.6
+    metallic 0
+    emissive 0 0 0 1
+    emissive_intensity 1
+    cast_shadows 1
+  Collider
+    shape Box
+    half_extents 0.5 0.5 0.5
+    radius 0.5
+    half_height 0.5
+    offset 0 0 0
+    enabled 1
+end
+
+entity "Rocks"
+  Transform
+    position 0 1 0
+    rotation 0 0 0
+    scale 1 1 1
+  PersistentIdentity
+    id "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+  PcgVolume
+    graph "Procedural/Rocks.swpcg"
+    half_extents 14 2 14
+    seed 7
+    params ""
+    enabled 1
+    baked_hash "69f71ae790460ebf"
+end
+
+entity "Boulder 1"
+  Prefab
+    path "Prefabs/Boulder.swprefab"
+  Transform
+    position -10.9745 -1 1.60398
+    rotation 0 -21.7813 0
+    scale 1.23984 1.23984 1.23984
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "09840951-c97e-8ff2-aef7-b2e9d6c1e3fd"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 1"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position -8.37244 -1 2.77065
+    rotation 0 147.443 0
+    scale 0.905575 0.905574 0.905575
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "190e413d-0a20-8fb5-ac3f-f5da9ee3fc3f"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 1"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -12.8249 -1 1.46276
+    rotation 0 -147.378 0
+    scale 1.17262 1.17262 1.17262
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "e1a1055e-cc8c-81b0-9097-cc24851639aa"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 2"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position -11.098 -1 5.65714
+    rotation 0 111.327 0
+    scale 0.719003 0.719003 0.719003
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "847c2a6c-9bd0-8e1a-86fc-9d678ce47045"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 2"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -10.0696 -1 8.31015
+    rotation 0 -69.7054 0
+    scale 0.944052 0.944052 0.944052
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "c91c2c35-c88c-831f-a42e-c55855c86d2e"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 3"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -4.56767 -1 2.97039
+    rotation 0 -75.6684 0
+    scale 1.17205 1.17205 1.17205
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "0554abea-4090-83dc-8854-24506467b1b3"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 4"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -7.03247 -1 8.85106
+    rotation 0 2.90252 0
+    scale 1.03567 1.03567 1.03567
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "3d6a08f3-a8b7-8e59-8655-4fc7f37308b0"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 3"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position -2.42387 -1 2.11852
+    rotation 0 -168.567 0
+    scale 1.19504 1.19504 1.19504
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "2a8a8bed-fb67-88a7-992f-a2cb52c4c223"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 5"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -7.07455 -1 1.33129
+    rotation 0 26.7456 0
+    scale 1.23191 1.23191 1.23191
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "9708d2fc-3a2d-8a72-9679-52c4c496e34e"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 6"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -12.8042 -1 7.62621
+    rotation 0 -169.77 0
+    scale 0.662369 0.662369 0.662369
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "2be78717-0599-87a6-8cd6-987ffdea1383"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Boulder 2"
+  Prefab
+    path "Prefabs/Boulder.swprefab"
+  Transform
+    position -7.76418 -1 10.6454
+    rotation 0 86.4558 0
+    scale 0.617589 0.617589 0.617589
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "8a7d2c8a-b7c9-86d9-a6ae-a2128e422be0"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Boulder 3"
+  Prefab
+    path "Prefabs/Boulder.swprefab"
+  Transform
+    position -12.7604 -1 9.32104
+    rotation 0 37.6118 0
+    scale 0.971397 0.971397 0.971397
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "1b286e74-a49f-8a84-84d1-6b0a33068b14"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Boulder 4"
+  Prefab
+    path "Prefabs/Boulder.swprefab"
+  Transform
+    position -10.2542 -1 -3.27127
+    rotation 0 106.274 0
+    scale 1.29142 1.29142 1.29142
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "636bb9d5-3a82-8b70-a907-752426996a4b"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 7"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -4.90871 -1 6.30393
+    rotation 0 -145.516 0
+    scale 0.9187 0.9187 0.9187
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "7f8070ca-70d8-8c2d-953c-2ec9bfbf8a10"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 8"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -13.7765 -1 5.43581
+    rotation 0 104.287 0
+    scale 1.15652 1.15652 1.15652
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "6b981031-d34d-809f-a79e-ff3ab3a706d9"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 9"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -4.62401 -1 0.721156
+    rotation 0 -39.254 0
+    scale 0.851038 0.851038 0.851038
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "4ebdc065-1da2-8f33-9277-f950b1f8e8df"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 10"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -10.997 -1 -4.84632
+    rotation 0 57.2343 0
+    scale 1.12701 1.12701 1.12701
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "ebdf3b7a-b5a2-8eb3-8ec4-bcde759e2957"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 11"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -4.88156 -1 4.63993
+    rotation 0 -33.0688 0
+    scale 1.20227 1.20227 1.20227
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "5c6d09d4-7885-8054-b131-3dc24ff86e01"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Boulder 5"
+  Prefab
+    path "Prefabs/Boulder.swprefab"
+  Transform
+    position -0.446815 -1 0.42609
+    rotation 0 -59.0582 0
+    scale 0.767003 0.767002 0.767003
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "04511219-8e83-8d3a-9f6e-a0397275a46c"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 12"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -2.87094 -1 0.412911
+    rotation 0 -105.472 0
+    scale 0.77947 0.77947 0.77947
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "758f88bb-0f3b-8e00-89c3-34534191cd25"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Boulder 6"
+  Prefab
+    path "Prefabs/Boulder.swprefab"
+  Transform
+    position -0.27224 -1 7.61602
+    rotation 0 -80.8586 0
+    scale 0.962183 0.962183 0.962183
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "db2c6122-da6b-8c72-b0fa-42f51701b1f9"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 13"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 1.86954 -1 6.34029
+    rotation 0 -80.112 0
+    scale 0.606694 0.606693 0.606694
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "56133b94-a5bc-8c75-b8b5-f34369b8526c"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 4"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position -12.539 -1 -3.80926
+    rotation 0 -119.701 0
+    scale 0.759479 0.759479 0.759479
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "7b3e1027-b605-82c0-b6f8-ee9bdbfa3aa3"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 5"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position 3.19347 -1 7.30482
+    rotation 0 -82.7041 0
+    scale 1.20693 1.20693 1.20693
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "8a9fd1b5-ce74-8f5c-a845-26063bb954b6"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 6"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position -0.0231991 -1 11.1331
+    rotation 0 -94.2895 0
+    scale 0.88824 0.88824 0.88824
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "254f8110-f14e-8e3e-9ac3-0189210a647c"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 14"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -9.744 -1 9.99075
+    rotation 0 133.03 0
+    scale 1.23241 1.23241 1.23241
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "53e60fd2-4da0-8d98-9bc9-58093daf8b5a"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 7"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position -8.40608 -1 13.5474
+    rotation 0 32.7807 0
+    scale 0.875848 0.875848 0.875848
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "d0d305b4-519e-87c5-b29c-f86f67728c33"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 15"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -2.48055 -1 -4.98412
+    rotation 0 -89.2769 0
+    scale 1.21371 1.21371 1.21371
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "edf66744-7888-8f34-9c46-bd64914e7e53"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 16"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -7.17087 -1 12.2094
+    rotation 0 56.9927 0
+    scale 1.07399 1.07399 1.07399
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "e94a144c-ccb8-871b-9437-8dc4420cdc85"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 8"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position -10.1172 -1 13.4552
+    rotation 0 -27.2144 0
+    scale 0.984014 0.984015 0.984014
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "6f785053-cf91-836a-84a3-79644450e41f"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 9"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position 4.3777 -1 5.93611
+    rotation 0 43.06 0
+    scale 0.633014 0.633013 0.633014
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "8b711189-7a1b-8dbd-a10f-f2984105afb7"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 17"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -13.8556 -1 -5.15929
+    rotation 0 -14.8818 0
+    scale 1.05594 1.05594 1.05594
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "f0439196-442b-8732-91fc-1422448f90b4"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 18"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -0.637994 -1 13.7267
+    rotation 0 95.52 0
+    scale 1.07216 1.07216 1.07216
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "4b0403f2-ad57-86f8-91eb-9e4e50b7fee6"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 19"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 5.65206 -1 0.97508
+    rotation 0 -74.535 0
+    scale 0.755599 0.755599 0.755599
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "0cc9e798-cac3-8718-a92c-1b59899dd776"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 10"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position -13.7657 -1 0.0184965
+    rotation 0 115.972 0
+    scale 1.28833 1.28833 1.28833
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "f0a6433b-afee-89f2-9c50-ecd9aa07ec6c"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 20"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -5.42328 -1 -6.52329
+    rotation 0 117.01 0
+    scale 0.72113 0.72113 0.72113
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "327cedf2-58fc-848b-88ed-ee4442f23ace"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 11"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position -2.20456 -1 -3.40617
+    rotation 0 73.2731 0
+    scale 1.09493 1.09493 1.09493
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "28a5eef0-ba6d-88d5-87f2-a7eee6bcae5f"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 21"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 2.2756 -1 -5.30836
+    rotation 0 89.6236 0
+    scale 0.605557 0.605557 0.605557
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "51421841-1592-8208-bcd2-e013dc6bf219"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 12"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position 2.20127 -1 12.9585
+    rotation 0 -55.4301 0
+    scale 1.29813 1.29813 1.29813
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "5cd6a97a-c5e7-8d57-9142-422670c8be6d"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Boulder 7"
+  Prefab
+    path "Prefabs/Boulder.swprefab"
+  Transform
+    position -2.976 -1 -7.94344
+    rotation 0 146.756 0
+    scale 1.09601 1.09601 1.09601
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "ae22a824-ea0f-823c-b9d8-60c7bca0c88d"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Boulder 8"
+  Prefab
+    path "Prefabs/Boulder.swprefab"
+  Transform
+    position -0.691641 -1 -6.98547
+    rotation 0 63.6885 0
+    scale 1.09158 1.09158 1.09158
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "77159d4d-77d1-8179-9f0f-553779f21aaa"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Boulder 9"
+  Prefab
+    path "Prefabs/Boulder.swprefab"
+  Transform
+    position -5.16774 -1 -9.41768
+    rotation 0 -175.126 0
+    scale 1.13953 1.13953 1.13953
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "3382878b-dbb1-8943-85c7-dac3b6184997"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 13"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position 6.53646 -1 7.93088
+    rotation 0 90.455 0
+    scale 0.746483 0.746483 0.746483
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "538e60ce-720b-89eb-b555-3cb7a64b6b16"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 22"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 0.995097 -1 -6.50538
+    rotation 0 -154.438 0
+    scale 0.905209 0.905209 0.905209
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "08813224-fa59-8629-9194-c6c0ad9bfa31"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 14"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position -13.6095 -1 -8.13179
+    rotation 0 147.23 0
+    scale 1.04628 1.04628 1.04628
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "a9024c4d-8584-8c22-8bd4-7d9250d6188b"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 23"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 3.19047 -1 -7.08889
+    rotation 0 4.84958 0
+    scale 1.12687 1.12687 1.12687
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "590ce5af-5873-84c7-bd0e-fb786ad67295"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Boulder 10"
+  Prefab
+    path "Prefabs/Boulder.swprefab"
+  Transform
+    position 0.349511 -1 -9.32103
+    rotation 0 -78.7204 0
+    scale 0.612636 0.612636 0.612636
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "e4cb11cd-0e7b-8520-9af4-3119cfa09455"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 24"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -3.83691 -1 -6.25955
+    rotation 0 -152.309 0
+    scale 1.23808 1.23808 1.23808
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "f6eb10a3-ce08-8168-8998-fb2a7c9636f9"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 25"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -9.881 -1 -11.3785
+    rotation 0 -58.2295 0
+    scale 0.829925 0.829925 0.829925
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "5857f59e-ea90-858a-8410-ce3e64855f37"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 15"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position 2.13452 -1 -8.90736
+    rotation 0 -92.3313 0
+    scale 0.808564 0.808564 0.808564
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "881d9da5-e6bb-8f41-bb4e-d1fe9a1fc9d4"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 16"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position 6.22614 -1 -6.54324
+    rotation 0 144.17 0
+    scale 0.83649 0.83649 0.83649
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "ca4c567b-0b0a-8d4a-88b4-ebef1b00bb5b"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 17"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position 0.677762 -1 -12.4581
+    rotation 0 -152.318 0
+    scale 1.14357 1.14357 1.14357
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "108f7db7-7d8e-8490-91c3-3b30d72db2f8"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 26"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 2.97355 -1 -13.2986
+    rotation 0 -126.488 0
+    scale 1.24777 1.24777 1.24777
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "706bfb1f-32b0-88e3-848b-bc1f0f41dc0e"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 27"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 2.52394 -1 -11.142
+    rotation 0 -47.7975 0
+    scale 0.668179 0.668179 0.668179
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "54f347af-5675-89c3-9b84-8d8cb36d8cc4"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 28"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 6.48028 -1 11.0756
+    rotation 0 170.005 0
+    scale 1.16414 1.16414 1.16414
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "9b174ec7-0688-86d0-be05-e793e9471481"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 18"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position -11.1325 -1 3.2247
+    rotation 0 68.1811 0
+    scale 0.91602 0.91602 0.91602
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "c70fb60a-6ce2-832e-9961-3c5772842875"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 29"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -7.07635 -1 -9.12562
+    rotation 0 175.971 0
+    scale 1.22782 1.22782 1.22782
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "0b729fe9-fe3a-80a1-8550-3ea4218b473c"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 30"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 5.96955 -1 -13.0448
+    rotation 0 57.271 0
+    scale 0.708418 0.708418 0.708418
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "9bcae51d-618c-85aa-9e82-59481af0276d"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 19"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position 4.66731 -1 -8.41659
+    rotation 0 98.2627 0
+    scale 1.19987 1.19987 1.19987
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "377a9374-bc4a-8c5b-8f2c-62c1c8f85edd"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Boulder 11"
+  Prefab
+    path "Prefabs/Boulder.swprefab"
+  Transform
+    position 9.99282 -1 5.15553
+    rotation 0 166.654 0
+    scale 1.00642 1.00642 1.00642
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "b8f39e80-b527-8285-b3a8-215ade57cb98"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 31"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 4.23202 -1 -11.5173
+    rotation 0 147.835 0
+    scale 1.03827 1.03827 1.03827
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "15ee6c94-ef32-8069-8d54-326aac907409"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 32"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -7.84046 -1 -10.7052
+    rotation 0 72.4576 0
+    scale 0.654651 0.654651 0.654651
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "cfa550b4-4668-841f-ae14-e143bdcd9e97"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 33"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 8.71079 -1 6.58485
+    rotation 0 -19.5723 0
+    scale 1.03671 1.03671 1.03671
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "ff82469e-9d7d-8071-acdf-fe6fd31ec11a"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 34"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 4.00055 -1 13.8185
+    rotation 0 9.33999 0
+    scale 0.970409 0.970409 0.970409
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "7ac2f476-1dbd-8600-b85d-1e5262acf32c"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 20"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position 6.20041 -1 13.2806
+    rotation 0 84.0051 0
+    scale 0.913571 0.913571 0.913571
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "632286aa-ebd8-84ae-9880-3c2b2d784396"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 21"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position 7.8066 -1 8.91174
+    rotation 0 -63.0577 0
+    scale 1.18071 1.18071 1.18071
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "a03176e2-c85a-8b77-add8-4c9d7b67426f"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 35"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -12.2872 -1 -12.4565
+    rotation 0 52.1792 0
+    scale 1.07159 1.07159 1.07159
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "035663f7-8d86-8fd2-a5f8-efbfffeb8b69"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 36"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -9.09846 -1 -12.9886
+    rotation 0 -95.7415 0
+    scale 0.751038 0.751038 0.751038
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "85c5a19e-0104-8892-a79d-2cda24243e28"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 37"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 7.42821 -1 -7.69817
+    rotation 0 -56.4187 0
+    scale 1.09437 1.09437 1.09437
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "ff38d414-e186-8a04-89e4-d0409e663454"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 22"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position 8.01503 -1 12.2629
+    rotation 0 119.701 0
+    scale 1.24204 1.24204 1.24204
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "73ef6666-c8fa-8366-9da0-672789113c61"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 38"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 4.31439 -1 3.27919
+    rotation 0 129.771 0
+    scale 1.1374 1.1374 1.1374
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "603307e0-7372-8e94-b7dc-10e3e3815789"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Boulder 12"
+  Prefab
+    path "Prefabs/Boulder.swprefab"
+  Transform
+    position 7.6144 -1 -12.3613
+    rotation 0 -26.9316 0
+    scale 0.674922 0.674922 0.674922
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "63af7e55-7141-8412-88a4-7f4c20b32d97"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 23"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position 9.59426 -1 11.0284
+    rotation 0 82.1101 0
+    scale 0.755132 0.755133 0.755132
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "90654f2a-3c88-877d-8182-aba4e990c510"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 39"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 8.76753 -1 13.9053
+    rotation 0 68.3082 0
+    scale 1.00277 1.00277 1.00277
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "8643a769-87c4-8fcd-a78d-1a430c3e5e2a"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 40"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 9.96126 -1 -2.20871
+    rotation 0 -18.7842 0
+    scale 1.1133 1.1133 1.1133
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "1cca074c-580b-840c-b3ea-bc09b193a3fe"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Boulder 13"
+  Prefab
+    path "Prefabs/Boulder.swprefab"
+  Transform
+    position 10.3116 -1 -12.3935
+    rotation 0 28.6127 0
+    scale 0.611128 0.611128 0.611128
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "033d701f-609c-8165-97e1-9748621d2e03"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 24"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position 8.84987 -1 -13.5628
+    rotation 0 -54.0217 0
+    scale 0.610039 0.610039 0.610039
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "3361c8fa-e53f-8aaa-9d07-466c61411fa8"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 41"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 4.85342 -1 7.83667
+    rotation 0 44.7916 0
+    scale 0.95267 0.95267 0.95267
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "c6490f95-9ad6-8e30-b1b5-3e89c4509817"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 42"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 10.4816 -1 9.16882
+    rotation 0 -67.4781 0
+    scale 1.12157 1.12157 1.12157
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "afe8e9ce-1e06-86d4-94be-ae8a9466152c"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 43"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 12.5891 -1 -3.12618
+    rotation 0 61.1736 0
+    scale 0.690484 0.690484 0.690484
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "2c25a78e-9b13-81f8-9d61-1960b0e57a55"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 44"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 4.57982 -1 -13.861
+    rotation 0 -123.169 0
+    scale 0.779598 0.779598 0.779598
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "7592a7d5-73d7-88bd-9248-865c47fa48a0"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 25"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position 12.5637 -1 0.726551
+    rotation 0 -75.6648 0
+    scale 0.806211 0.806212 0.806211
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "6d9652d9-8ea8-8355-83e0-5a742a2480ba"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 45"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 13.5208 -1 2.73603
+    rotation 0 8.44602 0
+    scale 0.810127 0.810127 0.810127
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "947aeec7-859f-817e-aa4f-1d32b772fb54"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 46"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 11.702 -1 -0.98522
+    rotation 0 151.824 0
+    scale 0.808053 0.808053 0.808053
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "e55d8125-c27c-8c48-8e84-645585c7caec"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Boulder 14"
+  Prefab
+    path "Prefabs/Boulder.swprefab"
+  Transform
+    position 13.219 -1 12.9513
+    rotation 0 -14.0126 0
+    scale 1.00601 1.00601 1.00601
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "da52dc2f-ec74-87b5-9a95-8ff89a0ab119"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 47"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 13.7361 -1 -4.6845
+    rotation 0 20.1776 0
+    scale 0.680421 0.680421 0.680421
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "c489cb3a-3f0d-8705-84fa-1d97476b8580"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 48"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 13.9508 -1 -1.979
+    rotation 0 -151.549 0
+    scale 1.22135 1.22135 1.22135
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "77c4daf9-e7f6-8f8b-a56f-c99cb38c98e9"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 49"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -11.1205 -1 -13.5541
+    rotation 0 -149.942 0
+    scale 1.14509 1.14509 1.14509
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "f103a5fd-41c7-8513-ad98-0ada899b3f58"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 26"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position 7.68403 -1 -10.6712
+    rotation 0 -74.2426 0
+    scale 0.685651 0.685651 0.685651
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "9cc896b9-b2cd-8e34-aee5-b00d55151534"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Slab 27"
+  Prefab
+    path "Prefabs/Slab.swprefab"
+  Transform
+    position 13.2513 -1 -13.2341
+    rotation 0 -63.3734 0
+    scale 0.891069 0.891069 0.891069
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "89b2c9df-2385-8487-8084-c0756e435978"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 50"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 11.3547 -1 -4.24211
+    rotation 0 -159.016 0
+    scale 1.26388 1.26388 1.26388
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "ee1645a1-20dc-85a7-a1e2-d14a1749f910"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Boulder 15"
+  Prefab
+    path "Prefabs/Boulder.swprefab"
+  Transform
+    position 11.9706 -1 -11.7531
+    rotation 0 75.3201 0
+    scale 0.75739 0.75739 0.75739
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "701f6a24-db75-8129-9975-a95a9adc6b49"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 51"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 11.2006 -1 -13.7496
+    rotation 0 4.28104 0
+    scale 1.25418 1.25418 1.25418
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "619eafd4-6f43-8371-a7cc-828e079e8984"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 52"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position 13.7074 -1 -11.6673
+    rotation 0 -138.743 0
+    scale 0.770761 0.770761 0.770761
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "86622271-f15d-881b-b0cd-716c8be4f11c"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end
+
+entity "Stone 53"
+  Prefab
+    path "Prefabs/Stone.swprefab"
+  Transform
+    position -6.22431 -1 -10.6196
+    rotation 0 -4.71012 0
+    scale 0.640533 0.640533 0.640533
+  Parent
+    entity @5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10
+  PersistentIdentity
+    id "3fcab92c-a67f-8913-b49e-4ff40182284b"
+  PcgGenerated
+    volume "5b1c9f0e-3a77-4d52-9c61-0f4d3f2a7e10"
+end

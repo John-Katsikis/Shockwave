@@ -132,6 +132,7 @@ void Editor::drawViewport() {
             drawReflectionProbe(e, pos, size, e == primary ? accentU32() : accentU32(0.55f));
             drawDecalBox(e, pos, size, e == primary ? accentU32() : accentU32(0.55f));
             drawPostProcessVolume(e, pos, size, e == primary ? accentU32() : accentU32(0.55f));
+            drawProceduralVolume(e, pos, size, e == primary ? accentU32() : accentU32(0.55f));
         }
         if (m_prefs.showCameraIcons) {
             drawCameraIcons(pos, size);

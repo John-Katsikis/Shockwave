@@ -1,0 +1,161 @@
+# Procedural generation
+
+Draw a box in a level, point it at a graph, and the graph fills it: rocks in clumps on gentle
+ground but not by the road, crates in rows, trees that thin out uphill. Change the box or the
+graph, press Generate, and the result is replaced. Nothing you placed by hand is ever touched.
+
+- A **graph** is a `.swpcg` text file in Content. [PcgNodes.md](PcgNodes.md) lists its nodes.
+- A **volume** is an entity with a `PcgVolume` component: the box and the graph that fills it.
+- **Generating** runs the graph once and puts what it made in the scene as ordinary entities.
+  They're saved with the scene, so Play has nothing to run and costs nothing extra.
+
+Try `Games/Sample/Scenes/pcg.swscene`: rocks over a floor, kept 2 m clear of three pillars.
+
+## Fill a volume in the editor
+
+1. **+ Add > Procedural volume**, or add a `PcgVolume` component to any entity. Move and turn it
+   like anything else; `half_extents` is its size. The selected volume's box is drawn in the
+   viewport.
+2. Pick a graph in the Inspector.
+3. Press **Generate**. One undo step takes all of it back.
+
+**Clear** removes what the volume made. **Open graph** opens the `.swpcg` in your text editor; the
+editor notices when you save it, and the Inspector says "out of date" until you generate again.
+Generated entities are greyed in the Hierarchy, under their volume. **Hide generated** leaves them
+out of the list.
+
+| `PcgVolume` field | |
+|---|---|
+| `graph` | the `.swpcg`, inside Content |
+| `half_extents` | metres from the middle to each side |
+| `seed` | another number gives another arrangement |
+| `params` | the graph's params where this volume differs: `spacing=2; keep_from="Tower"` |
+| `enabled` | off: generating skips this volume and leaves what's there |
+| `baked_hash` | written by generating; how "out of date" is known |
+
+## Write a graph
+
+```
+shockwave_pcg 1
+# Rocks on gentle ground, kept clear of the pillars.
+
+param spacing Float 2   # metres between rocks
+
+node area Source.Volume
+
+node scatter Sample.Poisson
+  in points = area.points
+  in spacing = spacing
+
+node ground Transform.ProjectToGround
+  in points = scatter.points
+  in align = true
+
+node flat Filter.Slope
+  in points = ground.points
+  in max_degrees = 25
+
+node pillars Source.Entities
+  in tag = "Pillar"
+
+node clear Filter.DistanceTo
+  in points = flat.points
+  in others = pillars.points
+  in min = 2
+  in flat = true
+
+node vary Transform.Randomise
+  in points = clear.points
+  in yaw = 0 360
+  in scale = 0.7 1.4
+
+node place Output.Prefab
+  in points = vary.points
+  in prefab = "Prefabs/Boulder.swprefab"
+```
+
+A graph works on whole sets of points. Most start with `Source.Volume` (one point as large as
+the box), fill it with a `Sample` node, drop the points on the ground, filter and vary them, and
+end in an `Output`.
+
+- `node <name> <Type>` adds a node; `in <pin> = ...` gives an input a literal (`true`, `3`, `2.5`,
+  `"text"`, `1 2 3`), a param, or another node's output (`scatter.points`). Range pins take two
+  values, from and to (`0 360`).
+- `param <name> <Type> <value>` is a setting a volume can change. Graphs can't.
+- `#` starts a comment, anywhere outside quotes. The editor keeps the ones at the top of the file
+  and after params when it saves a graph, and drops the rest.
+- An `editor ... end` block at the end holds node positions.
+
+**Points carry** a position, rotation, scale, density, seed, bounds (a box for overlap tests) and up
+to 16 named numbers, their attributes. A pin like `spacing` takes one value for the whole set. For a
+value that differs per point, write an attribute and use it: `Attribute.Noise` then
+`Filter.Attribute`, or `Attribute.ToDensity` then `Filter.Density`.
+
+**Ground** is whatever has a collider. `Transform.ProjectToGround` looks from 50 m above each point,
+so under a roof it finds the roof: give `from_above` a height below it.
+
+**Limits**: 200 nodes in a graph, 2,000,000 points in a set. A node that fails stops the graph with
+its line, and the scene stays as it was.
+
+## Same seed, same result
+
+Generating the same volume again gives the same scene file to the byte, identities included, so
+baked scenes make small diffs. Across machines the results agree to within a tenth of a
+millimetre. What a node comes up with depends on the volume's seed, the node's place among the
+graph's nodes, and each point's position:
+
+- renaming a node or changing its other settings doesn't reshuffle it;
+- adding or removing a node *above* others in the file does reshuffle those, so add new ones at the
+  end when you want to keep what you have (wires can point either way).
+
+Graphs read the scene without anything volumes made, so a volume never builds on its own last
+result, and the order volumes are generated in doesn't matter.
+
+## From the command line
+
+```sh
+build/bin/player --pcg Procedural/Rocks.swpcg --dump     # the compiled steps
+build/bin/player --pcg-bake --dry-run                    # run every volume, change nothing
+build/bin/player --pcg-bake --scene Scenes/pcg.swscene --volume Rocks --json out.json
+build/bin/player --pcg-clean --scene Scenes/pcg.swscene  # remove what deleted volumes left
+build/bin/player --pcg-schema docs/PcgNodes.md           # after changing nodes
+```
+
+`--pcg-bake` prints each node's points and time. `--check` compiles every graph, and checks each
+volume: its graph is there, its params exist, it has a `PersistentIdentity` (the editor gives it
+one). It warns when a volume is out of date (its graph, the files that names, or its own settings
+changed; moving other things in the scene isn't noticed) and when generated entities have lost their
+volume.
+
+## Your own nodes
+
+Register a node at startup; it needs no state and may only read its inputs and the context:
+
+```cpp
+#include <Procedural/PcgNodes.h>
+
+shockwave::PcgNodeDesc node;
+node.id = "Game.Lift";
+node.category = "Game";
+node.description = "Raises every point.";
+node.inputs = {{.name = "points", .required = true}, {.name = "by", .type = shockwave::PcgType::Float}};
+node.outputs = {{.name = "points"}};
+node.run = [](shockwave::PcgCall& call) {
+    auto& out = call.output();
+    out = call.points(0);
+    for (auto& point : out.points) point.position.y += call.number(1);
+    return true;   // or: return call.fail("why")
+};
+const uint64_t token = shockwave::registerPcgNode(std::move(node));
+```
+
+For chance use `Pcg32(call.choice(point))` (`Procedural/Random.h`), never `rand()` or the standard
+library's distributions: those differ between machines.
+
+## How it's built
+
+`Source/Runtime/Procedural` depends only on Engine. `parsePcg` reads the file, `compilePcg` checks it
+and orders the nodes, `executePcg` runs them and returns a list of spawns, and `bakePcgVolume` puts
+that in the world. Physics reaches it as a ray callback that
+`GameFramework/PcgBake.h` installs, from a physics world built for the occasion.
+Tests: `pcg` and `pcg_cli`.

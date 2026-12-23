@@ -332,6 +332,23 @@ No fields; the component's presence is what matters.
 |---|---|---|
 | `values` | quoted text | `""` |
 
+#### PcgVolume
+
+| Field | Value | Default |
+|---|---|---|
+| `graph` | quoted text | `""` |
+| `half_extents` | x y z | `10 10 10` |
+| `seed` | whole number | `1` |
+| `params` | quoted text | `""` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+| `baked_hash` | quoted text | `""` |
+
+#### PcgGenerated
+
+| Field | Value | Default |
+|---|---|---|
+| `volume` | quoted text | `""` |
+
 ### Levels
 
 #### LevelSpawn
@@ -831,6 +848,9 @@ Names a scene can use, built-in and from this project's asset folder.
 
 - `models/Fox.glb`
 - `models/Mannequin.glb`
+- `models/Rocks/rock-a.glb`
+- `models/Rocks/rock-b.glb`
+- `models/Rocks/rock-c.glb`
 - `models/material-demo.glb`
 - `models/pbr-maps.glb`
 
@@ -864,8 +884,11 @@ Names a scene can use, built-in and from this project's asset folder.
 
 ### Prefabs (Prefab.path)
 
+- `Prefabs/Boulder.swprefab`
 - `Prefabs/Crate stack.swprefab`
 - `Prefabs/Lamp row.swprefab`
+- `Prefabs/Slab.swprefab`
+- `Prefabs/Stone.swprefab`
 - `Prefabs/Street lamp.swprefab`
 
 ## Project manifest

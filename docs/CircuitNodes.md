@@ -7998,6 +7998,232 @@ Sets the entity's Patrol wait.
 - In `target` Entity, default self
 - In `wait` Float, required
 
+### Component.PcgGenerated.Add
+
+Gives the entity a PcgGenerated with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.PcgGenerated.Get
+
+Every field of the entity's PcgGenerated; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `volume` String
+
+### Component.PcgGenerated.Get.volume
+
+The entity's PcgGenerated volume.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `volume` String
+
+### Component.PcgGenerated.Has
+
+The entity has a PcgGenerated.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.PcgGenerated.Remove
+
+Takes the PcgGenerated off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.PcgGenerated.Set
+
+Sets the fields given (connected or written) of the entity's PcgGenerated; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `volume` String
+
+### Component.PcgGenerated.Set.volume
+
+Sets the entity's PcgGenerated volume.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `volume` String, required
+
+### Component.PcgVolume.Add
+
+Gives the entity a PcgVolume with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.PcgVolume.Get
+
+Every field of the entity's PcgVolume; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `graph` String
+- Out `half_extents` Vec3
+- Out `seed` Int
+- Out `params` String
+- Out `enabled` Bool
+- Out `baked_hash` String
+
+### Component.PcgVolume.Get.baked_hash
+
+The entity's PcgVolume baked_hash.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `baked_hash` String
+
+### Component.PcgVolume.Get.enabled
+
+The entity's PcgVolume enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.PcgVolume.Get.graph
+
+The entity's PcgVolume graph.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `graph` String
+
+### Component.PcgVolume.Get.half_extents
+
+The entity's PcgVolume half_extents.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `half_extents` Vec3
+
+### Component.PcgVolume.Get.params
+
+The entity's PcgVolume params.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `params` String
+
+### Component.PcgVolume.Get.seed
+
+The entity's PcgVolume seed.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `seed` Int
+
+### Component.PcgVolume.Has
+
+The entity has a PcgVolume.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.PcgVolume.Remove
+
+Takes the PcgVolume off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.PcgVolume.Set
+
+Sets the fields given (connected or written) of the entity's PcgVolume; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `graph` String
+- In `half_extents` Vec3
+- In `seed` Int
+- In `params` String
+- In `enabled` Bool
+- In `baked_hash` String
+
+### Component.PcgVolume.Set.baked_hash
+
+Sets the entity's PcgVolume baked_hash.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `baked_hash` String, required
+
+### Component.PcgVolume.Set.enabled
+
+Sets the entity's PcgVolume enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.PcgVolume.Set.graph
+
+Sets the entity's PcgVolume graph.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `graph` String, required
+
+### Component.PcgVolume.Set.half_extents
+
+Sets the entity's PcgVolume half_extents.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `half_extents` Vec3, required
+
+### Component.PcgVolume.Set.params
+
+Sets the entity's PcgVolume params.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `params` String, required
+
+### Component.PcgVolume.Set.seed
+
+Sets the entity's PcgVolume seed.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `seed` Int, required
+
 ### Component.PersistentIdentity.Add
 
 Gives the entity a PersistentIdentity with default values, if it has none.

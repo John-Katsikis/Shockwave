@@ -70,6 +70,7 @@ jobs:
           xvfb-run -a build/bin/player --schema docs/SceneSchema.md
           xvfb-run -a build/bin/player --input-schema docs/InputSchema.md
           xvfb-run -a build/bin/player --node-schema docs/CircuitNodes.md
+          xvfb-run -a build/bin/player --pcg-schema docs/PcgNodes.md
           xvfb-run -a build/bin/player --graphics-schema docs/GraphicsSchema.md
           xvfb-run -a build/bin/player --lighting-schema docs/LightingSchema.md
           xvfb-run -a build/bin/player --material-schema docs/MaterialSchema.md

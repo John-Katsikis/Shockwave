@@ -30,6 +30,7 @@
 #include <AI/AIComponents.h>
 #include <Navigation/Navigation.h>
 #include <Physics/Physics.h>
+#include <Procedural/PcgComponents.h>
 #include <Projects/Project.h>
 #include <Sequencer/SequenceWorld.h>
 
@@ -55,6 +56,7 @@ void Player::onStart() {
     shockwave::registerAnimationComponents();
     shockwave::registerSequencerComponents();
     shockwave::registerCircuitComponents();
+    shockwave::registerProceduralComponents();
     shockwave::net::registerNetworkComponents();
     shockwave::registerSurfaceAssets();
     shockwave::registerEffectBundleAssets();
@@ -125,6 +127,10 @@ void Player::onStart() {
                      : m_tool.mode == Tool::Mode::SurfaceSchema     ? surfaceSchema()
                      : m_tool.mode == Tool::Mode::Destructibles     ? listDestructibles()
                      : m_tool.mode == Tool::Mode::MoveAsset         ? moveAsset()
+                     : m_tool.mode == Tool::Mode::PcgSchema         ? pcgSchema()
+                     : m_tool.mode == Tool::Mode::PcgDump           ? dumpPcgGraph()
+                     : m_tool.mode == Tool::Mode::PcgBake           ? pcgBake()
+                     : m_tool.mode == Tool::Mode::PcgClean          ? pcgClean()
                                                                     : schema();
         engine().quit();
         return;

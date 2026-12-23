@@ -6,6 +6,7 @@
 #include <Engine/Prefab.h>
 #include <Engine/SceneFile.h>
 #include <Physics/Physics.h>
+#include <Procedural/PcgProgram.h>
 #include <UI/Gui.h>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -77,6 +78,7 @@ bool Editor::openProject(const fs::path& path, const fs::path& sceneToOpen) {
     m_effects->setContentFolder(m_project.assetFolder);
     m_postProcess->setContentFolder(m_project.assetFolder);
     shockwave::prefabs().setup(m_project.assetFolder, &engine().assets());
+    shockwave::pcgLibrary().clear();
     loadEditorState();
     scanScenes();
     restartSourceControl();
@@ -127,6 +129,7 @@ void Editor::closeProject() {
     m_effects->setContentFolder({});
     m_postProcess->setContentFolder({});
     shockwave::prefabs().setup({}, nullptr);
+    shockwave::pcgLibrary().clear();
     m_scenePath.clear();
     m_selection.clear();
     m_undo.clear();

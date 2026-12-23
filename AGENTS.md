@@ -67,6 +67,17 @@ what a circuit compiles to:
 build/bin/player --circuit Circuits/Spinner.swcircuit --dump
 ```
 
+## Edit procedural graphs
+
+Procedural graphs are `.swpcg` files in Content that fill a scene's `PcgVolume`s
+(`docs/Procedural.md`). Nodes are listed in `docs/PcgNodes.md`; regenerate it after changing
+them, and bake the scenes that use a graph after changing it:
+
+```sh
+build/bin/player --pcg-schema docs/PcgNodes.md
+build/bin/player --pcg-bake --scene Scenes/pcg.swscene
+```
+
 ## Edit controls
 
 Controls live in `Config/Input.swinput`. Follow `docs/InputSchema.md`, and regenerate it

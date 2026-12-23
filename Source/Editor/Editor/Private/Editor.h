@@ -227,6 +227,14 @@ private:
     void drawAudioCreateItems(shockwave::Entity parent);
     void drawAudioIcons(const ImVec2& pos, const ImVec2& size);
     void drawAISenses(const ImVec2& pos, const ImVec2& size);
+    // Procedural volumes (PG1, ProceduralPanel.cpp).
+    shockwave::Entity createProceduralVolume();
+    std::vector<std::string> proceduralGraphs() const;   // every .swpcg in Content
+    void generateProcedural(shockwave::Entity e);
+    void clearProcedural(shockwave::Entity e);
+    void openProceduralGraph(const std::string& path);
+    void drawProceduralVolumeNotes(shockwave::Entity e);
+    void drawProceduralVolume(shockwave::Entity e, const ImVec2& pos, const ImVec2& size, ImU32 color);
     void bakeAICover();   // Navigation panel > Bake cover (AI3)
     void drawAIWindow();   // Window > AI (AIPanel.cpp)
     void drawEffectBundlesWindow();   // Window > Effect bundles (EffectsPanel.cpp, PT4)
@@ -920,6 +928,13 @@ private:
     bool m_focusRename = false;
     bool m_revealSelection = false;   // open the selection's parents in the hierarchy next frame
     std::string m_hierarchyFilter;
+    bool m_hideGenerated = false;   // Hierarchy: leave out what procedural volumes made
+    struct {   // what the Inspector says about a PcgVolume, looked up twice a second
+        shockwave::Entity volume;
+        double next = 0.0;
+        std::string hash, error;
+        size_t generated = 0;
+    } m_pcgStatus;
     std::string m_componentFilter;
 
     bool m_showHierarchy = true, m_showInspector = true, m_showContent = true, m_showConsole = true;

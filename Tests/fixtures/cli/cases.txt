@@ -286,3 +286,13 @@ run-effect-bundle-info-missing: --effect-info {TEMP}/none.swfx
 play-bundle-not-swfx: --play-bundle effects/flash.efkefc 0 0 0
 play-bundle-bad-number: --play-bundle effects/flash.swfx 0 up 0
 missing--play-bundle: --play-bundle effects/flash.swfx 0 0
+
+# Procedural generation (PG1): nothing here writes a scene
+run-pcg-schema: --pcg-schema - --renderer null
+missing--pcg-schema: --pcg-schema
+missing--pcg: --pcg
+run-pcg-dump: --pcg Procedural/Rocks.swpcg --dump --project {SOURCE}/Games/Sample --renderer null
+run-pcg-dump-missing: --pcg Procedural/None.swpcg --project {SOURCE}/Games/Sample --renderer null
+run-pcg-bake-none: --pcg-bake --dry-run --project {SOURCE}/Tests/fixtures/ai --renderer null
+pcg-clean-no-scene: --pcg-clean
+pcg-volume-alone: --volume Rocks

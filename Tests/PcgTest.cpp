@@ -1,0 +1,705 @@
+// Procedural graphs without a GPU (PG1, docs/Procedural.md): the file format and compiler,
+// the random numbers and noise every level depends on, each core node on hand-made points,
+// and baking: the same result every time, and nothing placed by hand touched.
+#include <Assets/Assets.h>
+#include <Core/Jobs.h>
+#include <Engine/Components.h>
+#include <Engine/Hierarchy.h>
+#include <Engine/Levels.h>
+#include <Engine/Prefab.h>
+#include <Engine/SceneFile.h>
+#include <GameFramework/PcgBake.h>
+#include <Procedural/PcgComponents.h>
+#include <Procedural/Random.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+
+using namespace shockwave;
+namespace fs = std::filesystem;
+
+namespace {
+
+void check(bool value, const std::string& message) {
+    if (!value) throw std::runtime_error(message);
+}
+template <class A, class B>
+void same(const A& got, const B& expected, const std::string& what) {
+    if (got == expected) return;
+    std::ostringstream out;
+    out << what << ": expected " << expected << ", got " << got;
+    throw std::runtime_error(out.str());
+}
+void near(float got, float expected, const std::string& what, float tolerance = 1e-5f) {
+    check(
+        std::abs(got - expected) <= tolerance,
+        what + ": expected " + std::to_string(expected) + ", got " + std::to_string(got));
+}
+
+// ---- The file and the compiler ----------------------------------------------------------------
+
+const char* kExample = R"(shockwave_pcg 1
+# Posts on gentle ground, thicker where the noise says.
+# Kept in clumps.
+
+param density Float 0.45   # how much is left out
+param post Asset "Post.swprefab"
+
+node area Source.Volume
+
+node scatter Sample.Poisson
+  in points = area.points
+  in spacing = 1.5   # a comment here is fine
+
+node ground Transform.ProjectToGround
+  in points = scatter.points
+  in align = true
+
+node flat Filter.Slope
+  in points = ground.points
+  in max_degrees = 25
+
+node noise Attribute.Noise
+  in points = flat.points
+  in name = "clump # not a comment"
+  in frequency = 0.05
+
+node thin Filter.Attribute
+  in points = noise.points
+  in name = "clump # not a comment"
+  in above = density
+
+node vary Transform.Randomise
+  in points = thin.points
+  in yaw = 0 360
+  in scale = 0.7 1.4
+
+node place Output.Prefab
+  in points = vary.points
+  in prefab = post
+
+editor
+  area -600 0
+  scatter -400.5 20
+  @note thin "Leaves \"gaps\""
+end
+)";
+
+PcgDocument parse(const std::string& text) {
+    PcgDocument document;
+    std::string error;
+    check(parsePcgText(text, "test.swpcg", document, error), error);
+    return document;
+}
+
+void parseError(const std::string& text, const std::string& expected) {
+    PcgDocument document;
+    std::string error;
+    check(!parsePcgText(text, "test.swpcg", document, error), "should not parse: " + expected);
+    check(error.find(expected) != std::string::npos, "expected '" + expected + "', got '" + error + "'");
+}
+
+void testFile() {
+    const PcgDocument document = parse(kExample);
+    same(document.nodes.size(), size_t(8), "nodes");
+    same(document.description, "Posts on gentle ground, thicker where the noise says.\nKept in clumps.", "description");
+    same(document.params[0].comment, "how much is left out", "a param's comment");
+    same(document.params[0].value, "0.45", "a param's value");
+    same(document.nodes[1].inputs[1].text, "1.5", "a value before a comment");
+    same(document.nodes[4].inputs[1].text, "\"clump # not a comment\"", "a # in quotes");
+    std::ostringstream out;
+    writePcg(out, document);
+    check(parse(out.str()) == document, "writing and reading gives the same document");
+    std::ostringstream again;
+    writePcg(again, parse(out.str()));
+    same(again.str(), out.str(), "writing is stable");
+
+    const std::string head = "shockwave_pcg 1\n";
+    parseError("nonsense\n", "test.swpcg:1: expected shockwave_pcg 1 first");
+    parseError("shockwave_pcg 2\n", ":1: unsupported procedural graph version 2");
+    parseError(head + "param a Points\n", ":2: a param can't be Points");
+    parseError(head + "param a Float 1\nparam a Float 2\n", ":3: param 'a' is declared twice");
+    parseError(head + "node a Source.Volume\nnode a Source.Volume\n", ":3: node 'a' is defined twice");
+    parseError(head + "in x = 1\n", ":2: 'in' belongs under a node");
+    parseError(head + "node a Source.Volume\n  in x =\n", ":3: pin 'x' has nothing after =");
+    parseError(head + "node a Source.Volume\n  exec b.then\n", ":3: unknown line 'exec'");
+    parseError(head + "editor\n  a 1 2\nend\n", ":3: the editor block places unknown node 'a'");
+    parseError(head + "editor\n", "the editor block has no end");
+
+    const auto params = parsePcgParams(R"( a=1 ; b = "x; y=z" ;; c=0 2 )");
+    same(params.size(), size_t(3), "params");
+    same(params[1].second, "\"x; y=z\"", "a quoted ;");
+    same(formatPcgParams(params), "a=1; b=\"x; y=z\"; c=0 2", "formatting params");
+}
+
+std::vector<PcgProblem> problemsOf(const std::string& body) {
+    std::vector<PcgProblem> problems;
+    compilePcg(parse("shockwave_pcg 1\n" + body), "test.swpcg", {}, problems);
+    return problems;
+}
+
+void compileError(const std::string& body, int line, const std::string& expected) {
+    for (const PcgProblem& problem : problemsOf(body))
+        if (!problem.warning && problem.line == line && problem.message.find(expected) != std::string::npos) return;
+    std::string got;
+    for (const PcgProblem& problem : problemsOf(body))
+        got += "\n  " + std::to_string(problem.line) + ": " + problem.message;
+    throw std::runtime_error("expected '" + expected + "' on line " + std::to_string(line) + ", got:" + got);
+}
+
+void testCompiler() {
+    std::vector<PcgProblem> problems;
+    const auto program = compilePcg(parse(kExample), "test.swpcg", {}, problems);
+    check(program != nullptr, problems.empty() ? "the example compiles" : problems.front().message);
+    check(problems.empty(), "the example has no warnings");
+    same(program->steps.size(), size_t(8), "steps");
+    same(program->slots, 2u, "slots are used again once nothing reads them");
+    check(
+        dumpPcg(*program).find("Sample.Poisson  points=%0  spacing=1.5  -> %1") != std::string::npos,
+        dumpPcg(*program));
+
+    const std::string area = "node area Source.Volume\n";   // line 2
+    compileError("node a Sample.Poison\n", 2, "unknown node type 'Sample.Poison'; did you mean Sample.Poisson?");
+    compileError(area + "node a Sample.Grid\n  in points = area.points\n  in gap = 1\n", 5, "has no input 'gap'");
+    compileError(area + "node a Sample.Grid\n  in points = area.points\n  in spacing = \"x\"\n", 5, "isn't a number");
+    compileError(
+        area + "node a Sample.Grid\n  in points = area.points\n  in spacing = area.points\n", 5,
+        "is Points, and the pin takes Float: one value for the whole set");
+    compileError(area + "node a Sample.Grid\n", 3, "node 'a' needs its input 'points'");
+    compileError(area + "node a Sample.Grid\n  in points = nobody.points\n", 4, "there's no node 'nobody'");
+    compileError(
+        area + "node a Sample.Grid\n  in points = area.out\n", 4, "'area' has no output 'out' (it has points)");
+    compileError(area + "node a Sample.Grid\n  in points = area.points\n  in spacing = gap\n", 5, "no param 'gap'");
+    compileError(
+        "param on Bool true\n" + area + "node a Sample.Grid\n  in points = area.points\n  in spacing = on\n", 6,
+        "param 'on' is Bool, and the pin takes Float");
+    compileError(
+        area + "node a Transform.Randomise\n  in points = area.points\n  in yaw = 360 0\n", 5, "goes from high to low");
+    compileError(
+        area + "node a Filter.SelfPrune\n  in points = area.points\n  in by = \"size\"\n", 5,
+        "isn't one of \"bounds\"");
+    compileError(
+        area + "node a Output.Prefab\n  in points = area.points\n  in prefab = \"rock.png\"\n", 5, "isn't a prefab");
+    compileError(
+        area + "node a Output.Prefab\n  in points = area.points\n  in prefab = \"../Rock.swprefab\"\n", 5,
+        "isn't a path inside Content");
+    compileError(
+        "node a Filter.InsideVolume\n  in points = c.points\nnode b Filter.InsideVolume\n  in points = a.points\n"
+        "node c Filter.InsideVolume\n  in points = b.points\nnode d Filter.InsideVolume\n  in points = c.points\n",
+        2, "in a loop: a, b, c");
+
+    // An Int goes into a Float; what leads nowhere is a warning.
+    const auto warnings = problemsOf(
+        "param n Int 2\n" + area + "node a Sample.Grid\n  in points = area.points\n  in spacing = n\n" +
+        "node out Output.Debug\n  in points = area.points\n");
+    same(warnings.size(), size_t(1), "one warning");
+    check(warnings[0].warning && warnings[0].line == 4, "the unused node's line");
+    check(warnings[0].message.find("leads to no output") != std::string::npos, warnings[0].message);
+
+    // A game's own node, and taking it away again.
+    PcgNodeDesc mine;
+    mine.id = "Test.Mine";
+    mine.category = "Test";
+    mine.output = true;
+    mine.run = [](PcgCall&) { return true; };
+    const uint64_t token = registerPcgNode(mine);
+    check(problemsOf("node a Test.Mine\n").empty(), "a registered node compiles");
+    unregisterPcgNode("Test.Mine", token + 1);
+    check(findPcgNode("Test.Mine") != nullptr, "another token doesn't remove it");
+    unregisterPcgNode("Test.Mine", token);
+    check(findPcgNode("Test.Mine") == nullptr, "its token removes it");
+}
+
+// ---- Random numbers ------------------------------------------------------------------------------
+
+void testRandom() {
+    // Written once from the first run (and the PCG32 numbers match O'Neill's reference
+    // program, seed 42, stream 54). If these change, every generated level does.
+    Pcg32 random(42);
+    for (const uint32_t expected : {0xa15c02b7u, 0x7b47f409u, 0xba1d3330u, 0x83d2f293u, 0xbfa4784bu, 0xcbed606eu})
+        same(random.next(), expected, "PCG32");
+    same(pcgPointSeed(1, 2, {1.0f, -2.5f, 3.25f}), 3673061016u, "a point's seed");
+    same(pcgPointSeed(1, 2, {1.0001f, -2.5f, 3.25f}), 3673061016u, "positions count to the millimetre");
+    check(pcgPointSeed(1, 3, {1.0f, -2.5f, 3.25f}) != pcgPointSeed(1, 2, {1.0f, -2.5f, 3.25f}), "nodes differ");
+    const PcgNoise noise(7);
+    near(noise.value(glm::vec2(1.3f, -4.7f)), 0.373014629f, "value noise 2D");
+    near(noise.value(glm::vec3(1.3f, -4.7f, 9.1f)), 0.757358551f, "value noise 3D");
+    near(noise.gradient(glm::vec2(1.3f, -4.7f)), 0.464022517f, "gradient noise 2D");
+    near(noise.gradient(glm::vec3(1.3f, -4.7f, 9.1f)), 0.574722171f, "gradient noise 3D");
+    near(noise.fractal(glm::vec3(1.3f, -4.7f, 9.1f), 4), 0.584999621f, "fractal noise");
+    float low = 1.0f, high = 0.0f;
+    for (int i = 0; i < 20000; ++i) {
+        const glm::vec3 p = random.inBox(glm::vec3(-1000.0f), glm::vec3(1000.0f));
+        for (const float n : {noise.gradient(p), noise.gradient(glm::vec2(p)), noise.value(p), noise.fractal(p, 3)}) {
+            check(n >= 0.0f && n <= 1.0f, "noise stays within 0 to 1");
+            low = std::min(low, n);
+            high = std::max(high, n);
+        }
+        check(std::abs(noise.gradient(p) - noise.gradient(p + glm::vec3(1e-3f, 0, 0))) < 0.02f, "noise is smooth");
+    }
+    check(low < 0.1f && high > 0.9f, "noise uses its range");
+}
+
+// ---- Nodes ----------------------------------------------------------------------------------------
+
+// Runs one node on the given sets, with its other inputs as literals.
+struct NodeRun {
+    PcgContext context;
+    PcgResult result;
+    std::string error;
+
+    NodeRun() { context.seed = 1; }
+    std::vector<PcgValue>
+    run(const std::string& id, const std::vector<PcgPointSet>& sets,
+        const std::map<std::string, std::string>& values = {}, uint64_t key = 1) {
+        const auto node = findPcgNode(id);
+        check(node != nullptr, "no node " + id);
+        std::vector<PcgValue> inputs(node->inputs.size()), outputs(node->outputs.size());
+        std::vector<const PcgValue*> given(node->inputs.size());
+        size_t set = 0;
+        for (size_t i = 0; i < node->inputs.size(); ++i) {
+            const PcgPinDesc& pin = node->inputs[i];
+            if (pin.type == PcgType::Points) {
+                check(set < sets.size(), id + " needs more points");
+                inputs[i].type = PcgType::Points;
+                inputs[i].points = std::make_shared<const PcgPointSet>(sets[set++]);
+            } else {
+                const auto value = values.find(pin.name);
+                const std::string& text = value == values.end() ? pin.defaultValue : value->second;
+                if (text.empty()) continue;
+                std::string why;
+                check(parsePcgValue(text, pin.type, pin.range, inputs[i], why), id + ": " + why);
+            }
+            given[i] = &inputs[i];
+        }
+        PcgCall call{context, *node, key, pcgNodeSeed(context.seed, key), given, outputs, result};
+        const bool ok = node->run(call);
+        error = call.error;
+        check(ok == error.empty(), id + ": a node that fails says why");
+        return outputs;
+    }
+    PcgPointSet points(
+        const std::string& id, const std::vector<PcgPointSet>& sets,
+        const std::map<std::string, std::string>& values = {}) {
+        const auto outputs = run(id, sets, values);
+        check(error.empty(), id + ": " + error);
+        return *outputs.at(0).points;
+    }
+};
+
+// Points at these places, whose attribute "id" is their number.
+PcgPointSet at(const std::vector<glm::vec3>& places) {
+    PcgPointSet set;
+    for (const glm::vec3& place : places) {
+        PcgPoint point;
+        point.position = place;
+        point.seed = pcgPointSeed(9, 9, place);
+        set.points.push_back(point);
+    }
+    float* ids = set.addAttribute("id", 0.0f);
+    for (size_t i = 0; i < places.size(); ++i) ids[i] = float(i);
+    return set;
+}
+
+std::string ids(const PcgPointSet& set) {
+    std::string out;
+    const float* values = set.attribute("id");
+    for (size_t i = 0; i < set.size(); ++i) out += (i ? " " : "") + std::to_string(int(values[i]));
+    return out;
+}
+
+PcgPointSet area(const glm::vec3& half) {
+    PcgPointSet set;
+    PcgPoint point;
+    point.boundsMin = -half;
+    point.boundsMax = half;
+    set.points.push_back(point);
+    return set;
+}
+
+void testSampling() {
+    NodeRun node;
+    const PcgPointSet poisson = node.points("Sample.Poisson", {area({10, 1, 10})}, {{"spacing", "1"}});
+    check(poisson.size() >= 230 && poisson.size() <= 320, "Poisson fills 20 x 20 m: " + std::to_string(poisson.size()));
+    for (size_t i = 0; i < poisson.size(); ++i) {
+        const glm::vec3& p = poisson.points[i].position;
+        check(std::abs(p.x) <= 10 && std::abs(p.z) <= 10 && p.y == 0, "inside, at the middle height");
+        for (size_t j = 0; j < i; ++j)
+            check(glm::distance(p, poisson.points[j].position) >= 1.0f - 1e-5f, "never closer than spacing");
+    }
+    const PcgPointSet grid = node.points("Sample.Grid", {area({2, 1, 1})}, {{"spacing", "1"}});
+    same(grid.size(), size_t(8), "a 4 x 2 m grid");
+    check(grid.points[0].position == glm::vec3(-1.5f, 0, -0.5f), "cells' middles");
+    same(node.points("Sample.Grid", {area({2, 1, 1})}, {{"height_spacing", "1"}}).size(), size_t(16), "two layers");
+    same(node.points("Sample.Random", {area({2, 1, 1})}, {{"count", "37"}}).size(), size_t(37), "count");
+    const size_t dense = node.points("Sample.Random", {area({10, 1, 10})}, {{"per_m2", "0.5"}}).size();
+    check(dense == 200 || dense == 201, "half a point to the square metre");
+    node.run("Sample.Random", {area({1, 1, 1})});
+    check(node.error.find("count or a per_m2") != std::string::npos, node.error);
+    node.run("Sample.Grid", {area({1000, 1, 1000})}, {{"spacing", "0.1"}});
+    check(node.error.find("more than 2000000 points") != std::string::npos, node.error);
+    node.run("Sample.Poisson", {area({1000, 1, 1000})}, {{"spacing", "0.01"}});
+    check(node.error.find("more than 2000000 points") != std::string::npos, node.error);
+    node.run("Sample.Poisson", {area({1, 1, 1})}, {{"spacing", "0"}});
+    check(node.error.find("more than 0") != std::string::npos, node.error);
+}
+
+void testFilters() {
+    NodeRun node;
+    const PcgPointSet row = at({{0, 0, 0}, {1, 5, 0}, {2, 10, 0}, {3, 0, 0}, {30, 0, 0}});
+    same(ids(node.points("Filter.Height", {row}, {{"min", "1"}, {"max", "9"}})), "1", "height");
+    same(ids(node.points("Filter.Height", {row}, {{"max", "9"}})), "0 1 3 4", "height without a floor");
+    same(
+        ids(node.points("Filter.Attribute", {row}, {{"name", "\"id\""}, {"above", "1"}, {"below", "3"}})), "1 2 3",
+        "attribute");
+    node.run("Filter.Attribute", {row}, {{"name", "\"none\""}});
+    check(node.error.find("no attribute 'none'") != std::string::npos, node.error);
+    node.context.volumeHalfExtents = glm::vec3(2.0f);
+    same(ids(node.points("Filter.InsideVolume", {row})), "0", "inside the volume");
+    const PcgPointSet others = at({{0, 0, 0}, {30, 40, 0}});
+    same(ids(node.points("Filter.DistanceTo", {row, others}, {{"min", "3"}})), "1 2 3 4", "distance");
+    same(ids(node.points("Filter.DistanceTo", {row, others}, {{"min", "3"}, {"flat", "true"}})), "3", "flat distance");
+    same(ids(node.points("Filter.DistanceTo", {row, others}, {{"max", "2"}, {"flat", "true"}})), "0 1 2 4", "near");
+    same(ids(node.points("Filter.DistanceTo", {row, PcgPointSet()}, {{"min", "3"}})), "0 1 2 3 4", "from nothing");
+    same(ids(node.points("Filter.DistanceTo", {row, PcgPointSet()}, {{"max", "3"}})), "", "near nothing");
+
+    PcgPointSet slopes = at({{0, 0, 0}, {1, 0, 0}, {2, 0, 0}});
+    slopes.points[1].rotation = glm::angleAxis(glm::radians(20.0f), glm::vec3(1, 0, 0));
+    slopes.points[2].rotation = glm::angleAxis(glm::radians(60.0f), glm::vec3(0, 0, 1));
+    same(ids(node.points("Filter.Slope", {slopes}, {{"max_degrees", "25"}})), "0 1", "gentle slopes");
+    same(ids(node.points("Filter.Slope", {slopes}, {{"min_degrees", "20"}})), "1 2", "steep slopes");
+
+    // Boxes 1 m across: 0 and 1 overlap, 2 touches 1, 3 is alone; the densest stays.
+    PcgPointSet boxes = at({{0, 0, 0}, {0.9f, 0, 0}, {1.9f, 0, 0}, {9, 0, 0}});
+    boxes.points[0].density = 0.5f;
+    same(ids(node.points("Filter.SelfPrune", {boxes})), "1 2 3", "overlapping boxes");
+    boxes.points[1].density = 0.2f;
+    same(ids(node.points("Filter.SelfPrune", {boxes})), "0 2 3", "the denser stays");
+    same(ids(node.points("Filter.SelfPrune", {boxes}, {{"by", "\"spheres\""}})), "0 2 3", "by spheres");
+    // Turned 45 degrees a corner reaches 0.71 m, which a plain box test would call an overlap.
+    PcgPointSet turned = at({{0, 0, 0}, {1.02f, 0, 1.02f}});
+    for (PcgPoint& point : turned.points) point.rotation = glm::angleAxis(glm::radians(45.0f), glm::vec3(0, 1, 0));
+    same(ids(node.points("Filter.SelfPrune", {turned})), "0 1", "turned boxes that don't touch");
+    PcgPointSet large = at({{2.4f, 0, 0}});
+    large.points[0].scale = glm::vec3(3.0f);   // from 0.9 to 3.9
+    same(ids(node.points("Set.Difference", {boxes, large})), "0 3", "difference");
+
+    const PcgPointSet many = node.points("Sample.Random", {area({50, 0, 50})}, {{"count", "10000"}});
+    const size_t kept = node.points("Filter.Density", {many}, {{"keep", "0.3"}}).size();
+    check(kept > 2800 && kept < 3200, "about the density is kept: " + std::to_string(kept));
+    const auto halves = node.run("Set.Split", {many}, {{"fraction", "0.25"}});
+    same(halves[0].points->size() + halves[1].points->size(), size_t(10000), "a split loses nothing");
+    check(halves[0].points->size() > 2300 && halves[0].points->size() < 2700, "a quarter goes to a");
+}
+
+void testSetsAndAttributes() {
+    NodeRun node;
+    PcgPointSet a = at({{0, 0, 0}, {1, 0, 0}}), b = at({{5, 0, 0}});
+    b.addAttribute("extra", 7.0f);
+    const PcgPointSet both = node.points("Set.Merge", {a, b});
+    same(ids(both), "0 1 0", "merged points");
+    check(both.attribute("extra")[0] == 0.0f && both.attribute("extra")[2] == 7.0f, "attributes only one side has");
+    same(node.run("Set.Count", {both})[0].i, 3, "count");
+    const PcgPointSet far = node.points("Attribute.Distance", {a, b}, {{"name", "\"d\""}});
+    check(far.attribute("d")[0] == 5.0f && far.attribute("d")[1] == 4.0f, "distances");
+    const PcgPointSet remapped =
+        node.points("Attribute.Remap", {far}, {{"name", "\"d\""}, {"from", "4 6"}, {"to_low", "1"}, {"to_high", "0"}});
+    near(remapped.attribute("d")[0], 0.5f, "remapped");
+    near(remapped.attribute("d")[1], 1.0f, "remapped downwards");
+    near(node.points("Attribute.ToDensity", {remapped}, {{"name", "\"d\""}}).points[0].density, 0.5f, "to density");
+    PcgPointSet full = a;
+    for (int i = 0; i < 15; ++i) check(full.addAttribute("a" + std::to_string(i), 0) != nullptr, "sixteen attributes");
+    node.run("Attribute.Noise", {full}, {{"name", "\"more\""}});
+    check(node.error.find("at most 16 attributes") != std::string::npos, node.error);
+}
+
+void testTransforms() {
+    NodeRun node;
+    const PcgPointSet one = at({{1, 2, 3}});
+    const auto moved = node.points("Transform.Offset", {one}, {{"offset", "1 0 0"}}).points[0];
+    check(moved.position == glm::vec3(2, 2, 3), "offset");
+    const auto side = node.points("Transform.AlignTo", {one}, {{"direction", "1 0 0"}});
+    near(glm::distance(side.points[0].up(), glm::vec3(1, 0, 0)), 0.0f, "aligned");
+    const auto under = node.points("Transform.AlignTo", {one}, {{"direction", "0 -2 0"}});
+    near(glm::distance(under.points[0].up(), glm::vec3(0, -1, 0)), 0.0f, "aligned upside down");
+    const auto local = node.points("Transform.Offset", {side}, {{"offset", "0 1 0"}, {"local", "true"}});
+    near(glm::distance(local.points[0].position, glm::vec3(2, 2, 3)), 0.0f, "offset along its own axes");
+    const PcgPointSet many = node.points("Sample.Random", {area({5, 0, 5})}, {{"count", "500"}});
+    const auto varied =
+        node.points("Transform.Randomise", {many}, {{"offset", "-1 0 0 1 0 0"}, {"yaw", "0 90"}, {"scale", "0.5 2"}});
+    const auto scaled = node.points("Transform.Randomise", {many}, {{"scale", "0.5 2"}});
+    for (size_t i = 0; i < many.size(); ++i) {
+        const PcgPoint& p = varied.points[i];
+        check(std::abs(p.position.x - many.points[i].position.x) <= 1.0f, "within the offset");
+        check(p.position.z == many.points[i].position.z, "only along x");
+        check(p.scale.x >= 0.5f && p.scale.x < 2.0f && p.scale.x == p.scale.y, "one scale, in range");
+        check(p.scale == scaled.points[i].scale, "one range doesn't change another's results");
+        const glm::vec3 ahead = p.rotation * glm::vec3(0, 0, 1);
+        check(ahead.x >= -1e-4f && ahead.z >= -1e-4f, "yaw within 0 to 90");
+    }
+}
+
+// ---- Baking ---------------------------------------------------------------------------------------
+
+struct Level {
+    fs::path content = fs::path("PcgContent");
+    Assets assets;
+    JobSystem jobs{2};
+    World world;
+    Entity volume, floor, mine;
+
+    void write(const std::string& name, const std::string& text) {
+        std::ofstream(content / name, std::ios::binary) << text;
+        pcgLibrary().clear();
+    }
+    Level() {
+        fs::remove_all(content);
+        fs::create_directories(content);
+        write(
+            "Post.swprefab", "shockwave_prefab 1\n\nentity \"Post\"\n  Transform\n    scale 0.2 1 0.2\n"
+                             "  Collider\n    shape Box\nend\n\nentity \"Lamp\"\n  Parent\n    entity \"Post\"\n"
+                             "  Transform\n    position 0 1 0\nend\n");
+        write("Posts.swpcg", kExample);
+        prefabs().setup(content, &assets);
+        floor = world.create();
+        world.add<Name>(floor, {"Floor"});
+        Transform t;
+        t.position = {0, -0.5f, 0};
+        t.scale = {40, 1, 40};
+        world.add<Transform>(floor, t);
+        world.add<Collider>(floor);
+        volume = world.create();
+        world.add<Name>(volume, {"Volume"});
+        world.add<Transform>(volume, {glm::vec3(2, 1, 0)});
+        world.add<PersistentIdentity>(volume, {"11111111-2222-4333-8444-555555555555"});
+        PcgVolume v;
+        v.graph = "Posts.swpcg";
+        v.seed = 3;
+        world.add<PcgVolume>(volume, v);
+        mine = world.create();
+        world.add<Name>(mine, {"By hand"});
+        world.add<Transform>(mine);
+        world.add<Parent>(mine, {volume});
+    }
+    ~Level() {
+        prefabs().setup({}, nullptr);
+        pcgLibrary().clear();
+    }
+    PcgGenerateResult bake() {
+        const PcgSource source(world, assets, jobs);
+        PcgGenerateResult result = generatePcgVolume(world, assets, source, volume);
+        for (const std::string& problem : result.problems) std::cerr << problem << "\n";
+        return result;
+    }
+    std::string text() {
+        std::ostringstream out;
+        writeScene(out, world, assets);
+        return out.str();
+    }
+    std::vector<Entity> generated() {
+        std::vector<Entity> out;
+        world.each<const PcgGenerated>([&](Entity e, const PcgGenerated&) { out.push_back(e); });
+        return out;
+    }
+};
+
+void testBake() {
+    Level level;
+    World& world = level.world;
+    const auto first = level.bake();
+    check(first.ok && first.bake.made > 40, "the volume fills: " + std::to_string(first.bake.made));
+    same(first.run.nodes.size(), size_t(8), "a line per node");
+    const std::string text = level.text();
+    std::set<std::string> identities;
+    for (const Entity e : level.generated()) {
+        const Transform t = Transform::fromMatrix(worldMatrix(world, e));
+        near(t.position.y, 0.0f, "on the floor", 1e-3f);
+        check(std::abs(t.position.x - 2) <= 10.001f && std::abs(t.position.z) <= 10.001f, "inside the volume");
+        check(t.scale.y >= 0.699f && t.scale.y <= 1.401f, "the point's size");
+        near(t.scale.x / t.scale.y, 0.2f, "times the prefab's own", 1e-3f);
+        check(parentOf(world, e) == level.volume, "under the volume");
+        check(world.has<PrefabInstance>(e) && childrenOf(world, e).size() == 1, "a whole prefab");
+        const std::string& id = world.get<PersistentIdentity>(e)->id;
+        check(validPersistentId(id) && identities.insert(id).second, "its own identity: " + id);
+    }
+    same(identities.size(), first.bake.made, "one entity for every spawn");
+
+    // Again, from nothing or over the last one: the same, to the byte.
+    const auto second = level.bake();
+    same(second.bake.removed, first.bake.made, "the last bake is replaced");
+    check(level.text() == text, "generating again gives the same scene");
+    {
+        std::istringstream in(text);
+        std::string error;
+        World loaded;
+        check(readScene(loaded, level.assets, in, "saved", error, {}), error);
+        std::string saved, now;
+        world.each<const PcgVolume>([&](Entity e, const PcgVolume&) { now = pcgVolumeHash(world, e, error); });
+        loaded.each<const PcgVolume>([&](Entity e, const PcgVolume& v) {
+            same(pcgVolumeHash(loaded, e, error), v.bakedHash, "up to date after saving and loading");
+            saved = v.bakedHash;
+        });
+        same(saved, now, "the hash");
+    }
+
+    // A node's name doesn't matter; the seed does.
+    std::string renamed = kExample;
+    for (size_t i = 0; (i = renamed.find("scatter", i)) != std::string::npos; i += 8) renamed.replace(i, 7, "sprinkle");
+    level.write("Posts.swpcg", renamed);
+    level.bake();
+    std::set<std::string> after;
+    for (const Entity e : level.generated()) after.insert(world.get<PersistentIdentity>(e)->id);
+    check(after == identities, "renaming a node changes nothing");
+    std::string error;
+    world.get<PcgVolume>(level.volume)->seed = 4;
+    check(pcgVolumeHash(world, level.volume, error) != world.get<PcgVolume>(level.volume)->bakedHash, "out of date");
+    level.bake();
+    after.clear();
+    for (const Entity e : level.generated()) after.insert(world.get<PersistentIdentity>(e)->id);
+    check(after != identities, "another seed, another result");
+
+    // What was put there by hand stays, also under something generated.
+    const Entity generated = level.generated().front();
+    const Entity bird = world.create();
+    world.add<Name>(bird, {"Bird"});
+    world.add<Transform>(bird, {glm::vec3(0, 2, 0)});
+    world.add<Parent>(bird, {generated});
+    const glm::vec3 place(worldMatrix(world, bird)[3]);
+    level.bake();
+    check(world.alive(level.mine) && world.alive(bird), "things placed by hand stay");
+    check(parentOf(world, bird) == level.volume, "the bird moves up to the volume");
+    near(glm::distance(place, glm::vec3(worldMatrix(world, bird)[3])), 0.0f, "and stays where it was", 1e-3f);
+
+    // Params, a broken param, and switched off.
+    const size_t before = level.generated().size();
+    world.get<PcgVolume>(level.volume)->params = "density=0.6";
+    level.bake();
+    check(level.generated().size() < before, "a higher threshold leaves fewer");
+    const size_t fewer = level.generated().size();
+    world.get<PcgVolume>(level.volume)->params = "nothing=1";
+    const auto refused =
+        generatePcgVolume(world, level.assets, PcgSource(world, level.assets, level.jobs), level.volume);
+    check(!refused.ok && refused.problems.at(0).find("no param 'nothing'") != std::string::npos, "an unknown param");
+    same(level.generated().size(), fewer, "an error leaves the scene alone");
+    world.get<PcgVolume>(level.volume)->params.clear();
+    world.get<PcgVolume>(level.volume)->enabled = false;
+    check(level.bake().skipped, "off");
+    same(level.generated().size(), fewer, "off leaves the scene alone");
+    world.get<PcgVolume>(level.volume)->enabled = true;
+
+    // A copied volume owns its copies; one copied post is just a post.
+    const Entity copy = cloneWithChildren(world, level.volume);
+    renewPersistentIds(world, subtree(world, copy), true);
+    relinkPcgGenerated(world, subtree(world, copy));
+    same(clearPcgVolume(world, copy), fewer, "the copy's own");
+    same(level.generated().size(), fewer, "the original's stay");
+    const Entity post = cloneWithChildren(world, level.generated().front());
+    relinkPcgGenerated(world, subtree(world, post));
+    check(!world.has<PcgGenerated>(post), "a copied post");
+
+    // Orphans.
+    check(pcgOrphans(world).empty(), "no orphans yet");
+    for (const Entity e : level.generated()) setParent(world, e, kNullEntity);
+    world.destroy(level.volume);
+    same(pcgOrphans(world).size(), fewer, "orphans");
+    same(removePcgOrphans(world), fewer, "cleaned");
+    check(world.alive(post) && world.alive(level.mine), "only them");
+}
+
+// Ground found, tags, entities, surfaces and models, in a scene.
+void testScene() {
+    Level level;
+    World& world = level.world;
+    auto model = std::make_shared<ModelAsset>();
+    ModelMesh mesh;   // 2 x 1 m, facing up
+    for (const glm::vec2 corner :
+         {glm::vec2(-1, -0.5f), glm::vec2(-1, 0.5f), glm::vec2(1, 0.5f), glm::vec2(1, -0.5f)}) {
+        Vertex vertex{};
+        vertex.position = {corner.x, 0, corner.y};
+        mesh.data.vertices.push_back(vertex);
+    }
+    mesh.data.indices = {0, 1, 2, 0, 2, 3};
+    model->data.meshes.push_back(mesh);
+    model->data.nodes.push_back({"root", -1, glm::mat4(1.0f), glm::mat4(1.0f), {0}});
+    model->data.bounds = {{-1, 0, -0.5f}, {1, 0, 0.5f}};
+    level.write("Slab.glb", "not read here");
+    ModelRenderer renderer;
+    renderer.model = level.assets.addModel("Slab.glb", model);
+    const Entity slab = world.create();
+    world.add<Name>(slab, {"Slab 1"});
+    world.add<Transform>(slab, {glm::vec3(0, 3, 0)});
+    world.get<Transform>(slab)->scale = glm::vec3(10, 1, 10);
+    world.add<ModelRenderer>(slab, renderer);
+
+    level.write("Posts.swpcg", R"(shockwave_pcg 1
+node slab Source.Entities
+  in tag = "Slab"
+node over Source.MeshSurface
+  in entity = "Slab 1"
+  in per_m2 = 1
+node down Transform.ProjectToGround
+  in points = over.points
+node floor Filter.Tag
+  in points = down.points
+  in tag = "Floor"
+node place Output.Model
+  in points = floor.points
+  in model = "Slab.glb"
+node look Output.Debug
+  in points = slab.points
+)");
+    const auto result = level.bake();
+    check(result.ok, "the scene's graph runs");
+    same(result.run.spawns.size(), result.bake.made, "a model at each point");
+    check(result.bake.made > 185 && result.bake.made < 215, "200 square metres: " + std::to_string(result.bake.made));
+    const PcgPoint& found = result.run.debug.at(0).points->points.at(0);
+    check(found.boundsMax == glm::vec3(1, 0, 0.5f) && found.scale.x > 9.99f, "an entity's bounds");
+    for (const Entity e : level.generated()) {
+        same(world.get<ModelRenderer>(e)->model.id, renderer.model.id, "the model");
+        near(worldMatrix(world, e)[3].y, 0.0f, "on the floor", 1e-3f);
+    }
+    // A node that fails, or being told to stop, leaves nothing half done.
+    level.write(
+        "Bad.swpcg", "shockwave_pcg 1\nnode a Source.MeshSurface\n  in entity = \"Nobody\"\n"
+                     "node b Output.Debug\n  in points = a.points\n");
+    const PcgSource source(world, level.assets, level.jobs);
+    const auto bad = executePcg(*pcgLibrary().load("Bad.swpcg"), source.context(level.volume));
+    check(!bad.ok && bad.problems.at(0).line == 2, "the failing node's line");
+    same(bad.problems[0].message, "node 'a': there's no entity called 'Nobody'", "why");
+    std::atomic<bool> stop{true};
+    PcgExecuteOptions options;
+    options.cancel = &stop;
+    const auto stopped = executePcg(*pcgLibrary().load("Posts.swpcg"), source.context(level.volume), {}, options);
+    check(stopped.cancelled && !stopped.ok && stopped.spawns.empty(), "cancelled");
+}
+
+}   // namespace
+
+int main() {
+    try {
+        registerProceduralComponents();
+        testFile();
+        testCompiler();
+        testRandom();
+        testSampling();
+        testFilters();
+        testSetsAndAttributes();
+        testTransforms();
+        testBake();
+        testScene();
+        std::cout << "pcg: ok\n";
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "FAILED: " << e.what() << "\n";
+        return 1;
+    }
+}

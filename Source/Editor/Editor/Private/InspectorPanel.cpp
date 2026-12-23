@@ -18,6 +18,7 @@
 #include <GameFramework/Destructibles.h>
 #include <Multiplayer/NetworkComponents.h>
 #include <Physics/Physics.h>
+#include <Procedural/PcgComponents.h>
 #include <Sequencer/SequenceWorld.h>
 #include <UI/Gui.h>
 
@@ -185,6 +186,9 @@ void Editor::drawAddComponentPopup(Entity e) {
         // A persistent identity is made once, here (docs/Levels.md), so saves can find it.
         if (auto* p = m_world.get<shockwave::PersistentIdentity>(e); p && p->id.empty())
             p->id = shockwave::newPersistentId();
+        // What a procedural volume makes refers to it by its identity.
+        if (m_world.has<shockwave::PcgVolume>(e) && !m_world.has<shockwave::PersistentIdentity>(e))
+            m_world.add<shockwave::PersistentIdentity>(e, {shockwave::newPersistentId()});
         log("Added " + chosen->name + " to " + displayName(e));
         ImGui::CloseCurrentPopup();
     }
@@ -244,6 +248,7 @@ void Editor::drawComponentNotes(const ComponentInfo& info, Entity e) {
     drawNavigationNotes(info, e);
     drawSpatialAudioNotes(info, e);
     if (info.id == shockwave::componentId<shockwave::ParticleEffect>()) drawParticleEffectNotes(e);
+    if (info.id == shockwave::componentId<shockwave::PcgVolume>()) drawProceduralVolumeNotes(e);
     if (info.id == shockwave::componentId<shockwave::PostProcessVolume>()) drawPostProcessVolumeNotes(e);
     if (info.id == shockwave::componentId<shockwave::Animator>()) drawAnimatorNotes(e);
     if (info.id == shockwave::componentId<shockwave::AnimationGraph>()) drawAnimationGraphNotes(e);
