@@ -767,6 +767,11 @@ void Editor::drawPreferencesWindow() {
     if (ImGui::Checkbox("Give new entities an identity", &m_prefs.identityForNewEntities)) changed = true;
     ImGui::SetItemTooltip("Each entity made here gets a PersistentIdentity, so links to it are saved as @<id> and "
                           "survive merges, renames and reordering");
+    if (ImGui::Checkbox("Regenerate procedural volumes after sculpting", &m_prefs.pcgRegenerateAfterSculpt))
+        changed = true;
+    ImGui::SetItemTooltip(
+        "When a terrain stroke ends, volumes it put out of date are generated again. Off: the Terrain "
+        "window has a Regenerate button");
     if (ImGui::InputTextWithHint(
             "Shared texture cache", "SHOCKWAVE_SHARED_CACHE or off", &m_prefs.sharedCache,
             ImGuiInputTextFlags_EnterReturnsTrue)) {

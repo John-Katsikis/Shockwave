@@ -1,0 +1,58 @@
+# A wood with a road through it, seen from above. Baked and drawn by PcgTerrainCheck.cmake.
+shockwave_scene 2
+
+entity "Environment"
+  Environment
+    sky_color 0.45 0.55 0.7 1
+    ground_color 0.2 0.18 0.15 1
+    ambient_intensity 0.5
+end
+
+entity "Sun"
+  Transform
+    rotation -60 30 0
+  Light
+    type Directional
+    color 1 0.95 0.85 1
+    intensity 2
+end
+
+entity "Hills"
+  Transform
+    position -64 0 -64
+  Terrain
+    asset terrain/layers.swterrain
+end
+
+entity "Meadow"
+  Transform
+  Foliage
+    asset foliage/meadow.swfoliage
+end
+
+entity "Road"
+  Transform
+  Spline
+    points "0 6 -60; 0 3 0; 0 6 60"
+    width 8
+end
+
+entity "Wood"
+  Transform
+  PersistentIdentity
+    id "77777777-2222-4333-8444-555555555555"
+  PcgVolume
+    graph Procedural/Wood.swpcg
+    half_extents 50 10 40
+    seed 4
+end
+
+entity "Main Camera"
+  Transform
+    position 0 80 0
+    rotation -90 0 0
+  Camera
+    fov 60
+    near_plane 0.1
+    primary 1
+end

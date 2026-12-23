@@ -22,6 +22,10 @@ struct PcgContext;
 struct PcgResult;
 struct PcgNodeDesc;
 
+// What a node reads of the scene's terrain, so that sculpting or painting it puts the volumes
+// that depend on it out of date.
+enum class PcgTerrainUse : uint8_t { None, Heights, Layers };
+
 struct PcgPinDesc {
     std::string name;
     PcgType type = PcgType::Points;
@@ -78,6 +82,7 @@ struct PcgNodeDesc {
     std::vector<PcgPinDesc> inputs, outputs;
     PcgNodeFn run;
     bool output = false;   // places something: what a graph is run for
+    PcgTerrainUse terrain = PcgTerrainUse::None;
 };
 
 // Registers a node, replacing one with the same id. The token unregisters it.

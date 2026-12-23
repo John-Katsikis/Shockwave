@@ -297,3 +297,4 @@ run-pcg-dump-missing: --pcg Procedural/None.swpcg --project {SOURCE}/Games/Sampl
 run-pcg-bake-none: --pcg-bake --dry-run --project {SOURCE}/Tests/fixtures/ai --renderer null
 pcg-clean-no-scene: --pcg-clean
 pcg-volume-alone: --volume Rocks
+pcg-apply-terrain-alone: --apply-terrain

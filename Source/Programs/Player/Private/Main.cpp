@@ -294,6 +294,8 @@ int main(int argc, char** argv) {
                 throw player::UsageError("--dry-run goes with --move-asset or --pcg-bake");
             if (!tool.pcgVolume.empty() && tool.mode != Tool::Mode::PcgBake)
                 throw player::UsageError("--volume goes with --pcg-bake");
+            if (tool.pcgApplyTerrain && tool.mode != Tool::Mode::PcgBake)
+                throw player::UsageError("--apply-terrain goes with --pcg-bake");
             if (tool.mode == Tool::Mode::PcgClean && tool.scene.empty())
                 throw player::UsageError("--pcg-clean needs --scene file.swscene");
             if (state.fracturePieces != 0 && fractureModel.empty())

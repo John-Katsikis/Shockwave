@@ -106,6 +106,7 @@ struct Tool {
     bool dryRun = false;   // --dry-run
     std::string pcgGraph;   // --pcg: a .swpcg, inside Content or a path to one (PG1)
     std::string pcgVolume;   // --volume: the one PcgVolume --pcg-bake bakes
+    bool pcgApplyTerrain = false;   // --apply-terrain: --pcg-bake levels the ground as graphs say, first
     // Cooking (PlayerCook.cpp): --target, and --release for --cook and --check.
     std::string cookTarget;
     bool release = false;
@@ -601,6 +602,7 @@ private:
     int dumpPcgGraph();
     int pcgBake();
     int pcgClean();
+    std::vector<std::pair<std::string, std::string>> foliageOrphans();
     void checkPcgVolumes(const shockwave::World& world, const std::string& scene, std::vector<std::string>& problems);
     void checkPcgGraphs(std::vector<std::string>& problems);
     std::vector<fs::path> projectScenes() const;

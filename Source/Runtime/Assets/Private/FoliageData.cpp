@@ -1,6 +1,8 @@
 // Foliage data: see Assets/FoliageData.h and docs/Foliage.md.
 #include <Assets/FoliageData.h>
 
+#include <Core/SafePath.h>
+
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
@@ -151,6 +153,13 @@ bool parseFoliage(std::string_view text, FoliageData& foliage, std::string& erro
             if (w.size() != 2 || (w[1] != "1" && w[1] != "2")) return fail("only swfoliage versions 1 and 2 are known");
             foliage.version = w[1] == "2" ? 2 : 1;
             header = true;
+        } else if (key == "instances" && w.back() == "generated" && count != 1) {
+            if (foliage.version < 2) return fail("generated needs swfoliage 2");
+            if (count != 2 || w[1].empty()) return fail("generated goes after one quoted path");
+            if (std::string bad; !checkRelativePath(w[1], bad)) return fail("instances \"" + w[1] + "\": " + bad);
+            if (std::ranges::find(foliage.generated, w[1]) != foliage.generated.end())
+                return fail("instances \"" + w[1] + "\" given twice");
+            foliage.generated.push_back(w[1]);
         } else if (key == "instances") {
             if (seenInstances) return fail("instances given twice");
             seenInstances = true;
@@ -212,6 +221,9 @@ bool parseFoliage(std::string_view text, FoliageData& foliage, std::string& erro
         if (foliage.types[i].scaleMin > foliage.types[i].scaleMax)
             return fail("type " + std::to_string(i) + "'s scale_min is above its scale_max");
     if (!seenInstances) return fail("instances is missing");
+    if (std::ranges::find(foliage.generated, foliage.instancesFile) != foliage.generated.end())
+        return fail("the painted instances' file is a generated one too");
+    std::ranges::sort(foliage.generated);
     for (size_t i = 0; i < foliage.types.size(); ++i)
         if (foliage.types[i].fade > foliage.types[i].distance)
             return fail("type " + std::to_string(i) + "'s fade is longer than its distance");
@@ -219,8 +231,9 @@ bool parseFoliage(std::string_view text, FoliageData& foliage, std::string& erro
 }
 
 std::string foliageText(const FoliageData& f) {
-    std::string out = "swfoliage " + std::to_string(f.version >= 2 ? 2 : 1) + "\n";
+    std::string out = "swfoliage " + std::to_string(f.version >= 2 || !f.generated.empty() ? 2 : 1) + "\n";
     out += "instances \"" + f.instancesFile + "\"\n";
+    for (const std::string& file : f.generated) out += "instances \"" + file + "\" generated\n";
     for (const FoliageType& t : f.types) {
         out += "type \"" + t.model + "\"\n";
         out += "  distance " + formatFloat(t.distance) + "\n";
@@ -293,14 +306,20 @@ bool readFoliage(const fs::path& file, const fs::path& content, FoliageData& fol
     FoliageData next;
     if (!parseFoliage(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()), next, error))
         return false;
-    std::vector<uint8_t> raw;
-    if (!readBytes(content / next.instancesFile, raw)) {
-        error = "the instances file " + next.instancesFile + " is missing";
-        return false;
-    }
-    if (!decodeFoliageInstances(raw, next.types.size(), next.instances, error)) {
-        error = "the instances file " + next.instancesFile + " " + error;
-        return false;
+    for (size_t source = 0; source <= next.generated.size(); ++source) {
+        const std::string& name = source == 0 ? next.instancesFile : next.generated[source - 1];
+        std::vector<uint8_t> raw;
+        if (!readBytes(content / name, raw)) {
+            error = "the instances file " + name + " is missing";
+            return false;
+        }
+        std::vector<FoliageInstance> read;
+        if (!decodeFoliageInstances(raw, next.types.size(), read, error)) {
+            error = "the instances file " + name + " " + error;
+            return false;
+        }
+        for (FoliageInstance& in : read) in.source = static_cast<uint16_t>(source);
+        next.instances.insert(next.instances.end(), read.begin(), read.end());
     }
     sortFoliage(next);
     foliage = std::move(next);
@@ -317,10 +336,31 @@ bool writeFoliage(const fs::path& file, const fs::path& content, const FoliageDa
             error = "an instance is type " + std::to_string(in.type) + " of " + std::to_string(foliage.types.size());
             return false;
         }
-    const std::vector<uint8_t> raw = encodeFoliageInstances(foliage.instances);
-    if (!replaceFile(content / foliage.instancesFile, raw.data(), raw.size(), error)) return false;
+    std::vector<std::vector<FoliageInstance>> files(foliage.generated.size() + 1);
+    for (const FoliageInstance& in : foliage.instances)
+        if (in.source < files.size()) files[in.source].push_back(in);
+    for (size_t source = 0; source < files.size(); ++source) {
+        const std::vector<uint8_t> raw = encodeFoliageInstances(files[source]);
+        const fs::path to = content / (source == 0 ? foliage.instancesFile : foliage.generated[source - 1]);
+        std::vector<uint8_t> there;
+        if (source > 0 && readBytes(to, there) && there == raw) continue;
+        if (!replaceFile(to, raw.data(), raw.size(), error)) return false;
+    }
+    FoliageData old;
+    std::vector<uint8_t> bytes;
+    std::string ignored;
+    if (readBytes(file, bytes))
+        parseFoliage(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()), old, ignored);
     const std::string text = foliageText(foliage);
-    return replaceFile(file, text.data(), text.size(), error);
+    if (!replaceFile(file, text.data(), text.size(), error)) return false;
+    // Only files named as a volume's are ours to delete, whatever an edited header says.
+    for (const std::string& name : old.generated) {
+        std::error_code ec;
+        if (std::ranges::find(foliage.generated, name) == foliage.generated.end() && name != foliage.instancesFile &&
+            !generatedFoliageVolume(name).empty())
+            fs::remove(content / name, ec);
+    }
+    return true;
 }
 
 void sortFoliage(FoliageData& f) {
@@ -393,7 +433,8 @@ bool foliageValueLess(const FoliageInstance& a, const FoliageInstance& b) {
     if (a.position.x != b.position.x) return a.position.x < b.position.x;
     if (a.position.y != b.position.y) return a.position.y < b.position.y;
     if (a.yaw != b.yaw) return a.yaw < b.yaw;
-    return a.scale < b.scale;
+    if (a.scale != b.scale) return a.scale < b.scale;
+    return a.source < b.source;
 }
 
 bool foliageSameValue(const FoliageInstance& a, const FoliageInstance& b) {
@@ -401,13 +442,67 @@ bool foliageSameValue(const FoliageInstance& a, const FoliageInstance& b) {
 }
 
 void renumberFoliage(FoliageData& f) {
-    for (uint32_t i = 0; i < f.instances.size(); ++i) f.instances[i].random = foliageRandom(i);
+    std::vector<uint32_t> next(f.generated.size() + 1);   // each file counts its own
+    for (FoliageInstance& in : f.instances)
+        if (in.source < next.size()) in.random = foliageRandom(next[in.source]++);
 }
 
 void finishFoliageEdit(FoliageData& f) {
     if (f.version < 2) f.version = 2;
     sortFoliage(f);
     renumberFoliage(f);
+}
+
+std::string generatedFoliageFile(const FoliageData& f, std::string_view volume) {
+    return fs::path(f.instancesFile).replace_extension().generic_string() + "." + std::string(volume) + ".instances";
+}
+
+std::string generatedFoliageVolume(std::string_view file) {
+    constexpr std::string_view kEnd = ".instances";
+    if (!file.ends_with(kEnd)) return {};
+    file.remove_suffix(kEnd.size());
+    const size_t name = file.find_last_of('/') == std::string_view::npos ? 0 : file.find_last_of('/') + 1;
+    const size_t dot = file.find_last_of('.');
+    if (dot == std::string_view::npos || dot <= name) return {};
+    return std::string(file.substr(dot + 1));
+}
+
+size_t generatedFoliageCount(const FoliageData& f, std::string_view volume) {
+    size_t count = 0;
+    for (size_t g = 0; g < f.generated.size(); ++g)
+        if (generatedFoliageVolume(f.generated[g]) == volume)
+            count += static_cast<size_t>(
+                std::ranges::count_if(f.instances, [&](const FoliageInstance& in) { return in.source == g + 1; }));
+    return count;
+}
+
+bool setGeneratedFoliage(FoliageData& f, std::string_view volume, std::vector<FoliageInstance> instances) {
+    if (volume.empty()) return false;
+    const FoliageData before = f;
+    std::vector<std::string> files;
+    for (const std::string& file : f.generated)
+        if (generatedFoliageVolume(file) != volume) files.push_back(file);
+    const std::string own = generatedFoliageFile(f, volume);
+    if (!instances.empty()) files.push_back(own);
+    std::ranges::sort(files);
+    // The files may have moved up or down the list: 0 for the ones that went.
+    const auto placeOf = [&](const std::string& file) {
+        const auto it = std::ranges::find(files, file);
+        return it == files.end() ? uint16_t(0) : static_cast<uint16_t>(it - files.begin() + 1);
+    };
+    std::vector<uint16_t> moved{0};
+    for (const std::string& file : f.generated)
+        moved.push_back(generatedFoliageVolume(file) == volume ? uint16_t(0) : placeOf(file));
+    std::erase_if(f.instances, [&](FoliageInstance& in) {
+        if (in.source == 0) return false;
+        in.source = in.source < moved.size() ? moved[in.source] : uint16_t(0);
+        return in.source == 0;
+    });
+    for (FoliageInstance& in : instances) in.source = placeOf(own);
+    f.instances.insert(f.instances.end(), instances.begin(), instances.end());
+    f.generated = std::move(files);
+    finishFoliageEdit(f);
+    return f.generated != before.generated || f.instances != before.instances;
 }
 
 namespace {
@@ -470,7 +565,7 @@ size_t scatterFoliage(FoliageData& f, const FoliagePaint& paint, const FoliageGr
 size_t eraseFoliage(FoliageData& f, glm::vec2 centre, float radius, uint16_t type) {
     const size_t before = f.instances.size();
     std::erase_if(f.instances, [&](const FoliageInstance& in) {
-        return in.type == type && insideCircle(in.position, centre, radius);
+        return in.source == 0 && in.type == type && insideCircle(in.position, centre, radius);
     });
     return before - f.instances.size();
 }
@@ -480,6 +575,7 @@ size_t redropFoliage(
     const std::function<bool(glm::vec2, float&)>& after, float tolerance) {
     size_t moved = 0;
     for (FoliageInstance& in : f.instances) {
+        if (in.source != 0) continue;   // its volume is out of date and makes it again
         if (in.position.x < low.x || in.position.x > high.x || in.position.z < low.y || in.position.z > high.y)
             continue;
         const glm::vec2 xz(in.position.x, in.position.z);
@@ -501,7 +597,8 @@ FoliageEdit makeFoliageEdit(std::string asset, const FoliageData& before, const 
     std::sort(b.begin(), b.end(), foliageValueLess);
     std::set_difference(a.begin(), a.end(), b.begin(), b.end(), std::back_inserter(edit.removed), foliageValueLess);
     std::set_difference(b.begin(), b.end(), a.begin(), a.end(), std::back_inserter(edit.added), foliageValueLess);
-    if (before.types != after.types || before.version != after.version || before.instancesFile != after.instancesFile) {
+    if (before.types != after.types || before.version != after.version || before.instancesFile != after.instancesFile ||
+        before.generated != after.generated) {
         edit.layout = true;
         edit.headerBefore = before;
         edit.headerBefore.instances.clear();
@@ -521,6 +618,7 @@ void applyFoliageEdit(FoliageData& f, const FoliageEdit& edit, bool redo) {
         f.types = header.types;
         f.version = header.version;
         f.instancesFile = header.instancesFile;
+        f.generated = header.generated;
     }
     std::vector<FoliageInstance> sorted = f.instances;
     std::sort(sorted.begin(), sorted.end(), foliageValueLess);

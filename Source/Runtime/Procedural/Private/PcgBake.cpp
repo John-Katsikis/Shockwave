@@ -3,10 +3,12 @@
 
 #include <Assets/Assets.h>
 #include <Engine/Components.h>
+#include <Engine/Foliage.h>
 #include <Engine/Hierarchy.h>
 #include <Engine/Levels.h>
 #include <Engine/Prefab.h>
 #include <Engine/SceneFile.h>
+#include <Engine/Terrain.h>
 #include <Procedural/Random.h>
 
 #include <algorithm>
@@ -114,7 +116,89 @@ bool hashGraph(PcgHash& hash, const std::filesystem::path& path) {
     return true;
 }
 
+// The terrain points a volume's box covers, and one more each way, as x0, z0, x1, z1.
+glm::ivec4 terrainUnder(const World& world, Entity volume, const PcgTerrain& terrain) {
+    const PcgVolume* v = world.get<PcgVolume>(volume);
+    const glm::mat4 matrix = worldMatrix(world, volume);
+    glm::vec2 low(1e30f), high(-1e30f);
+    for (int i = 0; i < 4; ++i) {
+        for (const float y : {-v->halfExtents.y, v->halfExtents.y}) {
+            const glm::vec3 corner(
+                (i & 1) ? v->halfExtents.x : -v->halfExtents.x, y, (i & 2) ? v->halfExtents.z : -v->halfExtents.z);
+            const glm::vec3 at = glm::vec3(matrix * glm::vec4(corner, 1.0f)) - terrain.corner;
+            low = glm::min(low, glm::vec2(at.x, at.z));
+            high = glm::max(high, glm::vec2(at.x, at.z));
+        }
+    }
+    const float size = terrain.data->size();
+    if (!(high.x >= 0.0f && high.y >= 0.0f && low.x <= size && low.y <= size)) return {1, 1, 0, 0};
+    const auto point = [&](float metres, float more) {
+        return static_cast<int>(std::floor(std::clamp(metres, 0.0f, size) / terrain.data->spacing + more));
+    };
+    const int last = static_cast<int>(terrain.data->samples) - 1;
+    return {
+        std::max(point(low.x, -1), 0), std::max(point(low.y, -1), 0), std::min(point(high.x, 2), last),
+        std::min(point(high.y, 2), last)};
+}
+
+void hashTerrain(PcgHash& hash, const World& world, const Assets& assets, Entity volume, bool layers) {
+    for (const PcgTerrain& terrain : pcgTerrains(world, assets)) {
+        const glm::ivec4 rect = terrainUnder(world, volume, terrain);
+        if (rect.x > rect.z || rect.y > rect.w) continue;
+        const TerrainData& data = *terrain.data;
+        hashRounded(hash, terrain.corner);
+        hashRounded(hash, {data.spacing, data.low, data.high});
+        for (int axis = 0; axis < 4; ++axis) hash.number(static_cast<uint64_t>(rect[axis]));
+        for (const uint16_t height : terrainRegion(data, rect)) {
+            const unsigned char bytes[] = {
+                static_cast<unsigned char>(height), static_cast<unsigned char>(height >> 8u)};
+            hash.bytes(bytes, sizeof(bytes));
+        }
+        if (!layers || !data.painted()) continue;
+        const std::vector<uint8_t> weights = terrainWeightsRegion(data, rect);
+        hash.bytes(weights.data(), weights.size());
+    }
+}
+
+Entity foliageShowing(const World& world, std::string_view asset) {
+    Entity found;
+    world.forEachEntity([&](Entity e) {
+        const Foliage* foliage = world.get<Foliage>(e);
+        if (!found.valid() && foliage && foliage->asset == asset) found = e;
+    });
+    return found;
+}
+
 }   // namespace
+
+std::vector<PcgTerrain> pcgTerrains(const World& world, const Assets& assets) {
+    std::vector<PcgTerrain> terrains;
+    world.forEachEntity([&](Entity e) {
+        const Terrain* terrain = world.get<Terrain>(e);
+        const auto asset = terrain ? assets.terrain(terrain->asset) : nullptr;
+        if (asset && asset->data && !asset->data->heights.empty())
+            terrains.push_back({glm::vec3(worldMatrix(world, e)[3]), asset->data});
+    });
+    return terrains;
+}
+
+std::vector<PcgFoliage> pcgFoliages(const World& world, const Assets& assets) {
+    std::vector<PcgFoliage> foliages;
+    world.forEachEntity([&](Entity e) {
+        const Foliage* foliage = world.get<Foliage>(e);
+        if (auto data = foliage ? assets.foliage(foliage->asset) : nullptr)
+            foliages.push_back({foliage->asset, std::move(data)});
+    });
+    return foliages;
+}
+
+bool pcgOverTerrain(const World& world, const Assets& assets, Entity volume) {
+    if (!world.has<PcgVolume>(volume)) return false;
+    return std::ranges::any_of(pcgTerrains(world, assets), [&](const PcgTerrain& terrain) {
+        const glm::ivec4 rect = terrainUnder(world, volume, terrain);
+        return rect.x <= rect.z && rect.y <= rect.w;
+    });
+}
 
 World pcgSourceWorld(const World& world) {
     World copy = world;
@@ -122,7 +206,7 @@ World pcgSourceWorld(const World& world) {
     return copy;
 }
 
-std::string pcgVolumeHash(const World& world, Entity volume, std::string& error) {
+std::string pcgVolumeHash(const World& world, const Assets& assets, Entity volume, std::string& error) {
     const PcgVolume* v = world.get<PcgVolume>(volume);
     if (!v) {
         error = "it isn't a PcgVolume";
@@ -155,6 +239,13 @@ std::string pcgVolumeHash(const World& world, Entity volume, std::string& error)
     hash.text("pcg 1");
     for (const std::string& file : files) {
         hash.text(file);
+        if (isFoliageFile(file)) {   // baking writes to it, so only where it stands counts
+            if (const Entity e = foliageShowing(world, file); e.valid()) {
+                const glm::mat4 at = worldMatrix(world, e);
+                for (int column = 0; column < 4; ++column) hashRounded(hash, glm::vec3(at[column]));
+            }
+            continue;
+        }
         const auto path = pcgLibrary().file(file);
         if (file.ends_with(".swpcg") ? hashGraph(hash, path) : hashFile(hash, path)) continue;
         error = "can't read " + file;
@@ -174,6 +265,10 @@ std::string pcgVolumeHash(const World& world, Entity volume, std::string& error)
         const glm::mat4 at = worldMatrix(world, e);
         for (int column = 0; column < 4; ++column) hashRounded(hash, glm::vec3(at[column]));
     });
+    PcgTerrainUse terrain = PcgTerrainUse::None;
+    for (const PcgProgram::Step& step : program->steps)
+        if (step.used) terrain = std::max(terrain, step.node->terrain);
+    if (terrain != PcgTerrainUse::None) hashTerrain(hash, world, assets, volume, terrain == PcgTerrainUse::Layers);
     char text[17];
     std::snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(hash.value()));
     return text;
@@ -237,8 +332,40 @@ PcgBakeReport bakePcgVolume(World& world, const Assets& assets, Entity volume, c
                 world.add<SceneLayer>(e, *inLayer);
         ++report.made;
     }
+    // Foliage: what this run made for each asset, and nothing for those it no longer uses.
+    std::map<std::string, std::vector<FoliageInstance>> foliage;
+    for (const PcgInstances& made : result.instances) {
+        const Entity shown = foliageShowing(world, made.foliage);
+        if (!shown.valid()) {
+            report.problems.push_back("nothing in the scene shows " + made.foliage);
+            continue;
+        }
+        const glm::mat4 toFoliage = glm::inverse(worldMatrix(world, shown));
+        std::vector<FoliageInstance>& to = foliage[made.foliage];
+        to.reserve(to.size() + made.instances.size());
+        for (FoliageInstance instance : made.instances) {
+            const glm::mat4 at = toFoliage * foliageMatrix(instance);
+            instance.position = glm::vec3(at[3]);
+            // Rounded, so machines whose sines differ in the last place write the same file.
+            instance.yaw = std::round(std::atan2(-at[0].z, at[0].x) * 1e4f) / 1e4f;
+            instance.scale = std::round(glm::length(glm::vec3(at[1])) * 1e4f) / 1e4f;
+            to.push_back(instance);
+        }
+        report.instances += made.instances.size();
+    }
+    for (const std::string& asset : assets.foliages()) foliage.try_emplace(asset);
+    for (auto& [asset, instances] : foliage) {
+        const auto before = assets.foliage(asset);
+        if (!before) {
+            if (!instances.empty()) report.problems.push_back("can't add to " + asset + ": it isn't loaded");
+            continue;
+        }
+        if (instances.empty() && generatedFoliageCount(*before, id) == 0) continue;
+        auto after = std::make_shared<FoliageData>(*before);
+        if (setGeneratedFoliage(*after, id, std::move(instances))) report.foliage.push_back({asset, std::move(after)});
+    }
     std::string error;
-    world.get<PcgVolume>(volume)->bakedHash = pcgVolumeHash(world, volume, error);
+    world.get<PcgVolume>(volume)->bakedHash = pcgVolumeHash(world, assets, volume, error);
     if (!error.empty()) report.problems.push_back(error);
     return report;
 }
@@ -248,6 +375,68 @@ size_t clearPcgVolume(World& world, Entity volume) {
     if (PcgVolume* v = world.get<PcgVolume>(volume)) v->bakedHash.clear();
     if (id.empty()) return 0;
     return removeGenerated(world, [&](const PcgGenerated& generated) { return generated.volume == id; });
+}
+
+std::vector<PcgFoliageChange> clearPcgFoliage(const Assets& assets, std::string_view volume) {
+    std::vector<PcgFoliageChange> changes;
+    for (const std::string& asset : assets.foliages()) {
+        const auto before = assets.foliage(asset);
+        if (!before || before->generated.empty()) continue;
+        auto after = std::make_shared<FoliageData>(*before);
+        if (setGeneratedFoliage(*after, volume, {})) changes.push_back({asset, std::move(after)});
+    }
+    return changes;
+}
+
+size_t pcgFoliageCount(const Assets& assets, std::string_view volume) {
+    size_t count = 0;
+    if (volume.empty()) return 0;
+    for (const std::string& asset : assets.foliages())
+        if (const auto data = assets.foliage(asset)) count += generatedFoliageCount(*data, volume);
+    return count;
+}
+
+bool applyPcgFlatten(TerrainData& terrain, const glm::vec3& corner, const PcgFlatten& flatten, glm::ivec4& rect) {
+    rect = {1, 1, 0, 0};
+    if (!flatten.spline || terrain.heights.empty()) return false;
+    const SplineCurve& curve = flatten.spline->curve;
+    const float half = flatten.width * 0.5f, reach = half + flatten.falloff;
+    glm::vec2 low(1e30f), high(-1e30f);
+    for (const auto& sample : curve.sampleByDistance(std::max(terrain.spacing, 0.25f), true)) {
+        low = glm::min(low, glm::vec2(sample.position.x - corner.x, sample.position.z - corner.z));
+        high = glm::max(high, glm::vec2(sample.position.x - corner.x, sample.position.z - corner.z));
+    }
+    const float margin = reach + terrain.spacing, size = terrain.size();
+    low -= margin;
+    high += margin;
+    if (!(high.x >= 0.0f && high.y >= 0.0f && low.x <= size && low.y <= size)) return false;
+    const auto from = [&](float metres) {
+        return static_cast<int>(std::ceil(std::max(metres, 0.0f) / terrain.spacing));
+    };
+    const auto to = [&](float metres) {
+        return static_cast<int>(std::floor(std::min(metres, size) / terrain.spacing));
+    };
+    for (int z = from(low.y); z <= to(high.y); ++z)
+        for (int x = from(low.x); x <= to(high.x); ++x) {
+            const glm::vec3 at = corner + glm::vec3(float(x) * terrain.spacing, 0.0f, float(z) * terrain.spacing);
+            float t = 0.0f, distance = 0.0f;
+            const glm::vec3 nearest = curve.closestPoint(at, t, distance, true);
+            if (distance > reach || (distance >= reach && flatten.falloff > 0.0f)) continue;
+            const float out = distance <= half ? 0.0f : (distance - half) / flatten.falloff;
+            const float keep = out * out * (3.0f - 2.0f * out);
+            uint16_t& height = terrain.heights[size_t(z) * terrain.samples + size_t(x)];
+            const uint16_t now = terrain.value(glm::mix(nearest.y - corner.y, terrain.metres(height), keep));
+            if (now == height) continue;
+            height = now;
+            rect = unionRect(rect, {x, z, x, z});
+        }
+    return rect.x <= rect.z;
+}
+
+bool pcgFlattens(const PcgProgram& program) {
+    return std::ranges::any_of(program.steps, [](const PcgProgram::Step& step) {
+        return step.used && step.node->id == "Terrain.FlattenAlong";
+    });
 }
 
 std::vector<Entity> pcgOrphans(const World& world) {

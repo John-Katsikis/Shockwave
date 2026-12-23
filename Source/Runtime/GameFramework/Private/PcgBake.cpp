@@ -22,9 +22,12 @@ struct PcgSource::Impl {
     const Assets& assets;
     JobSystem& jobs;
     PhysicsWorld physics;
+    std::vector<PcgTerrain> terrains;   // as they were: sculpting goes on while a graph runs
+    std::vector<PcgFoliage> foliages;
 
     Impl(const World& from, const Assets& a, JobSystem& j)
-        : world(pcgSourceWorld(from)), assets(a), jobs(j), physics(world, j, &a, raysOnly()) {
+        : world(pcgSourceWorld(from)), assets(a), jobs(j), physics(world, j, &a, raysOnly()),
+          terrains(pcgTerrains(world, a)), foliages(pcgFoliages(world, a)) {
         physics.synchronize();
     }
 };
@@ -45,6 +48,8 @@ PcgContext PcgSource::context(Entity volume) const {
         context.seed = static_cast<uint32_t>(v->seed);
     }
     context.jobs = &m_impl->jobs;
+    context.terrains = m_impl->terrains;
+    context.foliages = m_impl->foliages;
     context.raycast = [physics = &m_impl->physics](
                           const glm::vec3& origin, const glm::vec3& direction, float distance, glm::vec3& point,
                           glm::vec3& normal, Entity& hit) {

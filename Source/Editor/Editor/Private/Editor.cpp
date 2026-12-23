@@ -375,6 +375,7 @@ void Editor::onFrame(double dt) {
     if (m_options.packageRelease) runPackageRelease();
     updateMaterialGraph();
     if (m_options.materialGraphTest) runMaterialGraphTest();
+    updateProceduralTerrain();
     updatePcgPreview();
     if (m_options.pcgGraphTest) runPcgGraphTest();
     if (m_options.sequencerTest) runSequencerTest();

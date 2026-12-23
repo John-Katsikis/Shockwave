@@ -407,6 +407,11 @@ void Editor::deleteSelected() {
     size_t count = 0;
     const std::string first = displayName(roots[0]);
     for (Entity e : roots) {
+        // A volume takes the foliage it made with it, as it does what's under it.
+        for (const Entity part : shockwave::subtree(m_world, e))
+            if (const auto* id = m_world.get<shockwave::PersistentIdentity>(part);
+                id && m_world.has<shockwave::PcgVolume>(part))
+                commitProceduralFoliage(shockwave::clearPcgFoliage(engine().assets(), id->id));
         count += shockwave::subtree(m_world, e).size();
         shockwave::destroyWithChildren(m_world, e);
     }
@@ -507,7 +512,11 @@ void Editor::pushUndo(shockwave::World before) {
     if (m_undo.size() > kMaxUndo) {
         m_undo.erase(m_undo.begin());
         const auto oldest = std::find(m_undoOrder.begin(), m_undoOrder.end(), UndoKind::World);
-        if (oldest != m_undoOrder.end()) m_undoOrder.erase(oldest);
+        // What went with it is a step of its own now.
+        if (oldest != m_undoOrder.end())
+            for (auto it = m_undoOrder.erase(oldest); it != m_undoOrder.end() && *it == UndoKind::FoliageWithScene;
+                 ++it)
+                *it = UndoKind::Foliage;
     }
     m_redo.clear();
     m_terrainRedo.clear();
@@ -564,7 +573,7 @@ void Editor::undo() {
     m_undoOrder.pop_back();
     if (kind == UndoKind::Terrain) {
         stepTerrainUndo(false);
-    } else if (kind == UndoKind::Foliage) {
+    } else if (kind == UndoKind::Foliage || kind == UndoKind::FoliageWithScene) {
         stepFoliageUndo(false);
     } else {
         if (m_undo.empty()) return;
@@ -575,6 +584,7 @@ void Editor::undo() {
     m_redoOrder.push_back(kind);
     m_dirty = true;
     pcgSceneEdited();
+    if (kind == UndoKind::FoliageWithScene) undo();
 }
 
 void Editor::redo() {
@@ -584,7 +594,7 @@ void Editor::redo() {
     m_redoOrder.pop_back();
     if (kind == UndoKind::Terrain) {
         stepTerrainUndo(true);
-    } else if (kind == UndoKind::Foliage) {
+    } else if (kind == UndoKind::Foliage || kind == UndoKind::FoliageWithScene) {
         stepFoliageUndo(true);
     } else {
         if (m_redo.empty()) return;
@@ -595,6 +605,7 @@ void Editor::redo() {
     m_undoOrder.push_back(kind);
     m_dirty = true;
     pcgSceneEdited();
+    if (!m_redoOrder.empty() && m_redoOrder.back() == UndoKind::FoliageWithScene) redo();
 }
 
 void Editor::handleShortcuts() {

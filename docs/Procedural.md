@@ -248,6 +248,66 @@ node reeds Filter.Attribute
 
 `Sample.InsideSpline` fills a closed one with points, for the lilies.
 
+## Terrain and foliage
+
+On a [terrain](Terrain.md), three nodes read it directly, with no physics and so much faster than
+`Transform.ProjectToGround`:
+
+| Node | |
+|---|---|
+| `Source.Terrain` | rows of points on the ground, over the part of the volume that has terrain |
+| `Transform.ProjectToTerrain` | puts points on the ground, however far above or below |
+| `Attribute.TerrainLayer` | how much of a painted layer is at each point, 0 to 1 |
+
+`Output.Foliage` plants [foliage](Foliage.md) instead of entities: what to use for grass by the
+thousand. **Grass where the grass layer is painted**:
+
+```
+node ground Source.Terrain
+  in spacing = 0.5
+node painted Attribute.TerrainLayer
+  in points = ground.points
+  in layer = 1
+  in name = "grass"
+node there Filter.Attribute
+  in points = painted.points
+  in name = "grass"
+  in above = 0.5
+node vary Transform.Randomise
+  in points = there.points
+  in yaw = 0 360
+node plant Output.Foliage
+  in points = vary.points
+  in foliage = "foliage/meadow.swfoliage"
+  in type = "grass"   # models/grass.glb
+```
+
+The scene needs an entity with a `Foliage` showing that file, and the file a type with that model.
+Foliage stands upright, so a point's lean is lost.
+
+What a volume plants goes in a file of its own, `foliage/meadow.<volume id>.instances`, which the
+`.swfoliage` names on a line marked `generated`. **Paint** and **Erase** never change it, and
+generating never changes what you painted. **Clear**, or deleting the volume, takes the file and its
+line away when you save. **Window > Foliage** lists what's generated and by which volume.
+
+**When the ground changes.** Sculpting under a volume that reads it puts the volume out of date, and
+so does painting under one with `Attribute.TerrainLayer`. **Window > Terrain** then has **Regenerate
+(3 volumes)**. To have it done after every stroke, turn on **Regenerate procedural volumes after
+sculpting** in File > Preferences (`pcg_regenerate_after_sculpt`, off by default). Undoing the stroke
+makes the volumes right again by itself.
+
+**Cutting a road.** `Terrain.FlattenAlong` levels the ground across a spline to the spline's height,
+over its width, and eases back to the old ground over `falloff` metres. Generating never touches the
+terrain: press **Apply to terrain** on the volume, then **Generate**. It's one undo step. Applying
+again works from the ground as it is now, so the eased edge gets a little steeper each time.
+
+| Command | |
+|---|---|
+| `player --pcg-bake --apply-terrain` | levels the ground first, as **Apply to terrain** does, and saves it |
+| `player --foliage-info file.swfoliage` | also lists the generated files and how many are in each |
+| `player --check` | warns about foliage of a volume that's in none of the scenes |
+| `player --pcg-clean --scene file` | removes that foliage too, where the scene shows it |
+
 ## Same seed, same result
 
 Generating the same volume again gives the same scene file to the byte, identities included, so
@@ -312,4 +372,5 @@ and orders the nodes, `executePcg` runs them and returns a list of spawns, and `
 that in the world. Physics reaches it as a ray callback that
 `GameFramework/PcgBake.h` installs, from a physics world built for the occasion.
 A graph used as a node is put in place of it when compiling, so nothing that runs knows about it.
-Tests: `pcg`, `pcg_edit`, `pcg_library`, `pcg_cli` and `pcg_editor`; `hot_reload` for game nodes.
+Tests: `pcg`, `pcg_edit`, `pcg_library`, `pcg_cli`, `pcg_terrain_cli`,
+`pcg_editor` and `graphics_pcg_terrain_render`; `hot_reload` for game nodes.

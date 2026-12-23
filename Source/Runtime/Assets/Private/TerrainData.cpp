@@ -515,6 +515,20 @@ float terrainHeight(const TerrainData& t, float x, float z) {
     return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
 }
 
+float terrainLayerShare(const TerrainData& t, uint32_t layer, float x, float z) {
+    if (layer >= kTerrainLayerCount) return 0.0f;
+    if (!t.painted() || t.weights.empty()) return layer == 0 ? 1.0f : 0.0f;
+    const float last = float(t.samples - 1);
+    const float fx = std::clamp(x / t.spacing, 0.0f, last), fz = std::clamp(z / t.spacing, 0.0f, last);
+    const uint32_t x0 = std::min(uint32_t(fx), t.samples - 2), z0 = std::min(uint32_t(fz), t.samples - 2);
+    const float u = fx - float(x0), v = fz - float(z0);
+    auto at = [&](uint32_t px, uint32_t pz) {
+        return float(t.weights[(size_t(pz) * t.samples + px) * 4 + layer]) / 255.0f;
+    };
+    return (at(x0, z0) * (1 - u) + at(x0 + 1, z0) * u) * (1 - v) +
+           (at(x0, z0 + 1) * (1 - u) + at(x0 + 1, z0 + 1) * u) * v;
+}
+
 glm::vec3 terrainNormal(const TerrainData& t, uint32_t x, uint32_t z) {
     const uint32_t xl = x > 0 ? x - 1 : x, xr = std::min(x + 1, t.samples - 1);
     const uint32_t zl = z > 0 ? z - 1 : z, zr = std::min(z + 1, t.samples - 1);

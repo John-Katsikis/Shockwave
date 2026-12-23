@@ -451,6 +451,7 @@ void Editor::drawFoliageWindow() {
         ImGui::SliderFloat("Density", &m_foliage.density, 0.01f, 20.0f, "%.2f per m2", ImGuiSliderFlags_Logarithmic);
         ImGui::SetItemTooltip("Instances per square metre that Paint fills the circle up to");
         if (m_foliage.brush >= 0) ImGui::TextDisabled("Paint in the viewport with the left mouse button");
+        if (!data->generated.empty()) drawProceduralFoliage(asset, *data);
     }
 
     ImGui::Separator();

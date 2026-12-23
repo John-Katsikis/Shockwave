@@ -117,6 +117,9 @@ uint32_t terrainChunkLayers(const TerrainData& terrain, uint32_t chunk);
 // Height in metres at (x, z) metres from the terrain's corner: bilinear between the points,
 // clamped to the edge outside.
 float terrainHeight(const TerrainData& terrain, float x, float z);
+// How much of a layer is painted at (x, z), 0..1: between the points as heights are. Version
+// 1's material is layer 0, everywhere.
+float terrainLayerShare(const TerrainData& terrain, uint32_t layer, float x, float z);
 // Unit normal at a point, from central differences of the heights.
 glm::vec3 terrainNormal(const TerrainData& terrain, uint32_t x, uint32_t z);
 glm::vec3 terrainNormal(const TerrainData& terrain, float x, float z);

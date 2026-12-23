@@ -539,6 +539,14 @@ add_test(NAME pcg_cli COMMAND ${CMAKE_COMMAND}
     -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/PcgCli
     -P ${CMAKE_CURRENT_SOURCE_DIR}/PcgCheck.cmake)
 set_tests_properties(pcg_cli PROPERTIES TIMEOUT 300 LABELS integration)
+# On terrain (PG4): levelling a road, trees and grass beside it, and the grass's own file.
+add_test(NAME pcg_terrain_cli COMMAND ${CMAKE_COMMAND}
+    -DPLAYER=$<TARGET_FILE:player>
+    -DFIXTURES=${CMAKE_CURRENT_SOURCE_DIR}/fixtures
+    -DTREE=${CMAKE_SOURCE_DIR}/Templates/Procedural/Procedural/Library/Placeholders/Tree.swprefab
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/PcgTerrain
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/PcgTerrainCheck.cmake)
+set_tests_properties(pcg_terrain_cli PROPERTIES TIMEOUT 120 LABELS integration)
 add_executable(destructibles_test DestructiblesTest.cpp)
 target_link_libraries(destructibles_test PRIVATE Shockwave::GameFramework)
 shockwave_warnings(destructibles_test)
@@ -945,6 +953,16 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsTerrain
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsTerrainCheck.cmake)
     set_tests_properties(graphics_terrain_render PROPERTIES
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 420 LABELS gpu)
+    # A procedural wood on terrain (PG4): two bakes draw alike, with nothing on the road.
+    add_test(NAME graphics_pcg_terrain_render COMMAND ${CMAKE_COMMAND}
+        -DPLAYER=$<TARGET_FILE:player>
+        -DFIXTURES=${CMAKE_CURRENT_SOURCE_DIR}/fixtures
+        -DTREE=${CMAKE_SOURCE_DIR}/Templates/Procedural/Procedural/Library/Placeholders/Tree.swprefab
+        -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsPcgTerrain
+        -DMODE=render
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/PcgTerrainCheck.cmake)
+    set_tests_properties(graphics_pcg_terrain_render PROPERTIES
                          ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 420 LABELS gpu)
     # Foliage (W2a): 20,000 instances in under 200 calls, density 0 as no foliage, fixed-step
     # runs alike, still under TAA without wind; and a timing run of its CPU submission.

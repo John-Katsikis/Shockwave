@@ -85,6 +85,7 @@ pcg
 pcg_cli
 pcg_edit
 pcg_library
+pcg_terrain_cli
 file_watch
 source_control
 shared_texture_cache

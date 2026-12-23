@@ -165,6 +165,17 @@ bool sourceEntities(PcgCall& call) {
     return true;
 }
 
+// What stands on terrain: where it is, with up out of the ground.
+bool onTerrain(const PcgContext& context, PcgPoint& point, bool align) {
+    float height = 0.0f;
+    glm::vec3 normal(kUp);
+    if (!context.terrainHeight(point.position.x, point.position.z, height, normal)) return false;
+    point.position.y = height;
+    if (align) point.rotation = glm::normalize(arc(point.up(), normal) * point.rotation);
+    return true;
+}
+constexpr const char* kNoTerrain = "the scene has no terrain, or its asset isn't loaded";
+
 // Points on one mesh's triangles: each gets its share by area, rounded by chance.
 bool scatterOnMesh(
     PcgCall& call, const MeshData& mesh, const glm::mat4& matrix, float perM2, Pcg32& random, PcgPointSet& out) {
@@ -274,27 +285,30 @@ bool tooMany(PcgCall& call, double more, size_t have) {
     return true;
 }
 
+// Adds rows of points in p's bounds; one, in the middle, along an axis with no step.
+bool gridIn(PcgCall& call, const PcgPoint& p, const glm::vec3& step, PcgPointSet& out) {
+    const SampleBox box(p);
+    double cells[3];
+    for (int axis = 0; axis < 3; ++axis)
+        cells[axis] = step[axis] > 0.0f ? std::max(1.0, std::floor(double(box.size[axis] / step[axis]) + 1e-4)) : 1.0;
+    if (tooMany(call, cells[0] * cells[1] * cells[2], out.size())) return false;
+    out.points.reserve(out.size() + size_t(cells[0] * cells[1] * cells[2]));
+    auto at = [&](int axis, int i) {
+        return (static_cast<float>(i) - (float(cells[axis]) - 1.0f) * 0.5f) * step[axis];
+    };
+    for (int y = 0; y < int(cells[1]); ++y)
+        for (int z = 0; z < int(cells[2]); ++z)
+            for (int x = 0; x < int(cells[0]); ++x) box.add(call, out, {at(0, x), at(1, y), at(2, z)});
+    return true;
+}
+
 bool sampleGrid(PcgCall& call) {
     const float spacing = call.number(1), rise = call.number(2);
     if (!(spacing > 0.0f)) return call.fail("spacing has to be more than 0");
     if (rise < 0.0f) return call.fail("height_spacing can't be negative");
     PcgPointSet& out = call.output();
-    for (const PcgPoint& p : call.points(0).points) {
-        const SampleBox box(p);
-        const glm::vec3 step(spacing, rise, spacing);
-        double cells[3];
-        for (int axis = 0; axis < 3; ++axis)
-            cells[axis] =
-                step[axis] > 0.0f ? std::max(1.0, std::floor(double(box.size[axis] / step[axis]) + 1e-4)) : 1.0;
-        if (tooMany(call, cells[0] * cells[1] * cells[2], out.size())) return false;
-        out.points.reserve(out.size() + size_t(cells[0] * cells[1] * cells[2]));
-        auto at = [&](int axis, int i) {
-            return (static_cast<float>(i) - (float(cells[axis]) - 1.0f) * 0.5f) * step[axis];
-        };
-        for (int y = 0; y < int(cells[1]); ++y)
-            for (int z = 0; z < int(cells[2]); ++z)
-                for (int x = 0; x < int(cells[0]); ++x) box.add(call, out, {at(0, x), at(1, y), at(2, z)});
-    }
+    for (const PcgPoint& p : call.points(0).points)
+        if (!gridIn(call, p, {spacing, rise, spacing}, out)) return false;
     return true;
 }
 
@@ -445,6 +459,27 @@ bool sampleInsideSpline(PcgCall& call) {
     return true;
 }
 
+bool sourceTerrain(PcgCall& call) {
+    if (call.context.terrains.empty()) return call.fail(kNoTerrain);
+    const float spacing = call.number(0);
+    if (!(spacing > 0.0f)) return call.fail("spacing has to be more than 0");
+    const Transform t = Transform::fromMatrix(call.context.volumeTransform);
+    PcgPoint area;
+    area.position = t.position;
+    area.rotation = t.rotation;
+    area.boundsMax = glm::abs(call.context.volumeHalfExtents * t.scale);
+    area.boundsMin = -area.boundsMax;
+    PcgPointSet grid;
+    if (!gridIn(call, area, {spacing, 0.0f, spacing}, grid)) return false;
+    PcgPointSet& out = call.output();
+    for (PcgPoint& point : grid.points) {
+        if (!onTerrain(call.context, point, true)) continue;
+        point.seed = call.pointSeed(point.position);
+        out.points.push_back(point);
+    }
+    return true;
+}
+
 // ---- Transform --------------------------------------------------------------------------------
 
 bool projectToGround(PcgCall& call) {
@@ -480,6 +515,17 @@ bool projectToGround(PcgCall& call) {
         if (align) point.rotation = glm::normalize(arc(point.up(), ground[i].normal) * point.rotation);
         entities[i] = static_cast<float>(ground[i].entity);
     }
+    return true;
+}
+
+bool projectToTerrain(PcgCall& call) {
+    if (call.context.terrains.empty()) return call.fail(kNoTerrain);
+    PcgPointSet moved = call.points(0);
+    std::vector<uint32_t> kept;
+    kept.reserve(moved.size());
+    for (uint32_t i = 0; i < moved.size(); ++i)
+        if (onTerrain(call.context, moved.points[i], call.boolean(1))) kept.push_back(i);
+    call.output() = kept.size() == moved.size() ? std::move(moved) : moved.pick(kept);
     return true;
 }
 
@@ -713,6 +759,26 @@ bool attributeSplineDistance(PcgCall& call) {
     return true;
 }
 
+bool attributeTerrainLayer(PcgCall& call) {
+    if (call.context.terrains.empty()) return call.fail(kNoTerrain);
+    const int layer = call.integer(1);
+    if (layer < 0 || layer >= int(kTerrainLayerCount)) return call.fail("layer goes from 0 to 3");
+    PcgPointSet& out = copyPoints(call);
+    float* values = makeAttribute(call, out, call.text(2));
+    if (!values) return false;
+    for (size_t i = 0; i < out.size(); ++i) {
+        const glm::vec3& p = out.points[i].position;
+        float height = 0.0f;
+        glm::vec3 normal;
+        size_t which = 0;
+        if (!call.context.terrainHeight(p.x, p.z, height, normal, &which)) continue;
+        const PcgTerrain& terrain = call.context.terrains[which];
+        values[i] = terrainLayerShare(
+            *terrain.data, static_cast<uint32_t>(layer), p.x - terrain.corner.x, p.z - terrain.corner.z);
+    }
+    return true;
+}
+
 bool attributeRemap(PcgCall& call) {
     if (!needAttribute(call, call.text(1))) return false;
     const glm::vec2 from = call.range(2);
@@ -778,6 +844,53 @@ bool outputModel(PcgCall& call) {
     return true;
 }
 
+bool outputFoliage(PcgCall& call) {
+    const std::string& asset = call.text(1);
+    const std::string& name = call.text(2);
+    const auto& all = call.context.foliages;
+    const auto found = std::ranges::find_if(all, [&](const PcgFoliage& each) { return each.asset == asset; });
+    if (found == all.end())
+        return call.fail(
+            "nothing in the scene shows " + asset + ": add an entity with a Foliage of it (Window > Foliage)");
+    // Its place in the file: by the model's path or just its name, grass for models/grass.glb.
+    const auto& types = found->data->types;
+    const auto type = std::ranges::find_if(types, [&](const FoliageType& each) {
+        return each.model == name || std::filesystem::path(each.model).stem().string() == name;
+    });
+    if (type == types.end()) {
+        std::string has;
+        for (const FoliageType& each : types)
+            has += (has.empty() ? "" : ", ") + std::filesystem::path(each.model).stem().string();
+        return call.fail(asset + " has no type '" + name + "'" + (has.empty() ? "" : "; it has " + has));
+    }
+    PcgInstances made;
+    made.foliage = asset;
+    made.instances.reserve(call.points(0).size());
+    for (const PcgPoint& point : call.points(0).points) {
+        // Foliage stands upright, so what's left of the point's turn is which way its side points.
+        const glm::vec3 side = point.rotation * glm::vec3(1.0f, 0.0f, 0.0f);
+        FoliageInstance instance;
+        instance.type = static_cast<uint16_t>(type - types.begin());
+        instance.position = point.position;
+        instance.yaw = std::atan2(-side.z, side.x);
+        instance.scale = point.scale.y;
+        made.instances.push_back(instance);
+    }
+    call.result.instances.push_back(std::move(made));
+    return true;
+}
+
+bool flattenAlong(PcgCall& call) {
+    const PcgSpline& spline = *call.spline(0);
+    PcgFlatten flatten;
+    flatten.spline = call.inputs[0]->spline;
+    flatten.falloff = call.number(1);
+    flatten.width = call.has(2) ? call.number(2) : spline.width;
+    if (flatten.falloff < 0.0f || flatten.width < 0.0f) return call.fail("falloff and width can't be negative");
+    call.result.flatten.push_back(std::move(flatten));
+    return true;
+}
+
 bool outputDebug(PcgCall& call) {
     if (call.inputs[0]->points) call.result.debug.push_back({call.vec3(1), call.inputs[0]->points});
     return true;
@@ -788,7 +901,7 @@ bool outputDebug(PcgCall& call) {
 void registerCorePcgNodes(void (*add)(PcgNodeDesc)) {
     using enum PcgType;
     auto node = [&](const char* id, const char* description, std::vector<PcgPinDesc> inputs, PcgNodeFn run,
-                    std::vector<PcgPinDesc> outputs = {kOut}) {
+                    std::vector<PcgPinDesc> outputs = {kOut}, PcgTerrainUse terrain = PcgTerrainUse::None) {
         PcgNodeDesc desc;
         desc.id = id;
         desc.category = desc.id.substr(0, desc.id.find('.'));
@@ -796,7 +909,8 @@ void registerCorePcgNodes(void (*add)(PcgNodeDesc)) {
         desc.inputs = std::move(inputs);
         desc.outputs = std::move(outputs);
         desc.run = std::move(run);
-        desc.output = desc.category == "Output";
+        desc.output = desc.category == "Output" || desc.category == "Terrain";
+        desc.terrain = terrain;
         add(std::move(desc));
     };
 
@@ -815,6 +929,11 @@ void registerCorePcgNodes(void (*add)(PcgNodeDesc)) {
     node(
         "Source.Spline", "The curve of the entity with this name, which has a Spline component, and its width.",
         {needs("entity", String)}, sourceSpline, {in("spline", PcgType::Spline)});
+    node(
+        "Source.Terrain",
+        "Rows of points over the part of the volume that has terrain, spacing metres apart, on the\n"
+        "ground and turned so up points out of it.",
+        {in("spacing", Float, "2")}, sourceTerrain, {kOut}, PcgTerrainUse::Heights);
 
     node(
         "Sample.Grid",
@@ -852,7 +971,13 @@ void registerCorePcgNodes(void (*add)(PcgNodeDesc)) {
         "max_drop metres under it. Points over nothing are removed. align turns them to stand on\n"
         "the slope. What each landed on is kept for Filter.Tag.",
         {kPoints, in("align", Bool, "false"), in("max_drop", Float, "100"), in("from_above", Float, "50")},
-        projectToGround);
+        projectToGround, {kOut}, PcgTerrainUse::Heights);
+    node(
+        "Transform.ProjectToTerrain",
+        "Puts every point on the terrain over or under it, however far that is, and removes those\n"
+        "beside it. align turns them to stand on the slope. Much faster than ProjectToGround, and\n"
+        "sees nothing but terrain.",
+        {kPoints, in("align", Bool, "false")}, projectToTerrain, {kOut}, PcgTerrainUse::Heights);
     node(
         "Transform.Randomise",
         "Moves each point by a random offset (metres, along the world's axes), turns it by a random\n"
@@ -937,6 +1062,11 @@ void registerCorePcgNodes(void (*add)(PcgNodeDesc)) {
         "a closed one.",
         {kPoints, needs("spline", PcgType::Spline), needs("name", String)}, attributeSplineDistance);
     node(
+        "Attribute.TerrainLayer",
+        "Writes how much of the terrain is painted with layer (0 to 3) at each point, from 0 to 1.\n"
+        "0 where there's no terrain.",
+        {kPoints, needs("layer", Int), needs("name", String)}, attributeTerrainLayer, {kOut}, PcgTerrainUse::Layers);
+    node(
         "Attribute.Remap",
         "Rescales an attribute so the range from becomes to_low to to_high, which can go down. clamp\n"
         "keeps what's outside from at the ends.",
@@ -958,8 +1088,20 @@ void registerCorePcgNodes(void (*add)(PcgNodeDesc)) {
         "Output.Model", "Places a model at every point, with no prefab: nothing but its looks.",
         {kPoints, asset("model", AssetKind::Model, true)}, outputModel, {});
     node(
+        "Output.Foliage",
+        "Adds an instance at every point to foliage the scene shows, in a file of the volume's own.\n"
+        "type is the model's name in it. For grass by the thousand: no entities. It stands upright.",
+        {kPoints, asset("foliage", AssetKind::Foliage, true), needs("type", String)}, outputFoliage, {});
+    node(
         "Output.Debug", "Places nothing; the points can be looked at while the graph is made.",
         {kPoints, in("color", Vec3, "1 0.6 0")}, outputDebug, {});
+
+    node(
+        "Terrain.FlattenAlong",
+        "Levels the terrain across a curve to the curve's height, over width metres (the spline's own\n"
+        "when left out) and back to the old ground over falloff more. Generating doesn't do this:\n"
+        "the volume's Apply to terrain button does.",
+        {needs("spline", PcgType::Spline), in("falloff", Float, "4"), in("width", Float)}, flattenAlong, {});
 }
 
 }   // namespace shockwave

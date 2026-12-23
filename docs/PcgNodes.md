@@ -63,6 +63,18 @@ a closed one.
 | in `name` | String | required |
 | out `points` | Points | |
 
+### Attribute.TerrainLayer
+
+Writes how much of the terrain is painted with layer (0 to 3) at each point, from 0 to 1.
+0 where there's no terrain.
+
+| Pin | Type | Default |
+|---|---|---|
+| in `points` | Points | required |
+| in `layer` | Int | required |
+| in `name` | String | required |
+| out `points` | Points | |
+
 ### Attribute.ToDensity
 
 Copies an attribute into the points' density, kept within 0 to 1.
@@ -199,6 +211,17 @@ Places nothing; the points can be looked at while the graph is made.
 |---|---|---|
 | in `points` | Points | required |
 | in `color` | Vec3 | `1 0.6 0` |
+
+### Output.Foliage
+
+Adds an instance at every point to foliage the scene shows, in a file of the volume's own.
+type is the model's name in it. For grass by the thousand: no entities. It stands upright.
+
+| Pin | Type | Default |
+|---|---|---|
+| in `points` | Points | required |
+| in `foliage` | Asset (foliage) | required |
+| in `type` | String | required |
 
 ### Output.Model
 
@@ -363,6 +386,16 @@ The curve of the entity with this name, which has a Spline component, and its wi
 | in `entity` | String | required |
 | out `spline` | Spline | |
 
+### Source.Terrain
+
+Rows of points over the part of the volume that has terrain, spacing metres apart, on the
+ground and turned so up points out of it.
+
+| Pin | Type | Default |
+|---|---|---|
+| in `spacing` | Float | `2` |
+| out `points` | Points | |
+
 ### Source.Volume
 
 One point in the middle of the volume, with bounds as large as it.
@@ -370,6 +403,20 @@ One point in the middle of the volume, with bounds as large as it.
 | Pin | Type | Default |
 |---|---|---|
 | out `points` | Points | |
+
+## Terrain
+
+### Terrain.FlattenAlong
+
+Levels the terrain across a curve to the curve's height, over width metres (the spline's own
+when left out) and back to the old ground over falloff more. Generating doesn't do this:
+the volume's Apply to terrain button does.
+
+| Pin | Type | Default |
+|---|---|---|
+| in `spline` | Spline | required |
+| in `falloff` | Float | `4` |
+| in `width` | Float |  |
 
 ## Transform
 
@@ -406,6 +453,18 @@ the slope. What each landed on is kept for Filter.Tag.
 | in `align` | Bool | `false` |
 | in `max_drop` | Float | `100` |
 | in `from_above` | Float | `50` |
+| out `points` | Points | |
+
+### Transform.ProjectToTerrain
+
+Puts every point on the terrain over or under it, however far that is, and removes those
+beside it. align turns them to stand on the slope. Much faster than ProjectToGround, and
+sees nothing but terrain.
+
+| Pin | Type | Default |
+|---|---|---|
+| in `points` | Points | required |
+| in `align` | Bool | `false` |
 | out `points` | Points | |
 
 ### Transform.Randomise

@@ -428,6 +428,12 @@ void addProjectFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--apply-terrain"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.tool.pcgApplyTerrain = true;
+
+        return {};
+    });
+
     add(flags, {"--volume"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
         s.tool.pcgVolume = a.next();
 

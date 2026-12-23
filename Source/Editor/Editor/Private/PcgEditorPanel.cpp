@@ -499,6 +499,7 @@ void Editor::drawPcgPreview(const ImVec2& pos, const ImVec2& size) {
     boxColor.w *= looking ? 0.25f : 0.8f;
     const ImU32 color = gui::semanticColorU32(boxColor);
     const size_t boxStep = std::max<size_t>(1, (s.result.spawns.size() + kMaxBoxes - 1) / kMaxBoxes);
+    bool someShown = boxStep > 1;
     for (size_t n = 0; n < s.result.spawns.size(); n += boxStep) {
         const auto& spawn = s.result.spawns[n];
         const auto found = s.sizes.find(spawn.prefab.empty() ? spawn.model : spawn.prefab);
@@ -515,6 +516,12 @@ void Editor::drawPcgPreview(const ImVec2& pos, const ImVec2& size) {
             for (const int bit : {1, 2, 4})
                 if (const int j = i | bit; j != i && visible[i] && visible[j])
                     draw->AddLine(screen[i], screen[j], color, 1.0f);
+    }
+    for (const auto& made : s.result.instances) {
+        if (looking) break;
+        const size_t step = std::max<size_t>(1, (made.instances.size() + kMaxCrosses - 1) / kMaxCrosses);
+        someShown = someShown || step > 1;
+        for (size_t i = 0; i < made.instances.size(); i += step) drawCross(made.instances[i].position, color);
     }
     for (const auto& debug : s.result.debug) {
         if (!debug.points || looking) continue;
@@ -540,8 +547,8 @@ void Editor::drawPcgPreview(const ImVec2& pos, const ImVec2& size) {
     }
 
     std::string line = looking ? std::format("{}: {} points{}", s.selected, looking->size(), given ? " given" : "")
-                               : std::format("Preview: {} to place", s.result.spawns.size());
-    if (looking ? pointStep > 1 : boxStep > 1) line += ", some shown";
+                               : std::format("Preview: {} to place", s.result.placed());
+    if (looking ? pointStep > 1 : someShown) line += ", some shown";
     if (!s.edit.program()) line += " (before the last edits, which have problems)";
     const ImVec2 at(pos.x + 10.0f * dpi, pos.y + size.y - ImGui::GetTextLineHeight() - 12.0f * dpi);
     const ImVec2 text = ImGui::CalcTextSize(line.c_str());

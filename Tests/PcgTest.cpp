@@ -4,10 +4,12 @@
 #include <Assets/Assets.h>
 #include <Core/Jobs.h>
 #include <Engine/Components.h>
+#include <Engine/Foliage.h>
 #include <Engine/Hierarchy.h>
 #include <Engine/Levels.h>
 #include <Engine/Prefab.h>
 #include <Engine/SceneFile.h>
+#include <Engine/Terrain.h>
 #include <Engine/SplineMath.h>
 #include <GameFramework/PcgBake.h>
 #include <Procedural/PcgComponents.h>
@@ -544,9 +546,10 @@ void testBake() {
         World loaded;
         check(readScene(loaded, level.assets, in, "saved", error, {}), error);
         std::string saved, now;
-        world.each<const PcgVolume>([&](Entity e, const PcgVolume&) { now = pcgVolumeHash(world, e, error); });
+        world.each<const PcgVolume>(
+            [&](Entity e, const PcgVolume&) { now = pcgVolumeHash(world, level.assets, e, error); });
         loaded.each<const PcgVolume>([&](Entity e, const PcgVolume& v) {
-            same(pcgVolumeHash(loaded, e, error), v.bakedHash, "up to date after saving and loading");
+            same(pcgVolumeHash(loaded, level.assets, e, error), v.bakedHash, "up to date after saving and loading");
             saved = v.bakedHash;
         });
         same(saved, now, "the hash");
@@ -567,10 +570,12 @@ void testBake() {
     level.write("Posts.swpcg", moved + "editor\n  area 40 -40\nend\n");
     pcgLibrary().clear();
     same(
-        pcgVolumeHash(world, level.volume, error), world.get<PcgVolume>(level.volume)->bakedHash,
+        pcgVolumeHash(world, level.assets, level.volume, error), world.get<PcgVolume>(level.volume)->bakedHash,
         "comments and layout leave it up to date");
     world.get<PcgVolume>(level.volume)->seed = 4;
-    check(pcgVolumeHash(world, level.volume, error) != world.get<PcgVolume>(level.volume)->bakedHash, "out of date");
+    check(
+        pcgVolumeHash(world, level.assets, level.volume, error) != world.get<PcgVolume>(level.volume)->bakedHash,
+        "out of date");
     level.bake();
     after.clear();
     for (const Entity e : level.generated()) after.insert(world.get<PersistentIdentity>(e)->id);
@@ -836,11 +841,11 @@ void testSplines() {
     level.write(
         "Posts.swpcg", "shockwave_pcg 1\n" + forest + near_ + "node look Output.Debug\n  in points = last.points\n");
     std::string error;
-    const std::string hash = pcgVolumeHash(world, level.volume, error);
+    const std::string hash = pcgVolumeHash(world, level.assets, level.volume, error);
     world.get<Spline>(yard)->points = "0 0 0; 1 0 0; 1 0 1";
-    same(pcgVolumeHash(world, level.volume, error), hash, "the yard isn't in it");
+    same(pcgVolumeHash(world, level.assets, level.volume, error), hash, "the yard isn't in it");
     world.get<Spline>(road)->points = "-20 0 -6; 20 0 4";
-    check(pcgVolumeHash(world, level.volume, error) != hash, "the road is");
+    check(pcgVolumeHash(world, level.assets, level.volume, error) != hash, "the road is");
 
     // What can go wrong says so.
     const auto fails = [&](const std::string& entity, const std::string& type, const std::string& why) {
@@ -921,14 +926,14 @@ void testSubgraphs() {
     same(program->groups.at(1).name + " " + program->groups[1].outputs.at(1).first, "two two/deal", "and its outputs");
 
     // Editing the graph inside makes a volume out of date, and compiles the outer one again.
-    const std::string hash = pcgVolumeHash(level.world, level.volume, error);
+    const std::string hash = pcgVolumeHash(level.world, level.assets, level.volume, error);
     std::string changed = fixed;
     changed.replace(changed.find("0 1 0"), 5, "0 2 0");
     std::ofstream(level.content / "Clump.swpcg", std::ios::binary) << changed;
     fs::last_write_time(level.content / "Clump.swpcg", fs::file_time_type::clock::now() + std::chrono::seconds(5));
     const auto recompiled = pcgLibrary().poll(1.0);
     check(std::count(recompiled.begin(), recompiled.end(), "Posts.swpcg") == 1, "compiled again");
-    check(pcgVolumeHash(level.world, level.volume, error) != hash, "out of date");
+    check(pcgVolumeHash(level.world, level.assets, level.volume, error) != hash, "out of date");
 
     // Problems name the file they're in, on the line of the node that is that file.
     const auto problems = [&](const std::string& posts) {
@@ -996,6 +1001,263 @@ void testSubgraphs() {
     same(desc->description, "Clumps on the ground.", "described by its own first lines");
 }
 
+// ---- Terrain and foliage (PG4) ----
+
+constexpr const char* kMeadow = R"(shockwave_pcg 1
+param grass Asset "meadow.swfoliage"
+node grid Source.Terrain
+  in spacing = 0.5
+node painted Attribute.TerrainLayer
+  in points = grid.points
+  in layer = 1
+  in name = "grass"
+node there Filter.Attribute
+  in points = painted.points
+  in name = "grass"
+  in above = 0.5
+node vary Transform.Randomise
+  in points = there.points
+  in yaw = 0 360
+  in scale = 0.8 1.2
+node place Output.Foliage
+  in points = vary.points
+  in foliage = grass
+  in type = "grass"
+)";
+
+// Hills, 64 m a side, with layer 1 painted from 20 to 40 m each way.
+std::shared_ptr<TerrainData> hills() {
+    auto data = std::make_shared<TerrainData>(flatTerrain(65, 1.0f, 0.0f, 50.0f, 10.0f));
+    for (uint32_t z = 0; z < 65; ++z)
+        for (uint32_t x = 0; x < 65; ++x)
+            data->heights[z * 65 + x] =
+                data->value(10.0f + 4.0f * std::sin(float(x) * 0.2f) + 3.0f * std::cos(float(z) * 0.15f));
+    std::string error;
+    check(addTerrainLayer(*data, "", 4.0f, error) >= 0, error);
+    for (uint32_t z = 20; z <= 40; ++z)
+        for (uint32_t x = 20; x <= 40; ++x) {
+            uint8_t* at = &data->weights[(z * 65 + x) * 4];
+            at[0] = 0;
+            at[1] = 255;
+        }
+    return data;
+}
+
+void testTerrain() {
+    Level level;
+    World& world = level.world;
+    const glm::vec3 corner(100, 5, -20);
+    auto publish = [&](std::shared_ptr<TerrainData> data) {
+        auto asset = std::make_shared<TerrainAsset>();
+        asset->data = std::move(data);
+        level.assets.addTerrain("hills.swterrain", asset);
+    };
+    publish(hills());
+    const Entity ground = world.create();
+    world.add<Transform>(ground, {corner});
+    world.add<Terrain>(ground, {"hills.swterrain"});
+    auto grass = std::make_shared<FoliageData>();
+    grass->version = 2;
+    grass->instancesFile = "meadow.instances";
+    grass->types = {{"rock.glb"}, {"models/grass.glb"}};
+    grass->instances.push_back({1, {1, 2, 3}, 0.5f, 1.0f});
+    finishFoliageEdit(*grass);
+    std::string error;
+    check(writeFoliage(level.content / "meadow.swfoliage", level.content, *grass, error), error);
+    level.assets.addFoliage("meadow.swfoliage", grass);
+    const Entity shown = world.create();
+    Transform turned{glm::vec3(3, 1, -2)};
+    turned.rotation = glm::angleAxis(0.7f, glm::vec3(0, 1, 0));
+    world.add<Transform>(shown, turned);
+    world.add<Foliage>(shown, {"meadow.swfoliage"});
+
+    level.write("Posts.swpcg", kMeadow);
+    *world.get<Transform>(level.volume) = {corner + glm::vec3(32, 0, 32)};
+    world.get<PcgVolume>(level.volume)->halfExtents = {40, 5, 40};   // wider than the terrain
+    const auto terrain = level.assets.terrain("hills.swterrain")->data;
+
+    // On the ground, over the terrain alone, and the painted share is 1 inside, 0 outside.
+    {
+        const auto program = pcgLibrary().load("Posts.swpcg");
+        check(program != nullptr, "the graph compiles");
+        const PcgSource source(world, level.assets, level.jobs);
+        PcgExecuteOptions options;
+        options.keepOutputs = true;
+        const PcgResult run = executePcg(*program, source.context(level.volume), {}, options);
+        check(run.ok, "it runs");
+        const PcgPointSet& points = *run.nodes[1].outputs[0].points;
+        check(points.size() > 10000, "points all over: " + std::to_string(points.size()));
+        const float* share = points.attribute("grass");
+        for (size_t i = 0; i < points.size(); ++i) {
+            const glm::vec3 p = points.points[i].position - corner;
+            check(p.x >= 0 && p.z >= 0 && p.x <= 64 && p.z <= 64, "on the terrain");
+            near(p.y, terrainHeight(*terrain, p.x, p.z), "at its height", 0.01f);
+            if (p.x >= 20 && p.x <= 40 && p.z >= 20 && p.z <= 40) near(share[i], 1.0f, "painted", 1e-4f);
+            if (p.x <= 19 || p.x >= 41 || p.z <= 19 || p.z >= 41) near(share[i], 0.0f, "not painted", 1e-4f);
+        }
+    }
+    level.write("Drop.swpcg", R"(shockwave_pcg 1
+node area Source.Volume
+node spread Sample.Poisson
+  in points = area.points
+  in spacing = 3
+node down Transform.ProjectToTerrain
+  in points = spread.points
+  in align = true
+node show Output.Debug
+  in points = down.points
+)");
+    {
+        const auto program = pcgLibrary().load("Drop.swpcg");
+        const PcgSource source(world, level.assets, level.jobs);
+        PcgContext context = source.context(level.volume);
+        const PcgResult run = executePcg(*program, context);
+        check(run.ok && run.debug.at(0).points->size() > 100, "points drop onto terrain");
+        for (const PcgPoint& point : run.debug[0].points->points) {
+            const glm::vec3 p = point.position - corner;
+            near(p.y, terrainHeight(*terrain, p.x, p.z), "at its height", 0.01f);
+            near(glm::dot(point.up(), terrainNormal(*terrain, p.x, p.z)), 1.0f, "standing on the slope", 1e-4f);
+        }
+        context.terrains.clear();
+        const PcgResult none = executePcg(*program, context);
+        check(!none.ok && none.problems.at(0).message.find("no terrain") != std::string::npos, "no terrain is said");
+    }
+
+    // Baked: instances in the foliage's own space, in a file of the volume's.
+    const std::string id = world.get<PersistentIdentity>(level.volume)->id;
+    auto bake = [&] {
+        const auto result = level.bake();
+        check(result.ok, "it bakes");
+        for (const auto& [asset, data] : result.bake.foliage) {
+            level.assets.addFoliage(asset, data);
+            check(writeFoliage(level.content / asset, level.content, *data, error), error);
+        }
+        return result;
+    };
+    const auto first = bake();
+    check(first.bake.made == 0 && first.bake.instances > 1000, "grass, and no entities");
+    auto now = level.assets.foliage("meadow.swfoliage");
+    same(generatedFoliageCount(*now, id), first.bake.instances, "in the foliage");
+    same(now->instances.size(), first.bake.instances + 1, "beside what was painted");
+    const glm::mat4 place = worldMatrix(world, shown);
+    for (const FoliageInstance& in : now->instances) {
+        if (in.source == 0) continue;
+        same(int(in.type), 1, "the named type");
+        const glm::vec3 p = glm::vec3(place * glm::vec4(in.position, 1.0f)) - corner;
+        near(p.y, terrainHeight(*terrain, p.x, p.z), "on the ground in the world", 0.01f);
+        check(p.x > 19 && p.x < 41 && p.z > 19 && p.z < 41, "where the grass is painted");
+        check(in.scale > 0.79f && in.scale < 1.21f, "the point's size");
+    }
+    const fs::path file = level.content / generatedFoliageFile(*now, id);
+    check(fs::exists(file), "its file");
+    check(bake().bake.foliage.empty(), "again: nothing changes");
+    auto upToDate = [&] {
+        const std::string hash = pcgVolumeHash(world, level.assets, level.volume, error);
+        check(error.empty(), error);
+        return hash == world.get<PcgVolume>(level.volume)->bakedHash;
+    };
+    check(upToDate(), "up to date");
+    check(pcgOverTerrain(world, level.assets, level.volume), "it's over the terrain");
+
+    // Sculpting or painting under it puts it out of date; undoing that brings it back.
+    auto sculpted = hills();
+    TerrainBrushStroke stroke;
+    stroke.centre = {30, 30};
+    stroke.dt = 1.0f;
+    check(applyTerrainBrush(*sculpted, stroke).x <= 40, "a stroke");
+    publish(sculpted);
+    check(!upToDate(), "sculpted: out of date");
+    publish(hills());
+    check(upToDate(), "undone: up to date");
+    auto repainted = hills();
+    repainted->weights[(30 * 65 + 30) * 4] = 255;
+    repainted->weights[(30 * 65 + 30) * 4 + 1] = 0;
+    publish(repainted);
+    check(!upToDate(), "painted: out of date");
+    publish(hills());
+    world.get<Transform>(level.volume)->position.x += 200;
+    check(!pcgOverTerrain(world, level.assets, level.volume), "beside the terrain");
+    world.get<Transform>(level.volume)->position.x -= 200;
+
+    // Mistakes say what there is.
+    std::string text = kMeadow;
+    text.replace(text.find("type = \"grass\""), 14, "type = \"moss\"");
+    level.write("Posts.swpcg", text);
+    pcgLibrary().clear();
+    {
+        const PcgSource source(world, level.assets, level.jobs);
+        const auto wrong = generatePcgVolume(world, level.assets, source, level.volume);
+        check(
+            !wrong.ok && wrong.problems.at(0).find("has no type 'moss'; it has rock, grass") != std::string::npos,
+            wrong.problems.empty() ? "no problem" : wrong.problems[0]);
+        same(generatedFoliageCount(*level.assets.foliage("meadow.swfoliage"), id), first.bake.instances, "all kept");
+    }
+
+    // A graph that stops making grass takes it away; so does clearing.
+    level.write("Posts.swpcg", kMeadow);
+    pcgLibrary().clear();
+    for (const auto& [asset, data] : clearPcgFoliage(level.assets, id)) {
+        level.assets.addFoliage(asset, data);
+        check(writeFoliage(level.content / asset, level.content, *data, error), error);
+    }
+    check(!fs::exists(file), "cleared: the file is gone");
+    std::ifstream header(level.content / "meadow.swfoliage");
+    const std::string left((std::istreambuf_iterator<char>(header)), {});
+    check(left.find("generated") == std::string::npos, "and its line");
+    same(level.assets.foliage("meadow.swfoliage")->instances.size(), size_t(1), "what was painted stays");
+}
+
+void testFlatten() {
+    Level level;
+    World& world = level.world;
+    const glm::vec3 corner(-32, 0, -32);
+    auto asset = std::make_shared<TerrainAsset>();
+    asset->data = hills();
+    level.assets.addTerrain("hills.swterrain", asset);
+    const Entity ground = world.create();
+    world.add<Transform>(ground, {corner});
+    world.add<Terrain>(ground, {"hills.swterrain"});
+    const Entity road = world.create();
+    world.add<Name>(road, {"Road"});
+    world.add<Transform>(road);
+    world.add<Spline>(road, {"-28 12 0; 0 14 6; 28 12 0", false, 6.0f});
+    level.write("Posts.swpcg", R"(shockwave_pcg 1
+node road Source.Spline
+  in entity = "Road"
+node level Terrain.FlattenAlong
+  in spline = road.spline
+  in falloff = 5
+)");
+    const auto program = pcgLibrary().load("Posts.swpcg");
+    check(program && pcgFlattens(*program), "it says it levels ground");
+    const auto result = level.bake();
+    check(result.ok && result.run.flatten.size() == 1, "generating only notes it");
+    check(level.assets.terrain("hills.swterrain")->data->heights == hills()->heights, "and leaves the terrain alone");
+
+    const TerrainData before = *asset->data;
+    TerrainData after = before;
+    glm::ivec4 rect;
+    check(applyPcgFlatten(after, corner, result.run.flatten[0], rect), "applying changes it");
+    const SplineCurve& curve = result.run.flatten[0].spline->curve;
+    for (uint32_t z = 0; z < 65; ++z)
+        for (uint32_t x = 0; x < 65; ++x) {
+            const glm::vec3 at = corner + glm::vec3(x, 0, z);
+            float t = 0, distance = 0;
+            const glm::vec3 nearest = curve.closestPoint(at, t, distance, true);
+            const float height = after.at(x, z), old = before.at(x, z);
+            if (distance <= 3.0f) near(height, nearest.y, "level with the road", 0.01f);
+            if (distance >= 8.0f) near(height, old, "untouched beyond the falloff", 1e-6f);
+            check(
+                height >= std::min(old, nearest.y) - 0.01f && height <= std::max(old, nearest.y) + 0.01f, "in between");
+            if (height != old)
+                check(int(x) >= rect.x && int(x) <= rect.z && int(z) >= rect.y && int(z) <= rect.w, "inside the rect");
+        }
+    // One terrain undo step puts it back.
+    const TerrainEdit edit = makeTerrainEdit("hills.swterrain", before, after, rect);
+    applyTerrainEdit(after, edit, false);
+    check(after.heights == before.heights, "undo");
+}
+
 }   // namespace
 
 int main() {
@@ -1012,6 +1274,8 @@ int main() {
         testScene();
         testSplines();
         testSubgraphs();
+        testTerrain();
+        testFlatten();
         std::cout << "pcg: ok\n";
         return 0;
     } catch (const std::exception& e) {

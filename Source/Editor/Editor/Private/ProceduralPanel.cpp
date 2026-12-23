@@ -2,8 +2,11 @@
 // its box in the viewport, and generating and clearing what it makes.
 #include "Editor.h"
 
+#include <Assets/FoliageData.h>
+#include <Assets/TerrainData.h>
 #include <Engine/Hierarchy.h>
 #include <Engine/Levels.h>
+#include <Engine/Terrain.h>
 #include <GameFramework/PcgBake.h>
 #include <Procedural/PcgComponents.h>
 #include <Procedural/PcgProgram.h>
@@ -11,6 +14,7 @@
 #include <UI/Gui.h>
 
 #include <algorithm>
+#include <chrono>
 #include <format>
 
 namespace editor {
@@ -50,33 +54,157 @@ Entity Editor::createProceduralVolume(const std::string& graph, const glm::vec3&
     return e;
 }
 
-void Editor::generateProcedural(Entity e) {
+void Editor::generateProcedural(Entity e) { generateProcedural(std::vector<Entity>{e}); }
+
+void Editor::generateProcedural(const std::vector<Entity>& volumes) {
     if (playing()) {
         warn("Stop playing before generating: the scene is mid-simulation");
         return;
     }
     const shockwave::World before = m_world;
     const shockwave::PcgSource source(m_world, engine().assets(), engine().jobs());
-    const auto result = shockwave::generatePcgVolume(m_world, engine().assets(), source, e);
-    for (const std::string& problem : result.problems) {
-        if (problem.find(": warning: ") != std::string::npos)
-            warn(problem);
-        else
-            error(problem);
-    }
     m_pcgStatus = {};
-    if (result.skipped) {
-        warn(displayName(e) + " is off: turn on enabled to generate it");
-        return;
+    m_pcgStaleNext = 0.0;
+    bool pushed = false;
+    for (const Entity e : volumes) {
+        const auto result = shockwave::generatePcgVolume(m_world, engine().assets(), source, e);
+        for (const std::string& problem : result.problems) {
+            if (problem.find(": warning: ") != std::string::npos)
+                warn(problem);
+            else
+                error(problem);
+        }
+        if (result.skipped) {
+            warn(displayName(e) + " is off: turn on enabled to generate it");
+            continue;
+        }
+        if (!result.run.ok) {
+            error(displayName(e) + ": nothing was changed");
+            continue;
+        }
+        if (!pushed) pushUndo(before);   // all of it is one step
+        pushed = true;
+        commitProceduralFoliage(result.bake.foliage);
+        log(std::format(
+            "{}: made {} entities{} in {:.1f} ms (at most {} points at once)", displayName(e), result.bake.made,
+            result.bake.instances ? std::format(" and {} foliage instances", result.bake.instances) : "", result.run.ms,
+            result.run.peakPoints));
     }
-    if (!result.run.ok) {
-        error(displayName(e) + ": nothing was changed");
-        return;
+}
+
+void Editor::commitProceduralFoliage(const std::vector<shockwave::PcgFoliageChange>& changes) {
+    for (const auto& [asset, data] : changes) {
+        const auto before = engine().assets().foliage(asset);
+        if (!before) continue;
+        m_foliageUndo.push_back(shockwave::makeFoliageEdit(asset, *before, *data));
+        m_undoOrder.push_back(UndoKind::FoliageWithScene);
+        publishFoliage(asset, data);
+        if (std::ranges::find(m_foliage.unsaved, asset) == m_foliage.unsaved.end()) m_foliage.unsaved.push_back(asset);
     }
-    pushUndo(before);   // the whole bake is one step
-    log(std::format(
-        "{}: made {} in {:.1f} ms (at most {} points at once)", displayName(e), result.bake.made, result.run.ms,
-        result.run.peakPoints));
+}
+
+void Editor::applyProceduralTerrain(Entity e) {
+    const auto* volume = m_world.get<PcgVolume>(e);
+    const auto program = volume && !playing() ? shockwave::pcgLibrary().load(volume->graph) : nullptr;
+    if (!program) return;
+    const shockwave::PcgSource source(m_world, engine().assets(), engine().jobs());
+    const auto run = shockwave::executePcg(*program, source.context(e), shockwave::parsePcgParams(volume->params));
+    for (const auto& problem : run.problems)
+        error(std::format("{}:{}: {}", volume->graph, problem.line, problem.message));
+    if (!run.ok) return;
+    std::vector<std::string> done;
+    m_world.forEachEntity([&](Entity ground) {
+        const auto* terrain = m_world.get<shockwave::Terrain>(ground);
+        const auto asset = terrain ? engine().assets().terrain(terrain->asset) : nullptr;
+        if (!asset || !asset->data || std::ranges::find(done, terrain->asset) != done.end()) return;
+        const auto before = asset->data;
+        auto after = std::make_shared<shockwave::TerrainData>(*before);
+        glm::ivec4 rect{1, 1, 0, 0};
+        for (const auto& flatten : run.flatten) {
+            glm::ivec4 touched;
+            if (shockwave::applyPcgFlatten(
+                    *after, glm::vec3(shockwave::worldMatrix(m_world, ground)[3]), flatten, touched))
+                rect = shockwave::unionRect(rect, touched);
+        }
+        if (rect.x > rect.z) return;
+        done.push_back(terrain->asset);
+        commitTerrainChange(terrain->asset, *before, std::move(after), rect, shockwave::kTerrainHeightsChanged);
+        log(displayName(e) + ": levelled " + terrain->asset);
+    });
+    if (done.empty()) log(displayName(e) + ": the terrain is level there already");
+    m_pcgStatus = {};
+}
+
+std::vector<Entity> Editor::staleProceduralVolumes() {
+    std::vector<Entity> stale;
+    m_world.each<const PcgVolume>([&](Entity e, const PcgVolume& volume) {
+        if (!volume.enabled || volume.bakedHash.empty() || !shockwave::pcgOverTerrain(m_world, engine().assets(), e))
+            return;
+        std::string why;
+        const std::string hash = shockwave::pcgVolumeHash(m_world, engine().assets(), e, why);
+        if (why.empty() && hash != volume.bakedHash) stale.push_back(e);
+    });
+    return stale;
+}
+
+void Editor::updateProceduralTerrain() {
+    if (!m_terrainEdited || m_terrain.stroking || playing()) return;
+    m_terrainEdited = false;
+    m_pcgStaleNext = 0.0;
+    if (!m_prefs.pcgRegenerateAfterSculpt) return;
+    if (const std::vector<Entity> stale = staleProceduralVolumes(); !stale.empty()) generateProcedural(stale);
+}
+
+void Editor::drawProceduralTerrain() {
+    // Reads graphs and heights, so now and then, and less often in a scene where it's slow.
+    if (const double now = ImGui::GetTime(); now >= m_pcgStaleNext && !m_terrain.stroking) {
+        const auto start = std::chrono::steady_clock::now();
+        m_pcgStale = staleProceduralVolumes();
+        const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        m_pcgStaleNext = now + std::max(0.5, took * 50.0);
+    }
+    if (m_pcgStale.empty()) return;
+    ImGui::SeparatorText("Procedural volumes");
+    ImGui::BeginDisabled(playing() || m_terrain.stroking);
+    if (gui::button(
+            std::format("Regenerate ({} volume{})###regenerate", m_pcgStale.size(), m_pcgStale.size() == 1 ? "" : "s")
+                .c_str()))
+        generateProcedural(staleProceduralVolumes());
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("The ground changed under them. File > Preferences can do this after every stroke");
+}
+
+void Editor::drawProceduralFoliage(const std::string& asset, const shockwave::FoliageData& data) {
+    ImGui::SeparatorText("Generated");
+    std::string remove;
+    for (const std::string& file : data.generated) {
+        const std::string id = shockwave::generatedFoliageVolume(file);
+        Entity volume;
+        m_world.each<const PcgVolume, const shockwave::PersistentIdentity>(
+            [&](Entity e, const PcgVolume&, const shockwave::PersistentIdentity& own) {
+                if (own.id == id) volume = e;
+            });
+        ImGui::PushID(file.c_str());
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text(
+            "%s: %zu", volume.valid() ? displayName(volume).c_str() : "Not in this scene",
+            shockwave::generatedFoliageCount(data, id));
+        ImGui::SetItemTooltip("%s\nPaint and Erase leave these alone", file.c_str());
+        ImGui::SameLine();
+        if (volume.valid()) {
+            if (gui::button("Select")) select(volume);
+        } else {
+            ImGui::BeginDisabled(playing());
+            if (gui::button("Remove")) remove = id;
+            ImGui::EndDisabled();
+            ImGui::SetItemTooltip("The volume that made these is gone, or in another scene that shows this foliage");
+        }
+        ImGui::PopID();
+    }
+    if (remove.empty()) return;
+    shockwave::FoliageData after = data;
+    shockwave::setGeneratedFoliage(after, remove, {});
+    commitFoliageChange(asset, data, std::move(after));
 }
 
 void Editor::clearProcedural(Entity e) {
@@ -85,9 +213,16 @@ void Editor::clearProcedural(Entity e) {
         return;
     }
     pushUndo(m_world);
+    size_t instances = 0;
+    if (const auto* id = m_world.get<shockwave::PersistentIdentity>(e)) {
+        instances = shockwave::pcgFoliageCount(engine().assets(), id->id);
+        commitProceduralFoliage(shockwave::clearPcgFoliage(engine().assets(), id->id));
+    }
     const size_t removed = shockwave::clearPcgVolume(m_world, e);
     m_pcgStatus = {};
-    log(std::format("{}: removed {} generated entities", displayName(e), removed));
+    log(std::format(
+        "{}: removed {} generated entities{}", displayName(e), removed,
+        instances ? std::format(" and {} foliage instances", instances) : ""));
 }
 
 // The graph's params, each with the graph's own value until this volume has another
@@ -188,12 +323,17 @@ void Editor::drawProceduralVolumeNotes(Entity e) {
     // Reads the graph's files, so not every frame.
     const double now = ImGui::GetTime();
     if (!(m_pcgStatus.volume == e) || now >= m_pcgStatus.next) {
-        m_pcgStatus = {e, now + 0.5, {}, {}, 0};
-        if (!volume->graph.empty()) m_pcgStatus.hash = shockwave::pcgVolumeHash(m_world, e, m_pcgStatus.error);
+        m_pcgStatus = {e, now + 0.5, {}, {}, 0, false};
+        if (!volume->graph.empty()) {
+            m_pcgStatus.hash = shockwave::pcgVolumeHash(m_world, engine().assets(), e, m_pcgStatus.error);
+            const auto program = shockwave::pcgLibrary().load(volume->graph);
+            m_pcgStatus.flattens = program && shockwave::pcgFlattens(*program);
+        }
         const auto* id = m_world.get<shockwave::PersistentIdentity>(e);
         m_world.each<const shockwave::PcgGenerated>([&](Entity, const shockwave::PcgGenerated& generated) {
             if (id && !id->id.empty() && generated.volume == id->id) ++m_pcgStatus.generated;
         });
+        if (id) m_pcgStatus.generated += shockwave::pcgFoliageCount(engine().assets(), id->id);
     }
     const auto& theme = gui::currentTheme();
     ImGui::PushTextWrapPos(0.0f);
@@ -222,9 +362,18 @@ void Editor::drawProceduralVolumeNotes(Entity e) {
     if (gui::button("Open graph")) openPcgGraph(volume->graph);
     ImGui::EndDisabled();
     ImGui::SetItemTooltip("Edit it in Window > Procedural graphs, with a preview");
-    // Last: both can remake the component this has been reading.
+    bool level = false;
+    if (m_pcgStatus.flattens) {
+        ImGui::BeginDisabled(playing() || !m_pcgStatus.error.empty());
+        level = gui::button("Apply to terrain");
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("Level the terrain where the graph's Terrain.FlattenAlong nodes say to. One undo step; "
+                              "Generate never does this");
+    }
+    // Last: they can remake the component this has been reading.
     if (generate) generateProcedural(e);
     if (clear) clearProcedural(e);
+    if (level) applyProceduralTerrain(e);
 }
 
 // The selected volume's box.

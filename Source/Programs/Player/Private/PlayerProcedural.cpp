@@ -3,15 +3,20 @@
 
 #include "Player.h"
 
+#include <Assets/TerrainData.h>
+#include <Engine/Foliage.h>
+#include <Engine/Hierarchy.h>
 #include <Engine/Levels.h>
 #include <Engine/Prefab.h>
 #include <Engine/SceneFile.h>
 #include <Engine/SplineMath.h>
+#include <Engine/Terrain.h>
 #include <GameFramework/PcgBake.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
+#include <set>
 #include <sstream>
 
 namespace player {
@@ -38,7 +43,9 @@ void writeVolumeJson(
     using shockwave::diagnosticJsonString;
     json << "{\"volume\": " << diagnosticJsonString(name) << ", \"graph\": " << diagnosticJsonString(volume.graph)
          << ", \"ok\": " << (result.ok ? "true" : "false") << ", \"skipped\": " << (result.skipped ? "true" : "false")
-         << ", \"spawns\": " << result.run.spawns.size() << ", \"removed\": " << result.bake.removed
+         << ", \"spawns\": " << result.run.spawns.size()
+         << ", \"instances\": " << result.run.placed() - result.run.spawns.size()
+         << ", \"flatten\": " << result.run.flatten.size() << ", \"removed\": " << result.bake.removed
          << ", \"peak_points\": " << result.run.peakPoints << ", \"ms\": " << result.run.ms << ", \"nodes\": [";
     for (size_t i = 0; i < result.run.nodes.size(); ++i) {
         const auto& node = result.run.nodes[i];
@@ -50,6 +57,44 @@ void writeVolumeJson(
     for (size_t i = 0; i < result.problems.size(); ++i)
         json << (i ? ", " : "") << diagnosticJsonString(result.problems[i]);
     json << "]}";
+}
+// Runs the volumes' graphs for what they'd level (Terrain.FlattenAlong) and levels it.
+// Returns the terrain assets that changed.
+std::vector<std::string> flattenTerrains(
+    shockwave::Engine& engine, const shockwave::World& world, const std::vector<shockwave::Entity>& volumes,
+    std::vector<std::string>& problems) {
+    std::vector<std::string> changed;
+    const shockwave::PcgSource source(world, engine.assets(), engine.jobs());
+    std::vector<shockwave::PcgFlatten> flatten;
+    for (const shockwave::Entity e : volumes) {
+        const auto& volume = *world.get<shockwave::PcgVolume>(e);
+        const auto program = volume.enabled ? shockwave::pcgLibrary().load(volume.graph) : nullptr;
+        if (!program || !shockwave::pcgFlattens(*program)) continue;
+        const auto run = shockwave::executePcg(*program, source.context(e), shockwave::parsePcgParams(volume.params));
+        for (const auto& problem : run.problems)
+            problems.push_back(volume.graph + ":" + std::to_string(problem.line) + ": " + problem.message);
+        flatten.insert(flatten.end(), run.flatten.begin(), run.flatten.end());
+    }
+    if (flatten.empty()) return changed;
+    world.forEachEntity([&](shockwave::Entity e) {
+        const auto* terrain = world.get<shockwave::Terrain>(e);
+        const auto asset = terrain ? engine.assets().terrain(terrain->asset) : nullptr;
+        if (!asset || !asset->data || std::ranges::find(changed, terrain->asset) != changed.end()) return;
+        const glm::vec3 corner(shockwave::worldMatrix(world, e)[3]);
+        auto data = std::make_shared<shockwave::TerrainData>(*asset->data);
+        glm::ivec4 rect{1, 1, 0, 0};
+        for (const auto& each : flatten) {
+            glm::ivec4 touched;
+            if (shockwave::applyPcgFlatten(*data, corner, each, touched)) rect = shockwave::unionRect(rect, touched);
+        }
+        if (rect.x > rect.z) return;
+        std::vector<shockwave::MeshHandle> retired;
+        engine.assets().addTerrain(
+            terrain->asset, shockwave::updateTerrain(engine.renderer(), *asset, std::move(data), rect, retired));
+        for (const shockwave::MeshHandle mesh : retired) engine.renderer().destroyMesh(mesh);
+        changed.push_back(terrain->asset);
+    });
+    return changed;
 }
 }   // namespace
 
@@ -113,14 +158,32 @@ int Player::pcgBake() {
         if (chosen.empty()) continue;
         json << (scenesWithVolumes++ ? "," : "") << "\n    {\"scene\": " << shockwave::diagnosticJsonString(shown)
              << ", \"volumes\": [";
+        if (m_tool.pcgApplyTerrain && !m_tool.dryRun) {
+            std::vector<std::string> wrong;
+            for (const std::string& name : flattenTerrains(engine(), world, chosen, wrong)) {
+                if (!shockwave::writeTerrain(
+                        m_project.assetFolder / name, m_project.assetFolder, *engine().assets().terrain(name)->data,
+                        error))
+                    wrong.push_back("can't save " + name + ": " + error);
+                else if (print)
+                    std::printf("%s: levelled %s\n", shown.c_str(), name.c_str());
+            }
+            for (const std::string& problem : wrong) std::fprintf(stderr, "%s\n", problem.c_str());
+            if (!wrong.empty()) ++failures;
+        }
         const shockwave::PcgSource source(world, engine().assets(), engine().jobs());
         bool changed = false;
+        std::set<std::string> foliage;   // assets to save
         for (size_t i = 0; i < chosen.size(); ++i) {
             ++volumes;
             const std::string name = nameOf(world, chosen[i]);
             const auto result =
                 shockwave::generatePcgVolume(world, engine().assets(), source, chosen[i], m_tool.dryRun);
             changed = changed || (result.run.ok && !m_tool.dryRun);
+            for (const auto& [asset, data] : result.bake.foliage) {
+                engine().assets().addFoliage(asset, data);
+                foliage.insert(asset);
+            }
             json << (i ? ",\n      " : "\n      ");
             writeVolumeJson(json, name, *world.get<shockwave::PcgVolume>(chosen[i]), result);
             for (const std::string& problem : result.problems) std::fprintf(stderr, "%s\n", problem.c_str());
@@ -132,7 +195,7 @@ int Player::pcgBake() {
             }
             std::printf(
                 "%s: %s: %zu spawns in %.1f ms (at most %zu points at once)%s\n", shown.c_str(), name.c_str(),
-                result.run.spawns.size(), result.run.ms, result.run.peakPoints, result.ok ? "" : ": failed");
+                result.run.placed(), result.run.ms, result.run.peakPoints, result.ok ? "" : ": failed");
             for (const auto& node : result.run.nodes)
                 std::printf(
                     "  %-20s %-28s %8zu points  %7.2f ms\n", node.name.c_str(), node.type.c_str(), node.points,
@@ -140,6 +203,15 @@ int Player::pcgBake() {
         }
         json << "]}";
         if (!changed) continue;
+        for (const std::string& asset : foliage) {
+            if (!shockwave::writeFoliage(
+                    m_project.assetFolder / asset, m_project.assetFolder, *engine().assets().foliage(asset), error)) {
+                std::fprintf(stderr, "Player: can't save %s: %s\n", asset.c_str(), error.c_str());
+                ++failures;
+            } else if (print) {
+                std::printf("  wrote %s\n", asset.c_str());
+            }
+        }
         if (!shockwave::saveScene(world, engine().assets(), scene.string(), error, loaded.hooks)) {
             std::fprintf(stderr, "Player: %s\n", error.c_str());
             ++failures;
@@ -164,6 +236,27 @@ int Player::pcgBake() {
     return failures ? 1 : 0;
 }
 
+// Foliage assets with the volume ids of generated instances whose volume no scene has.
+std::vector<std::pair<std::string, std::string>> Player::foliageOrphans() {
+    std::vector<std::pair<std::string, std::string>> orphans;
+    for (const std::string& asset : engine().assets().foliages())
+        if (const auto data = engine().assets().foliage(asset))
+            for (const std::string& file : data->generated)
+                orphans.emplace_back(asset, shockwave::generatedFoliageVolume(file));
+    if (orphans.empty()) return orphans;
+    std::string text;   // every scene and layer
+    std::error_code ec;
+    for (const auto& entry : fs::recursive_directory_iterator(m_project.sceneFolder, ec)) {
+        if (!entry.is_regular_file(ec) || entry.path().extension() != ".swscene") continue;
+        std::ifstream in(entry.path(), std::ios::binary);
+        // What's generated names its volume too, so only an entity's own id counts.
+        for (std::string line; std::getline(in, line);)
+            if (line.find("volume") == std::string::npos) text += line + "\n";
+    }
+    std::erase_if(orphans, [&](const auto& each) { return text.find(each.second) != std::string::npos; });
+    return orphans;
+}
+
 int Player::pcgClean() {
     ToolScene loaded;
     std::string error;
@@ -172,7 +265,32 @@ int Player::pcgClean() {
         std::fprintf(stderr, "Player: %s\n", error.c_str());
         return 1;
     }
+    // Foliage the scene shows, made by a volume that's in none of the project's scenes.
+    std::set<std::string> gone;
+    for (const auto& [asset, volume] : foliageOrphans()) {
+        bool shows = false;
+        loaded.world.each<const shockwave::Foliage>(
+            [&](shockwave::Entity, const shockwave::Foliage& foliage) { shows = shows || foliage.asset == asset; });
+        if (shows) gone.insert(volume);
+    }
+    size_t instances = 0;
+    std::set<std::string> cleaned;
+    for (const std::string& volume : gone) {
+        instances += shockwave::pcgFoliageCount(engine().assets(), volume);
+        for (const auto& [asset, data] : shockwave::clearPcgFoliage(engine().assets(), volume)) {
+            engine().assets().addFoliage(asset, data);
+            cleaned.insert(asset);
+        }
+    }
+    for (const std::string& asset : cleaned)
+        if (!shockwave::writeFoliage(
+                m_project.assetFolder / asset, m_project.assetFolder, *engine().assets().foliage(asset), error)) {
+            std::fprintf(stderr, "Player: can't save %s: %s\n", asset.c_str(), error.c_str());
+            return 1;
+        }
+    if (instances > 0) std::printf("%s: removed %zu orphaned foliage instances\n", shown.c_str(), instances);
     const size_t removed = shockwave::removePcgOrphans(loaded.world);
+    if (removed == 0 && instances > 0) return 0;
     if (removed == 0) {
         std::printf("%s: no orphaned generated entities; unchanged\n", shown.c_str());
         return 0;
@@ -206,7 +324,7 @@ void Player::checkPcgVolumes(
         for (const auto& [name, value] : shockwave::parsePcgParams(volume.params))
             if (!program->findParam(name)) problems.push_back(where + volume.graph + " has no param '" + name + "'");
         std::string error;
-        const std::string hash = shockwave::pcgVolumeHash(world, e, error);
+        const std::string hash = shockwave::pcgVolumeHash(world, engine().assets(), e, error);
         if (!error.empty()) problems.push_back(where + error);
         if (problems.size() != before || !volume.enabled) continue;
         if (volume.bakedHash.empty())
@@ -238,6 +356,10 @@ void Player::checkPcgGraphs(std::vector<std::string>& problems) {
         if (entry.is_regular_file(ec) && entry.path().extension() == ".swpcg")
             graphs.push_back(entry.path().lexically_relative(content).generic_string());
     std::sort(graphs.begin(), graphs.end());
+    for (const auto& [asset, volume] : foliageOrphans())
+        std::printf(
+            "warning %s%s: %zu instances of a procedural volume that's in no scene; run --pcg-clean\n", folder.c_str(),
+            asset.c_str(), shockwave::pcgFoliageCount(engine().assets(), volume));
     for (const std::string& path : graphs) {
         std::vector<std::string> found;
         const auto program = shockwave::pcgLibrary().load(path, &found);

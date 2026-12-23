@@ -17,6 +17,28 @@ double msSince(Clock::time_point start) {
 size_t pointsIn(const PcgValue& value) { return value.points ? value.points->size() : 0; }
 }   // namespace
 
+size_t PcgResult::placed() const {
+    size_t count = spawns.size();
+    for (const PcgInstances& each : instances) count += each.instances.size();
+    return count;
+}
+
+bool PcgContext::terrainHeight(float x, float z, float& height, glm::vec3& normal, size_t* which) const {
+    bool found = false;
+    for (size_t i = 0; i < terrains.size(); ++i) {
+        const PcgTerrain& terrain = terrains[i];
+        const float tx = x - terrain.corner.x, tz = z - terrain.corner.z, size = terrain.data->size();
+        if (!(tx >= 0.0f && tz >= 0.0f && tx <= size && tz <= size)) continue;
+        const float at = terrain.corner.y + shockwave::terrainHeight(*terrain.data, tx, tz);
+        if (found && at <= height) continue;
+        found = true;
+        height = at;
+        normal = terrainNormal(*terrain.data, tx, tz);
+        if (which) *which = i;
+    }
+    return found;
+}
+
 PcgResult executePcg(
     const PcgProgram& program, const PcgContext& context,
     const std::vector<std::pair<std::string, std::string>>& paramOverrides, const PcgExecuteOptions& options) {
@@ -25,6 +47,8 @@ PcgResult executePcg(
     auto stop = [&](int line, std::string message) {
         if (!message.empty()) result.problems.push_back({line, std::move(message), false});
         result.spawns.clear();
+        result.instances.clear();
+        result.flatten.clear();
         result.debug.clear();
         result.ms = msSince(start);
         return std::move(result);

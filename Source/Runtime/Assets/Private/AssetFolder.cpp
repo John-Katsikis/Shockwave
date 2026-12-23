@@ -894,7 +894,10 @@ std::vector<AssetFolder::Change> AssetFolder::refresh(bool force) {
                 const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
                 FoliageData header;
                 std::string ignored;
-                if (parseFoliage(text, header, ignored)) job.dependencies.push_back(m_root / header.instancesFile);
+                if (parseFoliage(text, header, ignored)) {
+                    job.dependencies.push_back(m_root / header.instancesFile);
+                    for (const std::string& file : header.generated) job.dependencies.push_back(m_root / file);
+                }
                 job.foliage = std::make_shared<FoliageData>();
                 readFoliage(f.path, m_root, *job.foliage, job.error);
             } else if (f.kind == Kind::Model)

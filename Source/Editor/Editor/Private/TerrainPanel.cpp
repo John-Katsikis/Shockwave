@@ -70,6 +70,7 @@ void Editor::commitTerrainChange(
     m_terrainRedo.clear();
     m_redo.clear();
     m_redoOrder.clear();
+    m_terrainEdited = true;
     m_terrain.working[asset] = std::make_shared<TerrainData>(*after);
     publishTerrain(asset, std::move(after), (changed & shockwave::kTerrainHeightsChanged) ? rect : all, changed);
     if (std::find(m_terrain.unsaved.begin(), m_terrain.unsaved.end(), asset) == m_terrain.unsaved.end())
@@ -160,6 +161,7 @@ bool Editor::updateTerrainBrush(const ImVec2& pos, const ImVec2& size, bool hove
                 m_terrainRedo.clear();
                 m_redo.clear();
                 m_redoOrder.clear();
+                m_terrainEdited = true;
                 if (std::find(m_terrain.unsaved.begin(), m_terrain.unsaved.end(), m_terrain.strokeAsset) ==
                     m_terrain.unsaved.end())
                     m_terrain.unsaved.push_back(m_terrain.strokeAsset);
@@ -314,6 +316,8 @@ void Editor::drawTerrainWindow() {
         ImGui::Combo("Falloff", &m_terrain.falloff, kFalloff, IM_ARRAYSIZE(kFalloff));
         if (m_terrain.brush >= 0 && m_terrain.brush != kPaintBrush)
             ImGui::TextDisabled("Sculpt in the viewport with the left mouse button");
+
+        drawProceduralTerrain();
 
         // Painted layers (W1b): up to four materials, blended by weights.
         ImGui::SeparatorText("Paint");

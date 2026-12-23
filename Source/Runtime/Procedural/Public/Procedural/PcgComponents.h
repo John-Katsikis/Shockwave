@@ -41,21 +41,45 @@ void registerProceduralComponents();
 World pcgSourceWorld(const World& world);
 
 // The hash of everything a bake is made from except the scene around it: the graph (not its
-// layout or comments), the assets it names, and the volume's params, seed, size and place. 16 hex digits; empty
-// with error when the graph doesn't compile.
-std::string pcgVolumeHash(const World& world, Entity volume, std::string& error);
+// layout or comments), the assets it names, the volume's params, seed, size and place, the
+// splines it names and, when it reads terrain, the heights under the volume (and the paint).
+// 16 hex digits; empty with error when the graph doesn't compile.
+std::string pcgVolumeHash(const World& world, const Assets& assets, Entity volume, std::string& error);
+// Whether the volume's box is over or under any of the scene's terrain.
+bool pcgOverTerrain(const World& world, const Assets& assets, Entity volume);
+
+// The scene's terrains and foliage, as graphs read them.
+std::vector<PcgTerrain> pcgTerrains(const World& world, const Assets& assets);
+std::vector<PcgFoliage> pcgFoliages(const World& world, const Assets& assets);
+
+// A foliage asset with a volume's instances put in or taken out, for the caller to publish
+// (Assets::addFoliage) and save (writeFoliage).
+struct PcgFoliageChange {
+    std::string asset;
+    std::shared_ptr<const FoliageData> data;
+};
 
 struct PcgBakeReport {
     size_t removed = 0, made = 0;
+    size_t instances = 0;   // of foliage
+    std::vector<PcgFoliageChange> foliage;
     std::vector<std::string> problems;   // a prefab that didn't load, say
 };
 // Replaces what the volume made before with result: an entity per spawn under the volume,
 // with identities that stay the same while the result does. Entities put by hand under a
 // generated one are kept, under the volume. Gives the volume an identity if it has none,
-// and sets its bakedHash. A result that isn't ok changes nothing.
+// and sets its bakedHash. Foliage goes to report.foliage. A result that isn't ok changes nothing.
 PcgBakeReport bakePcgVolume(World& world, const Assets& assets, Entity volume, const PcgResult& result);
 // Removes what the volume made. Returns how many.
 size_t clearPcgVolume(World& world, Entity volume);
+// The foliage assets with instances the volume with this identity made, without them.
+std::vector<PcgFoliageChange> clearPcgFoliage(const Assets& assets, std::string_view volume);
+size_t pcgFoliageCount(const Assets& assets, std::string_view volume);   // how many there are
+
+// Levels terrain (its corner at corner) along a curve; rect is the points that changed, as
+// applyTerrainBrush gives them. False when none did.
+bool applyPcgFlatten(TerrainData& terrain, const glm::vec3& corner, const PcgFlatten& flatten, glm::ivec4& rect);
+bool pcgFlattens(const PcgProgram& program);   // it has a Terrain.FlattenAlong node
 
 // Generated entities whose volume isn't in the scene any more.
 std::vector<Entity> pcgOrphans(const World& world);

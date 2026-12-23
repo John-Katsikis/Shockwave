@@ -31,6 +31,7 @@
 #include <GameUI/GameUI.h>
 #include <Navigation/Navigation.h>
 #include <Physics/Physics.h>
+#include <Procedural/PcgComponents.h>
 #include <Procedural/PcgNodes.h>
 #include <Projects/Project.h>
 #include <Sequencer/SequenceEdit.h>
@@ -268,6 +269,19 @@ private:
     std::vector<std::string> proceduralGraphs() const;   // every .swpcg in Content
     void generateProcedural(shockwave::Entity e);
     void clearProcedural(shockwave::Entity e);
+    void generateProcedural(const std::vector<shockwave::Entity>& volumes);   // as one undo step
+    // Levels the terrain where the volume's graph has Terrain.FlattenAlong (PG4).
+    void applyProceduralTerrain(shockwave::Entity e);
+    // Volumes over or under terrain that are out of date: sculpting it does that.
+    std::vector<shockwave::Entity> staleProceduralVolumes();
+    void updateProceduralTerrain();   // pcg_regenerate_after_sculpt, once a stroke has ended
+    void drawProceduralTerrain();   // Regenerate (N volumes), in the Terrain window
+    void drawProceduralFoliage(const std::string& asset, const shockwave::FoliageData& data);   // the Foliage window's
+    // Publishes foliage a volume changed, as part of the undo step pushUndo just made.
+    void commitProceduralFoliage(const std::vector<shockwave::PcgFoliageChange>& changes);
+    bool m_terrainEdited = false;   // since updateProceduralTerrain last looked
+    std::vector<shockwave::Entity> m_pcgStale;
+    double m_pcgStaleNext = 0.0;
     void drawProceduralVolumeNotes(shockwave::Entity e);
     void drawProceduralParams(shockwave::Entity e);
     void drawProceduralVolume(shockwave::Entity e, const ImVec2& pos, const ImVec2& size, ImU32 color);
@@ -631,7 +645,8 @@ private:
         std::vector<std::string> unsaved;
         std::string status;
     } m_foliage;
-    enum class UndoKind { World, Terrain, Foliage };
+    // FoliageWithScene: undone and redone with the step before it.
+    enum class UndoKind { World, Terrain, Foliage, FoliageWithScene };
     std::vector<UndoKind> m_undoOrder, m_redoOrder;
     std::vector<shockwave::TerrainEdit> m_terrainUndo, m_terrainRedo;
     std::vector<shockwave::FoliageEdit> m_foliageUndo, m_foliageRedo;
@@ -990,7 +1005,8 @@ private:
         shockwave::Entity volume;
         double next = 0.0;
         std::string hash, error;
-        size_t generated = 0;
+        size_t generated = 0;   // entities and foliage instances
+        bool flattens = false;   // the graph has something to apply to the terrain
     } m_pcgStatus;
     std::string m_componentFilter;
 

@@ -3,6 +3,8 @@
 // Running a compiled procedural graph. It reads a world, never changes it: what it wants
 // placed comes back as a list (bakePcgVolume in PcgComponents.h puts it in the world).
 
+#include <Assets/FoliageData.h>
+#include <Assets/TerrainData.h>
 #include <Engine/World.h>
 #include <Procedural/PcgProgram.h>
 
@@ -21,6 +23,16 @@ namespace shockwave {
 class Assets;
 class JobSystem;
 
+// A Terrain in the scene, and a Foliage: what their assets held when the run began.
+struct PcgTerrain {
+    glm::vec3 corner{0.0f};   // where its lowest X and Z are; terrains are never turned or scaled
+    std::shared_ptr<const TerrainData> data;
+};
+struct PcgFoliage {
+    std::string asset;
+    std::shared_ptr<const FoliageData> data;
+};
+
 struct PcgContext {
     const World* world = nullptr;   // the scene being generated into, without generated entities
     const Assets* assets = nullptr;
@@ -34,6 +46,11 @@ struct PcgContext {
         const glm::vec3& origin, const glm::vec3& direction, float distance, glm::vec3& point, glm::vec3& normal,
         Entity& hit)>
         raycast;
+    std::vector<PcgTerrain> terrains;
+    std::vector<PcgFoliage> foliages;
+    // The highest terrain at x, z in the world: its height, normal, and which (into terrains).
+    // False where there's none.
+    bool terrainHeight(float x, float z, float& height, glm::vec3& normal, size_t* which = nullptr) const;
     JobSystem* jobs = nullptr;
 };
 
@@ -42,6 +59,17 @@ struct PcgSpawn {
     std::string model;
     glm::mat4 transform{1.0f};   // in the world
     uint32_t seed = 0;   // from its point and the output node
+};
+// Foliage instances one Output.Foliage node made, placed in the world.
+struct PcgInstances {
+    std::string foliage;   // the .swfoliage asset
+    std::vector<FoliageInstance> instances;
+};
+// Ground a Terrain.FlattenAlong node would level. Generating leaves the terrain alone:
+// applyPcgFlatten (PcgComponents.h) does it, when asked to.
+struct PcgFlatten {
+    std::shared_ptr<const PcgSpline> spline;
+    float width = 0.0f, falloff = 0.0f;   // metres: level across width, back to the old ground over falloff
 };
 // Points an Output.Debug node was given, for the editor to draw.
 struct PcgDebugPoints {
@@ -56,12 +84,15 @@ struct PcgNodeRun {
 };
 struct PcgResult {
     std::vector<PcgSpawn> spawns;
+    std::vector<PcgInstances> instances;
+    std::vector<PcgFlatten> flatten;
     std::vector<PcgDebugPoints> debug;
     std::vector<PcgProblem> problems;
     std::vector<PcgNodeRun> nodes;   // in running order
     size_t peakPoints = 0;   // the most alive at once
     double ms = 0.0;
     bool cancelled = false;
+    size_t placed() const;   // spawns and foliage instances together
     // False: a node failed or it was cancelled, and there's nothing to place.
     bool ok = false;
 };
