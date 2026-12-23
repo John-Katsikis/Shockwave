@@ -92,6 +92,14 @@ void testParse() {
         a && a->scene == "Scenes/a.swscene" && a->kind == LevelKind::Gameplay && a->defaultSpawn == "start" &&
         a->next == "b" && a->preload.size() == 1 && a->line == 9 && a->lines.at("next") == 13);
     CHECK(catalog.find("menu")->kind == LevelKind::Menu);
+    CHECK(!a->seed);
+    {   // a seed for at_play volumes
+        LevelCatalog seeded, back;
+        CHECK(
+            parseLevelCatalog(replaced(kGood, "kind menu", "kind menu\n  seed 4294967295"), "x", seeded, diagnostics));
+        CHECK(seeded.find("menu")->seed == 4294967295u && !(seeded == catalog));
+        CHECK(parseLevelCatalog(levelCatalogText(seeded), "x", back, diagnostics) && back == seeded);
+    }
     // Writing and reading back gives the same catalog, and the same text again.
     const std::string text = levelCatalogText(catalog);
     LevelCatalog again;
@@ -148,6 +156,8 @@ void testMistakes() {
             kGood, "  preload \"Content/UI/loading.rml\"\n",
             "  preload \"Content/UI/loading.rml\"\n  preload \"Content/UI/loading.rml\"\n"),
         "LevelInvalidValue", 15);
+    for (const char* seed : {"-1", "4294967296", "\"7\"", "7.5", "7 8", ""})
+        expectError(replaced(kGood, "kind menu", std::string("kind menu\n  seed ") + seed), "LevelInvalidValue", 7);
     expectError(replaced(kGood, "entry \"menu\"\n", ""), "LevelNoEntry", 0);
     expectError(replaced(kGood, "entry \"menu\"", "entry \"title\""), "LevelUnknownEntry", 3);
     expectError(replaced(kGood, "next \"b\"", "next \"c\""), "LevelUnknownNext", 13);

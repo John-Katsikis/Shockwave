@@ -107,6 +107,8 @@ void Editor::drawResidencyWindow() {
                     ImGui::TableNextColumn();
                     ImGui::Text("%.1f ms", ms);
                 }
+                if (r.generateMs > 0.0)
+                    ImGui::SetItemTooltip("%.1f ms of it made at_play procedural volumes", r.generateMs);
                 ImGui::TableNextColumn();
                 ImGui::Text("%zu", r.shared);
                 ImGui::TableNextColumn();

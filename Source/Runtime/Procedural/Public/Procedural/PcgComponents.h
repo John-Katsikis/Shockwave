@@ -25,6 +25,10 @@ struct PcgVolume {
     std::string params;   // name=value; name=value: the graph's params, where this volume differs
     bool enabled = true;   // false: generating does nothing, and what's there stays
     std::string bakedHash;   // what the last bake was made from (pcgVolumeHash)
+    float cellSize = 64.0f;   // metres, 16 to 512: a volume wider than this is made in cells (PcgCells.h)
+    // AtPlay: made when a level starts and never saved, from the level's seed if it has one.
+    enum class Mode { Baked, AtPlay };
+    Mode mode = Mode::Baked;
 };
 
 // On every entity a volume made. Generating again removes exactly these, so nothing placed
@@ -45,6 +49,9 @@ World pcgSourceWorld(const World& world);
 // splines it names and, when it reads terrain, the heights under the volume (and the paint).
 // 16 hex digits; empty with error when the graph doesn't compile.
 std::string pcgVolumeHash(const World& world, const Assets& assets, Entity volume, std::string& error);
+// That without the ground, for PcgExecuteOptions::cellsHash: a volume's cells look at the
+// ground they stand on themselves. Empty when they can't be kept: a game's own node ran.
+std::string pcgCellsHash(const World& world, const Assets& assets, Entity volume);
 // Whether the volume's box is over or under any of the scene's terrain.
 bool pcgOverTerrain(const World& world, const Assets& assets, Entity volume);
 

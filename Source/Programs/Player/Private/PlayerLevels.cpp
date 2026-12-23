@@ -167,6 +167,7 @@ int Player::levels() {
         text += std::string(i ? ",\n    " : "\n    ") + "{\"id\": " + json(level.id) +
                 ", \"scene\": " + json(level.scene) + ", \"kind\": " + json(shockwave::levelKindName(level.kind)) +
                 ", \"default_spawn\": " + json(level.defaultSpawn) + ", \"next\": " + json(level.next) +
+                ", \"seed\": " + (level.seed ? std::to_string(*level.seed) : "null") +
                 ", \"preload\": " + jsonList(level.preload) + ", \"loaded\": " + (f.loaded ? "true" : "false") +
                 ", \"reachable\": " +
                 (std::find(reachable.begin(), reachable.end(), level.id) != reachable.end() ? "true" : "false") +
@@ -225,6 +226,11 @@ fs::path Player::sceneForLevel(const std::string& level) const {
     return {};
 }
 
+std::optional<uint32_t> Player::levelSeed(const std::string& level) const {
+    const shockwave::LevelEntry* entry = m_catalog.find(level);
+    return entry ? entry->seed : std::nullopt;
+}
+
 shockwave::LevelHost::Hooks Player::levelHooks() {
     shockwave::LevelHost::Hooks hooks;
     // Before a request is accepted: a level of the catalog, and its default spawn.
@@ -266,6 +272,7 @@ shockwave::LevelHost::Hooks Player::levelHooks() {
         if (scene.empty()) scene = m_project.startupScene;
         session.setSaveFolder(saveFolder(), m_project.relative(scene));
         session.setSaveIdentity(saveIdentity());
+        session.setLevelSeed(levelSeed(request.level));
         session.setGameCircuit(m_project.gameCircuitPath());
         session.setOnlineMatch(m_match.configured() ? &m_match : nullptr);
         session.setReplays(&m_replays);

@@ -12,6 +12,9 @@
 #include <Engine/Terrain.h>
 #include <Engine/SplineMath.h>
 #include <GameFramework/PcgBake.h>
+#include <GameFramework/PlaySession.h>
+#include <Multiplayer/NetworkComponents.h>
+#include <Procedural/PcgCells.h>
 #include <Procedural/PcgComponents.h>
 #include <Procedural/Random.h>
 
@@ -20,7 +23,9 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
+#include <iterator>
 #include <map>
 #include <set>
 #include <sstream>
@@ -423,6 +428,10 @@ void testSetsAndAttributes() {
     for (int i = 0; i < 15; ++i) check(full.addAttribute("a" + std::to_string(i), 0) != nullptr, "sixteen attributes");
     node.run("Attribute.Noise", {full}, {{"name", "\"more\""}});
     check(node.error.find("at most 16 attributes") != std::string::npos, node.error);
+    // No points isn't a mistake: everything after them still runs.
+    const PcgPointSet none = node.points("Attribute.Noise", {PcgPointSet{}}, {{"name", "\"n\""}});
+    same(node.points("Filter.Attribute", {none}, {{"name", "\"n\""}, {"above", "0.5"}}).size(), 0u, "no points");
+    same(node.points("Attribute.Remap", {none}, {{"name", "\"n\""}}).size(), 0u, "no points remapped");
 }
 
 void testTransforms() {
@@ -1258,11 +1267,408 @@ node level Terrain.FlattenAlong
     check(after.heights == before.heights, "undo");
 }
 
+// ---- Large volumes in cells ---------------------------------------------------------------------
+
+// Everything that looks across an edge, on ground with things on it.
+const char* kLarge = R"(shockwave_pcg 1
+node area Source.Volume
+node trees Sample.Poisson
+  in points = area.points
+  in spacing = 4
+node down Transform.ProjectToGround
+  in points = trees.points
+node onfloor Filter.Tag
+  in points = down.points
+  in tag = "Floor"
+node sized Transform.SetBounds
+  in points = onfloor.points
+  in min = -2.2 0 -2.2
+  in max = 2.2 2 2.2
+node turned Transform.Randomise
+  in points = sized.points
+  in yaw = 0 360
+node kept Filter.SelfPrune
+  in points = turned.points
+node plants Sample.Grid
+  in points = area.points
+  in spacing = 3
+node loose Transform.Randomise
+  in points = plants.points
+  in offset = -1 0 -1 1 0 1
+node clear Filter.DistanceTo
+  in points = loose.points
+  in others = kept.points
+  in min = 2.5
+  in flat = true
+node huts Source.Entities
+  in tag = "Hut"
+node away Filter.DistanceTo
+  in points = clear.points
+  in others = huts.points
+  in min = 6
+  in flat = true
+node place Output.Model
+  in points = kept.points
+  in model = "tree.glb"
+node plant Output.Model
+  in points = away.points
+  in model = "plant.glb"
+)";
+
+std::map<std::string, std::vector<glm::vec3>> placesOf(const PcgResult& run) {
+    std::map<std::string, std::vector<glm::vec3>> places;
+    for (const PcgSpawn& spawn : run.spawns) places[spawn.model].push_back(glm::vec3(spawn.transform[3]));
+    return places;
+}
+// The least distance across the ground from a point of a to one of b, itself left out.
+float closest(const std::vector<glm::vec3>& a, const std::vector<glm::vec3>& b) {
+    std::vector<glm::vec3> sorted = b;
+    std::ranges::sort(sorted, {}, &glm::vec3::x);
+    float best = 1e9f;
+    for (const glm::vec3& p : a)
+        for (auto it = std::ranges::lower_bound(sorted, p.x - best, {}, &glm::vec3::x);
+             it != sorted.end() && it->x < p.x + best; ++it)
+            if (const float d = glm::length(glm::vec2(p.x - it->x, p.z - it->z)); d > 0.0f) best = std::min(best, d);
+    return best;
+}
+void sameRun(const PcgResult& a, const PcgResult& b, const std::string& what) {
+    check(a.ok && b.ok, what + ": both run");
+    same(a.spawns.size(), b.spawns.size(), what + ": spawns");
+    for (size_t i = 0; i < a.spawns.size(); ++i)
+        check(
+            a.spawns[i].transform == b.spawns[i].transform && a.spawns[i].seed == b.spawns[i].seed &&
+                a.spawns[i].model == b.spawns[i].model,
+            what + ": spawn " + std::to_string(i));
+}
+
+void testCells() {
+    Level level;
+    World& world = level.world;
+    for (const char* model : {"tree.glb", "plant.glb"}) level.write(model, "");
+    level.write("Posts.swpcg", kLarge);
+    world.get<Transform>(level.floor)->scale = {600, 1, 600};
+    PcgVolume& volume = *world.get<PcgVolume>(level.volume);
+    volume.halfExtents = {256, 4, 256};
+    *world.get<Transform>(level.volume) = {glm::vec3(3, 1, -7)};
+    world.get<Transform>(level.volume)->rotation = glm::angleAxis(0.4f, glm::vec3(0, 1, 0));
+    auto add = [&](const std::string& name, const glm::vec3& at) {
+        const Entity e = world.create();
+        world.add<Name>(e, {name});
+        Transform t{at};
+        t.scale = glm::vec3(3);
+        world.add<Transform>(e, t);
+        world.add<Collider>(e);
+        return e;
+    };
+    // From the volume's middle, turned as it is.
+    auto at = [&](float x, float z) { return glm::vec3(worldMatrix(world, level.volume) * glm::vec4(x, 0, z, 1)); };
+    const Entity rock = add("Rock", at(32, 32));   // the middle of a cell
+    add("Hut 1", at(-64, 10));
+    add("Hut 2", at(100, 64));
+    const auto program = pcgLibrary().load("Posts.swpcg");
+    check(program != nullptr, "the large graph compiles");
+
+    PcgCellCache cache;
+    auto run = [&](float cellSize, JobSystem* jobs, bool keep) {
+        const PcgSource source(world, level.assets, level.jobs);
+        PcgContext context = source.context(level.volume);
+        context.cellSize = cellSize;
+        context.jobs = jobs;
+        PcgExecuteOptions options;
+        if (keep) {
+            options.cells = &cache.volume("v");
+            options.cellsHash = pcgCellsHash(world, level.assets, level.volume);
+            check(!options.cellsHash.empty(), "its cells can be kept");
+        }
+        PcgResult result = executePcg(*program, context, {}, options);
+        for (const PcgProblem& problem : result.problems) check(false, problem.message);
+        return result;
+    };
+
+    // The same as in one piece, near enough, with nothing too close across an edge.
+    const PcgResult whole = run(512, nullptr, false), cells = run(64, &level.jobs, false);
+    same(whole.cells, 1u, "512 m in one piece");
+    same(cells.cells, 64u, "512 m in cells of 64");
+    const auto one = placesOf(whole), many = placesOf(cells);
+    for (const auto& [model, places] : one) {
+        const double ratio = double(many.at(model).size()) / double(places.size());
+        check(places.size() > 3000, model + ": there are plenty: " + std::to_string(places.size()));
+        check(std::abs(ratio - 1.0) < 0.02, model + ": within 2 percent: " + std::to_string(ratio));
+    }
+    for (const auto* places : {&one, &many}) {
+        check(closest(places->at("tree.glb"), places->at("tree.glb")) >= 4.0f - 1e-3f, "trees keep their spacing");
+        check(closest(places->at("tree.glb"), places->at("plant.glb")) >= 2.5f - 1e-3f, "plants keep clear of trees");
+    }
+    {
+        // Pruning works across edges: turned boxes 4.4 m wide never overlap.
+        PcgPointSet set;
+        for (const PcgSpawn& spawn : cells.spawns)
+            if (spawn.model == "tree.glb") {
+                PcgPoint p;
+                p.position = glm::vec3(spawn.transform[3]);
+                p.rotation = glm::quat_cast(glm::mat3(spawn.transform));
+                p.boundsMin = {-2.2f, 0, -2.2f};
+                p.boundsMax = {2.2f, 2, 2.2f};
+                p.seed = spawn.seed;
+                set.points.push_back(p);
+            }
+        same(NodeRun().points("Filter.SelfPrune", {set}).size(), set.size(), "no two trees overlap");
+    }
+
+    // Any number of threads, the same bytes.
+    JobSystem four(4);
+    sameRun(run(64, nullptr, false), cells, "without a job system");
+    sameRun(run(64, &four, false), cells, "on four threads");
+
+    // Only what changed runs again, and the result is what running everything gives.
+    auto again = [&](const std::string& what, size_t least, size_t most) {
+        const PcgResult kept = run(64, &four, true);
+        sameRun(kept, run(64, &four, false), what);
+        check(
+            kept.cellsRun >= least && kept.cellsRun <= most,
+            what + ": ran " + std::to_string(kept.cellsRun) + " cells");
+    };
+    again("the first time", 64, 64);
+    again("nothing changed", 0, 0);
+    world.get<Transform>(rock)->position = at(36, 30);
+    again("a rock moved within its cell", 1, 1);
+    world.get<Transform>(rock)->position = at(-96, 32);
+    again("a rock moved to another cell", 2, 2);
+    world.get<Name>(rock)->value = "Floor rock";
+    again("a rock renamed, so trees may stand on it", 1, 1);
+    Pcg32 random(9);
+    for (int i = 0; i < 12; ++i) {
+        // Often right at an edge, where it can matter to the cells across it.
+        const float x = std::floor(random.range(-3, 3)) * 64 + (i % 2 ? 0.0f : random.range(-3, 3));
+        world.get<Transform>(rock)->position = at(x, random.range(-250, 250));
+        again("a rock moved anywhere, " + std::to_string(i), 1, 30);
+    }
+    add("Hut 3", at(-160, -160));
+    again("a hut built", 1, 9);
+    volume.seed = 4;
+    again("another seed", 64, 64);
+
+    // From a file, or not at all when that's damaged.
+    std::string error;
+    const fs::path file = PcgCellCache::fileFor(level.content / "large.swscene");
+    same(file.filename().string(), std::string("large.pcgcache"), "beside the scene");
+    check(cache.save(file, error), error);
+    PcgCellCache loaded;
+    check(loaded.load(file), "it loads");
+    cache = loaded;
+    again("from the file", 0, 0);
+    std::string bytes;
+    {
+        std::ifstream in(file, std::ios::binary);
+        bytes.assign(std::istreambuf_iterator<char>(in), {});
+    }
+    bytes[bytes.size() / 2] ^= 1;
+    std::ofstream(file, std::ios::binary) << bytes;
+    check(!cache.load(file) && cache.size() == 0, "a damaged file isn't used");
+    again("without the file", 64, 64);
+
+    // Making points: the same ones as in one piece, each in one cell.
+    level.write("Same.swpcg", R"(shockwave_pcg 1
+node area Source.Volume
+node grid Sample.Grid
+  in points = area.points
+  in spacing = 5
+node random Sample.Random
+  in points = area.points
+  in count = 5000
+node huts Source.Entities
+  in tag = "Hut"
+node round Sample.Random
+  in points = huts.points
+  in count = 50
+node a Set.Merge
+  in a = grid.points
+  in b = random.points
+node b Set.Merge
+  in a = a.points
+  in b = round.points
+node c Set.Merge
+  in a = b.points
+  in b = huts.points
+node place Output.Model
+  in points = c.points
+  in model = "tree.glb"
+)");
+    auto sorted = [&](const char* graph, float cellSize, size_t expected) {
+        const PcgSource source(world, level.assets, level.jobs);
+        PcgContext context = source.context(level.volume);
+        context.cellSize = cellSize;
+        const PcgResult result = executePcg(*pcgLibrary().load(graph), context);
+        check(result.ok, "it runs");
+        same(result.cells, expected, "cells");
+        std::vector<std::pair<uint32_t, float>> all;
+        for (const PcgSpawn& spawn : result.spawns) all.emplace_back(spawn.seed, spawn.transform[3].x);
+        std::ranges::sort(all);
+        return all;
+    };
+    check(sorted("Same.swpcg", 64, 64) == sorted("Same.swpcg", 512, 1), "the same points, each once");
+
+    // A node that needs every point at once: in one piece, and it says why.
+    level.write("Count.swpcg", R"(shockwave_pcg 1
+node area Source.Volume
+node grid Sample.Grid
+  in points = area.points
+  in spacing = 50
+node count Set.Count
+  in points = grid.points
+node random Sample.Random
+  in points = area.points
+  in count = count.count
+node place Output.Model
+  in points = random.points
+  in model = "tree.glb"
+)");
+    {
+        const PcgSource source(world, level.assets, level.jobs);
+        const PcgResult result = executePcg(*pcgLibrary().load("Count.swpcg"), source.context(level.volume));
+        check(result.ok && result.cells == 1 && result.together == "count", "Set.Count needs one piece");
+        same(result.spawns.size(), 100u, "as many as it counted");
+    }
+}
+
+// Sculpting reruns the cells on that ground and no others.
+void testCellsOnTerrain() {
+    Level level;
+    auto data = hills();
+    data->spacing = 4.0f;   // 256 m
+    auto publish = [&](const TerrainData& from) {
+        auto asset = std::make_shared<TerrainAsset>();
+        asset->data = std::make_shared<TerrainData>(from);
+        level.assets.addTerrain("hills.swterrain", asset);
+    };
+    publish(*data);
+    const Entity ground = level.world.create();
+    level.world.add<Transform>(ground, {glm::vec3(-128, 0, -128)});
+    level.world.add<Terrain>(ground, {"hills.swterrain"});
+    level.write("tree.glb", "");
+    level.write("Posts.swpcg", R"(shockwave_pcg 1
+node ground Source.Terrain
+  in spacing = 4
+node place Output.Model
+  in points = ground.points
+  in model = "tree.glb"
+)");
+    *level.world.get<Transform>(level.volume) = {};
+    level.world.get<PcgVolume>(level.volume)->halfExtents = {128, 5, 128};
+    PcgCellCache cache;
+    auto run = [&] {
+        const PcgSource source(level.world, level.assets, level.jobs);
+        PcgExecuteOptions options;
+        options.cells = &cache.volume("v");
+        options.cellsHash = pcgCellsHash(level.world, level.assets, level.volume);
+        const PcgResult result =
+            executePcg(*pcgLibrary().load("Posts.swpcg"), source.context(level.volume), {}, options);
+        check(result.ok, "it runs");
+        return result;
+    };
+    same(run().cellsRun, 16u, "every cell at first");
+    same(run().cellsRun, 0u, "none again");
+    data->heights[size_t(8) * data->samples + 8] = 9999;   // 32 m in from the corner: the middle of a cell
+    publish(*data);
+    const PcgResult sculpted = run();
+    same(sculpted.cellsRun, 1u, "the one with the bump");
+    cache.clear();
+    sameRun(sculpted, run(), "after sculpting");
+}
+
+// ---- At play ---------------------------------------------------------------------------------------
+
+using Made = std::map<std::string, glm::mat4>;   // by identity
+Made madeIn(const World& world) {
+    Made made;
+    world.forEachEntity([&](Entity e) {
+        if (!world.has<PcgGenerated>(e)) return;
+        check(made.emplace(world.get<PersistentIdentity>(e)->id, worldMatrix(world, e)).second, "one of each");
+    });
+    return made;
+}
+
+void testAtPlay() {
+    Level level;
+    World& world = level.world;
+    level.write("Posts.swpcg", kExample);
+    world.get<PcgVolume>(level.volume)->mode = PcgVolume::Mode::AtPlay;
+    const auto baked = level.bake();
+    check(baked.ok && baked.skipped && madeIn(world).empty(), "baking leaves it alone");
+    const size_t authored = world.entityCount();
+    const fs::path saves = fs::path("PcgSaves");
+    fs::remove_all(saves);
+    GameInstance instance;
+    auto play = [&](std::optional<uint32_t> seed, const std::function<void(PlaySession&)>& during = {}) {
+        PlaySession session(world, level.jobs, instance);
+        session.setAssets(&level.assets);
+        session.setAudioDevice(false);
+        session.setSaveFolder(saves, "Scenes/pcg.swscene");
+        session.setLevelSeed(seed);
+        session.start();
+        for (const std::string& problem : session.procedural().problems) check(false, problem);
+        const Made made = madeIn(world);
+        same(session.procedural().made, made.size(), "it says how many");
+        if (during) during(session);
+        session.stop();
+        same(world.entityCount(), authored, "none are left after Stop");
+        return made;
+    };
+    const Made first = play(5), own = play(std::nullopt);
+    check(first.size() > 10, "it fills the volume: " + std::to_string(first.size()));
+    check(play(5) == first, "the same seed makes the same");
+    check(play(6) != first, "another seed doesn't");
+    check(own != first && play(std::nullopt) == own, "without one, the volume's own seed");
+
+    // They aren't in saves, and a save loaded into the level has each of them once.
+    check(
+        play(
+            5,
+            [&](PlaySession& session) {
+                check(session.saves()->save("slot"), "it saves");
+                session.saves()->wait();
+                for (const auto& entry : fs::recursive_directory_iterator(saves)) {
+                    if (!entry.is_regular_file()) continue;
+                    std::ifstream in(entry.path(), std::ios::binary);
+                    const std::string text{std::istreambuf_iterator<char>(in), {}};
+                    check(text.find("PcgGenerated") == std::string::npos, "the save doesn't have them");
+                    check(text.find("\"Lamp") == std::string::npos, "nor their parts");
+                    check(text.find("PcgVolume") != std::string::npos, "it has the volume");
+                }
+                check(session.saves()->load("slot"), "it loads");
+                for (int i = 0; i < 10; ++i) session.update(1.0 / 60.0);
+                check(madeIn(world) == first, "the same ones, once each");
+                size_t bodies = 0;
+                for (const auto& [id, matrix] : first) {
+                    const auto hit =
+                        session.physics()->raycast(glm::vec3(matrix[3]) + glm::vec3(0, 9, 0), {0, -1, 0}, 9.0f);
+                    bodies += hit && world.has<PcgGenerated>(hit->entity) ? 1 : 0;
+                }
+                same(bodies, first.size(), "with their colliders");
+            }) == first,
+        "and that start made the same");
+
+    // What can't be made at play is refused, and said.
+    auto refused = [&](const std::string& why) {
+        const auto problems = pcgAtPlayProblems(world, level.volume);
+        check(problems.size() == 1 && problems[0].find(why) != std::string::npos, "refused: " + why);
+        World copy = world;
+        const PcgPlayReport report = generatePcgAtPlay(copy, level.assets, level.jobs, 5);
+        check(report.made == 0 && report.problems.size() == 1 && madeIn(copy).empty(), "nothing made: " + why);
+    };
+    level.write("Post.swprefab", "shockwave_prefab 1\n\nentity \"Post\"\n  Transform\n  NetworkObject\nend\n");
+    prefabs().setup(level.content, &level.assets);
+    refused("has a NetworkObject");
+    world.get<PcgVolume>(level.volume)->mode = PcgVolume::Mode::Baked;
+    check(pcgAtPlayProblems(world, level.volume).empty(), "a baked one can have it");
+}
+
 }   // namespace
 
 int main() {
     try {
         registerProceduralComponents();
+        net::registerNetworkComponents();
         testFile();
         testCompiler();
         testRandom();
@@ -1276,6 +1682,9 @@ int main() {
         testSubgraphs();
         testTerrain();
         testFlatten();
+        testCells();
+        testCellsOnTerrain();
+        testAtPlay();
         std::cout << "pcg: ok\n";
         return 0;
     } catch (const std::exception& e) {

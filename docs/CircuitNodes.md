@@ -8083,6 +8083,8 @@ Every field of the entity's PcgVolume; found is false when it has none.
 - Out `params` String
 - Out `enabled` Bool
 - Out `baked_hash` String
+- Out `cell_size` Float
+- Out `mode` Int
 
 ### Component.PcgVolume.Get.baked_hash
 
@@ -8091,6 +8093,14 @@ The entity's PcgVolume baked_hash.
 - Changes: presentation
 - In `target` Entity, default self
 - Out `baked_hash` String
+
+### Component.PcgVolume.Get.cell_size
+
+The entity's PcgVolume cell_size.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `cell_size` Float
 
 ### Component.PcgVolume.Get.enabled
 
@@ -8115,6 +8125,14 @@ The entity's PcgVolume half_extents.
 - Changes: presentation
 - In `target` Entity, default self
 - Out `half_extents` Vec3
+
+### Component.PcgVolume.Get.mode
+
+The entity's PcgVolume mode.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `mode` Int
 
 ### Component.PcgVolume.Get.params
 
@@ -8163,6 +8181,8 @@ Sets the fields given (connected or written) of the entity's PcgVolume; the rest
 - In `params` String
 - In `enabled` Bool
 - In `baked_hash` String
+- In `cell_size` Float
+- In `mode` Int, options 0=baked; 1=at_play
 
 ### Component.PcgVolume.Set.baked_hash
 
@@ -8173,6 +8193,16 @@ Sets the entity's PcgVolume baked_hash.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `baked_hash` String, required
+
+### Component.PcgVolume.Set.cell_size
+
+Sets the entity's PcgVolume cell_size.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `cell_size` Float, required
 
 ### Component.PcgVolume.Set.enabled
 
@@ -8203,6 +8233,16 @@ Sets the entity's PcgVolume half_extents.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `half_extents` Vec3, required
+
+### Component.PcgVolume.Set.mode
+
+Sets the entity's PcgVolume mode.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `mode` Int, options 0=baked; 1=at_play, required
 
 ### Component.PcgVolume.Set.params
 

@@ -8,7 +8,7 @@ single implicit level, `startup`: its startup scene.
 
 ## Format
 
-The first line is `shockwave_levels 1`. `#` starts a comment. Values are quoted, except `kind`.
+The first line is `shockwave_levels 1`. `#` starts a comment. Values are quoted, except `kind` and `seed`.
 
 | Key | Where | Values | Meaning |
 | --- | --- | --- | --- |
@@ -19,6 +19,7 @@ The first line is `shockwave_levels 1`. `#` starts a comment. Values are quoted,
 | `default_spawn` | level, optional | spawn id | the LevelSpawn players arrive at |
 | `next` | level, optional | level id | the default destination; never automatic |
 | `preload` | level, repeats | project-relative file | loaded before the level starts |
+| `seed` | level, optional | 0 to 4294967295, no quotes | what procedural volumes made at play come from; without it, their own seeds |
 
 Level and spawn ids are 1 to 64 lowercase letters, digits, `-` and `_`, starting with a letter.
 Paths stay inside the project. Cycles through `next` are allowed (replays, rotations).

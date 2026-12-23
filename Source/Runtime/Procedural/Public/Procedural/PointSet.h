@@ -45,6 +45,9 @@ struct PcgPointSet {
     float* addAttribute(std::string_view name, float fill);
     // The points at these indices, in this order, with their attributes.
     PcgPointSet pick(const std::vector<uint32_t>& indices) const;
+    // Adds others' points; attributes only one side has are 0 on the other's. False, with
+    // nothing added, when that would be more than kMaxAttributes.
+    bool append(const PcgPointSet& others);
 };
 
 }   // namespace shockwave

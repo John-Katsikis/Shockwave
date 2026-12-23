@@ -1,6 +1,8 @@
 // Putting what a graph made into the scene, and taking it out again.
 #include <Procedural/PcgComponents.h>
 
+#include "PcgSceneHash.h"
+
 #include <Assets/Assets.h>
 #include <Engine/Components.h>
 #include <Engine/Foliage.h>
@@ -9,6 +11,7 @@
 #include <Engine/Prefab.h>
 #include <Engine/SceneFile.h>
 #include <Engine/Terrain.h>
+#include <Procedural/PcgCells.h>
 #include <Procedural/Random.h>
 
 #include <algorithm>
@@ -87,11 +90,6 @@ bool hashFile(PcgHash& hash, const std::filesystem::path& file) {
     return true;
 }
 
-// Rounded, because a rotation saved as angles comes back a hair different.
-void hashRounded(PcgHash& hash, const glm::vec3& v) {
-    for (int axis = 0; axis < 3; ++axis)
-        hash.number(static_cast<uint64_t>(static_cast<int64_t>(std::llround(double(v[axis]) * 1000.0))));
-}
 // A graph by what it does: laying it out differently, or commenting it, leaves what's
 // baked up to date.
 bool hashGraph(PcgHash& hash, const std::filesystem::path& path) {
@@ -116,48 +114,21 @@ bool hashGraph(PcgHash& hash, const std::filesystem::path& path) {
     return true;
 }
 
+using pcg::hashMatrix;
+using pcg::hashRounded;
+
 // The terrain points a volume's box covers, and one more each way, as x0, z0, x1, z1.
 glm::ivec4 terrainUnder(const World& world, Entity volume, const PcgTerrain& terrain) {
     const PcgVolume* v = world.get<PcgVolume>(volume);
     const glm::mat4 matrix = worldMatrix(world, volume);
     glm::vec2 low(1e30f), high(-1e30f);
-    for (int i = 0; i < 4; ++i) {
-        for (const float y : {-v->halfExtents.y, v->halfExtents.y}) {
-            const glm::vec3 corner(
-                (i & 1) ? v->halfExtents.x : -v->halfExtents.x, y, (i & 2) ? v->halfExtents.z : -v->halfExtents.z);
-            const glm::vec3 at = glm::vec3(matrix * glm::vec4(corner, 1.0f)) - terrain.corner;
-            low = glm::min(low, glm::vec2(at.x, at.z));
-            high = glm::max(high, glm::vec2(at.x, at.z));
-        }
+    for (int i = 0; i < 8; ++i) {
+        const glm::vec3 corner = v->halfExtents * glm::vec3((i & 1) ? 1 : -1, (i & 4) ? 1 : -1, (i & 2) ? 1 : -1);
+        const glm::vec3 at(matrix * glm::vec4(corner, 1.0f));
+        low = glm::min(low, glm::vec2(at.x, at.z));
+        high = glm::max(high, glm::vec2(at.x, at.z));
     }
-    const float size = terrain.data->size();
-    if (!(high.x >= 0.0f && high.y >= 0.0f && low.x <= size && low.y <= size)) return {1, 1, 0, 0};
-    const auto point = [&](float metres, float more) {
-        return static_cast<int>(std::floor(std::clamp(metres, 0.0f, size) / terrain.data->spacing + more));
-    };
-    const int last = static_cast<int>(terrain.data->samples) - 1;
-    return {
-        std::max(point(low.x, -1), 0), std::max(point(low.y, -1), 0), std::min(point(high.x, 2), last),
-        std::min(point(high.y, 2), last)};
-}
-
-void hashTerrain(PcgHash& hash, const World& world, const Assets& assets, Entity volume, bool layers) {
-    for (const PcgTerrain& terrain : pcgTerrains(world, assets)) {
-        const glm::ivec4 rect = terrainUnder(world, volume, terrain);
-        if (rect.x > rect.z || rect.y > rect.w) continue;
-        const TerrainData& data = *terrain.data;
-        hashRounded(hash, terrain.corner);
-        hashRounded(hash, {data.spacing, data.low, data.high});
-        for (int axis = 0; axis < 4; ++axis) hash.number(static_cast<uint64_t>(rect[axis]));
-        for (const uint16_t height : terrainRegion(data, rect)) {
-            const unsigned char bytes[] = {
-                static_cast<unsigned char>(height), static_cast<unsigned char>(height >> 8u)};
-            hash.bytes(bytes, sizeof(bytes));
-        }
-        if (!layers || !data.painted()) continue;
-        const std::vector<uint8_t> weights = terrainWeightsRegion(data, rect);
-        hash.bytes(weights.data(), weights.size());
-    }
+    return pcg::terrainRect(terrain, glm::vec4(low, high));
 }
 
 Entity foliageShowing(const World& world, std::string_view asset) {
@@ -206,7 +177,10 @@ World pcgSourceWorld(const World& world) {
     return copy;
 }
 
-std::string pcgVolumeHash(const World& world, const Assets& assets, Entity volume, std::string& error) {
+namespace {
+// What a volume's bake is made from. For its cells, which look at the scene themselves, the
+// ground under it is left out; it's empty when they can't be kept.
+std::string volumeHash(const World& world, const Assets& assets, Entity volume, bool forCells, std::string& error) {
     const PcgVolume* v = world.get<PcgVolume>(volume);
     if (!v) {
         error = "it isn't a PcgVolume";
@@ -241,8 +215,9 @@ std::string pcgVolumeHash(const World& world, const Assets& assets, Entity volum
         hash.text(file);
         if (isFoliageFile(file)) {   // baking writes to it, so only where it stands counts
             if (const Entity e = foliageShowing(world, file); e.valid()) {
-                const glm::mat4 at = worldMatrix(world, e);
-                for (int column = 0; column < 4; ++column) hashRounded(hash, glm::vec3(at[column]));
+                hashMatrix(hash, worldMatrix(world, e));
+                if (const auto data = forCells ? assets.foliage(file) : nullptr)
+                    for (const FoliageType& type : data->types) hash.text(type.model);
             }
             continue;
         }
@@ -253,8 +228,13 @@ std::string pcgVolumeHash(const World& world, const Assets& assets, Entity volum
     }
     hash.text(formatPcgParams(overrides)).number(static_cast<uint32_t>(v->seed));
     hashRounded(hash, v->halfExtents);
-    const glm::mat4 matrix = worldMatrix(world, volume);
-    for (int column = 0; column < 4; ++column) hashRounded(hash, glm::vec3(matrix[column]));
+    PcgContext context;
+    context.volumeTransform = worldMatrix(world, volume);
+    context.volumeHalfExtents = v->halfExtents;
+    context.cellSize = v->cellSize;
+    hashMatrix(hash, context.volumeTransform);
+    if (const PcgCellGrid grid(context); grid.count() > 1)
+        hash.text("cells").number(static_cast<uint64_t>(grid.nx)).number(static_cast<uint64_t>(grid.nz));
     // The splines it names: reshaping a road makes the forest round it out of date.
     world.forEachEntity([&](Entity e) {
         const Spline* spline = world.get<Spline>(e);
@@ -262,16 +242,30 @@ std::string pcgVolumeHash(const World& world, const Assets& assets, Entity volum
         if (!name || !texts.contains(name->value)) return;
         hash.text(name->value).text(spline->points).number(spline->closed ? 1 : 0);
         hashRounded(hash, glm::vec3(spline->width));
-        const glm::mat4 at = worldMatrix(world, e);
-        for (int column = 0; column < 4; ++column) hashRounded(hash, glm::vec3(at[column]));
+        hashMatrix(hash, worldMatrix(world, e));
     });
-    PcgTerrainUse terrain = PcgTerrainUse::None;
-    for (const PcgProgram::Step& step : program->steps)
-        if (step.used) terrain = std::max(terrain, step.node->terrain);
-    if (terrain != PcgTerrainUse::None) hashTerrain(hash, world, assets, volume, terrain == PcgTerrainUse::Layers);
+    PcgTerrainUse use = PcgTerrainUse::None;
+    for (const PcgProgram::Step& step : program->steps) {
+        if (!step.used) continue;
+        use = std::max(use, step.node->terrain);
+        if (forCells && !step.node->core) return {};   // a game's code can change without the graph changing
+    }
+    if (use != PcgTerrainUse::None && !forCells)
+        for (const PcgTerrain& terrain : pcgTerrains(world, assets))
+            pcg::hashTerrain(hash, terrain, terrainUnder(world, volume, terrain), use == PcgTerrainUse::Layers);
     char text[17];
     std::snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(hash.value()));
     return text;
+}
+}   // namespace
+
+std::string pcgVolumeHash(const World& world, const Assets& assets, Entity volume, std::string& error) {
+    return volumeHash(world, assets, volume, false, error);
+}
+
+std::string pcgCellsHash(const World& world, const Assets& assets, Entity volume) {
+    std::string error;
+    return volumeHash(world, assets, volume, true, error);
 }
 
 PcgBakeReport bakePcgVolume(World& world, const Assets& assets, Entity volume, const PcgResult& result) {

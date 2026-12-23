@@ -342,6 +342,8 @@ No fields; the component's presence is what matters.
 | `params` | quoted text | `""` |
 | `enabled` | 1 or 0 (true/false also accepted) | `1` |
 | `baked_hash` | quoted text | `""` |
+| `cell_size` | number; range 16 to 512 | `64` |
+| `mode` | one of: baked, at_play (or its number, counting from 0) | `baked` |
 
 #### PcgGenerated
 

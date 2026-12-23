@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <ostream>
 #include <span>
@@ -18,6 +19,7 @@
 
 namespace shockwave {
 
+struct PcgCell;
 struct PcgContext;
 struct PcgResult;
 struct PcgNodeDesc;
@@ -25,6 +27,18 @@ struct PcgNodeDesc;
 // What a node reads of the scene's terrain, so that sculpting or painting it puts the volumes
 // that depend on it out of date.
 enum class PcgTerrainUse : uint8_t { None, Heights, Layers };
+
+// How a node takes part when a large volume runs in cells (PcgCells.h).
+enum class PcgCells : uint8_t {
+    Together,   // looks at all its points at once: a graph that gives it a cell's share runs in one piece
+    Each,   // each point by itself (and its other pins)
+    Make,   // makes points: once, and then each cell gets those that lie in it
+    MakePart,   // makes points where call.cell says, so cells share the work
+    MakeApart,   // that, and keeps clear of call.cell->neighbours
+    Apart,   // chooses among its points, clear of call.cell->neighbours
+};
+// How far across a cell's edge a Points pin that others are measured against sees.
+enum class PcgAcross : uint8_t { None, Seam, Reach };
 
 struct PcgPinDesc {
     std::string name;
@@ -34,6 +48,8 @@ struct PcgPinDesc {
     bool range = false;   // Float and Vec3: a low and a high (0 360)
     AssetKind asset = AssetKind::Other;   // Asset: what the file must be
     std::vector<std::string> options{};   // String: the only values it takes
+    PcgAcross across = PcgAcross::None;
+    std::vector<size_t> upTo{};   // Reach: the pins that say how far is of interest; none: as far as it goes
 };
 
 // A node running: typed access to its pins, by their order in the description.
@@ -46,6 +62,8 @@ struct PcgCall {
     std::span<PcgValue> outputs;
     PcgResult& result;   // output nodes add to it
     std::string error{};
+    const PcgCell* cell = nullptr;   // for the PcgCells kinds that say so, in a volume with cells
+    float reach = std::numeric_limits<float>::infinity();   // how far away PcgAcross::Reach pins have points from
 
     bool has(size_t pin) const { return inputs[pin] != nullptr; }
     float number(size_t pin) const { return has(pin) ? inputs[pin]->low.x : 0.0f; }
@@ -83,6 +101,8 @@ struct PcgNodeDesc {
     PcgNodeFn run;
     bool output = false;   // places something: what a graph is run for
     PcgTerrainUse terrain = PcgTerrainUse::None;
+    PcgCells cells = PcgCells::Together;
+    bool core = false;   // built in: what it made last time still holds (PcgCellCache)
 };
 
 // Registers a node, replacing one with the same id. The token unregisters it.
@@ -124,6 +144,7 @@ inline void addPcgPart(PcgNodeDesc& node, PcgPin pin) {
     (pin.output ? node.outputs : node.inputs).push_back(std::move(pin.desc));
 }
 inline void addPcgPart(PcgNodeDesc& node, const char* description) { node.description = description; }
+inline void addPcgPart(PcgNodeDesc& node, PcgCells cells) { node.cells = cells; }
 
 template <class... Parts>
 PcgNodeDesc pcgFunctionNode(const char* category, const char* name, PcgNodeFn run, Parts&&... parts) {
@@ -160,6 +181,8 @@ struct AutoPcgNode {
 //   SW_PCG_NODE("Game", "EveryOther", everyOther, "Keeps every other point.");
 // Pins follow it in the order the function counts them, inputs and outputs apart:
 //   pcgNeeds("points", PcgType::Points), pcgIn("step", PcgType::Int, "2"), pcgOut("points")
+// A function that treats each point by itself says so with PcgCells::Each, and large volumes
+// using it can run in cells.
 #define SW_PCG_NODE(category, name, ...)                                                                               \
     static const ::shockwave::detail::AutoPcgNode SW_PCG_NODE_CONCAT(swPcgNode_, __COUNTER__){                         \
         ::shockwave::detail::pcgFunctionNode(category, name, __VA_ARGS__)};

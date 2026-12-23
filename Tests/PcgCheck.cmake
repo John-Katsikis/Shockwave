@@ -4,7 +4,8 @@
 # The node reference is up to date; --pcg --dump prints a graph; --pcg-bake --dry-run changes
 # no file; baking the committed scene again changes nothing but what the machine rounds;
 # --check says when a volume is out of date, names a param that isn't there, or left things
-# behind, and --pcg-clean removes those.
+# behind, and --pcg-clean removes those. A large volume runs in cells and again only where it
+# changed, and one made at play is filled when the level starts.
 foreach(var PLAYER PROJECT DOCS TEMP)
     if(NOT DEFINED ${var})
         message(FATAL_ERROR "PcgCheck.cmake needs -D${var}=...")
@@ -110,6 +111,51 @@ string(REPLACE "enabled 1\n    baked_hash" "enabled 0\n    baked_hash" off "${sc
 file(WRITE "${SCENE}" "${off}")
 run(0 --pcg-bake --scene "${SCENE}")
 expect_text("Rocks is off; skipped" "a volume that's off")
+
+# ---- A large volume runs in cells, and again only those that changed ----
+string(REPLACE "half_extents 14 2 14" "half_extents 100 2 100" large "${scene}")
+file(WRITE "${SCENE}" "${large}")
+run(0 --pcg-bake --scene "${SCENE}" --json "${TEMP}/cells.json")
+file(READ "${TEMP}/cells.json" json)
+string(JSON cells GET "${json}" scenes 0 volumes 0 cells)
+string(JSON cells_run GET "${json}" scenes 0 volumes 0 cells_run)
+if(NOT cells EQUAL 16 OR NOT cells_run EQUAL 16 OR NOT EXISTS "${G}/Scenes/pcg.pcgcache")
+    message(FATAL_ERROR "200 m aren't 16 cells, all run and kept beside the scene:\n${json}")
+endif()
+file(COPY_FILE "${SCENE}" "${TEMP}/large.swscene")
+run(0 --pcg-bake --scene "${SCENE}")
+expect_text("ran 0 of 16 cells" "the same again")
+expect_same("${SCENE}" "${TEMP}/large.swscene" "a bake from the cache")
+file(READ "${SCENE}" text)
+string(REPLACE "cell_size 64" "cell_size 8" wrong "${text}")
+file(WRITE "${SCENE}" "${wrong}")
+run(1 --check "${SCENE}")
+expect_text("cell_size goes from 16 to 512 metres" "cells that are too small")
+file(REMOVE "${G}/Scenes/pcg.pcgcache")
+
+# ---- At play ----
+string(REPLACE "mode baked" "mode at_play" play "${scene}")
+file(WRITE "${SCENE}" "${play}")
+run(0 --pcg-bake --scene "${SCENE}")
+expect_text("Rocks is made at play; skipped" "baking a volume made at play")
+run(0 --check "${SCENE}")
+expect_text("${spawns} entities it was baked into are still in the scene" "a baked volume made at play")
+file(WRITE "${SCENE}" "${play}")
+run(0 --scene "${SCENE}" --frames 3 --load-report "${TEMP}/load.json")
+expect_text("Procedural: 1 volume.s. made ${spawns} entities" "Play makes them")
+file(READ "${TEMP}/load.json" json)
+string(JSON generate GET "${json}" loads 0 phases_ms generate)
+if(NOT generate GREATER 0)
+    message(FATAL_ERROR "--load-report doesn't say how long generating took:\n${json}")
+endif()
+file(READ "${G}/Content/Procedural/Rocks.swpcg" graph)
+string(REGEX MATCH "[A-Za-z/_]+\\.swprefab" prefab "${graph}")
+file(READ "${G}/Content/${prefab}" text)
+string(REPLACE "  Transform\n" "  NetworkObject\n  Transform\n" networked "${text}")
+file(WRITE "${G}/Content/${prefab}" "${networked}")
+run(1 --check "${SCENE}")
+expect_text("${prefab} has a NetworkObject" "network objects can't be made at play")
+file(WRITE "${G}/Content/${prefab}" "${text}")
 
 # ---- Orphans ----
 foreach(points IN ITEMS "1 2 3" "0 0 0, 4 0 0" "0 0 0@ 4 0 0")   # @: a list can't hold a ;

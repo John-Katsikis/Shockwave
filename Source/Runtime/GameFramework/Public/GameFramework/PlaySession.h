@@ -19,6 +19,7 @@
 #include <Engine/Camera.h>
 #include <Engine/GraphicsSettings.h>
 #include <GameFramework/GameInstance.h>
+#include <GameFramework/PcgBake.h>
 #include <GameFramework/SaveGame.h>
 #include <Multiplayer/NetworkWorld.h>
 #include <Physics/Physics.h>
@@ -137,8 +138,14 @@ public:
     // The cosmetic body budget for a session without an Engine (PX1; 0 turns cosmetic
     // physics off). Set before start(); with an Engine, Engine::cosmeticBodies() is used.
     void setCosmeticBodies(uint32_t budget) { m_cosmeticBodies = budget; }
+    // What at_play procedural volumes are made from (the level's `seed` in the catalog);
+    // unset, their own seeds. Set before start().
+    void setLevelSeed(std::optional<uint32_t> seed) { m_levelSeed = seed; }
+    // How that went, at the start or the last save loaded (docs/Procedural.md, "At play").
+    const PcgPlayReport& procedural() const { return m_procedural; }
 
 private:
+    void generateProcedural();   // at_play volumes; before anything looks at the world
     void applyVolumes();   // the engine's master and category volumes to the mixer
     void dispatchAnimationEvents();   // Animation.OnEvent after the frame's animation update
     void dispatchSequenceEvents();   // Sequence.OnEvent after the sequences' fixed tick
@@ -180,6 +187,8 @@ private:
     bool m_audioDevice = true;
     const Assets* m_assets = nullptr;
     uint32_t m_cosmeticBodies = 256;
+    std::optional<uint32_t> m_levelSeed;
+    PcgPlayReport m_procedural;
     PhysicsConfig physicsConfig() const;
     net::NetworkStart m_networkStart;
     net::IOnlineServices* m_services = nullptr;

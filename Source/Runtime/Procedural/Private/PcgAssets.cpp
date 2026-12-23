@@ -1,4 +1,5 @@
 // The components, and what a graph refers to, for the asset graph (docs/AssetResidency.md).
+#include <Procedural/PcgCells.h>
 #include <Procedural/PcgComponents.h>
 
 #include <Engine/AssetReferences.h>
@@ -13,7 +14,9 @@ void registerProceduralComponents() {
         "PcgVolume",
         {field("graph", &PcgVolume::graph), field("half_extents", &PcgVolume::halfExtents),
          field("seed", &PcgVolume::seed), field("params", &PcgVolume::params), field("enabled", &PcgVolume::enabled),
-         field("baked_hash", &PcgVolume::bakedHash)},
+         field("baked_hash", &PcgVolume::bakedHash),
+         field("cell_size", &PcgVolume::cellSize, 1.0f, kPcgSmallestCell, kPcgLargestCell),
+         enumField("mode", &PcgVolume::mode, {"baked", "at_play"})},
         "Gameplay");
     registerComponent<PcgGenerated>("PcgGenerated", {field("volume", &PcgGenerated::volume)}, "Gameplay");
     registerAssetPathField("PcgVolume", "graph", AssetKind::Procedural);

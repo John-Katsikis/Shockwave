@@ -5,6 +5,7 @@
 #include <Assets/Model.h>
 #include <Engine/Components.h>
 #include <Engine/Hierarchy.h>
+#include <Procedural/PcgCells.h>
 #include <Procedural/PcgExecute.h>
 #include <Procedural/PcgNodes.h>
 #include <Procedural/Random.h>
@@ -107,13 +108,16 @@ const float* needAttribute(PcgCall& call, const std::string& name) {
     return values;
 }
 
+const std::string kTooManyAttributes =
+    "points can have at most " + std::to_string(PcgPointSet::kMaxAttributes) + " attributes";
+
 float* makeAttribute(PcgCall& call, PcgPointSet& set, const std::string& name) {
     if (name.empty()) {
         call.fail("the attribute has no name");
         return nullptr;
     }
     float* values = set.addAttribute(name, 0.0f);
-    if (!values) call.fail("points can have at most " + std::to_string(PcgPointSet::kMaxAttributes) + " attributes");
+    if (!values) call.fail(kTooManyAttributes);
     return values;
 }
 
@@ -258,8 +262,12 @@ bool sourceMeshSurface(PcgCall& call) {
 
 // ---- Sample -----------------------------------------------------------------------------------
 
+// The cell to make points for, when the others make theirs from the same input.
+const PcgCell* partOf(const PcgCall& call) { return call.cell && call.cell->part ? call.cell : nullptr; }
+
 // The inside of a point's bounds to sample: positions are metres from the middle, turned
 // as the point is.
+
 struct SampleBox {
     glm::vec3 centre, size;
     glm::mat3 turn;
@@ -269,9 +277,25 @@ struct SampleBox {
         centre = p.position + turn * ((p.boundsMin + p.boundsMax) * 0.5f * p.scale);
         size = glm::abs((p.boundsMax - p.boundsMin) * p.scale);
     }
+    // Where a cell is among those positions, seen from above, whatever its height.
+    void bounds(const PcgCell& cell, glm::vec3& low, glm::vec3& high) const {
+        const glm::vec4 rect = cell.grid.rect(cell.index);
+        const glm::mat4 toWorld = glm::inverse(cell.grid.toVolume);
+        low = glm::vec3(std::numeric_limits<float>::max());
+        high = -low;
+        const float tall = glm::length(size) + glm::length(centre - glm::vec3(toWorld[3]));
+        for (int i = 0; i < 8; ++i) {
+            const glm::vec3 corner((i & 1) ? rect.z : rect.x, (i & 4) ? tall : -tall, (i & 2) ? rect.w : rect.y);
+            const glm::vec3 at = glm::transpose(turn) * (glm::vec3(toWorld * glm::vec4(corner, 1.0f)) - centre);
+            low = glm::min(low, at);
+            high = glm::max(high, at);
+        }
+    }
+    // A point here, unless it lies in another cell than the one call is to fill.
     void add(const PcgCall& call, PcgPointSet& out, const glm::vec3& local) const {
         PcgPoint point;
         point.position = centre + turn * local;
+        if (const PcgCell* cell = partOf(call); cell && !cell->has(point.position)) return;
         point.rotation = source.rotation;
         point.density = source.density;
         point.seed = call.pointSeed(point.position);
@@ -288,17 +312,31 @@ bool tooMany(PcgCall& call, double more, size_t have) {
 // Adds rows of points in p's bounds; one, in the middle, along an axis with no step.
 bool gridIn(PcgCall& call, const PcgPoint& p, const glm::vec3& step, PcgPointSet& out) {
     const SampleBox box(p);
-    double cells[3];
-    for (int axis = 0; axis < 3; ++axis)
+    double cells[3], first[3] = {}, last[3];   // of all the box's rows, those to make
+    for (int axis = 0; axis < 3; ++axis) {
         cells[axis] = step[axis] > 0.0f ? std::max(1.0, std::floor(double(box.size[axis] / step[axis]) + 1e-4)) : 1.0;
-    if (tooMany(call, cells[0] * cells[1] * cells[2], out.size())) return false;
-    out.points.reserve(out.size() + size_t(cells[0] * cells[1] * cells[2]));
+        last[axis] = cells[axis];
+    }
+    if (const PcgCell* cell = partOf(call)) {
+        glm::vec3 low, high;
+        box.bounds(*cell, low, high);
+        for (const int axis : {0, 2}) {
+            if (!(step[axis] > 0.0f)) continue;
+            const double middle = (cells[axis] - 1.0) * 0.5;
+            first[axis] = std::clamp(std::floor(double(low[axis] / step[axis]) + middle), 0.0, cells[axis]);
+            last[axis] = std::clamp(std::ceil(double(high[axis] / step[axis]) + middle) + 1.0, 0.0, cells[axis]);
+        }
+    }
+    double count = 1.0;
+    for (int axis = 0; axis < 3; ++axis) count *= std::max(last[axis] - first[axis], 0.0);
+    if (tooMany(call, count, out.size())) return false;
+    out.points.reserve(out.size() + size_t(count));
     auto at = [&](int axis, int i) {
         return (static_cast<float>(i) - (float(cells[axis]) - 1.0f) * 0.5f) * step[axis];
     };
     for (int y = 0; y < int(cells[1]); ++y)
-        for (int z = 0; z < int(cells[2]); ++z)
-            for (int x = 0; x < int(cells[0]); ++x) box.add(call, out, {at(0, x), at(1, y), at(2, z)});
+        for (int z = int(first[2]); z < int(last[2]); ++z)
+            for (int x = int(first[0]); x < int(last[0]); ++x) box.add(call, out, {at(0, x), at(1, y), at(2, z)});
     return true;
 }
 
@@ -336,12 +374,20 @@ bool sampleRandom(PcgCall& call) {
 }
 
 // Bridson's algorithm (Fast Poisson Disk Sampling in Arbitrary Dimensions, 2007), 30 tries
-// a point, over a rectangle from 0 0 to size.
-void poissonFill(Pcg32& random, const glm::vec2& size, float spacing, std::vector<glm::vec2>& made) {
-    constexpr int kTries = 30;
+// a point, over a rectangle from 0 0 to size. Keeps clear of taken, too: points around it.
+void poissonFill(
+    Pcg32& random, const glm::vec2& size, float spacing, std::vector<glm::vec2>& made,
+    const std::vector<glm::vec2>& taken = {}) {
+    constexpr int kTries = 30, kFirstTries = 200;
     const float cell = spacing / std::sqrt(2.0f);   // at most one point fits in a cell
     const int w = int(size.x / cell) + 1, d = int(size.y / cell) + 1;
     std::vector<uint32_t> grid(size_t(w) * size_t(d), UINT32_MAX), active;
+    std::vector<std::vector<uint32_t>> rows(taken.empty() ? 0 : size_t(d));   // of taken, that reach into each row
+    for (uint32_t i = 0; i < taken.size(); ++i) {
+        const int from = std::max(int(std::floor((taken[i].y - spacing) / cell)), 0);
+        const int to = std::min(int(std::floor((taken[i].y + spacing) / cell)), d - 1);
+        for (int row = from; row <= to; ++row) rows[size_t(row)].push_back(i);
+    }
     made.clear();
     auto cellOf = [&](const glm::vec2& at) {
         return glm::ivec2(std::min(int(at.x / cell), w - 1), std::min(int(at.y / cell), d - 1));
@@ -352,19 +398,25 @@ void poissonFill(Pcg32& random, const glm::vec2& size, float spacing, std::vecto
         active.push_back(uint32_t(made.size()));
         made.push_back(at);
     };
+    auto near = [&](const glm::vec2& a, const glm::vec2& b) {
+        const glm::vec2 between = a - b;
+        return glm::dot(between, between) < spacing * spacing;
+    };
     auto free = [&](const glm::vec2& at) {
         const glm::ivec2 c = cellOf(at);
         for (int y = std::max(c.y - 2, 0); y <= std::min(c.y + 2, d - 1); ++y)
             for (int x = std::max(c.x - 2, 0); x <= std::min(c.x + 2, w - 1); ++x) {
                 const uint32_t other = grid[size_t(y) * size_t(w) + size_t(x)];
-                if (other == UINT32_MAX) continue;
-                const glm::vec2 between = at - made[other];
-                if (glm::dot(between, between) < spacing * spacing) return false;
+                if (other != UINT32_MAX && near(at, made[other])) return false;
             }
-        return true;
+        return rows.empty() ||
+               std::ranges::none_of(rows[size_t(c.y)], [&](uint32_t other) { return near(at, taken[other]); });
     };
-    const float firstX = random.range(0.0f, size.x);
-    add({firstX, random.range(0.0f, size.y)});
+    for (int i = 0; i < kFirstTries && active.empty(); ++i) {
+        const float firstX = random.range(0.0f, size.x);
+        const glm::vec2 first(firstX, random.range(0.0f, size.y));
+        if (free(first)) add(first);
+    }
     while (!active.empty()) {
         const size_t pick = random.next() % active.size();
         const glm::vec2 from = made[active[pick]];
@@ -395,15 +447,45 @@ double poissonMost(const glm::vec2& size, float spacing) {
     return (std::floor(double(size.x / cell)) + 1.0) * (std::floor(double(size.y / cell)) + 1.0) * 0.5;
 }
 
+// The volume's own box, as Source.Volume gives it, or one as large: a cell's part of it is a
+// rectangle to fill by itself. Smaller ones are filled whole by every cell they touch.
+bool fillsCells(const PcgCell& cell, const SampleBox& box) {
+    if (box.size.x <= cell.grid.side.x && box.size.z <= cell.grid.side.y) return false;
+    const glm::mat3 turn = glm::mat3(cell.grid.toVolume) * box.turn;
+    return turn[0].x > 0.99999f && turn[2].z > 0.99999f;
+}
+
 // On each box's level middle.
 bool samplePoisson(PcgCall& call) {
     const float spacing = call.number(1);
     if (!(spacing > 0.0f)) return call.fail("spacing has to be more than 0");
+    const PcgCell* cell = partOf(call);
+    if (cell && spacing > cell->grid.seam())
+        return call.fail("in a volume with cells, spacing can't be more than a quarter of one: use a larger cell_size");
     PcgPointSet& out = call.output();
     std::vector<glm::vec2> made;
     for (const PcgPoint& p : call.points(0).points) {
         const SampleBox box(p);
         const glm::vec2 size(box.size.x, box.size.z);
+        if (cell && fillsCells(*cell, box)) {
+            const glm::vec3 middle(cell->grid.toVolume * glm::vec4(box.centre, 1.0f));
+            const glm::vec4 rect = cell->grid.rect(cell->index) - glm::vec4(middle.x, middle.z, middle.x, middle.z);
+            const glm::vec2 from = glm::max(glm::vec2(rect.x, rect.y), size * -0.5f);
+            const glm::vec2 part = glm::min(glm::vec2(rect.z, rect.w), size * 0.5f) - from;
+            if (!(part.x > 0.0f && part.y > 0.0f)) continue;
+            if (tooMany(call, poissonMost(part, spacing), out.size())) return false;
+            std::vector<glm::vec2> taken;
+            for (const PcgPoint& other : cell->neighbours->points) {
+                const glm::vec3 local = glm::transpose(box.turn) * (other.position - box.centre);
+                const glm::vec2 at = glm::vec2(local.x, local.z) - from;
+                if (at.x > -spacing && at.y > -spacing && at.x < part.x + spacing && at.y < part.y + spacing)
+                    taken.push_back(at);
+            }
+            Pcg32 random(PcgHash().number(call.choice(p)).number(uint64_t(cell->index)).value());
+            poissonFill(random, part, spacing, made, taken);
+            for (const glm::vec2& at : made) box.add(call, out, {from.x + at.x, 0.0f, from.y + at.y});
+            continue;
+        }
         if (tooMany(call, poissonMost(size, spacing), out.size())) return false;
         Pcg32 random(call.choice(p));
         poissonFill(random, size, spacing, made);
@@ -613,6 +695,8 @@ bool filterInsideVolume(PcgCall& call) {
 }
 
 bool filterDistanceTo(PcgCall& call) {
+    if (call.number(2) > call.reach || (call.has(3) && call.number(3) > call.reach))
+        return call.fail("in a volume with cells, min and max can't be more than one: use a larger cell_size");
     const pcg::NearestPoints others(call.points(1), call.boolean(4));
     return filter(
         call, [&](uint32_t i) { return within(call, others.distance(call.points(0).points[i].position), 2, 3); });
@@ -646,7 +730,12 @@ bool filterSelfPrune(PcgCall& call) {
     });
     float largest = 0.0f;
     for (const PcgPoint& point : points) largest = std::max(largest, pcg::OrientedBox(point).radius());
+    const PcgPointSet* across = call.cell ? call.cell->neighbours : nullptr;   // decided on already
+    if (across)
+        for (const PcgPoint& point : across->points) largest = std::max(largest, pcg::OrientedBox(point).radius());
     pcg::BoxGrid kept(largest);
+    if (across)
+        for (const PcgPoint& point : across->points) kept.add(pcg::OrientedBox(point));
     std::vector<bool> keep(points.size());
     for (const uint32_t i : order) {
         const pcg::OrientedBox box(points[i]);
@@ -686,16 +775,8 @@ bool filterTag(PcgCall& call) {
 bool setMerge(PcgCall& call) {
     const PcgPointSet& b = call.points(1);
     PcgPointSet& out = copyPoints(call);
-    const size_t first = out.size(), total = first + b.size();
-    if (tooMany(call, double(b.size()), first)) return false;
-    out.points.insert(out.points.end(), b.points.begin(), b.points.end());
-    for (auto& [name, values] : out.attributes) values.resize(total, 0.0f);
-    for (const auto& [name, values] : b.attributes) {
-        float* to = makeAttribute(call, out, name);
-        if (!to) return false;
-        std::copy(values.begin(), values.end(), to + first);
-    }
-    return true;
+    if (tooMany(call, double(b.size()), out.size())) return false;
+    return out.append(b) || call.fail(kTooManyAttributes);
 }
 
 bool setDifference(PcgCall& call) {
@@ -911,7 +992,21 @@ void registerCorePcgNodes(void (*add)(PcgNodeDesc)) {
         desc.run = std::move(run);
         desc.output = desc.category == "Output" || desc.category == "Terrain";
         desc.terrain = terrain;
+        desc.core = true;
+        desc.cells = PcgCells::Each;
+        for (const auto& [name, cells] :
+             {std::pair("Source.MeshSurface", PcgCells::Make), std::pair("Source.Terrain", PcgCells::MakePart),
+              std::pair("Sample.Grid", PcgCells::MakePart), std::pair("Sample.Random", PcgCells::Make),
+              std::pair("Sample.Poisson", PcgCells::MakeApart), std::pair("Sample.AlongSpline", PcgCells::Make),
+              std::pair("Sample.InsideSpline", PcgCells::Make), std::pair("Filter.SelfPrune", PcgCells::Apart),
+              std::pair("Set.Count", PcgCells::Together)})
+            if (desc.id == name) desc.cells = cells;
         add(std::move(desc));
+    };
+    auto across = [](PcgPinDesc pin, PcgAcross how, std::vector<size_t> upTo = {}) {
+        pin.across = how;
+        pin.upTo = std::move(upTo);
+        return pin;
     };
 
     node("Source.Volume", "One point in the middle of the volume, with bounds as large as it.", {}, sourceVolume);
@@ -1015,7 +1110,8 @@ void registerCorePcgNodes(void (*add)(PcgNodeDesc)) {
         "Filter.DistanceTo",
         "Keeps points whose nearest point in others is at least min and at most max metres away.\n"
         "flat measures across the ground, ignoring height.",
-        {kPoints, needs("others", Points), in("min", Float, "0"), in("max", Float), in("flat", Bool, "false")},
+        {kPoints, across(needs("others", Points), PcgAcross::Reach, {2, 3}), in("min", Float, "0"), in("max", Float),
+         in("flat", Bool, "false")},
         filterDistanceTo);
     node(
         "Filter.NearSpline",
@@ -1038,7 +1134,7 @@ void registerCorePcgNodes(void (*add)(PcgNodeDesc)) {
         {needs("a", Points), needs("b", Points)}, setMerge);
     node(
         "Set.Difference", "Removes points whose bounds overlap any point's in remove.",
-        {kPoints, needs("remove", Points)}, setDifference);
+        {kPoints, across(needs("remove", Points), PcgAcross::Seam)}, setDifference);
     node(
         "Set.Split", "Deals the points into two sets at random: about fraction of them into a, the others into b.",
         {kPoints, in("fraction", Float, "0.5")}, setSplit, {in("a", Points), in("b", Points)});
@@ -1054,8 +1150,9 @@ void registerCorePcgNodes(void (*add)(PcgNodeDesc)) {
     node(
         "Attribute.Distance",
         "Writes how far the nearest point in others is, in metres (1000000 when there are none). flat\n"
-        "ignores height.",
-        {kPoints, needs("others", Points), needs("name", String), in("flat", Bool, "false")}, attributeDistance);
+        "ignores height. In a volume with cells, others farther than one count as none.",
+        {kPoints, across(needs("others", Points), PcgAcross::Reach), needs("name", String), in("flat", Bool, "false")},
+        attributeDistance);
     node(
         "Attribute.SplineDistance",
         "Writes how far each point is from a curve across the ground, in metres. Less than 0 inside\n"

@@ -22,6 +22,8 @@ namespace shockwave {
 
 class Assets;
 class JobSystem;
+struct PcgReads;
+struct PcgVolumeCells;
 
 // A Terrain in the scene, and a Foliage: what their assets held when the run began.
 struct PcgTerrain {
@@ -51,7 +53,9 @@ struct PcgContext {
     // The highest terrain at x, z in the world: its height, normal, and which (into terrains).
     // False where there's none.
     bool terrainHeight(float x, float z, float& height, glm::vec3& normal, size_t* which = nullptr) const;
-    JobSystem* jobs = nullptr;
+    JobSystem* jobs = nullptr;   // runs a large volume's cells; null: one after another
+    float cellSize = 0.0f;   // a volume wider than this runs in cells; 0: never
+    PcgReads* reads = nullptr;   // a running cell's: what it asks the terrain is noted there
 };
 
 struct PcgSpawn {
@@ -92,6 +96,10 @@ struct PcgResult {
     size_t peakPoints = 0;   // the most alive at once
     double ms = 0.0;
     bool cancelled = false;
+    // Volumes that run in cells: how many there are and how many ran, the others being as
+    // they were. together says why a large one ran in one piece: the node that needs all points.
+    size_t cells = 1, cellsRun = 1;
+    std::string together;
     size_t placed() const;   // spawns and foliage instances together
     // False: a node failed or it was cancelled, and there's nothing to place.
     bool ok = false;
@@ -100,9 +108,14 @@ struct PcgExecuteOptions {
     const std::atomic<bool>* cancel = nullptr;   // checked between nodes
     bool keepOutputs = false;   // every node's points, in PcgNodeRun::outputs
     bool runUnused = false;   // nodes that lead to no output too
+    // What the volume's cells made last time, to run only those that would differ, and
+    // where to keep what they make now. Needs cellsHash (pcgCellsHash).
+    PcgVolumeCells* cells = nullptr;
+    std::string cellsHash;
 };
 
-// Runs the nodes in order on the calling thread. paramOverrides are name and literal text
+// Runs the nodes in order on the calling thread, with help from context.jobs in a volume
+// with cells. paramOverrides are name and literal text
 // (parsePcgParams). The same program, context and overrides give the same result.
 PcgResult executePcg(
     const PcgProgram& program, const PcgContext& context,

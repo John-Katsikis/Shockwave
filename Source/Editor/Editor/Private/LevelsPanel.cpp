@@ -573,6 +573,27 @@ void LevelsPanel::drawLevel(const shockwave::Project& project, bool playing, con
             ImGui::SetItemTooltip("Where the game goes by default when the level is done; never automatic");
         }
 
+        gui::propertyLabel("Seed");
+        {
+            bool own = m_edit.levels[m_selected].seed.has_value();
+            if (ImGui::Checkbox("##has_seed", &own)) {
+                change();
+                m_edit.levels[m_selected].seed = own ? std::optional<uint32_t>(1u) : std::nullopt;
+            }
+            ImGui::SetItemTooltip(
+                "Give the level a seed: its procedural volumes with mode at_play are made from it when it starts.\n"
+                "Without one they use their own");
+            if (own) {
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(-FLT_MIN);
+                uint32_t seed = *m_edit.levels[m_selected].seed;
+                if (ImGui::InputScalar("##seed", ImGuiDataType_U32, &seed) && seed != *m_edit.levels[m_selected].seed) {
+                    change();
+                    m_edit.levels[m_selected].seed = seed;
+                }
+            }
+        }
+
         gui::propertyLabel("Preload");
         {
             int remove = -1;

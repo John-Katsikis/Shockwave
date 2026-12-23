@@ -7,7 +7,8 @@ graph, press Generate, and the result is replaced. Nothing you placed by hand is
 - A **graph** is a `.swpcg` text file in Content. [PcgNodes.md](PcgNodes.md) lists its nodes.
 - A **volume** is an entity with a `PcgVolume` component: the box and the graph that fills it.
 - **Generating** runs the graph once and puts what it made in the scene as ordinary entities.
-  They're saved with the scene, so Play has nothing to run and costs nothing extra.
+  They're saved with the scene, so Play has nothing to run and costs nothing extra. A volume can
+  also be [made at play](#at-play) instead, from the level's seed.
 
 Try `Games/Sample/Scenes/pcg.swscene`: rocks over a floor, kept 2 m clear of three pillars.
 
@@ -36,6 +37,8 @@ out of the list.
 | `params` | the graph's params where this volume differs: `spacing=2; keep_from="Tower"` |
 | `enabled` | off: generating skips this volume and leaves what's there |
 | `baked_hash` | written by generating; how "out of date" is known |
+| `cell_size` | metres, 16 to 512: a volume wider than this is made [in cells](#large-volumes) |
+| `mode` | `baked`, or `at_play`: [made when the level starts](#at-play) |
 
 ## The graph window
 
@@ -308,6 +311,58 @@ again works from the ground as it is now, so the eased edge gets a little steepe
 | `player --check` | warns about foliage of a volume that's in none of the scenes |
 | `player --pcg-clean --scene file` | removes that foliage too, where the scene shows it |
 
+## Large volumes
+
+A volume more than `cell_size` metres on a side (64 unless you change it) is made in cells: squares
+of its floor, worked on side by side on all of the machine's cores. There's nothing to set up, and it
+looks as if it had been made in one piece. Points near an edge see those across it, so `Sample.Poisson`
+keeps its spacing there, `Filter.SelfPrune` finds overlaps, and distances to other points are right.
+
+**Generating again runs only the cells that would come out differently**: those where something moved
+under the points, where the ground was sculpted, and their neighbours if that changed what they see at
+the edge. The log says "ran 2 of 64 cells". The result is exactly what running all of them gives.
+Another seed, size, graph or param runs every cell.
+
+What the cells made is kept beside the scene in `<scene>.pcgcache`. It only saves time: delete it
+whenever you like, and leave it out of version control (new projects' `.gitignore` does). Packages
+don't take it.
+
+- Another `cell_size` gives another arrangement, as another seed does. Larger cells run again less
+  precisely; smaller ones have more edges to look across.
+- Spacings and overlapping objects can be up to a quarter of a cell wide, and distances in
+  `Filter.DistanceTo` up to a whole one. When one is too large the graph says to use a larger `cell_size`.
+  `Attribute.Distance` counts points farther than a cell away as none.
+- `Set.Count` needs every point at once, and so may a game's own nodes. A graph that uses one on a
+  cell's points runs in one piece, and `--pcg-bake` says which node it was. A node of yours that treats
+  [each point by itself](#your-own-nodes) can say so.
+- At most 4096 cells.
+
+## At play
+
+With `mode` set to `at_play`, a volume is filled when the level starts instead of in the editor, so
+that a level can have different crates, rocks and clutter each time you change its seed. It's for
+dressing a level you laid out. It doesn't lay out levels: nothing checks that a player can still get
+through, so keep doorways clear with `Filter.DistanceTo`.
+
+- **The seed** is the level's, in the level catalog: tick **Seed** in **Project > Levels**, or write
+  `seed 42` in its block ([Levels.md](Levels.md)). Each volume adds its own `seed`, so two of them
+  differ. Without a level seed, the volume's own is all there is. The same seed gives the same level.
+- **It happens behind the loading screen**, before the game's own start code, so physics, navigation
+  and the game find everything there. The log says how long it took, as do `--load-report`
+  (`phases_ms.generate`, part of `start`), the Start column of **Window > Resource residency** and
+  `--perf-run`'s list of loads. Props with colliders change the ground agents walk on, so a level with
+  a baked navigation mesh makes a new one as it starts.
+- **Saves leave it out.** Loading one makes it again from the same seed, so nothing is there twice, and
+  what a player moved or broke is back as it was. Things that have to be remembered should be baked.
+- **Online**, the host and every player make the same from the same seed and content, and nothing is
+  sent. So the prefabs can't have a `NetworkObject`: `--check` and the Inspector say so, and Play leaves
+  such a volume empty with an error in the log. Everyone needs the same level catalog.
+- `Output.Foliage` only works in baked volumes, and assets have to be named in the graph rather than in
+  the volume's `params`, or packages would miss them.
+
+The graph window's preview shows what the volume's own seed gives. `player --pcg-bake --dry-run` runs
+these volumes too.
+
 ## Same seed, same result
 
 Generating the same volume again gives the same scene file to the byte, identities included, so
@@ -332,7 +387,7 @@ build/bin/player --pcg-clean --scene Scenes/pcg.swscene  # remove what deleted v
 build/bin/player --pcg-schema docs/PcgNodes.md           # after changing nodes
 ```
 
-`--pcg-bake` prints each node's points and time. `--check` compiles every graph, and checks each
+`--pcg-bake` prints each node's points and time, and how many cells of a large volume ran. `--check` compiles every graph, and checks each
 volume: its graph is there, its params exist, it has a `PersistentIdentity` (the editor gives it
 one). It warns when a volume is out of date (its graph, the files that names, or its own settings
 changed, or a spline it names; moving other things in the scene isn't noticed) and when generated entities have lost their
@@ -365,12 +420,19 @@ that builds a description itself uses `registerPcgNode`.
 For chance use `Pcg32(call.choice(point))` (`Procedural/Random.h`), never `rand()` or the standard
 library's distributions: those differ between machines.
 
+Add `PcgCells::Each` to the list when what a node does to a point depends on nothing but that point and
+the pins that aren't points. Then [large volumes](#large-volumes) that use it still run in cells.
+Without it they run in one piece, which is always right and only slower.
+
 ## How it's built
 
 `Source/Runtime/Procedural` depends only on Engine. `parsePcg` reads the file, `compilePcg` checks it
 and orders the nodes, `executePcg` runs them and returns a list of spawns, and `bakePcgVolume` puts
 that in the world. Physics reaches it as a ray callback that
 `GameFramework/PcgBake.h` installs, from a physics world built for the occasion.
+A volume in cells goes through `PcgCells.cpp`: each node runs for all the cells before the next node
+starts, and nodes that keep points apart take the cells in four turns, so that no two that touch run
+together. `generatePcgAtPlay` is what `PlaySession` calls for `at_play` volumes.
 A graph used as a node is put in place of it when compiling, so nothing that runs knows about it.
 Tests: `pcg`, `pcg_edit`, `pcg_library`, `pcg_cli`, `pcg_terrain_cli`,
 `pcg_editor` and `graphics_pcg_terrain_render`; `hot_reload` for game nodes.

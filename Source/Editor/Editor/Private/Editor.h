@@ -1007,6 +1007,7 @@ private:
         std::string hash, error;
         size_t generated = 0;   // entities and foliage instances
         bool flattens = false;   // the graph has something to apply to the terrain
+        std::vector<std::string> atPlay;   // why it can't be made at play
     } m_pcgStatus;
     std::string m_componentFilter;
 

@@ -66,13 +66,22 @@ void Editor::generateProcedural(const std::vector<Entity>& volumes) {
     m_pcgStatus = {};
     m_pcgStaleNext = 0.0;
     bool pushed = false;
+    // What large volumes' cells made last time, so only those that changed run.
+    const std::filesystem::path cells =
+        m_scenePath.empty() ? std::filesystem::path() : shockwave::PcgCellCache::fileFor(m_scenePath);
+    shockwave::PcgCellCache cache;
+    if (!cells.empty()) cache.load(cells);
     for (const Entity e : volumes) {
-        const auto result = shockwave::generatePcgVolume(m_world, engine().assets(), source, e);
+        const auto result = shockwave::generatePcgVolume(m_world, engine().assets(), source, e, false, &cache);
         for (const std::string& problem : result.problems) {
             if (problem.find(": warning: ") != std::string::npos)
                 warn(problem);
             else
                 error(problem);
+        }
+        if (result.skipped && m_world.get<PcgVolume>(e)->mode == PcgVolume::Mode::AtPlay) {
+            log(displayName(e) + " is made when the level starts; nothing to generate here");
+            continue;
         }
         if (result.skipped) {
             warn(displayName(e) + " is off: turn on enabled to generate it");
@@ -86,10 +95,15 @@ void Editor::generateProcedural(const std::vector<Entity>& volumes) {
         pushed = true;
         commitProceduralFoliage(result.bake.foliage);
         log(std::format(
-            "{}: made {} entities{} in {:.1f} ms (at most {} points at once)", displayName(e), result.bake.made,
+            "{}: made {} entities{} in {:.1f} ms (at most {} points at once{})", displayName(e), result.bake.made,
             result.bake.instances ? std::format(" and {} foliage instances", result.bake.instances) : "", result.run.ms,
-            result.run.peakPoints));
+            result.run.peakPoints,
+            result.run.cells > 1 ? std::format("; ran {} of {} cells", result.run.cellsRun, result.run.cells) : ""));
     }
+    if (cells.empty() || cache.size() == 0) return;
+    std::string problem;
+    cache.prune(m_world);
+    if (!cache.save(cells, problem)) warn(problem);   // only slower next time
 }
 
 void Editor::commitProceduralFoliage(const std::vector<shockwave::PcgFoliageChange>& changes) {
@@ -138,7 +152,8 @@ void Editor::applyProceduralTerrain(Entity e) {
 std::vector<Entity> Editor::staleProceduralVolumes() {
     std::vector<Entity> stale;
     m_world.each<const PcgVolume>([&](Entity e, const PcgVolume& volume) {
-        if (!volume.enabled || volume.bakedHash.empty() || !shockwave::pcgOverTerrain(m_world, engine().assets(), e))
+        if (!volume.enabled || volume.mode == PcgVolume::Mode::AtPlay || volume.bakedHash.empty() ||
+            !shockwave::pcgOverTerrain(m_world, engine().assets(), e))
             return;
         std::string why;
         const std::string hash = shockwave::pcgVolumeHash(m_world, engine().assets(), e, why);
@@ -323,7 +338,7 @@ void Editor::drawProceduralVolumeNotes(Entity e) {
     // Reads the graph's files, so not every frame.
     const double now = ImGui::GetTime();
     if (!(m_pcgStatus.volume == e) || now >= m_pcgStatus.next) {
-        m_pcgStatus = {e, now + 0.5, {}, {}, 0, false};
+        m_pcgStatus = {e, now + 0.5, {}, {}, 0, false, shockwave::pcgAtPlayProblems(m_world, e)};
         if (!volume->graph.empty()) {
             m_pcgStatus.hash = shockwave::pcgVolumeHash(m_world, engine().assets(), e, m_pcgStatus.error);
             const auto program = shockwave::pcgLibrary().load(volume->graph);
@@ -336,9 +351,18 @@ void Editor::drawProceduralVolumeNotes(Entity e) {
         if (id) m_pcgStatus.generated += shockwave::pcgFoliageCount(engine().assets(), id->id);
     }
     const auto& theme = gui::currentTheme();
+    const bool atPlay = volume->mode == PcgVolume::Mode::AtPlay;
     ImGui::PushTextWrapPos(0.0f);
+    for (const std::string& problem : m_pcgStatus.atPlay)
+        ImGui::TextColored(gui::semanticColor(theme.error), "%s", problem.c_str());
+    if (atPlay && !playing() && m_pcgStatus.generated > 0)
+        ImGui::TextColored(
+            gui::semanticColor(theme.warning), "%zu generated before are still in the scene: Clear removes them",
+            m_pcgStatus.generated);
     if (!m_pcgStatus.error.empty())
         ImGui::TextColored(gui::semanticColor(theme.error), "%s", m_pcgStatus.error.c_str());
+    else if (atPlay)
+        ImGui::TextDisabled("Made when the level starts, and not saved. The level's seed is in Project > Levels");
     else if (volume->bakedHash.empty())
         ImGui::TextDisabled("Nothing generated yet");
     else if (volume->bakedHash != m_pcgStatus.hash)
@@ -348,7 +372,8 @@ void Editor::drawProceduralVolumeNotes(Entity e) {
         ImGui::TextDisabled("%zu generated, up to date", m_pcgStatus.generated);
     ImGui::PopTextWrapPos();
 
-    ImGui::BeginDisabled(playing() || volume->graph.empty() || !volume->enabled || !m_pcgStatus.error.empty());
+    ImGui::BeginDisabled(
+        playing() || volume->graph.empty() || !volume->enabled || atPlay || !m_pcgStatus.error.empty());
     const bool generate = gui::button("Generate");
     ImGui::EndDisabled();
     ImGui::SetItemTooltip("Run the graph and replace what it made here before. Nothing you placed by hand is touched");

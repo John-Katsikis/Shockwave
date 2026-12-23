@@ -19,6 +19,7 @@
 #include <chrono>
 #include <cstdio>
 #include <ctime>
+#include <format>
 #include <fstream>
 #include <map>
 
@@ -167,6 +168,8 @@ void Player::samplePerformance() {
             shockwave::PerformanceLoad load;
             load.level = result.request.level;
             if (const auto status = m_levels->status(result.id)) load.seconds = status->durationMs / 1000.0;
+            for (const shockwave::LoadReport& report : m_loadReports)
+                if (report.epoch == result.epoch) load.generateMs = report.generateMs;
             load.peakMib = mib(std::max(p.loadPeakBytes, shockwave::processMemory().residentBytes));
             p.loads.push_back(std::move(load));
             arrived = true;
@@ -304,8 +307,9 @@ void Player::endPerformance(bool passed) {
     std::printf("loading:  %zu changes, %s on the loading screen\n", r.loads.size(), framesLine(loadingFrames).c_str());
     for (const shockwave::PerformanceLoad& load : r.loads)
         std::printf(
-            "  load %-17s %.2f s, peak %llu MiB\n", load.level.c_str(), load.seconds,
-            static_cast<unsigned long long>(load.peakMib));
+            "  load %-17s %.2f s, peak %llu MiB%s\n", load.level.c_str(), load.seconds,
+            static_cast<unsigned long long>(load.peakMib),
+            load.generateMs > 0.0 ? std::format(", {:.1f} ms generating", load.generateMs).c_str() : "");
     std::printf(
         "memory:   peak %llu MiB process, %llu MiB GPU", static_cast<unsigned long long>(r.cpuPeakMib),
         static_cast<unsigned long long>(r.gpuPeakMib));
@@ -358,8 +362,8 @@ void Player::endPerformance(bool passed) {
         for (size_t i = 0; i < r.loads.size(); ++i) {
             char text[160];
             std::snprintf(
-                text, sizeof text, "\"seconds\": %.4f, \"peak_mib\": %llu}", r.loads[i].seconds,
-                static_cast<unsigned long long>(r.loads[i].peakMib));
+                text, sizeof text, "\"seconds\": %.4f, \"peak_mib\": %llu, \"generate_ms\": %.3f}", r.loads[i].seconds,
+                static_cast<unsigned long long>(r.loads[i].peakMib), r.loads[i].generateMs);
             json += std::string(i ? ", " : "") + "{\"level\": " + jsonString(r.loads[i].level) + ", " + text;
         }
         json += "],\n";

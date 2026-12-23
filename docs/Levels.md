@@ -52,6 +52,8 @@ end
 - `default_spawn` is the LevelSpawn players arrive at when nothing else says.
 - `next` is where the level leads by default. It never travels on its own.
 - `preload` lists files to load before the level starts. It can repeat.
+- `seed`, a whole number without quotes, is what [procedural volumes made at
+  play](Procedural.md#at-play) come from, so another number gives the level another arrangement.
 
 Level IDs are lowercase: letters, digits, `-` and `_`, starting with a letter. They are
 stable, so saves and exits can name them. Paths are relative to the project and must stay

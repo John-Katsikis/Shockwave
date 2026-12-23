@@ -221,6 +221,7 @@ shockwave::LevelHost::Hooks Editor::levelHooks() {
         const shockwave::LevelEntry* entry = m_playCatalog.find(request.level);
         const std::string scene = entry ? entry->scene : (m_scenePath.empty() ? "" : m_project.relative(m_scenePath));
         session.setSaveFolder(saveGamesFolder(), scene);
+        if (entry) session.setLevelSeed(entry->seed);
         session.setGameCircuit(m_project.gameCircuitPath());
         if (m_playNetworkStart) {
             shockwave::net::NetworkStart start = *m_playNetworkStart;

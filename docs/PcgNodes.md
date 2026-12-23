@@ -12,7 +12,7 @@ An Int goes into a Float pin; nothing else converts.
 ### Attribute.Distance
 
 Writes how far the nearest point in others is, in metres (1000000 when there are none). flat
-ignores height.
+ignores height. In a volume with cells, others farther than one count as none.
 
 | Pin | Type | Default |
 |---|---|---|

@@ -26,8 +26,10 @@
 
 #include <Projects/Diagnostic.h>
 
+#include <cstdint>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -46,12 +48,13 @@ struct LevelEntry {
     std::string defaultSpawn;   // a LevelSpawn id in the scene; empty: the scene's own start
     std::string next;   // the default destination (another level id); never automatic
     std::vector<std::string> preload;   // project-relative files loaded before the level
+    std::optional<uint32_t> seed;   // what at_play procedural volumes are made from; none: their own
     int line = 0;   // where `level` is, for diagnostics; 0 when not from a file
     std::map<std::string, int> lines;   // where each key was ("next" -> 14), for diagnostics
 
     bool operator==(const LevelEntry& other) const {
         return id == other.id && scene == other.scene && kind == other.kind && defaultSpawn == other.defaultSpawn &&
-               next == other.next && preload == other.preload;
+               next == other.next && preload == other.preload && seed == other.seed;
     }
 };
 

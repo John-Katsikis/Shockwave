@@ -46,7 +46,8 @@ void writeVolumeJson(
          << ", \"spawns\": " << result.run.spawns.size()
          << ", \"instances\": " << result.run.placed() - result.run.spawns.size()
          << ", \"flatten\": " << result.run.flatten.size() << ", \"removed\": " << result.bake.removed
-         << ", \"peak_points\": " << result.run.peakPoints << ", \"ms\": " << result.run.ms << ", \"nodes\": [";
+         << ", \"peak_points\": " << result.run.peakPoints << ", \"cells\": " << result.run.cells
+         << ", \"cells_run\": " << result.run.cellsRun << ", \"ms\": " << result.run.ms << ", \"nodes\": [";
     for (size_t i = 0; i < result.run.nodes.size(); ++i) {
         const auto& node = result.run.nodes[i];
         json << (i ? ", " : "") << "{\"name\": " << diagnosticJsonString(node.name)
@@ -172,13 +173,17 @@ int Player::pcgBake() {
             if (!wrong.empty()) ++failures;
         }
         const shockwave::PcgSource source(world, engine().assets(), engine().jobs());
+        // What large volumes' cells made last time, so only those that changed run.
+        const fs::path cells = shockwave::PcgCellCache::fileFor(scene);
+        shockwave::PcgCellCache cache;
+        if (!m_tool.dryRun) cache.load(cells);
         bool changed = false;
         std::set<std::string> foliage;   // assets to save
         for (size_t i = 0; i < chosen.size(); ++i) {
             ++volumes;
             const std::string name = nameOf(world, chosen[i]);
             const auto result =
-                shockwave::generatePcgVolume(world, engine().assets(), source, chosen[i], m_tool.dryRun);
+                shockwave::generatePcgVolume(world, engine().assets(), source, chosen[i], m_tool.dryRun, &cache);
             changed = changed || (result.run.ok && !m_tool.dryRun);
             for (const auto& [asset, data] : result.bake.foliage) {
                 engine().assets().addFoliage(asset, data);
@@ -190,12 +195,18 @@ int Player::pcgBake() {
             if (!result.ok) ++failures;
             if (!print) continue;
             if (result.skipped) {
-                std::printf("%s: %s is off; skipped\n", shown.c_str(), name.c_str());
+                const bool off = !world.get<shockwave::PcgVolume>(chosen[i])->enabled;
+                std::printf("%s: %s is %s; skipped\n", shown.c_str(), name.c_str(), off ? "off" : "made at play");
                 continue;
             }
             std::printf(
                 "%s: %s: %zu spawns in %.1f ms (at most %zu points at once)%s\n", shown.c_str(), name.c_str(),
                 result.run.placed(), result.run.ms, result.run.peakPoints, result.ok ? "" : ": failed");
+            if (result.run.cells > 1) std::printf("  ran %zu of %zu cells\n", result.run.cellsRun, result.run.cells);
+            if (!result.run.together.empty())
+                std::printf(
+                    "  in one piece, not in cells: node '%s' needs all its points at once\n",
+                    result.run.together.c_str());
             for (const auto& node : result.run.nodes)
                 std::printf(
                     "  %-20s %-28s %8zu points  %7.2f ms\n", node.name.c_str(), node.type.c_str(), node.points,
@@ -203,6 +214,9 @@ int Player::pcgBake() {
         }
         json << "]}";
         if (!changed) continue;
+        cache.prune(world);
+        if (cache.size() > 0 && !cache.save(cells, error))
+            std::fprintf(stderr, "Player: %s\n", error.c_str());   // only slower next time
         for (const std::string& asset : foliage) {
             if (!shockwave::writeFoliage(
                     m_project.assetFolder / asset, m_project.assetFolder, *engine().assets().foliage(asset), error)) {
@@ -323,10 +337,26 @@ void Player::checkPcgVolumes(
         const size_t before = problems.size();
         for (const auto& [name, value] : shockwave::parsePcgParams(volume.params))
             if (!program->findParam(name)) problems.push_back(where + volume.graph + " has no param '" + name + "'");
+        if (volume.cellSize < shockwave::kPcgSmallestCell || volume.cellSize > shockwave::kPcgLargestCell)
+            problems.push_back(where + "cell_size goes from 16 to 512 metres");
+        for (const std::string& problem : shockwave::pcgAtPlayProblems(world, e)) problems.push_back(where + problem);
         std::string error;
         const std::string hash = shockwave::pcgVolumeHash(world, engine().assets(), e, error);
         if (!error.empty()) problems.push_back(where + error);
         if (problems.size() != before || !volume.enabled) continue;
+        if (volume.mode == shockwave::PcgVolume::Mode::AtPlay) {
+            size_t left = 0;
+            world.forEachEntity([&](shockwave::Entity made) {
+                const auto* generated = world.get<shockwave::PcgGenerated>(made);
+                left += id && generated && generated->volume == id->id ? 1 : 0;
+            });
+            if (left > 0)
+                std::printf(
+                    "warning %sit's made at play, but %zu entities it was baked into are still in the scene; "
+                    "Clear it in the editor\n",
+                    where.c_str(), left);
+            continue;
+        }
         if (volume.bakedHash.empty())
             std::printf("warning %snothing is generated yet; run --pcg-bake\n", where.c_str());
         else if (hash != volume.bakedHash)

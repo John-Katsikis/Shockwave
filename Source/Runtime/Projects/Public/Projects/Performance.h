@@ -59,6 +59,7 @@ struct PerformanceLoad {
     std::string level;   // where it went
     double seconds = 0;
     uint64_t peakMib = 0;   // process memory at its highest during the load
+    double generateMs = 0;   // of it, making at_play procedural volumes; not in the record
     bool operator==(const PerformanceLoad&) const = default;
 };
 

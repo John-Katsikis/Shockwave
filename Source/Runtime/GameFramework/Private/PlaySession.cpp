@@ -219,6 +219,7 @@ void PlaySession::start() {
             m_subsystems.add<Graphics>();
         else if (m_context.engine->guiEnabled() && m_settingsPolicy == SessionSettingsPolicy::RestoreOnStop)
             m_graphicsSnapshot = m_context.graphics().requested();
+        generateProcedural();
         m_subsystems.add<PhysicsWorld>(
             world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : m_assets, physicsConfig());
         m_subsystems.add<AudioWorld>(world, m_context.engine ? &m_context.engine->assets() : m_assets, m_audioDevice);
@@ -633,10 +634,23 @@ void PlaySession::restore(SaveRestore restore) {
 
 // Physics bodies belong to the old entities, so physics starts over from the loaded
 // components; audio and UI keep going and catch up on their next synchronize.
+void PlaySession::generateProcedural() {
+    m_procedural = {};
+    const Assets* assets = m_context.engine ? &m_context.engine->assets() : m_assets;
+    if (!assets) return;
+    m_procedural = generatePcgAtPlay(m_context.world, *assets, m_context.jobs, m_levelSeed);
+    for (const std::string& problem : m_procedural.problems) SW_LOG(LogGame, Error, "{}", problem);
+    if (m_procedural.volumes > 0)
+        SW_LOG(
+            LogGame, Info, "Procedural: {} volume(s) made {} entities in {:.1f} ms", m_procedural.volumes,
+            m_procedural.made, m_procedural.ms);
+}
+
 void PlaySession::applySave(SaveRestore restore) {
     SaveGames* saves = this->saves();
     saves->apply(std::move(restore));
     World& world = m_context.world;
+    generateProcedural();   // saves leave them out
     m_subsystems.replace<PhysicsWorld>(
         world, m_context.jobs, m_context.engine ? &m_context.engine->assets() : m_assets, physicsConfig());
     if (AnimationWorld* animation = this->animation()) animation->forgetRagdolls();   // their bodies went with it

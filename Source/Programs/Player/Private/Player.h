@@ -707,6 +707,7 @@ private:
     std::string levelForScene(const fs::path& scene);
     void loadLevelCatalog();   // once
     fs::path sceneForLevel(const std::string& level) const;
+    std::optional<uint32_t> levelSeed(const std::string& level) const;   // for at_play volumes
     // After the frame: carries out travel; a level that fails to start goes back to the entry
     // (or, with the shell's error screen, stays on it with Retry and Main menu).
     void processTravel();

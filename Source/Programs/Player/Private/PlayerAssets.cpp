@@ -193,8 +193,8 @@ void Player::writeLoadReport() {
         std::snprintf(
             phases, sizeof(phases),
             "{\"validate\": %.3f, \"read\": %.3f, \"prepare\": %.3f, \"retire\": %.3f, \"upload\": %.3f, "
-            "\"start\": %.3f}",
-            r.validateMs, r.readMs, r.prepareMs, r.retireMs, r.uploadMs, r.startMs);
+            "\"start\": %.3f, \"generate\": %.3f}",
+            r.validateMs, r.readMs, r.prepareMs, r.retireMs, r.uploadMs, r.startMs, r.generateMs);
         char total[32];
         std::snprintf(total, sizeof(total), "%.3f", r.totalMs);
         text +=

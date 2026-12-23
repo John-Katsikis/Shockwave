@@ -1,21 +1,14 @@
-#include <Procedural/PcgExecute.h>
+#include "PcgRun.h"
 
 #include <Procedural/Random.h>
 
 #include <algorithm>
-#include <chrono>
 
 namespace shockwave {
 
-namespace {
-using Clock = std::chrono::steady_clock;
-
-double msSince(Clock::time_point start) {
-    return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-}
-
-size_t pointsIn(const PcgValue& value) { return value.points ? value.points->size() : 0; }
-}   // namespace
+using pcg::Clock;
+using pcg::msSince;
+using pcg::pointsIn;
 
 size_t PcgResult::placed() const {
     size_t count = spawns.size();
@@ -24,6 +17,7 @@ size_t PcgResult::placed() const {
 }
 
 bool PcgContext::terrainHeight(float x, float z, float& height, glm::vec3& normal, size_t* which) const {
+    if (reads) reads->add(x, z);
     bool found = false;
     for (size_t i = 0; i < terrains.size(); ++i) {
         const PcgTerrain& terrain = terrains[i];
@@ -69,10 +63,19 @@ PcgResult executePcg(
             return stop(param->line, "param '" + name + "': " + error);
     }
 
+    if (const PcgCellGrid grid(context); grid.count() > 1) {
+        if (grid.count() > PcgCellGrid::kMostCells)
+            return stop(
+                1, "the volume has more than " + std::to_string(PcgCellGrid::kMostCells) +
+                       " cells: use a larger cell_size");
+        if (pcg::executeCells(program, context, grid, params, options, result)) {
+            if (!result.ok) return stop(0, "");
+            result.ms = msSince(start);
+            return result;
+        }
+    }
+
     std::vector<PcgValue> slots(program.slots);
-    std::vector<PcgValue> converted;   // an Int going into a Float pin
-    std::vector<const PcgValue*> inputs;
-    std::vector<PcgValue> outputs;
     size_t alive = 0;
     for (const PcgProgram::Step& step : program.steps) {
         if (options.cancel && options.cancel->load(std::memory_order_relaxed)) {
@@ -80,41 +83,12 @@ PcgResult executePcg(
             return stop(0, "");
         }
         if (step.used || options.runUnused) {
-            const auto stepStart = Clock::now();
-            inputs.assign(step.inputs.size(), nullptr);
-            converted.assign(step.inputs.size(), {});
-            for (size_t i = 0; i < step.inputs.size(); ++i) {
-                const PcgProgram::Input& input = step.inputs[i];
-                switch (input.kind) {
-                case PcgProgram::Input::Kind::None: break;
-                case PcgProgram::Input::Kind::Constant: inputs[i] = &program.constants[input.index]; break;
-                case PcgProgram::Input::Kind::Param: inputs[i] = &params[input.index]; break;
-                case PcgProgram::Input::Kind::Slot: inputs[i] = &slots[input.index]; break;
-                }
-                if (!input.toFloat || !inputs[i]) continue;
-                converted[i].type = PcgType::Float;
-                converted[i].low.x = converted[i].high.x = static_cast<float>(inputs[i]->i);
-                inputs[i] = &converted[i];
-            }
-            outputs.assign(step.outputs.size(), {});
-            PcgCall call{context, *step.node, step.key, pcgNodeSeed(context.seed, step.key), inputs, outputs, result};
-            const bool ok = step.node->run(call);
-            PcgNodeRun run{step.name, step.node->id, 0, 0.0, {}};
-            bool tooMany = false;
-            for (const PcgValue& value : outputs) {
-                run.points += pointsIn(value);
-                tooMany = tooMany || pointsIn(value) > PcgPointSet::kMaxPoints;
-            }
-            if (step.outputs.empty() && !inputs.empty() && inputs[0]) run.points = pointsIn(*inputs[0]);
-            run.ms = msSince(stepStart);
-            if (options.keepOutputs) run.outputs = outputs;
-            result.nodes.push_back(std::move(run));
-            if (!ok)
-                return stop(step.line, "node '" + step.name + "': " + (call.error.empty() ? "failed" : call.error));
-            if (tooMany)
-                return stop(
-                    step.line,
-                    "node '" + step.name + "' made more than " + std::to_string(PcgPointSet::kMaxPoints) + " points");
+            pcg::StepRun run = pcg::runStep(
+                program, step, params, context, result, [&](size_t pin) { return &slots[step.inputs[pin].index]; });
+            std::vector<PcgValue>& outputs = run.outputs;
+            if (options.keepOutputs) run.report.outputs = outputs;
+            result.nodes.push_back(std::move(run.report));
+            if (!run.error.empty()) return stop(step.line, run.error);
             for (size_t i = 0; i < outputs.size(); ++i) {
                 alive += pointsIn(outputs[i]);
                 slots[step.outputs[i]] = std::move(outputs[i]);
