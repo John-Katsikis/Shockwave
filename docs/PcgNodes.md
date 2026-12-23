@@ -51,6 +51,18 @@ keeps what's outside from at the ends.
 | in `clamp` | Bool | `true` |
 | out `points` | Points | |
 
+### Attribute.SplineDistance
+
+Writes how far each point is from a curve across the ground, in metres. Less than 0 inside
+a closed one.
+
+| Pin | Type | Default |
+|---|---|---|
+| in `points` | Points | required |
+| in `spline` | Spline | required |
+| in `name` | String | required |
+| out `points` | Points | |
+
 ### Attribute.ToDensity
 
 Copies an attribute into the points' density, kept within 0 to 1.
@@ -117,6 +129,19 @@ Removes points outside the volume, where ProjectToGround or an offset may have p
 | Pin | Type | Default |
 |---|---|---|
 | in `points` | Points | required |
+| out `points` | Points | |
+
+### Filter.NearSpline
+
+Keeps points at least min and at most max metres from a curve, across the ground. With
+neither, points its width covers; with min alone, everything farther: what clears a road.
+
+| Pin | Type | Default |
+|---|---|---|
+| in `points` | Points | required |
+| in `spline` | Spline | required |
+| in `min` | Float |  |
+| in `max` | Float |  |
 | out `points` | Points | |
 
 ### Filter.SelfPrune
@@ -190,6 +215,21 @@ Places a prefab at every point. With more than one, each point picks by weight.
 
 ## Sample
 
+### Sample.AlongSpline
+
+Points every spacing metres along a curve, facing the way it goes (forward is -Z), offset
+metres to its right. fit changes the spacing a little so the last is at the end. They stand
+upright, or with lean tilt as it climbs.
+
+| Pin | Type | Default |
+|---|---|---|
+| in `spline` | Spline | required |
+| in `spacing` | Float | `2` |
+| in `offset` | Float | `0` |
+| in `fit` | Bool | `false` |
+| in `lean` | Bool | `false` |
+| out `points` | Points | |
+
 ### Sample.Grid
 
 Rows of points in each point's bounds, spacing metres apart, at the middle height. With a
@@ -200,6 +240,17 @@ height_spacing, layers of them from bottom to top.
 | in `points` | Points | required |
 | in `spacing` | Float | `1` |
 | in `height_spacing` | Float | `0` |
+| out `points` | Points | |
+
+### Sample.InsideSpline
+
+Points spread over the inside of a closed curve, none closer together than spacing metres,
+level at its mean height.
+
+| Pin | Type | Default |
+|---|---|---|
+| in `spline` | Spline | required |
+| in `spacing` | Float | `1` |
 | out `points` | Points | |
 
 ### Sample.Poisson
@@ -290,6 +341,15 @@ square metre, turned so up points out of the surface.
 | in `entity` | String | required |
 | in `per_m2` | Float | `1` |
 | out `points` | Points | |
+
+### Source.Spline
+
+The curve of the entity with this name, which has a Spline component, and its width.
+
+| Pin | Type | Default |
+|---|---|---|
+| in `entity` | String | required |
+| out `spline` | Spline | |
 
 ### Source.Volume
 

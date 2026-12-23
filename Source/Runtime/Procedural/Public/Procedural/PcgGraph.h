@@ -31,6 +31,7 @@
 // docs/Procedural.md is the guide; docs/PcgNodes.md lists the nodes.
 
 #include <Core/Log.h>
+#include <Engine/SplineMath.h>
 #include <Procedural/PointSet.h>
 
 #include <glm/glm.hpp>
@@ -48,12 +49,18 @@ namespace shockwave {
 
 SW_LOG_CATEGORY(LogProcedural);
 
-// What a pin carries. Asset is the path of a file in Content. Spline is PG3's.
+// What a pin carries. Asset is the path of a file in Content. A Spline
+// is a curve in the world, from a Spline component.
 enum class PcgType : uint8_t { Points, Spline, Float, Int, Bool, Vec3, String, Asset };
 const char* pcgTypeName(PcgType type);
 bool parsePcgType(std::string_view name, PcgType& type);
 // Whether a value of this type can be written in the file: not Points or Spline.
 bool pcgLiteral(PcgType type);
+
+struct PcgSpline {
+    SplineCurve curve;
+    float width = 0.0f;   // metres across
+};
 
 struct PcgValue {
     PcgType type = PcgType::Float;
@@ -62,6 +69,7 @@ struct PcgValue {
     int32_t i = 0;   // Int, Bool
     std::string text;   // String, Asset
     std::shared_ptr<const PcgPointSet> points;   // never changed once on a wire
+    std::shared_ptr<const PcgSpline> spline;
 };
 // true, 3, 2.5, "text", 1 2 3; on a range pin two of them (0 360) or one for both ends.
 bool parsePcgValue(std::string_view text, PcgType type, bool range, PcgValue& value, std::string& error);

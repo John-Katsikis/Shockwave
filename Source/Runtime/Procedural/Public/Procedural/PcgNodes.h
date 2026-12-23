@@ -54,9 +54,12 @@ struct PcgCall {
     const std::string& text(size_t pin) const;
     const PcgPointSet& points(size_t pin) const;   // empty when not connected
 
+    const PcgSpline* spline(size_t pin) const { return has(pin) ? inputs[pin]->spline.get() : nullptr; }
+
     // A new, empty set on this output pin, to fill before run returns.
     PcgPointSet& output(size_t pin = 0);
     void outputInt(size_t pin, int32_t value);
+    void outputSpline(size_t pin, PcgSpline value);
     // The seed for a point this node makes at this place.
     uint32_t pointSeed(const glm::vec3& position) const;
     // The number to seed a Pcg32 with for this node's choices about this point.

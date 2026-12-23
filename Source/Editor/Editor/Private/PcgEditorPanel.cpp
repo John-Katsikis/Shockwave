@@ -422,6 +422,12 @@ void Editor::stopPcgPreview() {
     m_pcgEditor->clock.change();
 }
 
+void Editor::pcgSceneEdited(bool copyAgain) {
+    if (!m_pcgEditor) return;
+    if (copyAgain) m_pcgEditor->sourceAt = -1.0e9;
+    m_pcgEditor->clock.change();
+}
+
 // In the viewport: a box where each thing would be placed, and the selected node's points.
 void Editor::drawPcgPreview(const ImVec2& pos, const ImVec2& size) {
     if (!m_showPcgGraphs || !m_pcgEditor || !m_pcgEditor->finished || !m_pcgEditor->preview) return;
@@ -669,7 +675,7 @@ void Editor::drawPcgSidePanel() {
             s.sourceAt = -1.0e9;
             s.clock.change();
         }
-        ImGui::SetItemTooltip("Run it again after moving things in the scene");
+        ImGui::SetItemTooltip("Run it again, after a mesh or a prefab it uses changed on disk");
     }
 
     if (const int index = edit.find(s.selected); index >= 0) {
@@ -932,7 +938,11 @@ void Editor::drawPcgCanvas(bool focused, bool fit) {
             drawGraphPin({typeColor(desc->outputs[k].type)}, connected.contains(pid));
             ed::EndPin();
         }
-        if (const auto* run = s.finished ? runOf(s, node.name) : nullptr) ImGui::TextDisabled("%zu", run->points);
+        const bool givesPoints = desc && std::ranges::any_of(desc->outputs, [](const PcgPinDesc& pin) {
+                                     return pin.type == PcgType::Points;
+                                 });
+        const auto* run = s.finished ? runOf(s, node.name) : nullptr;
+        if (run && (givesPoints || (desc && desc->outputs.empty()))) ImGui::TextDisabled("%zu", run->points);
         ImGui::EndGroup();
         ImGui::PopID();
         ed::EndNode();
@@ -1211,6 +1221,28 @@ void Editor::runPcgGraphTest() {
     } else {
         check(s->result.spawns.size() == placed, "undo didn't bring the first preview back");
         check(savePcgGraph() && !s->edit.dirty(), "saving failed");
+        // A spline, shaped as the viewport's tool does; each step undone on its own.
+        const Entity spline = createSpline();
+        const auto text = [&] {
+            const auto* component = m_world.get<shockwave::Spline>(spline);
+            return component ? component->points : std::string();
+        };
+        const std::string fresh = text();
+        check(splineBeingShaped() == spline && s->clock.wanted(), "a new spline isn't ready to shape");
+        pushUndo(m_world);
+        check(insertSplinePoint(spline, 1, placementPoint() + glm::vec3(0, 0, 4)), "a point can't be added");
+        const std::string bent = text();
+        toggleSplineClosed(spline);
+        check(m_world.get<shockwave::Spline>(spline)->closed, "three points don't close");
+        check(deleteSplinePoint() && text() == bent, "a closed spline kept fewer than three points");
+        undo();
+        check(deleteSplinePoint() && text() == fresh, "deleting the point didn't take it away: " + text());
+        undo();
+        check(text() == bent, "undo didn't bring the point back");
+        undo();
+        check(text() == fresh, "undo didn't take the point away");
+        undo();
+        check(!m_world.alive(spline), "undo didn't take the spline away");
         clearProcedural(pcgPreviewVolume());
         check(generated() == 0, "clearing left something");
         generateProcedural(pcgPreviewVolume());

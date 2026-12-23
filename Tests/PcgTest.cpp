@@ -8,6 +8,7 @@
 #include <Engine/Levels.h>
 #include <Engine/Prefab.h>
 #include <Engine/SceneFile.h>
+#include <Engine/SplineMath.h>
 #include <GameFramework/PcgBake.h>
 #include <Procedural/PcgComponents.h>
 #include <Procedural/Random.h>
@@ -690,6 +691,172 @@ node look Output.Debug
     check(stopped.cancelled && !stopped.ok && stopped.spawns.empty(), "cancelled");
 }
 
+// ---- Splines ----------------------------------------------------------------------------------
+
+void testSplineMath() {
+    std::vector<glm::vec3> points;
+    std::string error;
+    check(parseSplinePoints("0 0 0; 10 2.5 -3e0 ;20 0 0;", points, error) && points.size() == 3, error);
+    check(points[1] == glm::vec3(10, 2.5f, -3), "a point");
+    same(formatSplinePoints(points), "0 0 0; 10 2.5 -3; 20 0 0", "written back");
+    for (const auto& [text, why] : std::map<std::string, std::string>{
+             {"", "2 to 256 points, not 0"},
+             {"1 2 3", "not 1"},
+             {"0 0 0; 1 2", "point 2 isn't three numbers"},
+             {"0 0 0, 1 1 1", "expected ; after point 1"},
+             {"0 0 0; a b c", "point 2"},
+             {"0 0 0; 1 nan 1", "point 2"}}) {
+        check(!parseSplinePoints(text, points, error), text + " isn't a spline");
+        check(error.find(why) != std::string::npos, "'" + text + "': " + error);
+    }
+
+    const SplineCurve straight({{1, 2, 3}, {4, 6, 3}}, false);
+    near(straight.length(), 5.0f, "two points are a straight line", 1e-4f);
+    check(glm::distance(straight.evaluate(0.5f), {2.5f, 4, 3}) < 1e-4f, "its middle");
+    check(glm::distance(straight.tangent(0), {0.6f, 0.8f, 0}) < 1e-3f, "its direction");
+
+    // Uneven, with two points on top of each other and a sharp turn.
+    const std::vector<glm::vec3> bend{{0, 0, 0}, {8, 1, 1}, {9, 0, 12}, {9, 0, 12}, {-4, 3, 9}, {-20, 0, 1}};
+    for (const bool closed : {false, true}) {
+        const SplineCurve curve(bend, closed);
+        same(curve.spans(), bend.size() - (closed ? 0 : 1), "spans");
+        for (size_t i = 0; i < bend.size(); ++i) {
+            check(curve.evaluate(float(i)) == bend[i], "through every point");
+            check(glm::distance(curve.evaluate(float(i) + 1e-4f), bend[i]) < 0.02f, "without a jump");
+        }
+        float brute = 0.0f;
+        constexpr int kSteps = 10000;
+        std::vector<glm::vec3> samples;
+        for (int i = 0; i <= kSteps; ++i) samples.push_back(curve.evaluate(float(curve.spans()) * float(i) / kSteps));
+        for (int i = 1; i <= kSteps; ++i) brute += glm::distance(samples[size_t(i)], samples[size_t(i - 1)]);
+        near(curve.length() / brute, 1.0f, "length", 1e-3f);
+        Pcg32 random(5);
+        for (int n = 0; n < 40; ++n) {
+            const glm::vec3 p(random.range(-30.0f, 20.0f), random.range(-5.0f, 5.0f), random.range(-10.0f, 20.0f));
+            for (const bool flat : {false, true}) {
+                const glm::vec3 use(1, flat ? 0 : 1, 1);
+                float best = 1e9f, t = 0, distance = 0;
+                for (const glm::vec3& s : samples) best = std::min(best, glm::length((s - p) * use));
+                const glm::vec3 found = curve.closestPoint(p, t, distance, flat);
+                check(distance <= best + 1e-3f && distance >= best - 0.01f, "the nearest point");
+                check(found == curve.evaluate(t), "and its place");
+            }
+        }
+        // Even steps, to 1 percent of the spacing.
+        const auto along = curve.sampleByDistance(0.5f);
+        for (size_t i = 1; i < along.size(); ++i) {
+            float walked = 0.0f;
+            glm::vec3 from = along[i - 1].position;
+            for (int k = 1; k <= 64; ++k) {
+                const glm::vec3 to = curve.evaluate(glm::mix(along[i - 1].t, along[i].t, float(k) / 64));
+                walked += glm::distance(from, to);
+                from = to;
+            }
+            near(walked, 0.5f, "a step along it", 0.005f);
+        }
+        const auto fitted = curve.sampleByDistance(0.7f, true);
+        const glm::vec3 last = curve.evaluate(curve.atDistance(curve.length()));
+        check(
+            closed ? glm::distance(last, bend[0]) < 1e-3f : glm::distance(fitted.back().position, last) < 1e-3f, "fit");
+        if (closed) check(glm::distance(fitted.back().position, bend[0]) > 0.6f, "not twice at the start");
+    }
+}
+
+void testSplines() {
+    testSplineMath();
+    Level level;
+    World& world = level.world;
+    const auto spline = [&](const char* name, const char* points, bool closed, float width) {
+        const Entity e = world.create();
+        world.add<Name>(e, {name});
+        world.add<Transform>(e, {glm::vec3(2, 0, 0)});
+        world.add<Spline>(e, {points, closed, width});
+        return e;
+    };
+    const Entity road = spline("Road", "-20 0 -6; -4 0 3; 5 0 -2; 20 0 4", false, 3.0f);
+    const Entity yard = spline("Yard", "-5 1 -5; -5 1 5; 5 1 5; 5 1 -5", true, 0.0f);
+    const auto points = [&](const std::string& graph) {
+        level.write("Posts.swpcg", "shockwave_pcg 1\n" + graph + "node look Output.Debug\n  in points = last.points\n");
+        const auto result = level.bake();
+        check(result.ok, "the graph runs");
+        return *result.run.debug.at(0).points;
+    };
+    const SplineCurve curve = *splineCurve(world, road);
+    check(curve.points()[0] == glm::vec3(-18, 0, -6), "in the world, where its entity puts it");
+
+    // A fence: posts along the road, 2 m to its right.
+    const PcgPointSet posts =
+        points("node road Source.Spline\n  in entity = \"Road\"\n"
+               "node last Sample.AlongSpline\n  in spline = road.spline\n  in spacing = 1.5\n  in offset = 2\n");
+    same(posts.size(), size_t(curve.length() / 1.5f) + 1, "a post every 1.5 m");
+    for (const PcgPoint& post : posts.points) {
+        float t = 0, distance = 0;
+        const glm::vec3 on = curve.closestPoint(post.position, t, distance, true);
+        near(distance, 2.0f, "beside it", 0.02f);
+        const glm::vec3 forward = post.rotation * glm::vec3(0, 0, -1), right = post.rotation * glm::vec3(1, 0, 0);
+        check(glm::dot(forward, curve.tangent(t)) > 0.99f, "facing along");
+        check(glm::dot(right, post.position - on) > 1.9f, "on the right");
+        near(post.up().y, 1.0f, "upright", 1e-4f);
+    }
+
+    // Inside a closed one, and nowhere else.
+    const PcgPointSet inside = points("node yard Source.Spline\n  in entity = \"Yard\"\n"
+                                      "node last Sample.InsideSpline\n  in spline = yard.spline\n  in spacing = 0.8\n");
+    check(inside.size() > 100, "fills the yard: " + std::to_string(inside.size()));
+    const SplineOutline outline(*splineCurve(world, yard));
+    for (const PcgPoint& p : inside.points)
+        check(outline.contains({p.position.x, p.position.z}) && p.position.y == 1.0f, "inside the yard");
+    check(outline.contains({2, 0}) && !outline.contains({-20, 0}) && !outline.contains({2, 30}), "its outline");
+
+    // A road through a forest: no tree on it, and all the others still there.
+    const std::string forest =
+        "node area Source.Volume\nnode trees Sample.Poisson\n  in points = area.points\n  in spacing = 1\n"
+        "node road Source.Spline\n  in entity = \"Road\"\n";
+    const std::string near_ = "node last Filter.NearSpline\n  in points = trees.points\n  in spline = road.spline\n";
+    const PcgPointSet clear = points(forest + near_ + "  in min = 1.5\n");
+    const PcgPointSet covered = points(forest + near_);
+    const PcgPointSet all = points(forest + "node last Filter.Density\n  in points = trees.points\n  in keep = 1\n");
+    for (const PcgPoint& tree : clear.points) {
+        float t = 0, distance = 0;
+        curve.closestPoint(tree.position, t, distance, true);
+        check(distance >= 1.5f, "no tree on the road");
+    }
+    check(covered.size() > 20, "some would have been");
+    same(clear.size() + covered.size(), all.size(), "the rest stay");
+    const PcgPointSet shore = points(
+        forest + "node yard Source.Spline\n  in entity = \"Yard\"\n"
+                 "node last Attribute.SplineDistance\n  in points = trees.points\n  in spline = yard.spline\n"
+                 "  in name = \"shore\"\n");
+    for (size_t i = 0; i < shore.size(); ++i) {
+        const glm::vec3& p = shore.points[i].position;
+        check((shore.attribute("shore")[i] < 0) == outline.contains({p.x, p.z}), "less than 0 inside");
+    }
+
+    // Reshaping a spline the graph names makes the volume out of date; another one doesn't.
+    level.write(
+        "Posts.swpcg", "shockwave_pcg 1\n" + forest + near_ + "node look Output.Debug\n  in points = last.points\n");
+    std::string error;
+    const std::string hash = pcgVolumeHash(world, level.volume, error);
+    world.get<Spline>(yard)->points = "0 0 0; 1 0 0; 1 0 1";
+    same(pcgVolumeHash(world, level.volume, error), hash, "the yard isn't in it");
+    world.get<Spline>(road)->points = "-20 0 -6; 20 0 4";
+    check(pcgVolumeHash(world, level.volume, error) != hash, "the road is");
+
+    // What can go wrong says so.
+    const auto fails = [&](const std::string& entity, const std::string& type, const std::string& why) {
+        level.write(
+            "Posts.swpcg", "shockwave_pcg 1\nnode road Source.Spline\n  in entity = \"" + entity + "\"\nnode all " +
+                               type +
+                               "\n  in spline = road.spline\nnode look Output.Debug\n  in points = all.points\n");
+        const PcgSource source(world, level.assets, level.jobs);
+        const auto result = generatePcgVolume(world, level.assets, source, level.volume);
+        check(!result.ok && result.problems.at(0).find(why) != std::string::npos, "says " + why);
+    };
+    fails("Nowhere", "Sample.AlongSpline", "there's no entity called 'Nowhere'");
+    fails("Floor", "Sample.AlongSpline", "'Floor': it has no Spline");
+    fails("Road", "Sample.InsideSpline", "isn't closed");
+}
+
 }   // namespace
 
 int main() {
@@ -704,6 +871,7 @@ int main() {
         testTransforms();
         testBake();
         testScene();
+        testSplines();
         std::cout << "pcg: ok\n";
         return 0;
     } catch (const std::exception& e) {

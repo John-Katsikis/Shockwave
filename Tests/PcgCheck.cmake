@@ -112,6 +112,12 @@ run(0 --pcg-bake --scene "${SCENE}")
 expect_text("Rocks is off; skipped" "a volume that's off")
 
 # ---- Orphans ----
+foreach(points IN ITEMS "1 2 3" "0 0 0, 4 0 0" "0 0 0@ 4 0 0")   # @: a list can't hold a ;
+    string(REPLACE "@" ";" points "${points}")
+    file(WRITE "${SCENE}" "${scene}\nentity \"Shore\"\n  Transform\n  Spline\n    points \"${points}\"\n    closed 1\nend\n")
+    run(1 --check "${SCENE}")
+    expect_text("Scenes/pcg.swscene: entity 'Shore': Spline: " "a wrong spline")
+endforeach()
 string(REGEX REPLACE "  PcgVolume\n(    [^\n]*\n)+" "" orphaned "${scene}")
 file(WRITE "${SCENE}" "${orphaned}")
 run(0 --check "${SCENE}")

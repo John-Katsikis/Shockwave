@@ -10066,6 +10066,109 @@ Sets the entity's Spin speed.
 - In `target` Entity, default self
 - In `speed` Float, required
 
+### Component.Spline.Add
+
+Gives the entity a Spline with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.Spline.Get
+
+Every field of the entity's Spline; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `points` String
+- Out `closed` Bool
+- Out `width` Float
+
+### Component.Spline.Get.closed
+
+The entity's Spline closed.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `closed` Bool
+
+### Component.Spline.Get.points
+
+The entity's Spline points.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `points` String
+
+### Component.Spline.Get.width
+
+The entity's Spline width.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `width` Float
+
+### Component.Spline.Has
+
+The entity has a Spline.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.Spline.Remove
+
+Takes the Spline off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.Spline.Set
+
+Sets the fields given (connected or written) of the entity's Spline; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `points` String
+- In `closed` Bool
+- In `width` Float
+
+### Component.Spline.Set.closed
+
+Sets the entity's Spline closed.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `closed` Bool, required
+
+### Component.Spline.Set.points
+
+Sets the entity's Spline points.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `points` String, required
+
+### Component.Spline.Set.width
+
+Sets the entity's Spline width.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `width` Float, required
+
 ### Component.Terrain.Add
 
 Gives the entity a Terrain with default values, if it has none.

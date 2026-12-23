@@ -134,6 +134,7 @@ void Editor::drawViewport() {
             drawPostProcessVolume(e, pos, size, e == primary ? accentU32() : accentU32(0.55f));
             drawProceduralVolume(e, pos, size, e == primary ? accentU32() : accentU32(0.55f));
         }
+        drawSplines(pos, size);
         if (m_prefs.showCameraIcons) {
             drawCameraIcons(pos, size);
             drawLightIcons(pos, size);
@@ -162,7 +163,10 @@ void Editor::drawViewport() {
             m_camera.pitch = std::asin(std::clamp(forward.y, -0.999f, 0.999f));
             m_camera.yaw = std::atan2(-forward.x, -forward.z);
         }
-        drawGizmo(pos, size);
+        if (splineBeingShaped().valid())
+            m_gizmoWasUsing = false;
+        else
+            drawGizmo(pos, size);
     } else {
         m_gizmoWasUsing = false;
     }
@@ -172,6 +176,7 @@ void Editor::drawViewport() {
     // A foliage brush (W2b) likewise, over any ground.
     bool sculpting = !gameView && updateTerrainBrush(pos, size, imageHovered);
     if (!gameView && updateFoliageBrush(pos, size, imageHovered)) sculpting = true;
+    if (!gameView && !sculpting && updateSplineTool(pos, size, imageHovered)) sculpting = true;
 
     // Click to select (Ctrl toggles, Shift adds). Clicks on the overlay, gizmo or view
     // cube don't count.
@@ -179,6 +184,7 @@ void Editor::drawViewport() {
         !m_gameUI->wantsMouse() && !ImGui::IsAnyItemHovered() && !ImGuizmo::IsOver() && !ImGuizmo::IsUsingAny() &&
         !ImGuizmo::IsViewManipulateHovered()) {
         Entity hit = m_prefs.showCameraIcons ? cameraIconAt(io.MousePos, pos, size) : kNullEntity;
+        if (!hit.valid() && m_prefs.showCameraIcons) hit = splineAt(io.MousePos, pos, size);
         if (!hit.valid()) hit = pick(io.MousePos, pos, size);
         // A click on a prefab copy picks the whole copy; a second click, the part.
         const Entity copy = shockwave::prefabRootOf(m_world, hit);
@@ -221,8 +227,10 @@ void Editor::drawViewportToolbar() {
     const float dpi = style.FontScaleDpi;
     const char* axes = m_gizmoMode == ImGuizmo::WORLD ? "World" : "Local";
     const char* cameraLabel = lookingThroughSceneCamera() ? "Game camera" : "Editor camera";
-    const float toolsWidth = gui::controlGroupWidth({"Move", "Rotate", "Scale"}) + style.ItemSpacing.x * 3.0f +
-                             gui::controlGroupWidth({axes, "Snap"});
+    const bool spline = selected().valid() && m_world.has<shockwave::Spline>(selected());
+    const float toolsWidth = (spline ? gui::controlGroupWidth({"Move", "Rotate", "Scale", "Points", "Closed"})
+                                     : gui::controlGroupWidth({"Move", "Rotate", "Scale"})) +
+                             style.ItemSpacing.x * 3.0f + gui::controlGroupWidth({axes, "Snap"});
     const float viewWidth = gui::controlGroupWidth({"Grid", cameraLabel, "View"});
     const float inner = std::max(ImGui::GetContentRegionAvail().x - style.WindowPadding.x * 2.0f, 1.0f);
     const int rows = toolsWidth + style.ItemSpacing.x * 3.0f + viewWidth <= inner ? 1 : 2;
@@ -233,13 +241,15 @@ void Editor::drawViewportToolbar() {
         "ViewportToolbar", ImVec2(0, height), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
     ImGui::PopStyleVar();
     const float rowY = ImGui::GetCursorPosY();
-    if (gui::toolButton("Move", m_gizmoOperation == ImGuizmo::TRANSLATE, "Move (W)"))
-        m_gizmoOperation = ImGuizmo::TRANSLATE;
+    const bool gizmo = !splineBeingShaped().valid();   // or the Points tool, below
+    if (gui::toolButton("Move", gizmo && m_gizmoOperation == ImGuizmo::TRANSLATE, "Move (W)"))
+        useGizmo(ImGuizmo::TRANSLATE);
     gui::toolbarNext(gui::buttonWidth("Rotate"));
-    if (gui::toolButton("Rotate", m_gizmoOperation == ImGuizmo::ROTATE, "Rotate (E)"))
-        m_gizmoOperation = ImGuizmo::ROTATE;
+    if (gui::toolButton("Rotate", gizmo && m_gizmoOperation == ImGuizmo::ROTATE, "Rotate (E)"))
+        useGizmo(ImGuizmo::ROTATE);
     gui::toolbarNext(gui::buttonWidth("Scale"));
-    if (gui::toolButton("Scale", m_gizmoOperation == ImGuizmo::SCALE, "Scale (R)")) m_gizmoOperation = ImGuizmo::SCALE;
+    if (gui::toolButton("Scale", gizmo && m_gizmoOperation == ImGuizmo::SCALE, "Scale (R)")) useGizmo(ImGuizmo::SCALE);
+    drawSplineToolButtons();
     ImGui::SameLine(0.0f, style.ItemSpacing.x * 3.0f);
     if (gui::toolButton(axes, false, "Gizmo axes: world or the entity's own (T)")) {
         m_gizmoMode = m_gizmoMode == ImGuizmo::WORLD ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
@@ -412,6 +422,11 @@ void Editor::drawViewportOverlay(const ImVec2& pos, const ImVec2& size) {
         }
     }
     (void)size;
+}
+
+void Editor::useGizmo(ImGuizmo::OPERATION operation) {
+    m_gizmoOperation = operation;
+    m_splineTool.on = false;
 }
 
 void Editor::drawGizmo(const ImVec2& pos, const ImVec2& size) {

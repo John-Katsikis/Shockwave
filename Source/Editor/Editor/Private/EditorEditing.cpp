@@ -133,6 +133,7 @@ std::string Editor::kindLabel(Entity e) {
     if (m_world.has<shockwave::ParticleEffect>(e)) return "Particle effect";
     if (m_world.has<shockwave::PostProcessVolume>(e)) return "Postprocess volume";
     if (m_world.has<shockwave::PcgVolume>(e)) return "Procedural volume";
+    if (m_world.has<shockwave::Spline>(e)) return "Spline";
     if (m_world.has<shockwave::CharacterController>(e)) return "Character";
     if (m_world.has<shockwave::PhysicsSettings>(e)) return "Physics";
     if (m_world.has<shockwave::Collider>(e)) {
@@ -514,6 +515,7 @@ void Editor::pushUndo(shockwave::World before) {
     m_redoOrder.clear();
     m_dirty = true;
     m_identityCheckDue = true;
+    pcgSceneEdited();
 }
 
 void Editor::giveNewEntitiesIdentities() {
@@ -572,6 +574,7 @@ void Editor::undo() {
     }
     m_redoOrder.push_back(kind);
     m_dirty = true;
+    pcgSceneEdited();
 }
 
 void Editor::redo() {
@@ -591,6 +594,7 @@ void Editor::redo() {
     }
     m_undoOrder.push_back(kind);
     m_dirty = true;
+    pcgSceneEdited();
 }
 
 void Editor::handleShortcuts() {
@@ -623,9 +627,9 @@ void Editor::handleShortcuts() {
 
     // Single keys only when the camera isn't flying.
     if (m_looking || io.KeyCtrl || io.KeyAlt) return;
-    if (ImGui::IsKeyPressed(ImGuiKey_W, false)) m_gizmoOperation = ImGuizmo::TRANSLATE;
-    if (ImGui::IsKeyPressed(ImGuiKey_E, false)) m_gizmoOperation = ImGuizmo::ROTATE;
-    if (ImGui::IsKeyPressed(ImGuiKey_R, false)) m_gizmoOperation = ImGuizmo::SCALE;
+    if (ImGui::IsKeyPressed(ImGuiKey_W, false)) useGizmo(ImGuizmo::TRANSLATE);
+    if (ImGui::IsKeyPressed(ImGuiKey_E, false)) useGizmo(ImGuizmo::ROTATE);
+    if (ImGui::IsKeyPressed(ImGuiKey_R, false)) useGizmo(ImGuizmo::SCALE);
     if (ImGui::IsKeyPressed(ImGuiKey_T, false)) {
         m_gizmoMode = m_gizmoMode == ImGuizmo::WORLD ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
     }
@@ -636,7 +640,8 @@ void Editor::handleShortcuts() {
     if (ImGui::IsKeyPressed(ImGuiKey_F, false)) focusSelected();
     if (ImGui::IsKeyPressed(ImGuiKey_F2, false)) beginRename(selected());
     if (ImGui::IsKeyPressed(ImGuiKey_F8, false)) m_viewThroughCamera = !m_viewThroughCamera;
-    if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) && !sequencer) deleteSelected();   // the Sequencer deletes keys
+    if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) && !sequencer && !deleteSplinePoint())
+        deleteSelected();   // the Sequencer deletes keys, the Points tool points
     if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) m_showControls = !m_showControls;
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup)) {
         select(kNullEntity);

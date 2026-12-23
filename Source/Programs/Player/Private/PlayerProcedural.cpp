@@ -6,6 +6,7 @@
 #include <Engine/Levels.h>
 #include <Engine/Prefab.h>
 #include <Engine/SceneFile.h>
+#include <Engine/SplineMath.h>
 #include <GameFramework/PcgBake.h>
 
 #include <algorithm>
@@ -213,6 +214,17 @@ void Player::checkPcgVolumes(
         else if (hash != volume.bakedHash)
             std::printf("warning %svolume out of date; run --pcg-bake\n", where.c_str());
     }
+    world.forEachEntity([&](shockwave::Entity e) {
+        if (!world.has<shockwave::Spline>(e)) return;
+        const auto& spline = *world.get<shockwave::Spline>(e);
+        std::vector<glm::vec3> points;
+        std::string error;
+        if (!shockwave::parseSplinePoints(spline.points, points, error))
+            problems.push_back(scene + ": entity '" + nameOf(world, e) + "': Spline: " + error);
+        else if (spline.closed && points.size() < 3)
+            problems.push_back(
+                scene + ": entity '" + nameOf(world, e) + "': Spline: a closed spline needs 3 points or more");
+    });
     if (const size_t orphans = shockwave::pcgOrphans(world).size())
         std::printf("warning %s: %zu orphaned generated entities; run --pcg-clean\n", scene.c_str(), orphans);
 }

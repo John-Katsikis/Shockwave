@@ -129,9 +129,11 @@ std::string pcgVolumeHash(const World& world, Entity volume, std::string& error)
         error = problems.empty() ? "'" + v->graph + "' doesn't compile" : problems.front();
         return {};
     }
-    std::set<std::string> files{v->graph};
-    for (const PcgValue& value : program->constants)
+    std::set<std::string> files{v->graph}, texts;
+    for (const PcgValue& value : program->constants) {
         if (value.type == PcgType::Asset) files.insert(value.text);
+        if (value.type == PcgType::String) texts.insert(value.text);
+    }
     const auto overrides = parsePcgParams(v->params);
     for (const PcgProgram::Param& param : program->params) {
         PcgValue value = param.value;
@@ -141,6 +143,7 @@ std::string pcgVolumeHash(const World& world, Entity volume, std::string& error)
                 return {};
             }
         if (value.type == PcgType::Asset && !value.text.empty()) files.insert(value.text);
+        if (value.type == PcgType::String) texts.insert(value.text);
     }
     PcgHash hash;
     hash.text("pcg 1");
@@ -155,6 +158,16 @@ std::string pcgVolumeHash(const World& world, Entity volume, std::string& error)
     hashRounded(hash, v->halfExtents);
     const glm::mat4 matrix = worldMatrix(world, volume);
     for (int column = 0; column < 4; ++column) hashRounded(hash, glm::vec3(matrix[column]));
+    // The splines it names: reshaping a road makes the forest round it out of date.
+    world.forEachEntity([&](Entity e) {
+        const Spline* spline = world.get<Spline>(e);
+        const Name* name = spline ? world.get<Name>(e) : nullptr;
+        if (!name || !texts.contains(name->value)) return;
+        hash.text(name->value).text(spline->points).number(spline->closed ? 1 : 0);
+        hashRounded(hash, glm::vec3(spline->width));
+        const glm::mat4 at = worldMatrix(world, e);
+        for (int column = 0; column < 4; ++column) hashRounded(hash, glm::vec3(at[column]));
+    });
     char text[17];
     std::snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(hash.value()));
     return text;

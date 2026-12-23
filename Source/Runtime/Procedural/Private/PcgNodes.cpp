@@ -92,6 +92,11 @@ PcgPointSet& PcgCall::output(size_t pin) {
     return set;
 }
 
+void PcgCall::outputSpline(size_t pin, PcgSpline value) {
+    outputs[pin].type = PcgType::Spline;
+    outputs[pin].spline = std::make_shared<const PcgSpline>(std::move(value));
+}
+
 void PcgCall::outputInt(size_t pin, int32_t value) {
     outputs[pin].type = PcgType::Int;
     outputs[pin].i = value;

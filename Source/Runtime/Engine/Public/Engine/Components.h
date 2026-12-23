@@ -278,6 +278,14 @@ struct PreviousTransform {
     Transform value;
 };
 
+// A curve through points, in the entity's space (SplineMath.h, docs/Procedural.md#splines):
+// a path, a road, the shore of a lake. Procedural graphs read it by the entity's name.
+struct Spline {
+    std::string points = "-5 0 0; 5 0 0";   // "x y z; x y z; ...", 2 to 256 points
+    bool closed = false;   // the last point leads back to the first
+    float width = 4.0f;   // metres, for what follows it: a road is this wide
+};
+
 // Where to draw an entity this frame, when something other than the last two ticks
 // decides it: a network client's interpolated remote objects and its predicted character
 // with a correction being smoothed out (NetworkWorld::present). renderWorld uses it in

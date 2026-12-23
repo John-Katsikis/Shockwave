@@ -96,6 +96,8 @@ void Editor::drawCreateMenuItems(Entity parent) {
                           "profile)");
     if (ImGui::MenuItem("Procedural volume")) createProceduralVolume();
     ImGui::SetItemTooltip("A box a .swpcg graph fills with things (docs/Procedural.md)");
+    if (ImGui::MenuItem("Spline")) createSpline();
+    ImGui::SetItemTooltip("A curve through points, for a graph to follow: a fence, a road, a shore");
 }
 
 void Editor::drawMenuBar() {

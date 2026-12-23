@@ -21,7 +21,7 @@ Try `Games/Sample/Scenes/pcg.swscene`: rocks over a floor, kept 2 m clear of thr
 
 **Clear** removes what the volume made. **Open graph** opens it in the graph window. When the graph
 changes, there or in a text editor, the Inspector says "out of date" until you generate again;
-laying nodes out differently or changing comments doesn't count. You can also drag a graph from
+laying nodes out differently or changing comments doesn't count. Reshaping a spline it names does. You can also drag a graph from
 Content into the viewport to make a volume there.
 Generated entities are greyed in the Hierarchy, under their volume. **Hide generated** leaves them
 out of the list.
@@ -122,6 +122,78 @@ so under a roof it finds the roof: give `from_above` a height below it.
 **Limits**: 200 nodes in a graph, 2,000,000 points in a set. A node that fails stops the graph with
 its line, and the scene stays as it was.
 
+## Splines
+
+A `Spline` is a smooth curve through points, for graphs to follow: a road, a fence, the edge of a
+lake. **+ Add > Spline** makes one and turns on **Points**, beside Move, Rotate and Scale:
+
+- drag a point to move it across; with **Shift**, up and down; with **Ctrl**, onto whatever is under
+  the mouse;
+- click the curve to add a point there, **Ctrl+click** the ground to add one at the end;
+- **Delete** removes the picked point;
+- **Closed** joins the last point to the first.
+
+Each is one undo step. Move, Rotate or Scale goes back to handling the whole entity. An open graph
+window's preview follows as you drag. Other splines are thin lines, which **View > Camera and light
+icons** hides along with the icons; click one to select it.
+
+| `Spline` field | |
+|---|---|
+| `points` | `x y z; x y z; ...`, from 2 to 256, in the entity's own space |
+| `closed` | joins the last to the first; needs 3 points or more |
+| `width` | metres across, drawn as two faint edges; 0 for none |
+
+A graph finds one by its entity's name with `Source.Spline`. **A fence along a path**, a post every
+2 m, facing along it:
+
+```
+node path Source.Spline
+  in entity = "Path"
+node posts Sample.AlongSpline
+  in spline = path.spline
+  in spacing = 2
+  in fit = true
+node place Output.Prefab
+  in points = posts.points
+  in prefab = "Prefabs/Post.swprefab"
+```
+
+`fit` changes the spacing just enough for the last post to stand at the end, and `offset` moves them
+all to the right of the path (less than 0: the left).
+
+**A road that clears the trees**: scatter them as usual, then keep those that are far enough from it.
+
+```
+node road Source.Spline
+  in entity = "Road"
+node clear Filter.NearSpline
+  in points = trees.points
+  in spline = road.spline
+  in min = 1.5
+```
+
+`min` alone keeps everything farther away than that, so give it half the road's width. With neither
+`min` nor `max` the node does the opposite: it keeps what's *on* the road, within half its width.
+
+**Reeds round a lake**: close the spline round the shore, and use the distance to it. Inside a closed
+spline it's less than 0, so this keeps a strip from 2 m into the water to 1 m out of it:
+
+```
+node lake Source.Spline
+  in entity = "Lake"
+node shore Attribute.SplineDistance
+  in points = scattered.points
+  in spline = lake.spline
+  in name = "shore"
+node reeds Filter.Attribute
+  in points = shore.points
+  in name = "shore"
+  in above = -2
+  in below = 1
+```
+
+`Sample.InsideSpline` fills a closed one with points, for the lilies.
+
 ## Same seed, same result
 
 Generating the same volume again gives the same scene file to the byte, identities included, so
@@ -149,8 +221,8 @@ build/bin/player --pcg-schema docs/PcgNodes.md           # after changing nodes
 `--pcg-bake` prints each node's points and time. `--check` compiles every graph, and checks each
 volume: its graph is there, its params exist, it has a `PersistentIdentity` (the editor gives it
 one). It warns when a volume is out of date (its graph, the files that names, or its own settings
-changed; moving other things in the scene isn't noticed) and when generated entities have lost their
-volume.
+changed, or a spline it names; moving other things in the scene isn't noticed) and when generated entities have lost their
+volume. It also checks every `Spline`: its points read, and a closed one has three or more.
 
 ## Your own nodes
 

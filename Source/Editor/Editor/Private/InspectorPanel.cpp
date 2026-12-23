@@ -249,6 +249,7 @@ void Editor::drawComponentNotes(const ComponentInfo& info, Entity e) {
     drawSpatialAudioNotes(info, e);
     if (info.id == shockwave::componentId<shockwave::ParticleEffect>()) drawParticleEffectNotes(e);
     if (info.id == shockwave::componentId<shockwave::PcgVolume>()) drawProceduralVolumeNotes(e);
+    if (info.id == shockwave::componentId<shockwave::Spline>()) drawSplineNotes(e);
     if (info.id == shockwave::componentId<shockwave::PostProcessVolume>()) drawPostProcessVolumeNotes(e);
     if (info.id == shockwave::componentId<shockwave::Animator>()) drawAnimatorNotes(e);
     if (info.id == shockwave::componentId<shockwave::AnimationGraph>()) drawAnimationGraphNotes(e);

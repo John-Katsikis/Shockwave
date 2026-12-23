@@ -805,6 +805,16 @@ No fields; the component's presence is what matters.
 | `focus_on_show` | 1 or 0 (true/false also accepted) | `0` |
 | `preview` | quoted text | `""` |
 
+### World
+
+#### Spline
+
+| Field | Value | Default |
+|---|---|---|
+| `points` | quoted text | `"-5 0 0; 5 0 0"` |
+| `closed` | 1 or 0 (true/false also accepted) | `0` |
+| `width` | number; range 0 to 1000 | `4` |
+
 ## Assets
 
 Names a scene can use, built-in and from this project's asset folder.

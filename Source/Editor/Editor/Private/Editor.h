@@ -235,6 +235,34 @@ private:
     void drawAudioIcons(const ImVec2& pos, const ImVec2& size);
     void drawAISenses(const ImVec2& pos, const ImVec2& size);
     // Procedural volumes (PG1, ProceduralPanel.cpp).
+    // Splines (SplinePanel.cpp, docs/Procedural.md#splines).
+    struct SplineTool {
+        bool on = false;   // the toolbar's Points, instead of the gizmo
+        shockwave::Entity entity;
+        int point = -1;   // the picked one
+        bool dragging = false, changed = false;
+        int how = -1;   // across, up and down, or onto the ground; -1 before the first move
+        glm::vec3 from{0.0f}, grab{0.0f};
+    };
+    shockwave::Entity createSpline();
+    shockwave::Entity splineBeingShaped() const;
+    void setSplinePoints(shockwave::Entity e, std::vector<glm::vec3> worldPoints);
+    bool insertSplinePoint(shockwave::Entity e, size_t before, const glm::vec3& at);
+    bool deleteSplinePoint();
+    void toggleSplineClosed(shockwave::Entity e);
+    void drawSplineToolButtons();
+    void
+    drawSpline(shockwave::Entity e, const ImVec2& pos, const ImVec2& size, ImU32 color, float thickness, bool edges);
+    void drawSplines(const ImVec2& pos, const ImVec2& size);
+    float splineUnderMouse(
+        const shockwave::SplineCurve& curve, const ImVec2& mouse, const ImVec2& pos, const ImVec2& size,
+        float within) const;
+    shockwave::Entity splineAt(const ImVec2& mouse, const ImVec2& pos, const ImVec2& size);
+    bool dragSplinePoint(const ImVec2& mouse, const ImVec2& pos, const ImVec2& size, glm::vec3& at);
+    bool updateSplineTool(const ImVec2& pos, const ImVec2& size, bool hovered);   // true: takes the click
+    void drawSplineNotes(shockwave::Entity e);
+    SplineTool m_splineTool;
+
     shockwave::Entity createProceduralVolume();   // in front of the camera, with the first graph
     shockwave::Entity createProceduralVolume(const std::string& graph, const glm::vec3& at);
     std::vector<std::string> proceduralGraphs() const;   // every .swpcg in Content
@@ -255,6 +283,7 @@ private:
     shockwave::Entity pcgPreviewVolume();   // the one the open graph is previewed for
     void updatePcgPreview();   // every frame: starts and collects the background run
     void stopPcgPreview();
+    void pcgSceneEdited(bool copyAgain = true);   // the preview reads the scene: run it again
     void drawPcgPreview(const ImVec2& pos, const ImVec2& size);
     void runPcgGraphTest();   // --pcg-graph-test
     bool m_showPcgGraphs = false;
@@ -293,6 +322,7 @@ private:
     void drawViewport();
     void drawViewportToolbar();
     void drawViewportOverlay(const ImVec2& pos, const ImVec2& size);
+    void useGizmo(ImGuizmo::OPERATION operation);
     void drawGizmo(const ImVec2& pos, const ImVec2& size);
     void drawOutline(shockwave::Entity e, const ImVec2& pos, const ImVec2& size, ImU32 color);
     void drawReflectionProbe(shockwave::Entity e, const ImVec2& pos, const ImVec2& size, ImU32 color);

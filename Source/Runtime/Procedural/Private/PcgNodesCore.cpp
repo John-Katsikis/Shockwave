@@ -15,6 +15,7 @@
 #include <limits>
 #include <map>
 #include <numeric>
+#include <optional>
 #include <utility>
 
 namespace shockwave {
@@ -194,16 +195,35 @@ bool scatterOnMesh(
     return true;
 }
 
+// The first entity with this name.
+Entity entityCalled(const World& world, const std::string& name) {
+    Entity found;
+    world.forEachEntity([&](Entity e) {
+        if (!found.valid() && entityName(world, e) == name) found = e;
+    });
+    return found;
+}
+
+bool sourceSpline(PcgCall& call) {
+    const std::string& name = call.text(0);
+    if (!call.context.world) return call.fail("there's no scene to look in");
+    const World& world = *call.context.world;
+    const Entity found = entityCalled(world, name);
+    if (!found.valid()) return call.fail("there's no entity called '" + name + "'");
+    std::string why;
+    auto curve = splineCurve(world, found, &why);
+    if (!curve) return call.fail("'" + name + "': " + why);
+    call.outputSpline(0, {std::move(*curve), std::max(world.get<Spline>(found)->width, 0.0f)});
+    return true;
+}
+
 bool sourceMeshSurface(PcgCall& call) {
     const std::string& name = call.text(0);
     const float perM2 = call.number(1);
     if (perM2 < 0.0f) return call.fail("per_m2 can't be negative");
     if (!call.context.world || !call.context.assets) return call.fail("there's no scene to look in");
     const World& world = *call.context.world;
-    Entity found;
-    world.forEachEntity([&](Entity e) {
-        if (!found.valid() && entityName(world, e) == name) found = e;
-    });
+    const Entity found = entityCalled(world, name);
     if (!found.valid()) return call.fail("there's no entity called '" + name + "'");
     const glm::mat4 matrix = worldMatrix(world, found);
     Pcg32 random(call.nodeSeed);
@@ -302,72 +322,125 @@ bool sampleRandom(PcgCall& call) {
 }
 
 // Bridson's algorithm (Fast Poisson Disk Sampling in Arbitrary Dimensions, 2007), 30 tries
-// a point, on the box's level middle.
-bool samplePoisson(PcgCall& call) {
+// a point, over a rectangle from 0 0 to size.
+void poissonFill(Pcg32& random, const glm::vec2& size, float spacing, std::vector<glm::vec2>& made) {
     constexpr int kTries = 30;
+    const float cell = spacing / std::sqrt(2.0f);   // at most one point fits in a cell
+    const int w = int(size.x / cell) + 1, d = int(size.y / cell) + 1;
+    std::vector<uint32_t> grid(size_t(w) * size_t(d), UINT32_MAX), active;
+    made.clear();
+    auto cellOf = [&](const glm::vec2& at) {
+        return glm::ivec2(std::min(int(at.x / cell), w - 1), std::min(int(at.y / cell), d - 1));
+    };
+    auto add = [&](const glm::vec2& at) {
+        const glm::ivec2 c = cellOf(at);
+        grid[size_t(c.y) * size_t(w) + size_t(c.x)] = uint32_t(made.size());
+        active.push_back(uint32_t(made.size()));
+        made.push_back(at);
+    };
+    auto free = [&](const glm::vec2& at) {
+        const glm::ivec2 c = cellOf(at);
+        for (int y = std::max(c.y - 2, 0); y <= std::min(c.y + 2, d - 1); ++y)
+            for (int x = std::max(c.x - 2, 0); x <= std::min(c.x + 2, w - 1); ++x) {
+                const uint32_t other = grid[size_t(y) * size_t(w) + size_t(x)];
+                if (other == UINT32_MAX) continue;
+                const glm::vec2 between = at - made[other];
+                if (glm::dot(between, between) < spacing * spacing) return false;
+            }
+        return true;
+    };
+    const float firstX = random.range(0.0f, size.x);
+    add({firstX, random.range(0.0f, size.y)});
+    while (!active.empty()) {
+        const size_t pick = random.next() % active.size();
+        const glm::vec2 from = made[active[pick]];
+        bool placed = false;
+        for (int i = 0; i < kTries && !placed; ++i) {
+            // Between one and two spacings away, by trying a square: no sin or cos,
+            // whose last digits differ between machines.
+            glm::vec2 away;
+            float far;
+            do {
+                away.x = random.range(-2.0f, 2.0f);
+                away.y = random.range(-2.0f, 2.0f);
+                far = glm::dot(away, away);
+            } while (far < 1.0f || far > 4.0f);
+            const glm::vec2 at = from + away * spacing;
+            if (at.x < 0.0f || at.y < 0.0f || at.x > size.x || at.y > size.y || !free(at)) continue;
+            add(at);
+            placed = true;
+        }
+        if (placed) continue;
+        active[pick] = active.back();
+        active.pop_back();
+    }
+}
+// The most points poissonFill could make is about this.
+double poissonMost(const glm::vec2& size, float spacing) {
+    const float cell = spacing / std::sqrt(2.0f);
+    return (std::floor(double(size.x / cell)) + 1.0) * (std::floor(double(size.y / cell)) + 1.0) * 0.5;
+}
+
+// On each box's level middle.
+bool samplePoisson(PcgCall& call) {
     const float spacing = call.number(1);
     if (!(spacing > 0.0f)) return call.fail("spacing has to be more than 0");
     PcgPointSet& out = call.output();
-    std::vector<uint32_t> grid, active;
     std::vector<glm::vec2> made;
     for (const PcgPoint& p : call.points(0).points) {
         const SampleBox box(p);
         const glm::vec2 size(box.size.x, box.size.z);
-        const float cell = spacing / std::sqrt(2.0f);   // at most one point fits in a cell
-        const double wide = std::floor(double(size.x / cell)) + 1.0, deep = std::floor(double(size.y / cell)) + 1.0;
-        if (tooMany(call, wide * deep * 0.5, out.size())) return false;   // the most it could make is about this
-        const int w = int(wide), d = int(deep);
-        grid.assign(size_t(w) * size_t(d), UINT32_MAX);
-        made.clear();
-        active.clear();
+        if (tooMany(call, poissonMost(size, spacing), out.size())) return false;
         Pcg32 random(call.choice(p));
-        auto cellOf = [&](const glm::vec2& at) {
-            return glm::ivec2(std::min(int(at.x / cell), w - 1), std::min(int(at.y / cell), d - 1));
-        };
-        auto add = [&](const glm::vec2& at) {
-            const glm::ivec2 c = cellOf(at);
-            grid[size_t(c.y) * size_t(w) + size_t(c.x)] = uint32_t(made.size());
-            active.push_back(uint32_t(made.size()));
-            made.push_back(at);
-        };
-        auto free = [&](const glm::vec2& at) {
-            const glm::ivec2 c = cellOf(at);
-            for (int y = std::max(c.y - 2, 0); y <= std::min(c.y + 2, d - 1); ++y)
-                for (int x = std::max(c.x - 2, 0); x <= std::min(c.x + 2, w - 1); ++x) {
-                    const uint32_t other = grid[size_t(y) * size_t(w) + size_t(x)];
-                    if (other == UINT32_MAX) continue;
-                    const glm::vec2 between = at - made[other];
-                    if (glm::dot(between, between) < spacing * spacing) return false;
-                }
-            return true;
-        };
-        const float firstX = random.range(0.0f, size.x);
-        add({firstX, random.range(0.0f, size.y)});
-        while (!active.empty()) {
-            const size_t pick = random.next() % active.size();
-            const glm::vec2 from = made[active[pick]];
-            bool placed = false;
-            for (int i = 0; i < kTries && !placed; ++i) {
-                // Between one and two spacings away, by trying a square: no sin or cos,
-                // whose last digits differ between machines.
-                glm::vec2 away;
-                float far;
-                do {
-                    away.x = random.range(-2.0f, 2.0f);
-                    away.y = random.range(-2.0f, 2.0f);
-                    far = glm::dot(away, away);
-                } while (far < 1.0f || far > 4.0f);
-                const glm::vec2 at = from + away * spacing;
-                if (at.x < 0.0f || at.y < 0.0f || at.x > size.x || at.y > size.y || !free(at)) continue;
-                add(at);
-                placed = true;
-            }
-            if (placed) continue;
-            active[pick] = active.back();
-            active.pop_back();
-        }
+        poissonFill(random, size, spacing, made);
         out.points.reserve(out.size() + made.size());
         for (const glm::vec2& at : made) box.add(call, out, {at.x - size.x * 0.5f, 0.0f, at.y - size.y * 0.5f});
+    }
+    return true;
+}
+
+bool sampleAlongSpline(PcgCall& call) {
+    const PcgSpline& spline = *call.spline(0);
+    const float spacing = call.number(1), sideways = call.number(2);
+    if (!(spacing > 0.0f)) return call.fail("spacing has to be more than 0");
+    if (tooMany(call, spline.curve.sampleCount(spacing), 0)) return false;
+    PcgPointSet& out = call.output();
+    for (const auto& sample : spline.curve.sampleByDistance(spacing, call.boolean(3))) {
+        // Forward (-Z) along the curve, level unless it's to lean with it.
+        const glm::vec3 level(sample.tangent.x, 0.0f, sample.tangent.z);
+        const float flat = glm::length(level);
+        const glm::vec3 across = flat > 1.0e-4f ? glm::vec3(-level.z, 0.0f, level.x) / flat : glm::vec3(1, 0, 0);
+        const glm::vec3 back = call.boolean(4) || flat <= 1.0e-4f ? -sample.tangent : -level / flat;
+        PcgPoint point;
+        point.position = sample.position + across * sideways;
+        point.rotation = glm::normalize(glm::quat_cast(glm::mat3(across, glm::cross(back, across), back)));
+        point.seed = call.pointSeed(point.position);
+        out.points.push_back(point);
+    }
+    return true;
+}
+
+bool sampleInsideSpline(PcgCall& call) {
+    const PcgSpline& spline = *call.spline(0);
+    const float spacing = call.number(1);
+    if (!spline.curve.closed()) return call.fail("the spline isn't closed, so it has no inside");
+    if (!(spacing > 0.0f)) return call.fail("spacing has to be more than 0");
+    const SplineOutline outline(spline.curve);
+    const glm::vec2 size = outline.max() - outline.min();
+    if (tooMany(call, poissonMost(size, spacing), 0)) return false;
+    float height = 0.0f;   // level, at the points' mean height: ProjectToGround does the rest
+    for (const glm::vec3& p : spline.curve.points()) height += p.y / float(spline.curve.points().size());
+    Pcg32 random(call.nodeSeed);
+    std::vector<glm::vec2> made;
+    poissonFill(random, size, spacing, made);
+    PcgPointSet& out = call.output();
+    for (const glm::vec2& at : made) {
+        const glm::vec2 xz = outline.min() + at;
+        if (!outline.contains(xz)) continue;
+        PcgPoint point;
+        point.position = {xz.x, height, xz.y};
+        point.seed = call.pointSeed(point.position);
+        out.points.push_back(point);
     }
     return true;
 }
@@ -499,6 +572,22 @@ bool filterDistanceTo(PcgCall& call) {
         call, [&](uint32_t i) { return within(call, others.distance(call.points(0).points[i].position), 2, 3); });
 }
 
+// How far from a spline, across the ground.
+float splineDistance(const PcgSpline& spline, const glm::vec3& p) {
+    float t = 0.0f, distance = 0.0f;
+    spline.curve.closestPoint(p, t, distance, true);
+    return distance;
+}
+
+bool filterNearSpline(PcgCall& call) {
+    const PcgSpline& spline = *call.spline(1);
+    const bool alone = !call.has(2) && !call.has(3);   // neither given: what the spline's width covers
+    return filter(call, [&](uint32_t i) {
+        const float distance = splineDistance(spline, call.points(0).points[i].position);
+        return alone ? distance <= spline.width * 0.5f : within(call, distance, 2, 3);
+    });
+}
+
 bool filterSelfPrune(PcgCall& call) {
     const bool round = call.text(1) == "spheres";
     const std::vector<PcgPoint>& points = call.points(0).points;
@@ -609,6 +698,21 @@ bool attributeDistance(PcgCall& call) {
     return true;
 }
 
+bool attributeSplineDistance(PcgCall& call) {
+    const PcgSpline& spline = *call.spline(1);
+    std::optional<SplineOutline> outline;
+    if (spline.curve.closed()) outline.emplace(spline.curve);
+    PcgPointSet& out = copyPoints(call);
+    float* values = makeAttribute(call, out, call.text(2));
+    if (!values) return false;
+    for (size_t i = 0; i < out.size(); ++i) {
+        const glm::vec3& p = out.points[i].position;
+        values[i] = splineDistance(spline, p);
+        if (outline && outline->contains({p.x, p.z})) values[i] = -values[i];
+    }
+    return true;
+}
+
 bool attributeRemap(PcgCall& call) {
     if (!needAttribute(call, call.text(1))) return false;
     const glm::vec2 from = call.range(2);
@@ -709,6 +813,10 @@ void registerCorePcgNodes(void (*add)(PcgNodeDesc)) {
         {needs("entity", String), in("per_m2", Float, "1")}, sourceMeshSurface);
 
     node(
+        "Source.Spline", "The curve of the entity with this name, which has a Spline component, and its width.",
+        {needs("entity", String)}, sourceSpline, {in("spline", PcgType::Spline)});
+
+    node(
         "Sample.Grid",
         "Rows of points in each point's bounds, spacing metres apart, at the middle height. With a\n"
         "height_spacing, layers of them from bottom to top.",
@@ -723,6 +831,20 @@ void registerCorePcgNodes(void (*add)(PcgNodeDesc)) {
         "Points spread over each point's bounds at the middle height, none closer together than\n"
         "spacing metres and with no large gaps. What most scattering starts with.",
         {kPoints, in("spacing", Float, "1")}, samplePoisson);
+
+    node(
+        "Sample.AlongSpline",
+        "Points every spacing metres along a curve, facing the way it goes (forward is -Z), offset\n"
+        "metres to its right. fit changes the spacing a little so the last is at the end. They stand\n"
+        "upright, or with lean tilt as it climbs.",
+        {needs("spline", PcgType::Spline), in("spacing", Float, "2"), in("offset", Float, "0"),
+         in("fit", Bool, "false"), in("lean", Bool, "false")},
+        sampleAlongSpline);
+    node(
+        "Sample.InsideSpline",
+        "Points spread over the inside of a closed curve, none closer together than spacing metres,\n"
+        "level at its mean height.",
+        {needs("spline", PcgType::Spline), in("spacing", Float, "1")}, sampleInsideSpline);
 
     node(
         "Transform.ProjectToGround",
@@ -771,6 +893,11 @@ void registerCorePcgNodes(void (*add)(PcgNodeDesc)) {
         {kPoints, needs("others", Points), in("min", Float, "0"), in("max", Float), in("flat", Bool, "false")},
         filterDistanceTo);
     node(
+        "Filter.NearSpline",
+        "Keeps points at least min and at most max metres from a curve, across the ground. With\n"
+        "neither, points its width covers; with min alone, everything farther: what clears a road.",
+        {kPoints, needs("spline", PcgType::Spline), in("min", Float), in("max", Float)}, filterNearSpline);
+    node(
         "Filter.SelfPrune",
         "Removes points that overlap one that's kept, by their boxes or by spheres around those. The\n"
         "denser point stays; between equals, the lower seed.",
@@ -804,6 +931,11 @@ void registerCorePcgNodes(void (*add)(PcgNodeDesc)) {
         "Writes how far the nearest point in others is, in metres (1000000 when there are none). flat\n"
         "ignores height.",
         {kPoints, needs("others", Points), needs("name", String), in("flat", Bool, "false")}, attributeDistance);
+    node(
+        "Attribute.SplineDistance",
+        "Writes how far each point is from a curve across the ground, in metres. Less than 0 inside\n"
+        "a closed one.",
+        {kPoints, needs("spline", PcgType::Spline), needs("name", String)}, attributeSplineDistance);
     node(
         "Attribute.Remap",
         "Rescales an attribute so the range from becomes to_low to to_high, which can go down. clamp\n"
