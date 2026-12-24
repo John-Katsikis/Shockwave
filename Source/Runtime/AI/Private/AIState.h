@@ -99,6 +99,10 @@ struct AIWorld::State {
     };
     std::unordered_map<uint32_t, BrainRun> brains;   // by entity index
     std::shared_ptr<const AITree> treeFor(const std::string& path, std::string& problem);
+    // The agent's run, ready to tick: its tree loaded with its values, or its registered brain
+    // made. Problems go to run.problem; the run then has neither.
+    BrainRun& prepareBrain(AIWorld& self, Entity e, const AIBrain& brain);
+    void storeValues(BrainRun& run);   // into AIBrain.values, when they changed
     void tickBrains(AIWorld& self, double dt);
     void restart(AIWorld& self, BrainRun& run, bool callAborts);
     void stopCustom(AIWorld& self, BrainRun& run);

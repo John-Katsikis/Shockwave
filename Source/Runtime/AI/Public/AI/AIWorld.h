@@ -35,6 +35,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace shockwave {
@@ -136,6 +137,15 @@ public:
         std::string problem;   // why it does nothing, when it doesn't
     };
     bool brainView(Entity agent, BrainView& out) const;
+
+    // An agent's named values: its tree's `value` lines, or what a registered brain answers to
+    // (AICustomBrain::value). They work before the agent's first tick, and while its brain
+    // is off (then the values wait in AIBrain.values, which can't hold an entity).
+    // brainValue: false when there's no value of that name; out.set says whether it was
+    // given one. setBrainValue: false when there's none of that name and type; Int and
+    // Float take either (Int rounds). An unset value given clears it.
+    bool brainValue(Entity agent, std::string_view name, AIValue& out) const;
+    bool setBrainValue(Entity agent, std::string_view name, const AIValue& value);
 
     // A behaviour tree's emit: an AIEvent of kind Custom with that name.
     void emit(Entity agent, std::string name);
