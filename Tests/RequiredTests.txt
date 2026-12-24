@@ -40,6 +40,7 @@ project
 project_create_cli
 save_games
 save_games_cli linux
+circuit_gameplay
 circuits
 circuits_cli
 physics

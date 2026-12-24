@@ -344,6 +344,14 @@ target_link_libraries(circuit_test PRIVATE Shockwave::Circuits)
 shockwave_warnings(circuit_test)
 add_test(NAME circuits COMMAND circuit_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(circuits PROPERTIES TIMEOUT 120 LABELS unit)
+# The gameplay systems' nodes (animation, damage, surfaces, AI, effects, replays), each run by a
+# circuit in a Play session.
+add_executable(circuit_gameplay_test CircuitGameplayTest.cpp)
+target_link_libraries(circuit_gameplay_test PRIVATE Shockwave::GameFramework)
+shockwave_warnings(circuit_gameplay_test)
+add_test(NAME circuit_gameplay COMMAND circuit_gameplay_test ${CMAKE_SOURCE_DIR}
+         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(circuit_gameplay PROPERTIES TIMEOUT 120 LABELS integration)
 
 add_executable(model_test ModelTest.cpp)
 target_link_libraries(model_test PRIVATE Shockwave::Engine)

@@ -30,6 +30,13 @@ execute_process(COMMAND "${PLAYER}" --project "${PROJECT}" --renderer null
 if(NOT result EQUAL 0 OR NOT output MATCHES "node raise" OR output MATCHES "node lower")
     message(FATAL_ERROR "Door command failed (${result}):\n${output}\n${errors}")
 endif()
+# The gameplay nodes without a session: they run, and say nothing was done.
+execute_process(COMMAND "${PLAYER}" --project "${PROJECT}" --renderer null
+    --circuit Circuits/GuardAlarm.swcircuit --run-circuit --send-message Alarm
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE errors)
+if(NOT result EQUAL 0 OR NOT output MATCHES "node burst.*out played = false.*variable alarms = 1")
+    message(FATAL_ERROR "GuardAlarm failed (${result}):\n${output}\n${errors}")
+endif()
 execute_process(COMMAND "${PLAYER}" --project "${PROJECT}" --renderer null
     --circuit Circuits/Door.swcircuit --run-circuit --send-message Missing
     RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE errors)

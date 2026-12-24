@@ -110,8 +110,8 @@ The runner prints the bounded execution history, pin values, variables and pause
 It runs BeginPlay and the requested fixed/frame ticks on an isolated entity named
 CircuitRunner with a Transform, or runs the project's game circuit without an entity.
 Tick/step counts must be integers from 0 to 10000. An unknown breakpoint or runtime error
-fails the command. Input, physics, audio and UI hosts are absent in this isolated runner;
-service nodes requiring them do nothing. Use the actual player for full gameplay tests.
+fails the command. Input, physics, audio, UI, animation, AI and effects are absent in this
+isolated runner; service nodes requiring them do nothing. Use the actual player for full gameplay tests.
 
 Node notes are readable editor metadata:
 
@@ -259,11 +259,15 @@ exec input can be reached from many outputs.
 | `Level.OnTravelFinished` | A level travel ended. Runs in the level playing afterwards: the new one after a success, the same one after a failure or cancel before it ended. | `ticket`, `succeeded`, `level`, `from`, `code`, `message` | both |
 | `Animation.OnEvent` | An animation graph's clip passed one of its `event` lines (docs/Animation.md). An entity circuit hears its own entity's; the game circuit hears every entity's. | `entity`, `name` | both |
 | `Sequence.OnEvent` | A sequence passed one of its `event` lines (docs/Sequences.md). The SequencePlayer's own circuit hears its sequence's; the game circuit hears every sequence's. | `player`, `name` | both |
+| `AI.OnNoticed`, `AI.OnAlerted`, `AI.OnLostSight`, `AI.OnForgot` | What an agent knows changed (docs/AI.md#events). The agent's own circuit hears its own; the game circuit hears every agent's. | `agent`, `subject`, `position` | both |
+| `AI.OnHeardNoise` | A noise reached an agent. | `agent`, `subject` (who made it, or none), `position` | both |
+| `AI.OnEvent` | A behaviour tree's `emit` ran. | `agent`, `name`, `position` | both |
 
 Network play adds `Network.PeerJoined` and `Network.PeerLeft` (the host: outputs `slot`),
 `Network.Ready` (this machine is in play), `Network.Disconnected` (output `reason`), and a
 `Network.Event.<name>` for each game event the game registers, with its payload as outputs
-(see [Network play](#network-play)). They run at the start of a fixed tick.
+(see [Network play](#network-play)). They run at the start of a fixed tick. The `AI.On...`
+events run just before it, only where the AI does: the host, or offline.
 
 An `action` or `command` input must be a literal: `in action = "jump"`.
 
@@ -282,6 +286,20 @@ The main groups:
 - **Math, Logic, Vector, Rotation, Convert, Text:** values.
 - **Entity:** Self, FindByName, IsValid, Spawn, SpawnAt, Destroy.
 - **Input, Audio, UI, Physics:** the game's services.
+- **Animation:** SetFloat, SetBool and Trigger set a parameter of the target's animation
+  graph; GetParam and State read it. They work from BeginPlay on. See
+  [Animation](Animation.md).
+- **Destructible:** Damage and Break, with `broke` for the call that broke it. See
+  [Destruction](Destruction.md).
+- **Surface:** Impact leaves the mark, effect and sound of a hit, by what was hit; Of names
+  an entity's surface. `Physics.Raycast` gives the `point`, `normal` and `entity` they need.
+  See [Surfaces](Surfaces.md).
+- **AI:** SetNumber, SetBool, SetPosition and SetEntity write a value of an agent's brain,
+  GetNumber, GetBool, GetPosition and GetEntity read one. See [AI](AI.md#values-from-outside).
+- **Effect:** Play and Stop for one-shots, PlayOn and StopOn for an entity's
+  ParticleEffect, PlayBundle for a `.swfx`. See [Effects](Effects.md) and
+  [Effect bundles](EffectBundles.md).
+- **Replay.AddMarker:** a mark in the replay being recorded. See [Replays](Replays.md).
 - **Level:** RequestTravel, RestartLevel, ReturnToMenu and UseExit ask to travel, with
   `accepted` and `refused` outputs, the ticket and its code. TravelStatus reads a ticket.
   See [Level lifetime](LevelLifetime.md#travel-tickets-game-flow).
@@ -332,6 +350,7 @@ reports each problem as `file:line`:
 - an unknown node type, pin, variable or node name;
 - a type mismatch, for example a Float output into a String input;
 - a required input with nothing in it;
+- an effect, effect bundle, sound or prefab that isn't in Content;
 - an exec output that leads to two nodes;
 - a loop of data wires, where a value would depend on itself;
 - an event the circuit's kind can't use, such as UICommand in an entity circuit;
@@ -399,6 +418,9 @@ lowers it. Verify it without the editor:
 build/bin/player --circuit Circuits/Door.swcircuit --run-circuit --send-message Open
 ```
 
+`Content/Circuits/GuardAlarm.swcircuit` puts the gameplay nodes together: a guard that
+becomes sure of its target startles, plays an effect bundle and tells its behaviour tree.
+
 The isolated runner supplies a Transform; its trace shows the invoked action and pins.
 An unknown message fails with exit code 1. `player --check` rejects missing or empty
 message names and incorrectly typed pins. Dynamic target/handler existence is checked
@@ -459,10 +481,10 @@ Every node has one of three capabilities, listed for each node in
 [CircuitNodes.md](CircuitNodes.md) under "Changes":
 
 - **Presentation**: shows or reads things: sound, UI, debug, math, flow, variables, a
-  component's `Get`, ray casts, the events. The built-in ones are an explicit list, not
-  guessed from names.
+  component's `Get`, ray casts, the events, `Animation.*`, `Effect.*`, `Surface.*`. The
+  built-in ones are an explicit list, not guessed from names.
 - **Authority**: changes the game: a component's `Set`, `Add` and `Remove`, `Transform.*`,
-  physics forces, spawning, and C++ nodes made with `SW_NODE`.
+  physics forces, spawning, `Destructible.*`, `AI.Set...`, and C++ nodes made with `SW_NODE`.
 - **Network request**: `Network.Command.<name>`, one for each command the game registers,
   with the command's payload as inputs and a `target` entity. It asks the host, whose
   rules still decide; `accepted` means sent, not done.

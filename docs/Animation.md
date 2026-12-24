@@ -249,7 +249,9 @@ root_motion "root"       # the joint whose movement drives the entity
 - `game.animation().events(e)` lists the events of the last update in order; read them
   in GameMode::frame (one frame late, which is fine for a footstep sound). Circuits get
   **Animation.OnEvent** (outputs `entity`, `name`): an entity circuit hears its own
-  entity's events, the game circuit every entity's.
+  entity's events, the game circuit every entity's. They set parameters with
+  **Animation.SetFloat**, **SetBool** and **Trigger**, and read them with **GetParam** and
+  **State**.
 - With `root_motion`, the base layer's clips drive the entity instead of moving the mesh
   away from it: the joint's horizontal movement and turn about +Y are taken out of the
   pose (its height stays) and added up. They're read from the model's keys, so ten loops

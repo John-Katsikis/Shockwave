@@ -113,6 +113,9 @@ for (const AIEvent& e : game.ai().events())
 
 `game.ai().sees(agent, other)` says whether the agent's last ray to `other` got through.
 
+In a circuit these are `AI.OnNoticed`, `AI.OnAlerted`, `AI.OnLostSight`, `AI.OnForgot`,
+`AI.OnHeardNoise` and `AI.OnEvent`: the agent's own circuit hears its own, the game circuit
+every agent's.
 
 ## Behaviour trees
 
@@ -250,6 +253,23 @@ hot reload swaps them; trees look their leaves up again. Without the macros, use
 
 Reactor Run's sentries are an example: `Games/ShippingDemo/Content/AI/guard.swbt` runs the
 game's `demo_ready`, `demo_advance` and `demo_fire` (`Source/DemoRules.cpp`).
+
+### Values from outside
+
+Game code and circuits can read and write a tree's values too:
+
+```cpp
+AIValue v;   // a Float; an int value takes it rounded
+v.number = 3;
+v.set = true;
+game.ai().setBrainValue(guard, "ammo", v);   // false: no such value, or another type
+if (AIValue out; game.ai().brainValue(guard, "ammo", out) && out.set) ...
+```
+
+In a circuit: `AI.SetNumber`, `AI.SetBool`, `AI.SetPosition`, `AI.SetEntity`, and the same
+with `Get`. They work from BeginPlay on, before the agent's first tick. While its AIBrain is
+off the values wait in `AIBrain.values` (which can't hold an entity), and the tree has them
+when it's back on.
 
 ### Reloading and saves
 
@@ -434,6 +454,10 @@ public:
     }
     void stop(AIBrainContext& c) override { c.ai.navigation()->stop(c.agent); }
     std::string describe() const override { return "chasing"; }   // shown in Window > AI
+    // Optional: named values for setBrainValue, brainValue and the AI.Set and AI.Get nodes.
+    bool setValue(std::string_view name, const AIValue& v) override {
+        return name == "mood" && (m_mood = v.number, true);
+    }
 };
 
 SW_AI_BRAIN("my_policy", [](World&, Entity) -> std::unique_ptr<AICustomBrain> {

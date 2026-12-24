@@ -134,6 +134,9 @@ return false. When Play stops, every effect game code started is removed.
 Call `game.effects()` from the main thread: `beginPlay`, `frame`, `fixedUpdate` and
 `endPlay`. Don't call it from systems, which run on worker threads.
 
+In a circuit: `Effect.Play` gives a `handle` that `Effect.Stop` takes; `Effect.PlayOn` and
+`Effect.StopOn` are for an entity's own ParticleEffect.
+
 ## Soft particles, heat haze and lighting
 
 **Soft particles.** Where a particle meets a wall or the floor, it fades out over a short

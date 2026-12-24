@@ -1017,7 +1017,7 @@ void Editor::drawCircuitsWindow() {
             }
             if (pin.type == PinType::Entity || pin.type == PinType::Mesh || pin.type == PinType::Texture ||
                 pin.type == PinType::Model || pin.name == "clip" || pin.name == "prefab" || pin.name == "document" ||
-                pin.name == "action") {
+                pin.name == "action" || pin.name == "effect" || pin.name == "bundle") {
                 ImGui::SameLine();
                 if (gui::button("Pick")) ImGui::OpenPopup("picker");
                 if (ImGui::BeginPopup("picker")) {
@@ -1056,6 +1056,8 @@ void Editor::drawCircuitsWindow() {
                             const bool match = pin.name == "clip"       ? (ext == ".wav" || ext == ".ogg")
                                                : pin.name == "prefab"   ? ext == ".swprefab"
                                                : pin.name == "document" ? ext == ".rml"
+                                               : pin.name == "effect"   ? ext == ".efkefc"
+                                               : pin.name == "bundle"   ? ext == ".swfx"
                                                : pin.type == PinType::Model || pin.type == PinType::Mesh
                                                    ? file.kind == shockwave::AssetFolder::Kind::Model
                                                    : file.kind == shockwave::AssetFolder::Kind::Texture;

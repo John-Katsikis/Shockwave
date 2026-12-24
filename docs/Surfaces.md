@@ -48,6 +48,10 @@ doesn't decide, the game passes its own setting. `scale` grows the mark and the 
 A surface the table doesn't have uses `default`, with one warning per name. A decal
 material that isn't loaded leaves no mark (with one warning), rather than drawing a square.
 
+In a circuit: `Surface.Impact` (point, normal, receiver, surface, scale). Without a surface it
+uses the receiver's own, which `Surface.Of` also gives. `Physics.Raycast` has the point,
+normal and entity.
+
 ## Asset loading and cooking
 
 The table is an asset like any other: `--asset-dependencies` and `--cook` follow it to its

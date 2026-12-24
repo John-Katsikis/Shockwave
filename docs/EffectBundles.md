@@ -62,6 +62,9 @@ What each line does:
 - **noise**: `game.ai().reportNoise` (docs/AI.md). Agents of other teams within range
   remember where it came from. `BundlePlay::team` is the source's team.
 
+In a circuit: `Effect.PlayBundle` (bundle, position, normal, scale, source, receiver). The
+source's team, from its AIPerceivable or AISenses, is the noise's.
+
 ## Switching it off
 
 - **Flashes**: the project key `effect_lights` (docs/Projects.md) caps how many flashes are

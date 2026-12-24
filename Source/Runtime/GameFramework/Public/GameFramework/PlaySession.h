@@ -33,6 +33,7 @@ namespace shockwave {
 
 class CircuitWorld;
 class DestructibleWorld;
+class CircuitGameplay;
 class CircuitTravel;
 
 class PlaySession {
@@ -167,6 +168,7 @@ private:
     GameContext m_context;
     std::unique_ptr<GameMode> m_mode;
     std::unique_ptr<CircuitTravel> m_circuitTravel;   // the circuits' view of game.flow()
+    std::unique_ptr<CircuitGameplay> m_circuitGameplay;   // ...and of the framework's gameplay calls
     std::optional<World> m_snapshot;
     std::optional<GraphicsSettings> m_graphicsSnapshot;
     std::filesystem::path m_saveFolder;   // setSaveFolder

@@ -66,6 +66,10 @@ largest meshes of `pieces` become entities that follow cosmetic box bodies throw
 hit, and the effect and sound play. The pieces' spin is seeded by the event, so every peer
 throws them the same way to start with.
 
+In a circuit: `Destructible.Damage` (amount, point, direction) and `Destructible.Break`, both
+with `broke`. Left at 0 0 0, the point is the prop's own place. Only a circuit that runs on
+the host (`execution Authority`, or the game circuit) may use them.
+
 ## Damage stages
 
 A prop can show up to three damage stages before it breaks: cracked glass, a dented barrel.

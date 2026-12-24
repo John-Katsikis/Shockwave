@@ -12,6 +12,7 @@
 //   TriggerEnter / TriggerExit       entity circuits: a sensor collider touched (outputs other)
 //   BeforeSave / AfterLoad           the game circuit: around save games
 //   UICommand    the game circuit: a UI element's onclick="command" (outputs value, element, document)
+//   AI.On*       an agent noticed, lost or heard something, just before the fixed tick
 //   Network.*    session events and the host's game events, at the start of a fixed tick
 //
 // In network play each entity circuit runs only where its Circuit component's execution
@@ -34,12 +35,15 @@
 #include <functional>
 #include <memory>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
 
 namespace shockwave {
+
+struct AIEvent;
 
 class CircuitWorld final : public Subsystem {
 public:
@@ -69,6 +73,9 @@ public:
     // Sequence.OnEvent: in the player entity's own circuit and the game circuit. The host
     // calls it after the sequences' fixed tick, once per event, in time order.
     void sequenceEvent(Entity player, const std::string& name);
+    // AI.On*: in the agent's own circuit and the game circuit. The host calls it before the
+    // fixed tick, once per event of this tick, where the AI runs (the host, or offline).
+    void aiEvent(const AIEvent& event);
     // Game circuit values for save games: BeforeSave runs, then they're written with set.
     void beforeSave(const std::function<void(const std::string& key, const std::string& value)>& set);
     // After a save game replaced the world: variables come back from the entities'
@@ -110,8 +117,9 @@ public:
     void debugContinue(bool singleStep = false);
 
 private:
-    // An event with (entity, name) outputs: in e's own circuit and the game circuit.
-    void entityEvent(CircuitEvent event, Entity e, const std::string& name);
+    // An event about an entity: in e's own circuit and the game circuit. values go to the
+    // event node's outputs, in order.
+    void entityEvent(CircuitEvent event, std::string_view param, Entity e, std::span<const Value> values);
     struct Instance {
         std::shared_ptr<const CircuitProgram> program;
         std::string path;

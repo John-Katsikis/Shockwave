@@ -1,6 +1,7 @@
 // Running circuits during Play: instances, events and the bytecode VM.
 #include <Circuits/CircuitWorld.h>
 
+#include <AI/AIWorld.h>
 #include <Engine/Components.h>
 #include <GameUI/UIWorld.h>
 #include <Input/Input.h>
@@ -526,26 +527,35 @@ void CircuitWorld::travelFinished(
     });
 }
 
-void CircuitWorld::entityEvent(CircuitEvent event, Entity e, const std::string& name) {
+void CircuitWorld::entityEvent(CircuitEvent event, std::string_view param, Entity e, std::span<const Value> values) {
     if (!m_playing || m_debugPaused) return;
     auto data = [&](const CircuitProgram::CallSite& site, std::vector<Value>& regs) {
-        const Value values[] = {Value::entityValue(e), Value::string(name)};
-        for (size_t i = 0; i < site.outputs.size() && i < std::size(values); ++i) regs[site.outputs[i]] = values[i];
+        for (size_t i = 0; i < site.outputs.size() && i < values.size(); ++i) regs[site.outputs[i]] = values[i];
     };
-    if (m_game.program && m_game.program->handles(event)) dispatch(m_game, kNullEntity, event, {}, data);
+    if (m_game.program && m_game.program->handles(event)) dispatch(m_game, kNullEntity, event, param, data);
     if (!m_world.alive(e)) return;
     Instance* instance = instanceOf(e);
     if (!instance || !instance->begun || !instance->program || !instance->program->handles(event)) return;
-    dispatch(*instance, e, event, {}, data);
+    dispatch(*instance, e, event, param, data);
     if ((instance = instanceOf(e))) storeVars(*instance, e);
 }
 
 void CircuitWorld::animationEvent(Entity e, const std::string& name) {
-    entityEvent(CircuitEvent::AnimationEvent, e, name);
+    const Value values[] = {Value::entityValue(e), Value::string(name)};
+    entityEvent(CircuitEvent::AnimationEvent, {}, e, values);
 }
 
 void CircuitWorld::sequenceEvent(Entity player, const std::string& name) {
-    entityEvent(CircuitEvent::SequenceEvent, player, name);
+    const Value values[] = {Value::entityValue(player), Value::string(name)};
+    entityEvent(CircuitEvent::SequenceEvent, {}, player, values);
+}
+
+void CircuitWorld::aiEvent(const AIEvent& event) {
+    const bool custom = event.kind == AIEventKind::Custom;   // AI.OnEvent: which one, in place of a subject
+    const Value values[] = {
+        Value::entityValue(event.agent), custom ? Value::string(event.name) : Value::entityValue(event.subject),
+        Value::vec3(event.position)};
+    entityEvent(CircuitEvent::AIEvent, aiEventKindName(event.kind), event.agent, values);
 }
 
 void CircuitWorld::fixedTick(double dt) {

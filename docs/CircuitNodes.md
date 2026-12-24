@@ -8,17 +8,227 @@ Besides these, every circuit variable has two nodes: `Get.<variable>` (output `v
 
 "Changes" says what a node may do. Presentation nodes are safe in every circuit; authority nodes change gameplay and only run where the circuit has authority (the host, or offline); network requests ask the host, which still decides. A circuit whose `Circuit` component runs it as LocalOwner may use presentation nodes and network requests, one run as Presentation only presentation nodes.
 
+## AI
+
+### AI.GetBool
+
+Reads a bool from an agent's brain. found: it has one of that type, and it has been given a value.
+
+- Changes: presentation
+- In `agent` Entity, default self
+- In `name` String, required
+- Out `value` Bool
+- Out `found` Bool
+
+### AI.GetEntity
+
+Reads an entity from an agent's brain. found: it has one of that type, and it has been given a value.
+
+- Changes: presentation
+- In `agent` Entity, default self
+- In `name` String, required
+- Out `value` Entity
+- Out `found` Bool
+
+### AI.GetNumber
+
+Reads a number (int or float) from an agent's brain. found: it has one of that type, and it has been given a value.
+
+- Changes: presentation
+- In `agent` Entity, default self
+- In `name` String, required
+- Out `value` Float
+- Out `found` Bool
+
+### AI.GetPosition
+
+Reads a position (vec3) from an agent's brain. found: it has one of that type, and it has been given a value.
+
+- Changes: presentation
+- In `agent` Entity, default self
+- In `name` String, required
+- Out `value` Vec3
+- Out `found` Bool
+
+### AI.OnAlerted
+
+An agent is sure of its target (subject). Entity circuits hear their own agent's; the game circuit hears every agent's. Runs where the AI does: the host, or offline.
+
+- Event: AIEvent (entity and game circuits)
+- Changes: presentation
+- Exec out: `then`
+- Out `agent` Entity
+- Out `subject` Entity
+- Out `position` Vec3
+
+### AI.OnEvent
+
+A behaviour tree's emit action ran; name says which. Entity circuits hear their own agent's; the game circuit hears every agent's. Runs where the AI does: the host, or offline.
+
+- Event: AIEvent (entity and game circuits)
+- Changes: presentation
+- Exec out: `then`
+- Out `agent` Entity
+- Out `name` String
+- Out `position` Vec3
+
+### AI.OnForgot
+
+An agent forgot about something. Entity circuits hear their own agent's; the game circuit hears every agent's. Runs where the AI does: the host, or offline.
+
+- Event: AIEvent (entity and game circuits)
+- Changes: presentation
+- Exec out: `then`
+- Out `agent` Entity
+- Out `subject` Entity
+- Out `position` Vec3
+
+### AI.OnHeardNoise
+
+A noise reached an agent; subject made it (none when unknown), position is where. Entity circuits hear their own agent's; the game circuit hears every agent's. Runs where the AI does: the host, or offline.
+
+- Event: AIEvent (entity and game circuits)
+- Changes: presentation
+- Exec out: `then`
+- Out `agent` Entity
+- Out `subject` Entity
+- Out `position` Vec3
+
+### AI.OnLostSight
+
+An agent can't see its target any more. Entity circuits hear their own agent's; the game circuit hears every agent's. Runs where the AI does: the host, or offline.
+
+- Event: AIEvent (entity and game circuits)
+- Changes: presentation
+- Exec out: `then`
+- Out `agent` Entity
+- Out `subject` Entity
+- Out `position` Vec3
+
+### AI.OnNoticed
+
+An unaware agent noticed something (subject). Entity circuits hear their own agent's; the game circuit hears every agent's. Runs where the AI does: the host, or offline.
+
+- Event: AIEvent (entity and game circuits)
+- Changes: presentation
+- Exec out: `then`
+- Out `agent` Entity
+- Out `subject` Entity
+- Out `position` Vec3
+
+### AI.SetBool
+
+Sets a bool in an agent's brain (a `value` of its behaviour tree). success: it has one of that type.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `agent` Entity, default self
+- In `name` String, required
+- In `value` Bool, default true
+- Out `success` Bool
+
+### AI.SetEntity
+
+Sets an entity in an agent's brain (a `value` of its behaviour tree). success: it has one of that type.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `agent` Entity, default self
+- In `name` String, required
+- In `value` Entity
+- Out `success` Bool
+
+### AI.SetNumber
+
+Sets a number (int or float) in an agent's brain (a `value` of its behaviour tree). success: it has one of that type.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `agent` Entity, default self
+- In `name` String, required
+- In `value` Float
+- Out `success` Bool
+
+### AI.SetPosition
+
+Sets a position (vec3) in an agent's brain (a `value` of its behaviour tree). success: it has one of that type.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `agent` Entity, default self
+- In `name` String, required
+- In `value` Vec3
+- Out `success` Bool
+
 ## Animation
+
+### Animation.GetParam
+
+A parameter of the entity's animation graph; bools and triggers are 0 or 1.
+
+- Changes: presentation
+- In `entity` Entity, default self
+- In `param` String, required
+- Out `value` Float
+- Out `found` Bool
 
 ### Animation.OnEvent
 
 An animation graph's clip passed one of its event lines (a footstep, say). Entity circuits hear their own entity's; the game circuit hears every entity's.
 
 - Event: AnimationEvent (entity and game circuits)
-- Changes: authority
+- Changes: presentation
 - Exec out: `then`
 - Out `entity` Entity
 - Out `name` String
+
+### Animation.SetBool
+
+Sets a bool parameter of the target's animation graph.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `param` String, required
+- In `value` Bool, default true
+- Out `success` Bool
+
+### Animation.SetFloat
+
+Sets a float parameter of the target's animation graph. success: it has a graph with that parameter.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `param` String, required
+- In `value` Float
+- Out `success` Bool
+
+### Animation.State
+
+The state the entity's animation graph is in (empty without a graph), and for how long.
+
+- Changes: presentation
+- In `entity` Entity, default self
+- Out `state` String
+- Out `seconds` Float
+
+### Animation.Trigger
+
+Fires a trigger parameter of the target's animation graph: true for its next evaluation only.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `param` String, required
+- Out `success` Bool
 
 ## Audio
 
@@ -10502,6 +10712,95 @@ Writes text to the log and the editor's Console.
 - Exec out: `then`
 - In `text` String
 
+## Destructible
+
+### Destructible.Break
+
+Breaks a Destructible now, whatever its health. point 0 0 0 is the prop's own place.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `point` Vec3
+- In `direction` Vec3
+- Out `broke` Bool
+
+### Destructible.Damage
+
+Lowers a Destructible's health; at 0 it breaks, on every machine. broke: this call broke it. point 0 0 0 is the prop's own place.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `amount` Float, default 25
+- In `point` Vec3
+- In `direction` Vec3
+- Out `broke` Bool
+
+## Effect
+
+### Effect.Play
+
+Plays a particle effect ("Effects/laser.efkefc") once at a place. handle is for Effect.Stop; -1 when it didn't start.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `effect` String, required
+- In `position` Vec3
+- In `rotation` Rotation
+- In `scale` Float, default 1
+- Out `handle` Int
+
+### Effect.PlayBundle
+
+Plays an effect bundle ("Effects/Library/x.swfx"): particles, light, sound, decal, camera shake and AI noise. source is who caused it, for the noise; the decal sticks to receiver.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `bundle` String, required
+- In `position` Vec3
+- In `normal` Vec3, default 0 1 0
+- In `scale` Float, default 1
+- In `source` Entity
+- In `receiver` Entity
+- Out `played` Bool
+
+### Effect.PlayOn
+
+Starts an entity's ParticleEffect from its first frame.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- Out `success` Bool
+
+### Effect.Stop
+
+Stops an effect Effect.Play started. Its live particles finish unless immediately.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `handle` Int, required
+- In `immediately` Bool, default false
+- Out `stopped` Bool
+
+### Effect.StopOn
+
+Stops an entity's ParticleEffect. Its live particles finish unless immediately.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `immediately` Bool, default false
+- Out `success` Bool
+
 ## Entity
 
 ### Entity.Destroy
@@ -11191,6 +11490,7 @@ The first collider along a ray.
 - Out `entity` Entity
 - Out `point` Vec3
 - Out `distance` Float
+- Out `normal` Vec3
 
 ### Physics.SetVelocity
 
@@ -11201,6 +11501,20 @@ Sets a body's speed and direction, in m/s.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `velocity` Vec3
+
+## Replay
+
+### Replay.AddMarker
+
+Marks this moment in the replay being recorded, for the replay bar. A kill's subject is who died and other is who did it. recorded: a replay is being recorded here.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `type` Int, options 0=kill; 1=round_start; 2=round_end, default 0
+- In `subject` Entity
+- In `other` Entity
+- Out `recorded` Bool
 
 ## Rotation
 
@@ -11253,10 +11567,34 @@ A rotation's Euler angles in degrees.
 A sequence passed one of its event lines (docs/Sequences.md). Entity circuits on the SequencePlayer hear their own sequence's; the game circuit hears every sequence's.
 
 - Event: SequenceEvent (entity and game circuits)
-- Changes: authority
+- Changes: presentation
 - Exec out: `then`
 - Out `player` Entity
 - Out `name` String
+
+## Surface
+
+### Surface.Impact
+
+The mark, effect and sound of a hit, from the project's surface table (Config/Surfaces.swsurfaces). An empty surface is the receiver's own; the mark sticks to the receiver.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `point` Vec3
+- In `normal` Vec3, default 0 1 0
+- In `receiver` Entity
+- In `surface` String
+- In `scale` Float, default 1
+- Out `decal` Entity
+
+### Surface.Of
+
+What an entity is made of: its PhysicsSurface, else its material's surface, else "default".
+
+- Changes: presentation
+- In `entity` Entity, default self
+- Out `surface` String
 
 ## Text
 

@@ -2,6 +2,8 @@
 #include <Circuits/CircuitNodes.h>
 #include <Circuits/CircuitWorld.h>
 
+#include "NodeBuilders.h"
+
 #include <Circuits/CircuitProgram.h>
 
 #include <Assets/Assets.h>
@@ -64,6 +66,7 @@ const char* circuitEventName(CircuitEvent event) {
     case CircuitEvent::TravelFinished: return "TravelFinished";
     case CircuitEvent::AnimationEvent: return "AnimationEvent";
     case CircuitEvent::SequenceEvent: return "SequenceEvent";
+    case CircuitEvent::AIEvent: return "AIEvent";
     }
     return "?";
 }
@@ -89,54 +92,9 @@ bool eventAllowed(CircuitEvent event, CircuitKind kind) {
     }
 }
 
+using namespace nodes;
+
 namespace {
-
-// ---- Building nodes ----------------------------------------------------------------------------
-
-PinDesc pin(std::string name, PinType type, std::string defaultValue = {}, bool required = false) {
-    PinDesc p;
-    p.name = std::move(name);
-    p.type = type;
-    p.defaultValue = std::move(defaultValue);
-    p.required = required;
-    return p;
-}
-PinDesc required(std::string name, PinType type) { return pin(std::move(name), type, {}, true); }
-PinDesc self(std::string name = "target") { return pin(std::move(name), PinType::Entity, "self"); }
-
-NodeDesc
-pure(std::string id, std::string description, std::vector<PinDesc> inputs, std::vector<PinDesc> outputs, NodeFn run) {
-    NodeDesc node;
-    node.category = id.substr(0, id.find('.'));
-    node.id = std::move(id);
-    node.description = std::move(description);
-    node.inputs = std::move(inputs);
-    node.outputs = std::move(outputs);
-    node.run = std::move(run);
-    return node;
-}
-
-NodeDesc action(
-    std::string id, std::string description, std::vector<PinDesc> inputs, std::vector<PinDesc> outputs, NodeFn run,
-    std::vector<std::string> execOutputs = {"then"}, std::vector<std::string> execInputs = {"exec"}) {
-    NodeDesc node = pure(std::move(id), std::move(description), std::move(inputs), std::move(outputs), std::move(run));
-    node.execInputs = std::move(execInputs);
-    node.execOutputs = std::move(execOutputs);
-    return node;
-}
-
-NodeDesc event(
-    std::string id, CircuitEvent kind, std::string description, std::vector<PinDesc> outputs,
-    std::vector<PinDesc> constants = {}) {
-    for (PinDesc& p : constants) p.constant = p.required = true;
-    NodeDesc node =
-        pure(std::move(id), std::move(description), std::move(constants), std::move(outputs), [](CircuitCall&) {
-            return 0;
-        });
-    node.event = kind;
-    node.execOutputs = {"then"};
-    return node;
-}
 
 // A pure node of one Float output from Float inputs.
 NodeDesc
@@ -679,13 +637,14 @@ void addBuiltins(std::map<std::string, std::shared_ptr<const NodeDesc>>& nodes) 
     list.push_back(pure(
         "Physics.Raycast", "The first collider along a ray.",
         {pin("origin", V), pin("direction", V, "0 0 -1"), pin("distance", F, "100"), self("ignore")},
-        {pin("hit", B), pin("entity", E), pin("point", V), pin("distance", F)}, [](CircuitCall& c) {
+        {pin("hit", B), pin("entity", E), pin("point", V), pin("distance", F), pin("normal", V)}, [](CircuitCall& c) {
             std::optional<RayHit> hit;
             if (c.host.physics) hit = c.host.physics->raycast(c.vec3(0), c.vec3(1), c.number(2), c.entity(3));
             c.out(0) = Value::boolean(hit.has_value());
             c.out(1) = Value::entityValue(hit ? hit->entity : kNullEntity);
             c.out(2) = Value::vec3(hit ? hit->point : glm::vec3(0.0f));
             c.out(3) = Value::number(hit ? hit->distance : 0.0f);
+            c.out(4) = Value::vec3(hit ? hit->normal : glm::vec3(0.0f));
             return 0;
         }));
 
@@ -742,6 +701,7 @@ void addBuiltins(std::map<std::string, std::shared_ptr<const NodeDesc>>& nodes) 
     // circuit has authority. Circuit.Send is safe: the receiving circuit's own execution
     // decides what its handler may do.
     static const std::set<std::string> kPresentationSafe = {
+        "Animation.OnEvent",
         "Audio.PlaySound",
         "Audio.PlaySoundAt",
         "Audio.PlaySoundOn",
@@ -814,6 +774,7 @@ void addBuiltins(std::map<std::string, std::shared_ptr<const NodeDesc>>& nodes) 
         "Rotation.FromEuler",
         "Rotation.RotateVector",
         "Rotation.ToEuler",
+        "Sequence.OnEvent",
         "Text.Append",
         "Text.Equal",
         "Text.FromBool",
@@ -951,6 +912,8 @@ void addBuiltins(std::map<std::string, std::shared_ptr<const NodeDesc>>& nodes) 
             {pin("ticket", I), pin("succeeded", B), pin("level", S), pin("from", S), pin("code", S),
              pin("message", S)}));
     }
+
+    addGameplayNodes(list);
 
     for (NodeDesc& node : list) {
         if (node.id.rfind("Transform.", 0) == 0) {

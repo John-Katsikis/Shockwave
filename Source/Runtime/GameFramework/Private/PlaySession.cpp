@@ -1,6 +1,8 @@
 #include <GameFramework/CosmeticRagdollPhysics.h>
 #include <GameFramework/Destructibles.h>
+#include <GameFramework/EffectBundle.h>
 #include <GameFramework/PlaySession.h>
+#include <GameFramework/Surfaces.h>
 
 #include <AI/AIWorld.h>
 #include <Assets/Assets.h>
@@ -202,6 +204,41 @@ private:
     }
     const GameContext& m_game;
 };
+
+// The game framework's gameplay calls, for the Destructible, Surface and Effect.PlayBundle nodes.
+class SessionGameplay final : public CircuitGameplay {
+public:
+    explicit SessionGameplay(GameContext& game) : m_game(game) {}
+    bool damageDestructible(Entity prop, float amount, const glm::vec3& point, const glm::vec3& direction) override {
+        return shockwave::damageDestructible(m_game, prop, amount, point, direction);
+    }
+    bool breakDestructible(Entity prop, const glm::vec3& point, const glm::vec3& direction) override {
+        return shockwave::breakDestructible(m_game, prop, point, direction);
+    }
+    Entity spawnImpact(
+        const glm::vec3& point, const glm::vec3& normal, const std::string& surface, Entity receiver,
+        float scale) override {
+        return shockwave::spawnImpact(
+            m_game, point, normal, surface, ImpactOptions{.scale = scale, .receiver = receiver});
+    }
+    bool playBundle(
+        const std::string& bundle, const glm::vec3& position, const glm::vec3& normal, float scale, Entity source,
+        Entity receiver) override {
+        BundlePlay play{.position = position, .normal = normal, .scale = scale, .source = source, .receiver = receiver};
+        if (m_game.world.alive(source)) {
+            if (const auto* seen = m_game.world.get<AIPerceivable>(source))
+                play.team = seen->team;
+            else if (const auto* senses = m_game.world.get<AISenses>(source))
+                play.team = senses->team;
+        }
+        play.seed = m_plays++;   // another of its sounds each time
+        return shockwave::playBundle(m_game, bundle, play);
+    }
+
+private:
+    GameContext& m_game;
+    uint32_t m_plays = 0;
+};
 }   // namespace
 
 void PlaySession::start() {
@@ -347,6 +384,11 @@ void PlaySession::start() {
         host.physics = physics();
         host.assets = m_context.engine ? &m_context.engine->assets() : m_assets;
         host.network = &network;
+        host.animation = animation();
+        host.ai = ai();
+        host.effects = effects();
+        m_circuitGameplay = std::make_unique<SessionGameplay>(m_context);
+        host.gameplay = m_circuitGameplay.get();
         if (m_context.flowHost) {
             m_circuitTravel = std::make_unique<SessionTravel>(m_context);
             host.travel = m_circuitTravel.get();
@@ -410,6 +452,7 @@ void PlaySession::tearDown() {
     m_mode.reset();
     m_subsystems.clear();
     m_circuitTravel.reset();
+    m_circuitGameplay.reset();
     if (m_snapshot) m_context.world = std::move(*m_snapshot);   // OwnedRuntimeWorld keeps what Play left
     m_snapshot.reset();
     m_schedule = Schedule{};
@@ -434,11 +477,17 @@ void PlaySession::update(double dt) {
     if (animation()) applyRootMotion(m_context.world, *animation(), dt);
     // AI decides where agents go before navigation steers them, where the game has
     // authority: a network client's AI does nothing (docs/AI.md).
-    if (network()->authority()) ai()->fixedTick(dt, m_ticks);
+    const bool thinks = network()->authority();
+    if (thinks) ai()->fixedTick(dt, m_ticks);
     navigation()->step(dt);   // agents steer first, so physics moves their characters
     network()->prepareStep();   // which characters move as clients predict them
     physics()->step(dt);
     m_mode->fixedUpdate(m_context, dt);
+    if (thinks && !ai()->events().empty()) {
+        // A copy: a circuit may change what the AI is doing.
+        const std::vector<AIEvent> events(ai()->events().begin(), ai()->events().end());
+        for (const AIEvent& event : events) circuits()->aiEvent(event);
+    }
     circuits()->fixedTick(dt);
     destructibles()->fixedTick(m_context);   // breaks the game made or was told about; pieces
     audio()->update(dt);
