@@ -390,7 +390,8 @@ jobs:
   # step turns required after three green runs on master in a row.
   windows-gpu:
     runs-on: windows-latest
-    timeout-minutes: 90
+    # The tests take about an hour on most hosted runners. Some are less than half as fast.
+    timeout-minutes: 240
     env:
       SDL_AUDIO_DRIVER: dummy
       CMAKE_GENERATOR: Ninja

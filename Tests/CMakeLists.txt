@@ -869,21 +869,21 @@ if(TARGET game_sample)
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsFixturesCheck.cmake)
     # Every fixture scene: about 860 s alone on llvmpipe with the screen-effects scenes.
     set_tests_properties(graphics_fixtures_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 1800 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 3000 LABELS gpu)
     add_test(NAME graphics_materials_render COMMAND ${CMAKE_COMMAND}
         -DPLAYER=$<TARGET_FILE:player>
         -DFIXTURE=${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsMaterials
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsMaterialsCheck.cmake)
     set_tests_properties(graphics_materials_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
     add_test(NAME graphics_occlusion_render COMMAND ${CMAKE_COMMAND}
         -DPLAYER=$<TARGET_FILE:player>
         -DFIXTURE=${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsOcclusion
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsOcclusionCheck.cmake)
     set_tests_properties(graphics_occlusion_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
     add_test(NAME graphics_bake_render COMMAND ${CMAKE_COMMAND}
         -DPLAYER=$<TARGET_FILE:player>
         -DFIXTURE=${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics
@@ -927,7 +927,7 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsReleaseTier ${release_tier_demo}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsReleaseTierCheck.cmake)
     set_tests_properties(graphics_release_tier_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 420 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
     # Motion vectors and TAA (G09, G10) on the fixtures: the debug views' values, TAA against
     # a supersampled image, determinism, and nothing temporal when it's off.
     add_test(NAME graphics_temporal_render COMMAND ${CMAKE_COMMAND}
@@ -945,7 +945,7 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsScreenEffects
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsScreenEffectsCheck.cmake)
     set_tests_properties(graphics_screen_effects_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 1200 LABELS gpu)
     # Terrain (W1a): deterministic, no cracks between chunks at different detail, the report.
     add_test(NAME graphics_terrain_render COMMAND ${CMAKE_COMMAND}
         -DPLAYER=$<TARGET_FILE:player>
@@ -972,7 +972,7 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsFoliage
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsFoliageCheck.cmake)
     set_tests_properties(graphics_foliage_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 420 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
     add_test(NAME graphics_foliage_timing COMMAND ${CMAKE_COMMAND}
         -DPLAYER=$<TARGET_FILE:player>
         -DFIXTURE=${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics
@@ -989,7 +989,7 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsClusters
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsClustersCheck.cmake)
     set_tests_properties(graphics_clusters_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 420 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 900 LABELS gpu)
     # Particles (A04): soft particles in every blend mode, distortion that leaves the
     # foreground alone, scene-lit smoke, PT1-PT7, and each setting off costing nothing.
     add_test(NAME graphics_particles_render COMMAND ${CMAKE_COMMAND}
@@ -1000,7 +1000,7 @@ if(TARGET game_sample)
     # About 40 renders on CI's software driver: 270-340 s before GPU sprites and half-resolution
     # smoke (PT7) added their on/off pairs and the 16v16 stress scene twice.
     set_tests_properties(graphics_particles_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 900 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 2400 LABELS gpu)
     # Colour grading, exposure and fog (A05, A06): each setting off matches the scene without
     # its volume exactly and costs nothing; fog thickens with distance and glows round lamps;
     # grading warms; auto exposure evens out a dark and a bright room.
@@ -1010,7 +1010,7 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsPostProcess
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsPostProcessCheck.cmake)
     set_tests_properties(graphics_postprocess_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 900 LABELS gpu)
     # Character and specialized shading (A07-A09): clearcoat, glass, skin and hair cards, each
     # setting off matching its fallback exactly and costing nothing.
     add_test(NAME graphics_shading_render COMMAND ${CMAKE_COMMAND}
@@ -1019,7 +1019,7 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsShading
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsShadingCheck.cmake)
     set_tests_properties(graphics_shading_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 600 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 1200 LABELS gpu)
     # Material graphs (W4): a forwarding graph matches its standard material, off is exactly
     # the plain material, a glowing graph and its param, the report's counts.
     add_test(NAME graphics_material_graph_render COMMAND ${CMAKE_COMMAND}
@@ -1037,7 +1037,7 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsDrawing
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsDrawingCheck.cmake)
     set_tests_properties(graphics_drawing_render PROPERTIES
-                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 900 LABELS gpu)
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 1200 LABELS gpu)
     # And that it's faster where it should be: 200 point lights, scene pass GPU time.
     add_test(NAME graphics_clusters_timing COMMAND ${CMAKE_COMMAND}
         -DPLAYER=$<TARGET_FILE:player>
