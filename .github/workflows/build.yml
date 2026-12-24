@@ -63,22 +63,22 @@ jobs:
       # step fails.
       - name: Check every game, unchanged
         run: |
-          xvfb-run -a cmake -DPLAYER="$PWD/build/bin/player" -DSOURCE=. -P cmake/CheckProjects.cmake
+          xvfb-run -a -s -noreset cmake -DPLAYER="$PWD/build/bin/player" -DSOURCE=. -P cmake/CheckProjects.cmake
           git diff --exit-code Games/
       - name: Verify generated documentation
         run: |
-          xvfb-run -a build/bin/player --schema docs/SceneSchema.md
-          xvfb-run -a build/bin/player --input-schema docs/InputSchema.md
-          xvfb-run -a build/bin/player --node-schema docs/CircuitNodes.md
-          xvfb-run -a build/bin/player --pcg-schema docs/PcgNodes.md
-          xvfb-run -a build/bin/player --graphics-schema docs/GraphicsSchema.md
-          xvfb-run -a build/bin/player --lighting-schema docs/LightingSchema.md
-          xvfb-run -a build/bin/player --material-schema docs/MaterialSchema.md
-          xvfb-run -a build/bin/player --postprocess-schema docs/PostProcessSchema.md
-          xvfb-run -a build/bin/player --level-schema docs/LevelSchema.md
-          xvfb-run -a build/bin/player --preferences-schema docs/PreferencesSchema.md
-          xvfb-run -a build/bin/player --release-schema docs/ReleaseSchema.md
-          xvfb-run -a build/bin/player --project Games/Arena/Arena.swproject --network-schema docs/NetworkSchema.md
+          xvfb-run -a -s -noreset build/bin/player --schema docs/SceneSchema.md
+          xvfb-run -a -s -noreset build/bin/player --input-schema docs/InputSchema.md
+          xvfb-run -a -s -noreset build/bin/player --node-schema docs/CircuitNodes.md
+          xvfb-run -a -s -noreset build/bin/player --pcg-schema docs/PcgNodes.md
+          xvfb-run -a -s -noreset build/bin/player --graphics-schema docs/GraphicsSchema.md
+          xvfb-run -a -s -noreset build/bin/player --lighting-schema docs/LightingSchema.md
+          xvfb-run -a -s -noreset build/bin/player --material-schema docs/MaterialSchema.md
+          xvfb-run -a -s -noreset build/bin/player --postprocess-schema docs/PostProcessSchema.md
+          xvfb-run -a -s -noreset build/bin/player --level-schema docs/LevelSchema.md
+          xvfb-run -a -s -noreset build/bin/player --preferences-schema docs/PreferencesSchema.md
+          xvfb-run -a -s -noreset build/bin/player --release-schema docs/ReleaseSchema.md
+          xvfb-run -a -s -noreset build/bin/player --project Games/Arena/Arena.swproject --network-schema docs/NetworkSchema.md
           git diff --exit-code docs/
       - name: Keep the install records (CI-only evidence)
         if: always()
