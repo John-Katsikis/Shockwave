@@ -235,7 +235,7 @@ doesn't finish the patrol before giving chase. You never write "interrupt".
 
 <!-- tutorial: run expect "patrol" -->
 ```sh
-build/bin/player --ai-tree "$GAME/Content/AI/guard.swbt"
+build/bin/player "$GAME" --ai-tree "$GAME/Content/AI/guard.swbt"
 ```
 
 ## 4. A body
