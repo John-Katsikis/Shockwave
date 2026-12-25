@@ -215,8 +215,13 @@ void Player::loadLevelCatalog() {
 std::string Player::levelForScene(const fs::path& scene) {
     loadLevelCatalog();   // the first level is named before anything else needs the catalog
     const fs::path wanted = fs::absolute(scene).lexically_normal();
+    const auto uses = [&](const shockwave::LevelEntry& level) {
+        return fs::absolute(m_project.root / level.scene).lexically_normal() == wanted;
+    };
+    // Levels can share a scene: the entry level is the one meant, then the first listed.
+    if (const shockwave::LevelEntry* entry = m_catalog.find(m_catalog.entry); entry && uses(*entry)) return entry->id;
     for (const shockwave::LevelEntry& level : m_catalog.levels)
-        if (fs::absolute(m_project.root / level.scene).lexically_normal() == wanted) return level.id;
+        if (uses(level)) return level.id;
     return shockwave::kImplicitLevelId;   // the implicit level, or a scene from --scene
 }
 

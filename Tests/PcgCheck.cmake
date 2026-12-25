@@ -157,6 +157,23 @@ run(1 --check "${SCENE}")
 expect_text("${prefab} has a NetworkObject" "network objects can't be made at play")
 file(WRITE "${G}/Content/${prefab}" "${text}")
 
+# ---- Two levels, one scene: each starts by its own id, so with its own seed ----
+file(READ "${G}/Sample.swproject" project)
+file(APPEND "${G}/Sample.swproject" "\nlevels \"Config/Levels.swlevels\"\n")
+set(levels "shockwave_levels 1\nentry \"second\"\n")
+foreach(level first second third)
+    string(APPEND levels "\nlevel \"${level}\"\n  scene \"Scenes/pcg.swscene\"\n  kind gameplay\n  seed 1\nend\n")
+endforeach()
+file(WRITE "${G}/Config/Levels.swlevels" "${levels}")
+foreach(level first second third)
+    run(0 --level ${level} --frames 2)
+    expect_text("Level \"${level}\" succeeded" "--level ${level} beside others with its scene")
+endforeach()
+run(0 --scene "${SCENE}" --frames 2)
+expect_text("Level \"second\" succeeded" "a scene several levels share starts as the entry level")
+file(WRITE "${G}/Sample.swproject" "${project}")
+file(REMOVE "${G}/Config/Levels.swlevels")
+
 # ---- Orphans ----
 foreach(points IN ITEMS "1 2 3" "0 0 0, 4 0 0" "0 0 0@ 4 0 0")   # @: a list can't hold a ;
     string(REPLACE "@" ";" points "${points}")

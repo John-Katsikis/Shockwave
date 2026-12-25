@@ -251,8 +251,9 @@ void Player::onStart() {
     }
     if (!m_tool.netPreview.empty()) startNetPreview();
     if (!m_tool.playReplay.empty()) startReplay();
+    // --level by its own id: another level may share its scene.
     startLevels(
-        levelForScene(m_project.startupScene),
+        m_tool.level.empty() ? levelForScene(m_project.startupScene) : m_tool.level,
         m_tool.playReplay.empty() ? shockwave::StartReason::Fresh : shockwave::StartReason::OnlineBaseline);
     if (!m_tool.playReplay.empty()) afterReplayStart();
     startShell();
