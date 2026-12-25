@@ -6,6 +6,7 @@ Run it once after cloning (it needs numpy and Pillow, and a built player), and a
 """
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -61,7 +62,12 @@ def main():
             f.write(kept)
 
     print('growing the forest')
-    open(os.path.join(CONTENT, 'Foliage', 'valley.instances'), 'ab').close()
+    # The committed .swfoliage names these three; the bake can only load it, and fill them, once they exist.
+    foliage = os.path.join(CONTENT, 'Foliage')
+    with open(os.path.join(foliage, 'valley.swfoliage'), encoding='utf-8') as f:
+        named = re.findall(r'"([^"]+\.instances)"', f.read())
+    for path in {os.path.join(foliage, 'valley.instances')} | {os.path.join(CONTENT, name) for name in named}:
+        open(path, 'ab').close()
     bake(player, PROJECT)
     print('done: python3 Games/Trailer/Tools/render.py --help')
 
