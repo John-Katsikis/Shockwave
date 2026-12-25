@@ -290,11 +290,15 @@ struct LightDesc {
     float shadowStrength = 1.0f;   // 0 no shadow .. 1 fully dark
     float shadowSoftness = 0.3f;   // 0 sharp .. 1 very soft edges
     float shadowBias = 1.0f;   // multiplies the automatic bias; raise if surfaces shadow themselves
+    // M4: the light's size for contact-hardening soft shadows: radians across for directional
+    // lights, metres of radius for point and spot lights. 0: shadowSoftness's fixed blur.
+    float sourceSize = 0.0f;
 };
 
 // Scene-wide lighting and the HDR-to-display step. Kept until changed.
 struct LightingDesc {
-    enum class Tonemapper : uint32_t { ACES, AgX, Reinhard, None };
+    // Neutral: Khronos PBR Neutral, which keeps base colours true up to bright highlights.
+    enum class Tonemapper : uint32_t { ACES, AgX, Reinhard, None, Neutral };
     glm::vec3 skyAmbient{0.32f, 0.42f, 0.58f};   // ambient from above, already scaled
     glm::vec3 groundAmbient{0.18f, 0.16f, 0.14f};   // ambient from below
     float exposure = 0.0f;   // stops
@@ -320,6 +324,17 @@ struct LightingDesc {
     // sorted into clusters; past it, pixels test every light. Not a cut-off: lights past it
     // still shine.
     float clusterFar = 250.0f;
+    // M3: the physical sky (Environment sky_mode atmosphere) and clouds over it.
+    bool atmosphere = false;
+    float skyIntensity = 1.0f;
+    float atmosphereDensity = 1.0f;
+    float atmosphereHaze = 1.0f;
+    float cloudCoverage = 0.0f;   // 0: no clouds
+    float cloudDensity = 1.0f;
+    float cloudHeight = 1500.0f;   // metres
+    float cloudThickness = 1200.0f;   // metres
+    glm::vec2 cloudWind{10.0f, 0.0f};   // metres a second, world x and z
+    float time = 0.0f;   // seconds on the game's clock, for the clouds' drift
 };
 
 // What the scene shows: the lit result, or a view for checking content. ShadowCascades

@@ -41,7 +41,7 @@ constexpr uint32_t kMaxMeshes = 65536;
 // slot the old one isn't using, so it can be made while frames still read the old one.
 // Shadow atlases likewise have two pairs of slots, and ambient occlusion two slots.
 // A07-A09: two for the transmission pass's copy of the scene, six for the skin targets.
-constexpr uint32_t kInternalTextureSlots = 33;
+constexpr uint32_t kInternalTextureSlots = 41;   // M2, M3: eight more (-34 to -41)
 // Spare bindless slots for textures being replaced (reloads, texture_quality): the new image
 // goes into a spare while frames in flight still read the old slot, which becomes a spare
 // once they finish. Below the internal slots.
@@ -319,16 +319,47 @@ struct FrameData {
     uint32_t ssrTexture;
     float ssrLevels;
     uint32_t screenPad;
+    // M2b: global illumination's probes (shaders/gi.glsl); giMode 0: none this frame.
+    uint32_t giMode;
+    glm::uvec3 giProbes;
+    glm::vec3 giOrigin;
+    float giIntensity;
+    glm::vec3 giSpacing;
+    uint32_t giIrradiance;
+    uint32_t giDepth;
+    uint32_t giTilesX;
+    float giNormalBias, giViewBias;
+    glm::uvec2 giOffsets;   // a VkDeviceAddress, split (frame.glsl reads it as uvec2)
+    uint32_t ssgiTexture;   // M2a
+    float specularOcclusion;
+    // M3: the physical sky.
+    glm::vec3 sunDirection;
+    uint32_t skyMode;
+    glm::vec3 sunIlluminance;
+    uint32_t skyTransmittance;
+    uint32_t skyMultiScatter;
+    uint32_t skyView;
+    uint32_t cloudTexture;
+    float skyIntensity;
+    float atmosphereDensity;
+    float atmosphereHaze;
+    float sunAngularRadius;
+    float cameraAltitude;
+    // M4, M5.
+    uint32_t softShadows;
+    uint32_t parallaxSteps;
+    uint32_t lookPad0, lookPad1;
 };
 static_assert(
-    sizeof(FrameData) == 496 && offsetof(FrameData, contactShadowTexture) == 476 &&
-        offsetof(FrameData, ssrLevels) == 488 && offsetof(FrameData, transmissionBackground) == 464 &&
-        offsetof(FrameData, fogMode) == 384 && offsetof(FrameData, froxels) == 456 &&
-        offsetof(FrameData, fogColor) == 404 && offsetof(FrameData, decalAlbedo) == 332 &&
-        offsetof(FrameData, shadowViews) == 96 && offsetof(FrameData, view) == 112 &&
-        offsetof(FrameData, renderSize) == 304 && offsetof(FrameData, reflectionProbes) == 320 &&
-        offsetof(FrameData, jitter) == 340 && offsetof(FrameData, clusters) == 352 &&
-        offsetof(FrameData, clusterFar) == 380,
+    sizeof(FrameData) == 656 && offsetof(FrameData, giMode) == 496 && offsetof(FrameData, giOffsets) == 560 &&
+        offsetof(FrameData, sunDirection) == 576 && offsetof(FrameData, softShadows) == 640 &&
+        offsetof(FrameData, contactShadowTexture) == 476 && offsetof(FrameData, ssrLevels) == 488 &&
+        offsetof(FrameData, transmissionBackground) == 464 && offsetof(FrameData, fogMode) == 384 &&
+        offsetof(FrameData, froxels) == 456 && offsetof(FrameData, fogColor) == 404 &&
+        offsetof(FrameData, decalAlbedo) == 332 && offsetof(FrameData, shadowViews) == 96 &&
+        offsetof(FrameData, view) == 112 && offsetof(FrameData, renderSize) == 304 &&
+        offsetof(FrameData, reflectionProbes) == 320 && offsetof(FrameData, jitter) == 340 &&
+        offsetof(FrameData, clusters) == 352 && offsetof(FrameData, clusterFar) == 380,
     "FrameData must match the shader's scalar layout (Shaders/frame.glsl)");
 // A local reflection probe as the shaders read it (G07). Must match ReflectionProbeData in
 // shaders/reflection.glsl.
@@ -395,14 +426,19 @@ struct TonemapPushConstants {
     uint32_t lutTexture[2];   // A05: LUT atlases; 0 none
     uint32_t lutSize[2];   // entries a side; kLutLinear: on linear values
     float lutWeight[2];
-    uint32_t pad0;
+    uint32_t grainSeed;   // M1: changes every frame so film grain moves
     VkDeviceAddress exposure;   // A05: ExposureState; 0 without metering
     float manualEv;
-    uint32_t pad1;
+    // M1, each two halves (glm::packHalf2x16): contrast and saturation (1, 1: none), the
+    // vignette's intensity and smoothness, film grain and chromatic aberration (0: none).
+    uint32_t grade;
+    uint32_t vignette;
+    uint32_t lens;
 };
 static_assert(
-    sizeof(TonemapPushConstants) == 112 && offsetof(TonemapPushConstants, exposure) == 96 &&
-        offsetof(TonemapPushConstants, whiteBalance) == 32 && offsetof(TonemapPushConstants, lutWeight) == 84,
+    sizeof(TonemapPushConstants) == 120 && offsetof(TonemapPushConstants, grade) == 108 &&
+        offsetof(TonemapPushConstants, exposure) == 96 && offsetof(TonemapPushConstants, whiteBalance) == 32 &&
+        offsetof(TonemapPushConstants, lutWeight) == 84,
     "TonemapPushConstants must match shaders/tonemap.frag");
 constexpr uint32_t kLutLinear = 0x80000000u;
 // Must match ExposureReadback in shaders/exposure.glsl.
@@ -1808,6 +1844,61 @@ struct VulkanRenderer::Impl {
     void recordMotionBlur(VkCommandBuffer cmd, Frame& f);
     void recordMotionBlurCopy(VkCommandBuffer cmd);
     void recordDepthOfField(VkCommandBuffer cmd, Frame& f, uint32_t step);
+
+    // ---- The modern look (RendererGlobalIllumination.cpp, RendererSky.cpp) -------------
+    // M2b global illumination: the GiVolume's geometry voxelized from three axes, a distance
+    // field by jump flooding, probes moved out of geometry, then each frame every probe's rays
+    // traced through the field and folded into two atlases that mesh.frag reads (gi.glsl).
+    // Its images keep their own barriers, like bloom's: only these passes write them.
+    struct GiTargets {
+        GiGrid grid;
+        glm::vec3 fieldOrigin{0.0f}, probeOrigin{0.0f};
+        vk::Image albedo, normal, emissive, seeds[2], field;   // 3D, grid.voxels
+        vk::Image irradiance, depth;   // the probe atlases, 2D
+        uint32_t tilesX = 0;
+        uint32_t probes = 0;
+        uint32_t rayCapacity = 0;   // rays a probe the ray buffer holds
+        vk::Buffer offsets, rays;
+        VkDeviceAddress offsetsAddress = 0, raysAddress = 0;
+        VkDescriptorPool pool = VK_NULL_HANDLE;
+        VkDescriptorSet set = VK_NULL_HANDLE;
+        uint32_t pair = 0;   // which pair of bindless slots the atlases sit in
+        uint32_t updates = 0;   // probe updates since made (their running average starts fresh)
+        uint32_t finalSeeds = 0;
+        uint64_t fieldBuilds = 0;
+        uint64_t bytes = 0;
+        bool valid() const { return field.image != VK_NULL_HANDLE; }
+    };
+    LookSettings lookSettings;   // asked for
+    LookStats lastLookStats;
+    GlobalIlluminationDesc giDesc;
+    GiTargets giTargets;
+    uint32_t giSlots[2][2] = {{0, 0}, {0, 0}};
+    bool giSlotBusy[2] = {false, false};
+    VkSampler giFieldSampler = VK_NULL_HANDLE;
+    VkDescriptorSetLayout giSetLayout = VK_NULL_HANDLE;
+    VkPipelineLayout giComputeLayout = VK_NULL_HANDLE, giVoxelLayout = VK_NULL_HANDLE;
+    // Made the first frame global illumination runs.
+    VkPipeline giFieldPipeline = VK_NULL_HANDLE, giTracePipeline = VK_NULL_HANDLE, giUpdatePipeline = VK_NULL_HANDLE;
+    VkPipeline giVoxelPipeline = VK_NULL_HANDLE;
+    // This frame's decisions (prepareGlobalIllumination).
+    bool giThisFrame = false;
+    bool giFieldThisFrame = false;
+    uint32_t giFramesSinceField = 0;
+    uint32_t giRaysThisFrame = 0;
+    glm::mat3 giRotation{1.0f};
+    uint32_t giRandom = 0x9E3779B9u;
+    std::vector<uint32_t> giDraws;   // gatheredDraws inside the field, voxelized this frame
+
+    void createGlobalIllumination();   // sampler and layouts; at start-up
+    void destroyGlobalIllumination();
+    bool giWanted() const;
+    void updateGiTargets();   // at a frame boundary, like the others
+    void destroyGiTargets(GiTargets& targets);
+    void prepareGlobalIllumination(FrameData& header);
+    void recordGiField(VkCommandBuffer cmd, Frame& f);
+    void recordGiProbes(VkCommandBuffer cmd, Frame& f);
+    vk::Image createVolume(glm::uvec3 size, VkFormat format, VkImageUsageFlags usage);
 
     // ---- Retiring resources -----------------------------------------------------------
     // Freed once every frame submitted so far has finished, checked at each frame start.

@@ -120,7 +120,7 @@ public:
     // own. Query i + 1 minus query i is timedPasses()[i]. The pool needs at least
     // kMaxTimedPasses + 1 queries; passes beyond that go untimed and are counted in
     // untimedPasses(). Null turns timing off.
-    static constexpr uint32_t kMaxTimedPasses = 31;
+    static constexpr uint32_t kMaxTimedPasses = 63;
     void setTimestampPool(VkQueryPool pool) { m_queryPool = pool; }
     const std::vector<std::string>& timedPasses() const { return m_timedPasses; }
     uint32_t untimedPasses() const { return m_untimedPasses; }

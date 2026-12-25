@@ -176,7 +176,9 @@ void VulkanRenderer::Impl::createScreenEffects() {
         contactSlots[i] = bindlessSlots() - 26 - i;
         reflectionSlots[i] = bindlessSlots() - 28 - i;
     }
-    static_assert(kInternalTextureSlots == 33, "then the half-resolution particles' four (PT7b) end the internal ones");
+    static_assert(
+        kInternalTextureSlots == 41,
+        "then the half-resolution particles' four (PT7b), then the modern look's eight (M2, M3)");
 
     VkFormatProperties props{};
     vkGetPhysicalDeviceFormatProperties(context->physicalDevice(), kContactFormat, &props);

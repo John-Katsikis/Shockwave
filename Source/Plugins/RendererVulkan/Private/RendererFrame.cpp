@@ -400,6 +400,7 @@ bool VulkanRenderer::Impl::beginFrame() {
     updateDecalTargets();
     updateTemporalTargets();
     updateScreenEffectTargets();
+    updateGiTargets();
 
     SW_PROFILE_SCOPE("Acquire swapchain image");
     VkResult acquire =
@@ -925,6 +926,7 @@ void VulkanRenderer::Impl::writeFrameData(Frame& f) {
     planShadows(used, out, count, views, header);
     header.lightCount = count;
     prepareScreenEffects(header, out, header.directionalCount);
+    prepareGlobalIllumination(header);
     prepareClusters(f, header, count - header.directionalCount);
     preparePostProcess(f, header);
     header.shadowViews = f.frameAddress + kShadowViewsOffset;
@@ -980,6 +982,13 @@ void VulkanRenderer::Impl::buildGraph(VkCommandBuffer, Frame& f, VkImage swapcha
             [this, &f](VkCommandBuffer cmd) { recordShadows(cmd, f, localPasses, localAtlas); }, vertexReads);
         sceneUses.push_back({atlas, ImageUse::Sampled});
         shadowAtlasReads.push_back({atlas, ImageUse::Sampled});
+    }
+    // M2b: global illumination's field (every few frames), then its probes; their images
+    // and buffers keep their own barriers, read by the scene through the bindless table.
+    if (giThisFrame) {
+        if (giFieldThisFrame)
+            graph.addPass("gi field", {}, [this, &f](VkCommandBuffer cmd) { recordGiField(cmd, f); }, vertexReads);
+        graph.addPass("gi probes", {}, [this, &f](VkCommandBuffer cmd) { recordGiProbes(cmd, f); });
     }
     if (prepassActive()) {
         // Surface prepass, then ambient occlusion from it; the scene tests its depth without writing.

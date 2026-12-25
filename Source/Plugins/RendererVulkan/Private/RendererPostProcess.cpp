@@ -2,6 +2,8 @@
 
 #include <Renderer/Clusters.h>
 
+#include <glm/gtc/packing.hpp>
+
 namespace shockwave {
 
 // Colour, exposure and fog (A05, A06; Renderer/PostProcess.h, docs/PostProcess.md and
@@ -322,6 +324,17 @@ void VulkanRenderer::Impl::recordExposureAdapt(VkCommandBuffer cmd, Frame& f) {
 
 void VulkanRenderer::Impl::gradeTonemap(TonemapPushConstants& push) const {
     push.whiteBalance = glm::mat3(1.0f);
+    push.grade = glm::packHalf2x16(glm::vec2(1.0f));
+    push.vignette = glm::packHalf2x16(glm::vec2(0.0f, 0.5f));
+    push.lens = 0u;
+    push.grainSeed = static_cast<uint32_t>(frameNumber);
+    // M1: lens effects belong to the lit picture; debug views and reflection captures skip them.
+    if (push.tonemapper != 99u && postProcessSettings.lensEffects && debugView == DebugView::Lit && !captureRequested) {
+        push.vignette = glm::packHalf2x16(glm::vec2(
+            std::clamp(postProcess.vignetteIntensity, 0.0f, 1.0f), std::clamp(postProcess.vignetteSmoothness, 0.01f, 1.0f)));
+        push.lens = glm::packHalf2x16(glm::vec2(
+            std::clamp(postProcess.filmGrain, 0.0f, 1.0f), std::clamp(postProcess.chromaticAberration, 0.0f, 1.0f)));
+    }
     push.manualEv = std::clamp(postProcess.overrideExposure ? postProcess.exposure : lighting.exposure, -16.0f, 16.0f);
     push.exposureScale = std::exp2(push.manualEv);
     if (push.tonemapper == 99u) return;   // debug views: raw values
@@ -330,6 +343,8 @@ void VulkanRenderer::Impl::gradeTonemap(TonemapPushConstants& push) const {
         push.exposure = exposureAddress;
     }
     if (!postProcessSettings.colorGrading || debugView != DebugView::Lit) return;
+    push.grade = glm::packHalf2x16(
+        glm::vec2(std::clamp(postProcess.contrast, 0.0f, 2.0f), std::clamp(postProcess.saturation, 0.0f, 2.0f)));
     push.whiteBalance = whiteBalanceMatrix(postProcess.whitePoint);
     for (uint32_t i = 0; i < std::min(postProcess.lutCount, kMaxActiveLuts); ++i) {
         const PostProcessLut& lut = postProcess.luts[i];

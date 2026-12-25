@@ -19,6 +19,7 @@ layout(set = 0, binding = 5) uniform textureCube irradianceCube;
 #include "clusters.glsl"
 #include "fog.glsl"
 #include "shadows.glsl"
+#include "gi.glsl"
 
 layout(push_constant, scalar) uniform PushConstants {
     DrawBuffer drawBuffer;
@@ -106,7 +107,18 @@ vec3 surroundingsIrradiance(vec3 n) {
         for (int i = 0; i < 9; ++i) sum += probes.probe.sh[i].rgb * y[i];
         return max(sum, vec3(0.0));
     }
-    return textureLod(samplerCube(irradianceCube, linearSampler), n, 0.0).rgb;
+    vec3 environment = textureLod(samplerCube(irradianceCube, linearSampler), n, 0.0).rgb;
+    // M2b: inside the GiVolume, the light its probes saw bounce around the scene, faded into
+    // the environment's toward the volume's faces.
+    FrameBuffer frame = pc.frame;
+    if (frame.giMode != 0u) {
+        vec3 toCamera = frame.cameraPosition - vWorldPosition;
+        vec3 v = toCamera / max(length(toCamera), 1e-4);
+        float weight;
+        vec3 bounced = giIrradiance(frame, vWorldPosition, n, v, weight);
+        return mix(environment, bounced, weight);
+    }
+    return environment;
 }
 
 // A material map through its slot's UV set, transform and sampler.

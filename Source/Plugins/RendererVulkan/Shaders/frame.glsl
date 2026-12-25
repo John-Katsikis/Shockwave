@@ -91,5 +91,37 @@ layout(buffer_reference, scalar) readonly buffer FrameBuffer {
     uint ssrTexture;
     float ssrLevels;
     uint screenPad;
+    // M2b: global illumination's probes (gi.glsl); giMode 0: none this frame.
+    uint giMode;
+    uvec3 giProbes;   // probes along each axis
+    vec3 giOrigin;   // the first probe's grid point
+    float giIntensity;
+    vec3 giSpacing;   // metres between grid points
+    uint giIrradiance;   // bindless slots of the two atlases
+    uint giDepth;
+    uint giTilesX;   // tiles to an atlas row
+    float giNormalBias, giViewBias;   // in probe spacings
+    uvec2 giOffsets;   // a GiProbeOffsets
+    // M2a: bindless slot of screen-space GI, half resolution: bounce light (rgb) and how
+    // much of the surroundings stays unblocked (a); 0: none this frame.
+    uint ssgiTexture;
+    float specularOcclusion;   // M2b: 1 dims reflections of the sky where the probes see little light
+    // M3: the physical sky (sky.glsl); skyMode 0 classic, 1 atmosphere.
+    vec3 sunDirection;   // toward the sun
+    uint skyMode;
+    vec3 sunIlluminance;   // the sun's colour times intensity, above the air
+    uint skyTransmittance;   // bindless slots of its tables; 0: none
+    uint skyMultiScatter;
+    uint skyView;
+    uint cloudTexture;   // the clouds over the sky, quarter resolution; 0: none
+    float skyIntensity;
+    float atmosphereDensity;
+    float atmosphereHaze;
+    float sunAngularRadius;   // radians
+    float cameraAltitude;   // metres above the ground plane (y 0)
+    // M4: contact-hardening soft shadows (1 on); M5: parallax steps (0 off).
+    uint softShadows;
+    uint parallaxSteps;
+    uint lookPad0, lookPad1;
     LightData lights[];
 };

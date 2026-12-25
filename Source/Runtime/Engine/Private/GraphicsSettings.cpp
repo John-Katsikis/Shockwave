@@ -71,6 +71,12 @@ const std::vector<const char*> kTerrainChoices = {"low", "high"};
 const std::vector<const char*> kWaterChoices = {"low", "high"};
 const std::vector<const char*> kContactShadowChoices = {"off", "on"};
 const std::vector<const char*> kReflectionChoices = {"off", "low", "medium", "high"};
+const std::vector<const char*> kGlobalIlluminationChoices = {"off", "low", "medium", "high"};
+const std::vector<const char*> kScreenGiChoices = {"off", "low", "high"};
+const std::vector<const char*> kSkyChoices = {"low", "high"};
+const std::vector<const char*> kCloudChoices = {"off", "low", "medium", "high"};
+const std::vector<const char*> kSoftShadowChoices = {"off", "on"};
+const std::vector<const char*> kParallaxChoices = {"off", "low", "high"};
 
 bool boolean(const std::string& value, bool& out, const char* key, std::string& error) {
     if (value != "true" && value != "false") {
@@ -370,6 +376,15 @@ std::vector<GraphicsSettingInfo> makeInfo() {
              return boolean(v, s.depthOfField, "depth_of_field", error);
          }});
     info.push_back(
+        {"lens_effects", "Lens effects", "Quality",
+         "Vignette, film grain and colour fringes when a scene's postprocess profile asks for them. Off shows the "
+         "picture without them, exactly as a profile without them; they cost a few instructions a pixel.",
+         "true, false", kBool, GraphicsApply::Uniform, false,
+         [](const S& s) { return std::string(s.lensEffects ? "true" : "false"); },
+         [](S& s, const std::string& v, std::string& error) {
+             return boolean(v, s.lensEffects, "lens_effects", error);
+         }});
+    info.push_back(
         {"auto_exposure", "Auto exposure", "Quality",
          "Lets scenes that ask for it adjust their brightness to what the camera sees, like an eye adapting. Off "
          "keeps each scene's fixed exposure, with no metering pass.",
@@ -502,6 +517,75 @@ std::vector<GraphicsSettingInfo> makeInfo() {
              }
              s.foliageDistance = x;
              return true;
+         }});
+    info.push_back(
+        {"global_illumination", "Global illumination", "Quality",
+         "Light bouncing off walls and floors onto everything around them, in scenes with a GiVolume: probes "
+         "traced against a distance field of the scene. Low traces 32 rays a probe a frame, medium 64, high 128 and "
+         "follows moving objects sooner. Off lights them from the environment alone, with no pass or memory.",
+         "off, low, medium, high", kGlobalIlluminationChoices, GraphicsApply::Targets, true,
+         [](const S& s) { return std::string(globalIlluminationName(s.globalIllumination)); },
+         [](S& s, const std::string& v, std::string& error) {
+             if (choice(kGlobalIlluminationChoices, v, s.globalIllumination)) return true;
+             error = "global_illumination must be " + list(kGlobalIlluminationChoices);
+             return false;
+         }});
+    info.push_back(
+        {"screen_gi", "Screen-space GI", "Quality",
+         "Fine bounce light and soft shadowing in corners and under objects, from what's on screen, over the "
+         "probes: low traces 8 steps a pixel at half resolution, high 16. Needs the surface prepass (ambient "
+         "occlusion or anti-aliasing taa). Off skips it and frees its memory.",
+         "off, low, high", kScreenGiChoices, GraphicsApply::Targets, true,
+         [](const S& s) { return std::string(screenGiName(s.screenGi)); },
+         [](S& s, const std::string& v, std::string& error) {
+             if (choice(kScreenGiChoices, v, s.screenGi)) return true;
+             error = "screen_gi must be " + list(kScreenGiChoices);
+             return false;
+         }});
+    info.push_back(
+        {"sky_quality", "Sky", "Quality",
+         "How finely the physical sky (Environment sky_mode atmosphere) is worked out: high uses larger tables, "
+         "low smaller and cheaper ones. Scenes with a colour or panorama sky don't use it.",
+         "low, high", kSkyChoices, GraphicsApply::Targets, true,
+         [](const S& s) { return std::string(skyQualityName(s.skyQuality)); },
+         [](S& s, const std::string& v, std::string& error) {
+             if (choice(kSkyChoices, v, s.skyQuality)) return true;
+             error = "sky_quality must be " + list(kSkyChoices);
+             return false;
+         }});
+    info.push_back(
+        {"cloud_quality", "Clouds", "Quality",
+         "Volumetric clouds over the physical sky, when the scene's Environment has cloud_coverage above 0: low "
+         "marches 24 steps a pixel at quarter resolution, medium 48, high 96. Off shows a clear sky, with no pass "
+         "or memory.",
+         "off, low, medium, high", kCloudChoices, GraphicsApply::Targets, true,
+         [](const S& s) { return std::string(cloudQualityName(s.cloudQuality)); },
+         [](S& s, const std::string& v, std::string& error) {
+             if (choice(kCloudChoices, v, s.cloudQuality)) return true;
+             error = "cloud_quality must be " + list(kCloudChoices);
+             return false;
+         }});
+    info.push_back(
+        {"soft_shadows", "Soft shadows", "Quality",
+         "Shadows that are sharp where an object meets the ground and blur with distance from it, sized by each "
+         "light's source_size. Off filters every shadow by its fixed softness, as before.",
+         "off, on", kSoftShadowChoices, GraphicsApply::Uniform, true,
+         [](const S& s) { return std::string(softShadowsName(s.softShadows)); },
+         [](S& s, const std::string& v, std::string& error) {
+             if (choice(kSoftShadowChoices, v, s.softShadows)) return true;
+             error = "soft_shadows must be " + list(kSoftShadowChoices);
+             return false;
+         }});
+    info.push_back(
+        {"parallax", "Parallax", "Quality",
+         "Height maps that make bricks, cobbles and planks look deep, for materials with a height texture: low "
+         "takes 8 steps a pixel, high 24. Off draws those surfaces flat, with their normal maps.",
+         "off, low, high", kParallaxChoices, GraphicsApply::Uniform, true,
+         [](const S& s) { return std::string(parallaxName(s.parallax)); },
+         [](S& s, const std::string& v, std::string& error) {
+             if (choice(kParallaxChoices, v, s.parallax)) return true;
+             error = "parallax must be " + list(kParallaxChoices);
+             return false;
          }});
     info.push_back(
         {"contact_shadows", "Contact shadows", "Quality",
@@ -706,6 +790,12 @@ GraphicsSettings graphicsPreset(GraphicsPreset preset, GraphicsSettings base) {
         base.foliageDensity = 0.4f;
         base.contactShadows = ContactShadows::Off;
         base.reflectionsQuality = ScreenReflections::Off;
+        base.globalIllumination = GlobalIllumination::Off;
+        base.screenGi = ScreenGi::Off;
+        base.skyQuality = SkyQuality::Low;
+        base.cloudQuality = CloudQuality::Low;
+        base.softShadows = SoftShadows::Off;
+        base.parallax = Parallax::Low;
         base.motionBlur = 0;   // a personal choice
         break;
     case GraphicsPreset::Medium:
@@ -735,6 +825,12 @@ GraphicsSettings graphicsPreset(GraphicsPreset preset, GraphicsSettings base) {
         base.foliageDensity = 0.7f;
         base.contactShadows = ContactShadows::Off;
         base.reflectionsQuality = ScreenReflections::Off;
+        base.globalIllumination = GlobalIllumination::Low;
+        base.screenGi = ScreenGi::Off;
+        base.skyQuality = SkyQuality::High;
+        base.cloudQuality = CloudQuality::Low;
+        base.softShadows = SoftShadows::On;
+        base.parallax = Parallax::Low;
         base.motionBlur = 0;   // a personal choice
         break;
     case GraphicsPreset::High:
@@ -764,6 +860,12 @@ GraphicsSettings graphicsPreset(GraphicsPreset preset, GraphicsSettings base) {
         base.foliageDensity = 1;
         base.contactShadows = ContactShadows::On;
         base.reflectionsQuality = ScreenReflections::Medium;
+        base.globalIllumination = GlobalIllumination::Medium;
+        base.screenGi = ScreenGi::Low;
+        base.skyQuality = SkyQuality::High;
+        base.cloudQuality = CloudQuality::Medium;
+        base.softShadows = SoftShadows::On;
+        base.parallax = Parallax::High;
         base.motionBlur = 0;   // a personal choice
         break;
     case GraphicsPreset::Ultra:
@@ -793,6 +895,12 @@ GraphicsSettings graphicsPreset(GraphicsPreset preset, GraphicsSettings base) {
         base.foliageDensity = 1;
         base.contactShadows = ContactShadows::On;
         base.reflectionsQuality = ScreenReflections::High;
+        base.globalIllumination = GlobalIllumination::High;
+        base.screenGi = ScreenGi::High;
+        base.skyQuality = SkyQuality::High;
+        base.cloudQuality = CloudQuality::High;
+        base.softShadows = SoftShadows::On;
+        base.parallax = Parallax::High;
         base.motionBlur = 0;   // a personal choice
         break;
     }
@@ -995,6 +1103,14 @@ GraphicsSettings Graphics::running() const {
     s.foliageDensity = foliage.density;
     s.foliageDistance = foliage.distance;
     s.depthOfField = post.depthOfField;
+    s.lensEffects = post.lensEffects;
+    const LookSettings look = r.lookSettings();
+    s.globalIllumination = look.globalIllumination;
+    s.screenGi = look.screenGi;
+    s.skyQuality = look.sky;
+    s.cloudQuality = look.clouds;
+    s.softShadows = look.softShadows;
+    s.parallax = look.parallax;
     const ScreenEffectsSettings screen = r.screenEffectsSettings();
     s.contactShadows = screen.contactShadows;
     s.reflectionsQuality = screen.reflections;
@@ -1077,8 +1193,14 @@ void Graphics::push(const GraphicsSettings& s, const GraphicsSettings& previous)
             {s.softParticles, s.particleDistortion, s.particleLighting, s.particleMotionVectors, s.particleShadows,
              s.particleDetail, s.particleQuality, s.particleGpuSprites, s.particleResolution});
     if (s.colorGrading != previous.colorGrading || s.autoExposure != previous.autoExposure ||
-        s.fogQuality != previous.fogQuality || s.depthOfField != previous.depthOfField)
-        r.setPostProcessSettings({s.colorGrading, s.autoExposure, s.fogQuality, s.depthOfField});
+        s.fogQuality != previous.fogQuality || s.depthOfField != previous.depthOfField ||
+        s.lensEffects != previous.lensEffects)
+        r.setPostProcessSettings({s.colorGrading, s.autoExposure, s.fogQuality, s.depthOfField, s.lensEffects});
+    {
+        const LookSettings look{s.globalIllumination, s.screenGi, s.skyQuality, s.cloudQuality, s.softShadows,
+                                s.parallax};
+        if (look != r.lookSettings()) r.setLookSettings(look);
+    }
     if (s.contactShadows != previous.contactShadows || s.reflectionsQuality != previous.reflectionsQuality ||
         s.motionBlur != previous.motionBlur)
         r.setScreenEffectsSettings({s.contactShadows, s.reflectionsQuality, s.motionBlur});

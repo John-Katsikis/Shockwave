@@ -213,6 +213,11 @@ struct PostProcessDesc {
     float dofFocusDistance = 10.0f;   // metres
     float dofFocusRange = 2.0f;   // metres either side that stay sharp
     float dofBlur = 0.0f;   // largest blur, pixels at 1080 lines
+    // M1: grade after the tonemapper (with color_grading) and lens effects (with
+    // lens_effects). The defaults change nothing.
+    float contrast = 1.0f, saturation = 1.0f;
+    float vignetteIntensity = 0.0f, vignetteSmoothness = 0.5f;
+    float filmGrain = 0.0f, chromaticAberration = 0.0f;
 };
 // The player's settings. Each one off is exactly the scene without it.
 struct PostProcessSettings {
@@ -220,6 +225,7 @@ struct PostProcessSettings {
     bool autoExposure = true;   // off keeps every profile's manual exposure
     FogQuality fog = FogQuality::Medium;
     bool depthOfField = true;   // off ignores every profile's dof_blur (V2)
+    bool lensEffects = true;   // off ignores vignette, film grain and chromatic aberration (M1)
     bool operator==(const PostProcessSettings&) const = default;
 };
 // The last frame's (Renderer::postProcessStats).
