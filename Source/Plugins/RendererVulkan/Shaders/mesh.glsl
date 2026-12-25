@@ -27,7 +27,9 @@ layout(push_constant, scalar) uniform PushConstants {
 } pc;
 
 layout(location = 0) in vec3 vNormal;
-layout(location = 1) in vec4 vUvs;   // UV0 (xy) and UV1 (zw), tiled
+layout(location = 1) in vec4 vUvsIn;   // UV0 (xy) and UV1 (zw), tiled
+// The UVs every map reads: vUvsIn, moved by parallax occlusion mapping (M5) when it's on.
+vec4 vUvs;
 layout(location = 2) in vec4 vColor;
 layout(location = 3) flat in uint vTexture;
 layout(location = 4) flat in float vAlphaCutoff;
@@ -424,7 +426,60 @@ struct MaterialGraphSurface {
 void materialGraphSurface(GraphShadingData g, float graphTime, vec3 graphView, inout MaterialGraphSurface s);
 #endif
 
+// M5: parallax occlusion mapping. The normal map's alpha is a height (1 top .. 0 deepest);
+// the view ray is stepped down through it in tangent space until it passes under the
+// surface, then the last two steps are interpolated, and every map reads the UVs found.
+// Grazing views take more steps. Off (parallaxScale 0, the setting off) and nothing moves.
+void applyParallax() {
+    DrawData draw = pc.drawBuffer.draws[vDraw];
+    FrameBuffer frame = pc.frame;
+    uint maxSteps = frame.parallaxSteps;
+    if (draw.parallaxScale <= 0.0 || maxSteps == 0u || vMaps.x == 0u || !gl_FrontFacing) return;
+    vec3 n = normalize(vNormal);
+    vec3 t = vTangent.xyz - n * dot(n, vTangent.xyz);
+    if (dot(t, t) <= 1e-12) return;
+    t = normalize(t);
+    vec3 b = cross(n, t) * (vTangent.w < 0.0 ? -1.0 : 1.0);   // up the texture (-v)
+    vec3 v = normalize(frame.cameraPosition - vWorldPosition);
+    vec3 viewTs = vec3(dot(v, t), -dot(v, b), dot(v, n));   // u, v, out of the surface
+    if (viewTs.z <= 0.05) return;
+    SlotBinding binding = draw.slots[kNormal];
+    vec2 uv = slotUv(binding, vUvsIn);
+    vec2 dx = dFdx(uv), dy = dFdy(uv);
+    uint steps = uint(mix(float(maxSteps), float(max(maxSteps / 3u, 4u)), viewTs.z));
+    float layer = 1.0 / float(steps);
+    vec2 shift = viewTs.xy / viewTs.z * draw.parallaxScale * layer;
+#define HEIGHT_MAP sampler2D(textures[nonuniformEXT(vMaps.x)], materialSamplers[nonuniformEXT(slotSampler(binding))])
+    float depth = 0.0;
+    vec2 offset = vec2(0.0);
+    float height = textureGrad(HEIGHT_MAP, uv, dx, dy).a;
+    float previousHeight = height, previousDepth = 0.0;
+    for (uint i = 0u; i < steps && depth < 1.0 - height; ++i) {
+        previousHeight = height;
+        previousDepth = depth;
+        offset -= shift;
+        depth += layer;
+        height = textureGrad(HEIGHT_MAP, uv + offset, dx, dy).a;
+    }
+    // Between the last step above the surface and the first below.
+    float after = (1.0 - height) - depth, before = (1.0 - previousHeight) - previousDepth;
+    float w = after / min(after - before, -1e-5);
+    offset = mix(offset, offset + shift, clamp(w, 0.0, 1.0));
+    // The offset found in the normal map's UVs, back into the UV sets (its scale and turn undone).
+#undef HEIGHT_MAP
+    vec2 o = offset;
+    if (binding.rotation != 0.0) {
+        float c = cos(binding.rotation), s = sin(binding.rotation);
+        o = vec2(c * o.x - s * o.y, s * o.x + c * o.y);
+    }
+    vec2 scale = binding.scale;
+    o /= vec2(abs(scale.x) < 1e-4 ? 1.0 : scale.x, abs(scale.y) < 1e-4 ? 1.0 : scale.y);
+    vUvs += vec4(o, o);
+}
+
 void main() {
+    vUvs = vUvsIn;
+    applyParallax();
     SlotBinding baseBinding = pc.drawBuffer.draws[vDraw].slots[kBaseColor];
     vec4 albedo = sampleSlot(vTexture, baseBinding, slotUv(baseBinding, vUvs)) * vColor;
     if (kAlphaTest && vAlphaCutoff >= 0.0 && albedo.a < vAlphaCutoff) discard;
@@ -518,6 +573,29 @@ void main() {
             total = 1.0;
         }
         w /= total;
+        // M5: height blending. Where a layer's normal map carries a height in its alpha,
+        // the higher layer wins the transition (stones poke through sand, sand fills the gaps
+        // between them) instead of a soft cross-fade. With the parallax setting off, or no
+        // heights (alpha 1 everywhere), the weights stay as painted.
+        if (frame.parallaxSteps != 0u && !low) {
+            vec4 h = vec4(0.0);
+            float top = 0.0;
+            for (uint i = 0u; i < 4u; ++i) {
+                if (w[i] <= 0.0) continue;
+                TerrainLayerData l = tb.terrain.layer[i];
+                float height = 1.0;
+                if (l.normal != 0u)
+                    height = texture(sampler2D(textures[nonuniformEXT(l.normal)], materialSamplers[nonuniformEXT(l.layerSampler)]),
+                                     (xz - tb.terrain.corner) * l.inverseUvMetres).a;
+                h[i] = w[i] + height;
+                top = max(top, h[i]);
+            }
+            const float kSharpness = 0.25;   // the width of the transition, in height
+            vec4 blended = max(h - (top - kSharpness), vec4(0.0));
+            for (uint i = 0u; i < 4u; ++i) if (w[i] <= 0.0) blended[i] = 0.0;
+            float sum = blended.x + blended.y + blended.z + blended.w;
+            if (sum > 1e-5) w = blended / sum;
+        }
         terrainWeights = w;
         vec3 geometric = normalize(vNormal);
         vec3 color = vec3(0.0), normalSum = vec3(0.0);
@@ -917,6 +995,14 @@ void main() {
             prefiltered = mix(prefiltered, s.rgb / s.a, confidence * (1.0 - smoothstep(0.35, 0.6, roughness)));
     }
     vec3 irradiance = surroundingsIrradiance(n);
+    // M2a: screen-space GI, light bounced off what's nearby on screen, for the share of its
+    // rays that hit something; the rest keep the probes' or the environment's light.
+    if (kReceivesAo && frame.ssgiTexture != 0u) {
+        vec2 halfSize = ceil(frame.renderSize * 0.5);
+        vec2 uv = clamp(gl_FragCoord.xy / frame.renderSize, 0.5 / halfSize, 1.0 - 0.5 / halfSize);
+        vec4 g = textureLod(sampler2D(textures[frame.ssgiTexture], linearSampler), uv, 0.0);
+        irradiance = irradiance * (1.0 - clamp(g.a, 0.0, 1.0)) + max(g.rgb, vec3(0.0));
+    }
     vec3 fresnel = f0 + (max(vec3(1.0 - roughness), f0) - f0) * pow(max(1.0 - nDotV, 0.0), 5.0);
     vec3 singleScatter = fresnel * brdf.x + brdf.y;
     float missed = 1.0 - (brdf.x + brdf.y);
@@ -935,7 +1021,15 @@ void main() {
         // own by the minimum: min(occlusion, ssao) = occlusion * share. Reflections keep the map's.
         // Written so that no occlusion (ssao 1, share exactly 1) is the same sum as below.
         float share = occlusion > 0.0 ? min(1.0, ssao / occlusion) : 1.0;
-        ambient = (singleScatter * prefiltered + (multiScatter + diffuseShare) * irradiance * share) * occlusion;
+        // M4: specular occlusion (Lagarde 2014): reflections fade in creases too, by how
+        // open the surface is toward the view, sharper for smooth surfaces.
+        float specularShare = 1.0;
+        if (frame.specularOcclusion > 0.0) {
+            float open = clamp(pow(nDotV + share, exp2(-16.0 * roughness - 1.0)) - 1.0 + share, 0.0, 1.0);
+            specularShare = mix(1.0, open, frame.specularOcclusion);
+        }
+        ambient = (singleScatter * prefiltered * specularShare + (multiScatter + diffuseShare) * irradiance * share) *
+                  occlusion;
     } else {
         ambient = (singleScatter * prefiltered + (multiScatter + diffuseShare) * irradiance) * occlusion;
     }

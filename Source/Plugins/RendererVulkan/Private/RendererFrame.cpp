@@ -34,6 +34,10 @@ bool VulkanRenderer::Impl::prepareDraw(
     command.data.emissiveTexture = textureSlot(material.emissiveTexture.id);
     command.data.occlusionTexture = material.occlusionTexture.id ? textureSlot(material.occlusionTexture.id) : 0;
     command.data.normalScale = material.normalScale;
+    command.data.parallaxScale =
+        lookSettings.parallax != Parallax::Off && material.normalTexture.id && std::isfinite(material.parallaxScale)
+            ? std::clamp(material.parallaxScale, 0.0f, 0.2f)
+            : 0.0f;
     command.data.occlusionStrength = material.occlusionStrength;
     command.data.tint = tint;
     command.data.uvScale = material.uvScale;
@@ -161,7 +165,7 @@ bool VulkanRenderer::Impl::prepareDraw(
     command.data.wind = std::max(material.wind, 0.0f);
     command.data.windPhase = windTime.load(std::memory_order_relaxed) * kWindRate;
     command.data.previousWindPhase = previousWindTime.load(std::memory_order_relaxed) * kWindRate;
-    command.data.pad2[0] = command.data.pad2[1] = 0;
+    command.data.pad2 = 0;
     return true;
 }
 
@@ -871,6 +875,10 @@ void VulkanRenderer::Impl::writeFrameData(Frame& f) {
     header.inverseProjection = glm::inverse(projection);
     header.renderSize = glm::vec2(sceneColor.extent.width, sceneColor.extent.height);
     header.aoRadius = std::isfinite(lighting.aoRadius) ? std::clamp(lighting.aoRadius, 0.01f, 10.0f) : 0.3f;
+    // M5: parallax occlusion mapping's steps; draws with no parallax_scale skip it anyway.
+    header.parallaxSteps = parallaxSteps(lookSettings.parallax);
+    // M4: reflections occluded with the diffuse light whenever screen-space occlusion runs.
+    header.specularOcclusion = header.aoTexture != 0u ? 1.0f : 0.0f;
     header.aoIntensity = std::isfinite(lighting.aoIntensity) ? std::clamp(lighting.aoIntensity, 0.0f, 4.0f) : 1.0f;
     // A capture frame is always the lit view: a probe is never built from a debug view.
     if (captureRequested) header.debugView = static_cast<uint32_t>(DebugView::Lit);
@@ -1053,6 +1061,11 @@ void VulkanRenderer::Impl::buildGraph(VkCommandBuffer, Frame& f, VkImage swapcha
             graph.addPass(
                 "screen reflections", {{depth, ImageUse::ComputeSampled}, {normals, ImageUse::ComputeSampled}},
                 [this, &f](VkCommandBuffer cmd) { recordReflections(cmd, f); });
+        // M2a: reads the same history and writes its own image, read by the scene alone.
+        if (ssgiThisFrame)
+            graph.addPass(
+                "screen gi", {{depth, ImageUse::ComputeSampled}, {normals, ImageUse::ComputeSampled}},
+                [this, &f](VkCommandBuffer cmd) { recordScreenGi(cmd, f); });
         sceneUses[1] = {depth, ImageUse::DepthReadOnly};
     }
     std::vector<vk::RenderGraph::BufferAccess> sceneReads = vertexReads;

@@ -111,7 +111,8 @@ struct DrawData {
     float wind;   // W2a: DrawMaterial::wind; 0: still
     VkDeviceAddress shading;   // A07-A09: this draw's ShadingData; 0: standard without a coat
     float windPhase, previousWindPhase;   // W2a: wind time * rate, this frame and last
-    uint32_t pad2[2];
+    float parallaxScale;   // M5: 0 flat, or the parallax setting is off
+    uint32_t pad2;
 };
 static_assert(
     offsetof(DrawData, vertexBuffer) == 216 && offsetof(DrawData, emissive) == 240 &&
@@ -1795,6 +1796,24 @@ struct VulkanRenderer::Impl {
         VkDescriptorPool pool = VK_NULL_HANDLE;
         VkDescriptorSet sets[3] = {};   // downsample, gather, composite
     };
+    // M2a screen-space GI: half resolution, read through the bindless table; it reads the
+    // reflections' copy of last frame's scene, so it needs reflections_quality on.
+    struct SsgiTargets {
+        vk::Image image;
+        VkImage source = VK_NULL_HANDLE;   // the reflections' history image its set reads
+        VkDescriptorPool pool = VK_NULL_HANDLE;
+        VkDescriptorSet set = VK_NULL_HANDLE;
+        uint32_t slot = 0;
+    };
+    SsgiTargets ssgiTargets;
+    uint32_t ssgiSlots[2] = {0, 0};
+    bool ssgiSlotBusy[2] = {false, false};
+    VkPipeline ssgiPipeline = VK_NULL_HANDLE;
+    bool ssgiThisFrame = false;
+    uint32_t ssgiFrame = 0;
+    bool ssgiWanted() const;
+    void destroySsgiTargets(SsgiTargets& targets);
+    void recordScreenGi(VkCommandBuffer cmd, Frame& f);
     ScreenEffectsSettings screenEffects;   // asked for
     ScreenEffectsStats lastScreenEffectsStats;
     ContactTargets contactTargets;

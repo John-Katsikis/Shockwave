@@ -212,7 +212,8 @@ struct DrawData {
     uvec2 shading;   // a ShadingBuffer (A07-A09); 0: standard without a coat
     float windPhase;   // W2a: wind time * rate, this frame...
     float previousWindPhase;   // ...and last (motion vectors)
-    uvec2 pad2;
+    float parallaxScale;   // M5: depth carved by the normal map's alpha; 0: flat
+    uint pad2;
 };
 
 layout(buffer_reference, scalar) readonly buffer DrawBuffer {

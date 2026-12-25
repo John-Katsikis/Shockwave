@@ -575,6 +575,18 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
         settings.push_back(
             {"global_illumination", globalIlluminationName(gi),
              globalIlluminationName(s.globalIllumination ? gi : GlobalIllumination::Off), s.giReason, detail});
+        const ScreenGi ssgi = lookSettings.screenGi;
+        if (s.screenGi)
+            std::snprintf(
+                detail, sizeof(detail), "4 rays a texel, %u steps, at %ux%u over last frame's scene; %.2f MiB",
+                screenGiSteps(ssgi), ssgiTargets.image.extent.width, ssgiTargets.image.extent.height,
+                mib(s.screenGiBytes));
+        else
+            std::snprintf(detail, sizeof(detail), "no pass or image");
+        const bool ssgiShown = s.screenGi || (ssgi != ScreenGi::Off && !*s.screenGiReason);
+        settings.push_back(
+            {"screen_gi", screenGiName(ssgi), screenGiName(ssgiShown ? ssgi : ScreenGi::Off), s.screenGiReason,
+             detail});
         // The sky's quality has no off: the scene's Environment chooses the physical sky.
         const SkyQuality sky = lookSettings.sky;
         if (s.atmosphere)
@@ -587,6 +599,13 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
                 detail, sizeof(detail), "%s",
                 lighting.atmosphere ? "no tables yet" : "the Environment's sky is classic");
         settings.push_back({"sky_quality", skyQualityName(sky), skyQualityName(sky), s.atmosphereReason, detail});
+        const Parallax parallax = lookSettings.parallax;
+        std::snprintf(
+            detail, sizeof(detail), "%s",
+            parallax == Parallax::Off ? "flat normal maps; terrain layers cross-fade"
+                                      : "materials with parallax_scale carve their normal map's alpha; terrain "
+                                        "layers blend by height");
+        settings.push_back({"parallax", parallaxName(parallax), parallaxName(parallax), "", detail});
         const SoftShadows soft = lookSettings.softShadows;
         std::snprintf(
             detail, sizeof(detail), "%s",

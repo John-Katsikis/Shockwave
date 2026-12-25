@@ -252,6 +252,7 @@ struct DrawMaterial {
     TextureHandle emissiveTexture;   // sRGB, scales emissive
     TextureHandle occlusionTexture;   // linear: red darkens ambient light only
     float normalScale = 1.0f;   // how strongly the normal map tilts the surface
+    float parallaxScale = 0.0f;   // M5: depth carved by the normal map's alpha (height); 0: flat
     float occlusionStrength = 1.0f;   // 0 ignores the occlusion map .. 1 full
     // Each slot's UV set, UV transform and sampler, indexed by MaterialSlot. uvScale above
     // applies first, to every slot.

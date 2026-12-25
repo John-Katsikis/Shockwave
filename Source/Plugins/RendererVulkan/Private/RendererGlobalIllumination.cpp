@@ -467,6 +467,9 @@ void VulkanRenderer::Impl::prepareGlobalIllumination(FrameData& header) {
         stats.giReason = "the GPU can't write images from fragment shaders (fragmentStoresAndAtomics)";
         return;
     }
+    // The scene names its GiVolume after the frame began: made now, before this frame's
+    // commands are recorded, so the first frame already has bounced light.
+    if (!giTargets.valid()) updateGiTargets();
     if (!giTargets.valid()) {
         stats.giReason = "pending: its images are made at the next frame";
         return;

@@ -331,7 +331,8 @@ void VulkanRenderer::Impl::gradeTonemap(TonemapPushConstants& push) const {
     // M1: lens effects belong to the lit picture; debug views and reflection captures skip them.
     if (push.tonemapper != 99u && postProcessSettings.lensEffects && debugView == DebugView::Lit && !captureRequested) {
         push.vignette = glm::packHalf2x16(glm::vec2(
-            std::clamp(postProcess.vignetteIntensity, 0.0f, 1.0f), std::clamp(postProcess.vignetteSmoothness, 0.01f, 1.0f)));
+            std::clamp(postProcess.vignetteIntensity, 0.0f, 1.0f),
+            std::clamp(postProcess.vignetteSmoothness, 0.01f, 1.0f)));
         push.lens = glm::packHalf2x16(glm::vec2(
             std::clamp(postProcess.filmGrain, 0.0f, 1.0f), std::clamp(postProcess.chromaticAberration, 0.0f, 1.0f)));
     }
