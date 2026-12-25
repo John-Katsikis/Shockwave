@@ -75,7 +75,7 @@ float visibilitySmith(float nDotV, float nDotL, float a) {
 }
 
 vec3 fresnelSchlick(float vDotH, vec3 f0) {
-    return f0 + (1.0 - f0) * pow(1.0 - vDotH, 5.0);
+    return f0 + (1.0 - f0) * pow(max(1.0 - vDotH, 0.0), 5.0);
 }
 
 // Smooth window so point and spot lights reach exactly zero at their range.
@@ -861,7 +861,7 @@ void main() {
             prefiltered = mix(prefiltered, s.rgb / s.a, confidence * (1.0 - smoothstep(0.35, 0.6, roughness)));
     }
     vec3 irradiance = surroundingsIrradiance(n);
-    vec3 fresnel = f0 + (max(vec3(1.0 - roughness), f0) - f0) * pow(1.0 - nDotV, 5.0);
+    vec3 fresnel = f0 + (max(vec3(1.0 - roughness), f0) - f0) * pow(max(1.0 - nDotV, 0.0), 5.0);
     vec3 singleScatter = fresnel * brdf.x + brdf.y;
     float missed = 1.0 - (brdf.x + brdf.y);
     vec3 averageFresnel = f0 + (1.0 - f0) / 21.0;

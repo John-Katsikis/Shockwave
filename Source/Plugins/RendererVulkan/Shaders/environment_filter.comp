@@ -51,7 +51,9 @@ vec2 hammersley(uint i, uint count) {
 vec3 sampleGGX(vec2 xi, float a) {
     float phi = 2.0 * PI * xi.x;
     float cosTheta = sqrt((1.0 - xi.y) / (1.0 + (a * a - 1.0) * xi.y));
-    float sinTheta = sqrt(1.0 - cosTheta * cosTheta);
+    // For a very smooth surface cosTheta can round to just over 1 (it does on Metal, with fast
+    // math); the root of a negative number would then turn the whole reflection black.
+    float sinTheta = sqrt(max(1.0 - cosTheta * cosTheta, 0.0));
     return vec3(cos(phi) * sinTheta, sin(phi) * sinTheta, cosTheta);
 }
 
@@ -133,7 +135,7 @@ vec2 brdfTable(vec2 uv) {
         float nDotH = max(h.z, 1e-4);
         // G v.h / (n.h n.v), with the visibility term (G / 4 n.l n.v) mesh.frag uses.
         float g = visibilitySmith(nDotV, nDotL, a) * 4.0 * nDotL * max(vDotH, 0.0) / nDotH;
-        float fc = pow(1.0 - max(vDotH, 0.0), 5.0);
+        float fc = pow(1.0 - clamp(vDotH, 0.0, 1.0), 5.0);
         result += vec2(1.0 - fc, fc) * g;
     }
     return result / float(pc.samples);
