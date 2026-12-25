@@ -6,8 +6,9 @@
     python3 Games/Trailer/Tools/render.py --size 960x540 --draft --cut trailer-30
 
 Run setup.py first. Pictures are kept in Games/Trailer/Saved/render, so a run that was stopped carries on, and only
-the shots whose sequence or scene changed are drawn again. The videos are written next to them."""
+the shots whose sequence, scene or look changed are drawn again. The videos are written next to them."""
 import argparse
+import glob
 import hashlib
 import os
 import re
@@ -65,8 +66,11 @@ class Renderer:
         path = os.path.join(folder if shot not in SEEDS else os.path.join(PROJECT, 'Content', 'Sequences'),
                             sequence + '.swsequence')
         scene_path = os.path.join(project if shot not in SEEDS else PROJECT, 'Scenes', scene + '.swscene')
-        # Every camera is in the scene file, so a change to one draws all of its scene's shots again.
-        key = hashlib.sha256(b'\0'.join([read(path), read(scene_path),
+        # Every camera is in the scene file, so a change to one draws all of its scene's shots again; so does a change
+        # to a look (bloom, fog, exposure).
+        looks = [read(look) for folder in ('Content/PostProcess', 'Arena')
+                 for look in sorted(glob.glob(os.path.join(PROJECT, folder, '*.swpostprocess')))]
+        key = hashlib.sha256(b'\0'.join([read(path), read(scene_path), *looks,
                                          repr((size, fps, self.preset, self.extra)).encode()])).hexdigest()
         out, seconds = os.path.join(self.out, shot), duration(path)
         stamp = os.path.join(out, 'done.txt')
@@ -93,8 +97,9 @@ class Renderer:
         """The valley again in a copy of the project, with other numbers in its two procedural volumes."""
         if not os.path.exists(os.path.join(project, 'Trailer.swproject')):
             shutil.copytree(PROJECT, project, ignore=shutil.ignore_patterns('Saved', 'Tools', 'Source', 'Arena'))
-        shutil.copytree(os.path.join(PROJECT, 'Content', 'Sequences'), os.path.join(project, 'Content', 'Sequences'),
-                        dirs_exist_ok=True)
+        for folder in ('Sequences', 'PostProcess'):
+            shutil.copytree(os.path.join(PROJECT, 'Content', folder), os.path.join(project, 'Content', folder),
+                            dirs_exist_ok=True)
         text = read(os.path.join(PROJECT, 'Scenes', 'valley.swscene')).decode()
         text, count = re.subn(r'^(\s+seed) \d+$', r'\1 %d' % seed, text, flags=re.M)
         assert count == 2, 'the valley should have two procedural volumes'
@@ -151,8 +156,10 @@ class Renderer:
         sound = os.path.join(self.out, name + '.wav')
         subprocess.run([sys.executable, os.path.join(HERE, 'soundtrack.py'), name, sound], check=True)
         video = os.path.join(self.out, name + '.mp4')
-        self.encode([pictures], ['-i', sound, '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p',
-                                 '-r', str(FPS), '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', '-shortest'], video)
+        # A high-density display (a Mac's) draws more pixels than asked for: scale them to the size of the video.
+        scale = 'scale=%d:%d:flags=lanczos,setsar=1' % self.size
+        self.encode([pictures], ['-i', sound, '-vf', scale, '-c:v', 'libx264', '-preset', 'slow', '-crf', '17',
+                                 '-pix_fmt', 'yuv420p', '-r', str(FPS), '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', '-shortest'], video)
         print(video)
 
 
