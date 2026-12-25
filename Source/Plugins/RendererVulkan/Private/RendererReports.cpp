@@ -587,6 +587,13 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
                 detail, sizeof(detail), "%s",
                 lighting.atmosphere ? "no tables yet" : "the Environment's sky is classic");
         settings.push_back({"sky_quality", skyQualityName(sky), skyQualityName(sky), s.atmosphereReason, detail});
+        const SoftShadows soft = lookSettings.softShadows;
+        std::snprintf(
+            detail, sizeof(detail), "%s",
+            softShadowsThisFrame      ? "contact-hardening sun shadows from Light::source_size"
+            : soft == SoftShadows::On ? "no sun with a source_size casts shadows: fixed softness"
+                                      : "fixed softness");
+        settings.push_back({"soft_shadows", softShadowsName(soft), softShadowsName(soft), "", detail});
         const CloudQuality clouds = lookSettings.clouds;
         if (s.clouds)
             std::snprintf(

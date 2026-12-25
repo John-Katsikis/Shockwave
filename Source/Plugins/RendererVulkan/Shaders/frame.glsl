@@ -13,7 +13,8 @@ struct LightData {
     float shadowStrength;
     float shadowSoftness;   // filter radius, texels
     float shadowBias;       // normal offset, texels
-    float pad0, pad1, pad2;
+    float sourceSize;       // M4: the sun's angular diameter (radians); 0: fixed softness
+    float pad1, pad2;
 };
 
 struct ShadowView {

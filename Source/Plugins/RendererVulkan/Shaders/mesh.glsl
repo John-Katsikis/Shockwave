@@ -127,6 +127,49 @@ vec4 sampleMap(uint map, uint slot) {
     return sampleSlot(map, binding, slotUv(binding, vUvs));
 }
 
+// M4: the sun's shadow with contact hardening (percentage-closer soft shadows, Fernando
+// 2005): the average depth of what blocks it nearby gives how far the blocker is above this
+// point, and with the sun's angular size, how wide the penumbra is; the usual filter then
+// runs over that width. Sharp where an object touches the ground, soft far from it.
+float softSunShadow(FrameBuffer frame, LightData l, vec3 worldPos, vec3 n, vec3 toLight, float distance) {
+    float depth;
+    uint cascade = sunCascade(frame, worldPos, depth);
+    if (depth >= frame.shadowDistance) return 1.0;
+    uint atlas = frame.cascadeAtlas;
+    ShadowView s = ShadowViews(frame.shadowViews).views[l.shadowView + cascade];
+    vec4 clip = s.viewProjection * vec4(worldPos + n * s.texelSize * l.shadowBias, 1.0);
+    vec3 ndc = clip.xyz / clip.w;
+    if (any(greaterThan(abs(ndc.xy), vec2(1.0))) || ndc.z <= 0.0 || ndc.z > 1.0)
+        return lightShadow(frame, l, worldPos, n, toLight, distance);
+    // Metres along the light per unit of map depth (orthographic: constant).
+    float metresPerDepth = 1.0 / max(length(vec3(s.viewProjection[0][2], s.viewProjection[1][2], s.viewProjection[2][2])), 1e-6);
+    ivec2 size = textureSize(sampler2D(textures[atlas], linearSampler), 0);
+    vec2 center = (s.rect.xy + (ndc.xy * 0.5 + 0.5) * s.rect.zw) * vec2(size);
+    vec2 lo = s.rect.xy * vec2(size), hi = (s.rect.xy + s.rect.zw) * vec2(size) - 1.0;
+    float tanHalf = tan(l.sourceSize * 0.5);
+    // Search as far as a blocker 8 m up could cast its penumbra, capped.
+    float search = clamp(8.0 * tanHalf / s.texelSize, 2.0, 24.0);
+    float angle = interleavedGradientNoise(gl_FragCoord.xy) * 6.2831853;
+    float blockerSum = 0.0, blockers = 0.0;
+    float receiver = ndc.z + 0.0015;   // reverse-Z: closer to the light is greater
+    for (uint i = 0u; i < 12u; ++i) {
+        float r = sqrt((float(i) + 0.5) / 12.0) * search;
+        float theta = float(i) * 2.39996323 + angle;
+        ivec2 texel = ivec2(clamp(center + vec2(cos(theta), sin(theta)) * r, lo, hi));
+        float d = texelFetch(sampler2D(textures[atlas], linearSampler), texel, 0).r;
+        if (d > receiver) {
+            blockerSum += d;
+            blockers += 1.0;
+        }
+    }
+    if (blockers < 0.5) return 1.0;   // nothing nearby blocks the sun
+    float gap = (blockerSum / blockers - ndc.z) * metresPerDepth;   // metres from blocker to here
+    float penumbra = 2.0 * gap * tanHalf / s.texelSize;   // texels
+    float radius = clamp(max(penumbra, l.shadowSoftness), 0.5, 32.0);
+    uint taps = max(frame.shadowTaps, 1u) * 2u;
+    return lightShadowFiltered(frame, l, worldPos, n, toLight, distance, radius, l.shadowBias, taps);
+}
+
 // The tangent frame of the normal map's UVs from screen-space derivatives, for maps whose
 // UVs the vertex tangents don't describe (another UV set, rotated, mirrored). t follows +u;
 // b points up the texture (-v, glTF's convention), whichever way the UVs are mirrored.
@@ -323,7 +366,8 @@ vec3 directLight(FrameBuffer frame, uint i, vec3 n, vec3 v, float nDotV, float a
     float nDotL = dot(n, toLight);
     if (nDotL <= 0.0 || attenuation <= 0.0) return vec3(0.0);
     if (l.shadowView != 0xFFFFFFFFu) {
-        float shadow = lightShadow(frame, l, vWorldPosition, n, toLight, distance);
+        float shadow = l.type == 0u && l.sourceSize > 0.0 ? softSunShadow(frame, l, vWorldPosition, n, toLight, distance)
+                                                          : lightShadow(frame, l, vWorldPosition, n, toLight, distance);
         // Contact shadows (V4): the small ones the shadow map is too coarse for, traced on
         // the screen for opaque surfaces over the prepass.
         if (kReceivesAo && frame.contactShadowTexture != 0u && i == frame.contactShadowLight)

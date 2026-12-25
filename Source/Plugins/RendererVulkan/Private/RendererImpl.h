@@ -250,7 +250,8 @@ struct LightData {
     float shadowStrength;
     float shadowSoftness;   // filter radius in shadow map texels
     float shadowBias;   // normal offset, in shadow map texels
-    float pad[3];
+    float sourceSize;   // M4: the sun's angular diameter (radians) for soft shadows; 0: fixed softness
+    float pad[2];
 };
 static_assert(sizeof(LightData) == 80, "LightData must match the shader's scalar layout");
 // One shadow map: a sun cascade, a spot light, or one face of a point light.
@@ -1887,6 +1888,7 @@ struct VulkanRenderer::Impl {
     VkPipeline giVoxelPipeline = VK_NULL_HANDLE;
     // This frame's decisions (prepareGlobalIllumination).
     bool giThisFrame = false;
+    bool softShadowsThisFrame = false;   // M4: the sun has a size and soft_shadows is on
     bool giFieldThisFrame = false;
     uint32_t giFramesSinceField = 0;
     uint32_t giRaysThisFrame = 0;
