@@ -1,0 +1,15 @@
+swpostprocess 1
+exposure 0
+auto_exposure 1
+bloom_intensity 0.03
+fog_density 0.005
+fog_height_falloff 0.05
+fog_color 0.6 0.58 0.55
+fog_albedo 0.9
+fog_anisotropy 0.6
+fog_volumetric_distance 48
+vignette_intensity 0.3
+film_grain 0.025
+chromatic_aberration 0.15
+contrast 1.05
+saturation 1.05

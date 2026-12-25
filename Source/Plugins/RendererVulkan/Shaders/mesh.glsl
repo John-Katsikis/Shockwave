@@ -91,6 +91,7 @@ float rangeFalloff(float distance, float range) {
 // The diffuse light this surface receives from its surroundings, as irradiance / pi (G05,
 // G06): its baked lightmap, its probe sample, or the environment's irradiance cube. All
 // three use the same convention, so whichever it is feeds the same terms below.
+float gGiSpecular = 1.0;   // set by surroundingsIrradiance: how much of the sky's reflection GI keeps
 vec3 surroundingsIrradiance(vec3 n) {
     DrawData draw = pc.drawBuffer.draws[vDraw];
     if (draw.indirectSource == kIndirectLightmap) {
@@ -118,7 +119,11 @@ vec3 surroundingsIrradiance(vec3 n) {
         vec3 v = toCamera / max(length(toCamera), 1e-4);
         float weight;
         vec3 bounced = giIrradiance(frame, vWorldPosition, n, v, weight);
-        return mix(environment, bounced, weight);
+        vec3 mixed = mix(environment, bounced, weight);
+        const vec3 kLuma = vec3(0.2126, 0.7152, 0.0722);
+        float sky = dot(environment, kLuma);
+        if (sky > 1e-4) gGiSpecular = clamp(dot(mixed, kLuma) / sky, 0.0, 1.0);
+        return mixed;
     }
     return environment;
 }
@@ -971,8 +976,21 @@ void main() {
         vec3 bent = cross(cross(direction, v), direction);
         if (dot(bent, bent) > 1e-12) reflected = reflect(-v, normalize(mix(n, normalize(bent), abs(sh.hairAnisotropy))));
     }
+    vec3 irradiance = surroundingsIrradiance(n);
+    // M2a: screen-space GI, light bounced off what's nearby on screen, for the share of its
+    // rays that hit something; the rest keep the probes' or the environment's light.
+    if (kReceivesAo && frame.ssgiTexture != 0u) {
+        vec2 halfSize = ceil(frame.renderSize * 0.5);
+        vec2 uv = clamp(gl_FragCoord.xy / frame.renderSize, 0.5 / halfSize, 1.0 - 0.5 / halfSize);
+        vec4 g = textureLod(sampler2D(textures[frame.ssgiTexture], linearSampler), uv, 0.0);
+        irradiance = irradiance * (1.0 - clamp(g.a, 0.0, 1.0)) + max(g.rgb, vec3(0.0));
+    }
     vec3 prefiltered = textureLod(
         samplerCube(specularCube, linearSampler), reflected, roughness * (frame.specularLevels - 1.0)).rgb;
+    // M2b: inside a GiVolume the sky's reflection is dimmed as much as the probes found the
+    // diffuse light dimmer than the sky's, so a closed hall doesn't mirror a blue sky
+    // everywhere. Local probes and screen-space reflections below still win where they reach.
+    if (gGiSpecular < 1.0) prefiltered *= gGiSpecular;
     // Local reflection probes (G07) blend over the global reflection; draws without any
     // (and every draw with reflection_probes off) keep it exactly.
     uint pickedProbes = pc.drawBuffer.draws[vDraw].reflections;
@@ -993,15 +1011,6 @@ void main() {
         float confidence = clamp(s.a, 0.0, 1.0);
         if (confidence > 1e-4)
             prefiltered = mix(prefiltered, s.rgb / s.a, confidence * (1.0 - smoothstep(0.35, 0.6, roughness)));
-    }
-    vec3 irradiance = surroundingsIrradiance(n);
-    // M2a: screen-space GI, light bounced off what's nearby on screen, for the share of its
-    // rays that hit something; the rest keep the probes' or the environment's light.
-    if (kReceivesAo && frame.ssgiTexture != 0u) {
-        vec2 halfSize = ceil(frame.renderSize * 0.5);
-        vec2 uv = clamp(gl_FragCoord.xy / frame.renderSize, 0.5 / halfSize, 1.0 - 0.5 / halfSize);
-        vec4 g = textureLod(sampler2D(textures[frame.ssgiTexture], linearSampler), uv, 0.0);
-        irradiance = irradiance * (1.0 - clamp(g.a, 0.0, 1.0)) + max(g.rgb, vec3(0.0));
     }
     vec3 fresnel = f0 + (max(vec3(1.0 - roughness), f0) - f0) * pow(max(1.0 - nDotV, 0.0), 5.0);
     vec3 singleScatter = fresnel * brdf.x + brdf.y;
