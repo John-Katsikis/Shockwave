@@ -49,7 +49,7 @@ def extra(modern):
 
 
 def profile(modern):
-    text = ('swpostprocess 1\nexposure 0\nauto_exposure 1\nbloom_intensity 0.03\nfog_density 0.005\n'
+    text = ('swpostprocess 1\nexposure 0\nauto_exposure true\nbloom_intensity 0.03\nfog_density 0.005\n'
             'fog_height_falloff 0.05\nfog_color 0.6 0.58 0.55\nfog_albedo 0.9\nfog_anisotropy 0.6\n'
             'fog_volumetric_distance 48\n')
     if modern:
@@ -63,7 +63,7 @@ def make(modern):
     name = 'showcase' if modern else 'showcase-before'
     out = [head]
     for entity, text in entities:
-        if DROP.match(entity):
+        if DROP.match(entity) or '\n  SequencePlayer\n' in text:   # the trailer's shots
             continue
         if entity == 'Environment':
             text = environment(modern)
