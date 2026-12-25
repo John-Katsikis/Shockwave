@@ -84,7 +84,9 @@ Press Ctrl+P to play the scene and Ctrl+P again to stop. Press F1 to see every c
 Follow [Tutorial: your first game in Shockwave](docs/Tutorial.md). It walks you through
 making a project, building a scene and writing your first game code.
 When you're ready to ship, [From an empty folder to a packaged game](docs/ShippingTutorial.md)
-takes a project outside the engine to a tested release package.
+takes a project outside the engine to a tested release package. For one tool at a time,
+the [feature tutorials](docs/Tutorials/README.md) teach procedural generation, looks,
+cutscenes, AI, destruction and working in a team.
 
 Then, to understand how the whole engine works, read [The Shockwave Book](docs/Book/README.md).
 

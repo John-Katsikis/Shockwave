@@ -10,6 +10,9 @@ graph, press Generate, and the result is replaced. Nothing you placed by hand is
   They're saved with the scene, so Play has nothing to run and costs nothing extra. A volume can
   also be [made at play](#at-play) instead, from the level's seed.
 
+New to it? [Three hands-on lessons](Tutorials/01-pcg-scatter.md) go from a field of rocks to a
+yard that's different every time. This page is the reference.
+
 Try `Games/Sample/Scenes/pcg.swscene`: rocks over a floor, kept 2 m clear of three pillars.
 
 ## Fill a volume in the editor

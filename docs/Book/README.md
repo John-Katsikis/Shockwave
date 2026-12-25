@@ -2,7 +2,8 @@
 
 A gentle, start-to-finish guide to how Shockwave works and how to make a game with it.
 
-The [Tutorial](../Tutorial.md) gets a cube moving in about 20 minutes. This book goes
+The [Tutorial](../Tutorial.md) gets a cube moving in about 20 minutes, and the
+[feature tutorials](../Tutorials/README.md) teach one tool at a time. This book goes
 slower and further. Each chapter explains one idea in plain words, shows where it lives
 in the code, and adds one piece to a small game called **Orb Hunt**. By the end you'll
 have a finished, packaged game, and you'll understand what happens inside the engine

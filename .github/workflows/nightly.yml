@@ -3,8 +3,8 @@ name: Nightly
 # Slower checks (docs/Testing.md#ci): AddressSanitizer and UndefinedBehaviorSanitizer over
 # the tests that need no GPU, ThreadSanitizer over the threaded parts, travel, saves and
 # cooks repeated, network soaks with a new fault seed each night, the installed game flow,
-# and the shipping tutorial followed literally from a clean checkout. Every night, on
-# demand, and on a pull request that changes this file, the gate or the tutorial.
+# and the tutorials followed literally from a clean checkout. Every night, on demand, and
+# on a pull request that changes this file, the gate or a tutorial.
 
 on:
   schedule:
@@ -16,6 +16,7 @@ on:
       - cmake/CTestGate.cmake
       - Tests/RequiredTests.txt
       - docs/ShippingTutorial.md
+      - docs/Tutorials/**
       - Tests/FollowTutorial.py
 
 permissions:
@@ -141,7 +142,8 @@ jobs:
 
   # docs/ShippingTutorial.md, followed literally on a clean checkout: a new project outside
   # the engine, configured and built by the page's own commands, its files written as the
-  # page shows them, then checked, played by a flow test, packaged and installed.
+  # page shows them, then checked, played by a flow test, packaged and installed. After it the
+  # pages of docs/Tutorials, in the same way and one project of their own, reusing the build.
   tutorial:
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -160,3 +162,5 @@ jobs:
             glslang-tools xvfb xauth
       - name: Follow the shipping tutorial
         run: python3 Tests/FollowTutorial.py docs/ShippingTutorial.md "$RUNNER_TEMP/Two Rooms/TwoRooms"
+      - name: Follow the feature tutorials
+        run: python3 Tests/FollowTutorial.py docs/Tutorials/README.md docs/Tutorials/0*.md "$RUNNER_TEMP/Outpost"
