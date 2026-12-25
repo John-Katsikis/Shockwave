@@ -1246,3 +1246,21 @@ of nodes yet.
   for G00: the layer isn't installed on the machine that recorded the baseline. The render
   graph's barriers are covered by `render_graph` instead. Run it where the layer exists.
 - Baseline images and timings are llvmpipe only.
+
+## Modern look (M1-M6), 2026-12-25
+
+Recorded on lavapipe (llvmpipe), `--graphics-preset ultra`. `graphics_modern_look_render`
+checks that:
+
+- probe GI lights the closed room's ceiling (`modern-gi`), and `global_illumination off`
+  renders exactly `modern-gi-none` (no GiVolume);
+- the physical sky is blue at noon and warm at sunset, and `cloud_quality off` changes it;
+- a sun `source_size` softens the shadow, and `soft_shadows off` renders exactly the scene
+  without one;
+- the report's `global_illumination`, `sky_quality`, `cloud_quality` and `soft_shadows`
+  rows follow the settings.
+
+Seen by eye, not checked by a test: parallax depth on bricks, screen-space GI (still some
+noise on lavapipe), the showcase before/after (`Games/Trailer/Tools/make_showcase.py`).
+Specular occlusion changes every scene with ambient occlusion slightly; baselines that
+moved for that reason were re-recorded.

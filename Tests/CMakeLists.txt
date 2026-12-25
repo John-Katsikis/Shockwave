@@ -1022,6 +1022,15 @@ if(TARGET game_sample)
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsPostProcessCheck.cmake)
     set_tests_properties(graphics_postprocess_render PROPERTIES
                          ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 900 LABELS gpu)
+    # Modern look (M1-M6): probe GI lights a closed room's ceiling, the physical sky at noon
+    # and sunset, contact-hardening sun shadows; each setting off matching its fallback.
+    add_test(NAME graphics_modern_look_render COMMAND ${CMAKE_COMMAND}
+        -DPLAYER=$<TARGET_FILE:player>
+        -DFIXTURE=${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics
+        -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsModernLook
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsModernLookCheck.cmake)
+    set_tests_properties(graphics_modern_look_render PROPERTIES
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 1500 LABELS gpu)
     # Character and specialized shading (A07-A09): clearcoat, glass, skin and hair cards, each
     # setting off matching its fallback exactly and costing nothing.
     add_test(NAME graphics_shading_render COMMAND ${CMAKE_COMMAND}

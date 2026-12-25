@@ -5,6 +5,9 @@ the editor, in the plain-text scene and project files, or with the player's comm
 line. A scene with no Light gets a default sun that casts shadows, so you see shadows
 right away.
 
+The sun's shadow can also harden where an object meets the ground and soften with distance
+(`soft_shadows`, sized by the Light's `source_size`): see [ModernLook.md](ModernLook.md).
+
 ## Change shadow quality
 
 | Where | How |

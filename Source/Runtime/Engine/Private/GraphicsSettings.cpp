@@ -578,8 +578,8 @@ std::vector<GraphicsSettingInfo> makeInfo() {
          }});
     info.push_back(
         {"parallax", "Parallax", "Quality",
-         "Height maps that make bricks, cobbles and planks look deep, for materials with a height texture: low "
-         "takes 8 steps a pixel, high 24. Off draws those surfaces flat, with their normal maps.",
+         "Height maps that make bricks, cobbles and planks look deep, for materials with a parallax_scale whose "
+         "normal map keeps height in its alpha: low takes 8 steps a pixel, high 24. Off draws them flat.",
          "off, low, high", kParallaxChoices, GraphicsApply::Uniform, true,
          [](const S& s) { return std::string(parallaxName(s.parallax)); },
          [](S& s, const std::string& v, std::string& error) {
@@ -1197,8 +1197,8 @@ void Graphics::push(const GraphicsSettings& s, const GraphicsSettings& previous)
         s.lensEffects != previous.lensEffects)
         r.setPostProcessSettings({s.colorGrading, s.autoExposure, s.fogQuality, s.depthOfField, s.lensEffects});
     {
-        const LookSettings look{s.globalIllumination, s.screenGi, s.skyQuality, s.cloudQuality, s.softShadows,
-                                s.parallax};
+        const LookSettings look{s.globalIllumination, s.screenGi,    s.skyQuality,
+                                s.cloudQuality,       s.softShadows, s.parallax};
         if (look != r.lookSettings()) r.setLookSettings(look);
     }
     if (s.contactShadows != previous.contactShadows || s.reflectionsQuality != previous.reflectionsQuality ||
