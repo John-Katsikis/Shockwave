@@ -798,7 +798,8 @@ void main() {
     // are lists (G11), every one of them otherwise. Both add the same lights in table order.
     vec3 light = vec3(0.0);
     for (uint i = 0u; i < frame.directionalCount; ++i) light += directLight(frame, i, n, v, nDotV, a, f0, diffuseColor);
-    uint list = clusterListStart(frame, gl_FragCoord.xy, -(frame.view * vec4(vWorldPosition, 1.0)).z);
+    float viewDepth = -(frame.view * vec4(vWorldPosition, 1.0)).z;
+    uint list = clusterListStart(frame, gl_FragCoord.xy, viewDepth);
     ClusterLists lists = ClusterLists(frame.clusters);
     uint listed = list != kNoCluster ? lists.words[list] : kClusterOverflow;
     if (frame.debugView == 11u) {

@@ -88,7 +88,8 @@ vec4 sceneFog(FrameBuffer frame, vec2 fragCoord, vec3 worldPos) {
     vec2 tile = fragCoord / float(frame.froxelTile);
     uint b0 = uint(floor(c));
     vec4 near = froxelBoundary(frame, tile, b0);
-    vec4 far = froxelBoundary(frame, tile, min(b0 + 1u, frame.froxelSlices));
+    uint b1 = min(b0 + 1u, frame.froxelSlices);  // Outside the call: see FrameBuffer in frame.glsl.
+    vec4 far = froxelBoundary(frame, tile, b1);
     vec4 volume = mix(near, far, c - float(b0));
     // The rest past the volume (depth beyond its far plane), along the ray.
     float volumeEnd = frame.fogVolumetricDistance * distance / depth;
@@ -99,5 +100,6 @@ vec4 sceneFog(FrameBuffer frame, vec2 fragCoord, vec3 worldPos) {
 // The sky, as if fogSkyDistance away along the direction.
 vec4 skyFog(FrameBuffer frame, vec2 fragCoord, vec3 direction) {
     if (frame.fogMode == kFogNone) return vec4(0.0, 0.0, 0.0, 1.0);
-    return sceneFog(frame, fragCoord, frame.cameraPosition + direction * frame.fogSkyDistance);
+    vec3 skyPosition = frame.cameraPosition + direction * frame.fogSkyDistance;
+    return sceneFog(frame, fragCoord, skyPosition);
 }

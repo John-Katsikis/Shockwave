@@ -28,6 +28,9 @@ layout(buffer_reference, scalar) readonly buffer ShadowViews {
     ShadowView views[];
 };
 
+// Don't read a field inside the arguments of a call that also takes the FrameBuffer, as in
+// f(frame, frame.x): read it into a local first. MoltenVK 1.3.0 loses the pointer's const there,
+// and Metal refuses the shader.
 layout(buffer_reference, scalar) readonly buffer FrameBuffer {
     vec3 cameraPosition;
     uint lightCount;

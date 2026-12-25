@@ -92,6 +92,6 @@ float lightShadowFiltered(
 
 // As meshes are shadowed: the light's softness and bias, frame.shadowTaps comparisons.
 float lightShadow(FrameBuffer frame, LightData l, vec3 worldPos, vec3 n, vec3 toLight, float distance) {
-    return lightShadowFiltered(
-        frame, l, worldPos, n, toLight, distance, l.shadowSoftness, l.shadowBias, max(frame.shadowTaps, 1u));
+    uint taps = max(frame.shadowTaps, 1u);  // Outside the call: see FrameBuffer in frame.glsl.
+    return lightShadowFiltered(frame, l, worldPos, n, toLight, distance, l.shadowSoftness, l.shadowBias, taps);
 }
