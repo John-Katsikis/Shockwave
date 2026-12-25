@@ -41,7 +41,7 @@ constexpr uint32_t kMaxMeshes = 65536;
 // slot the old one isn't using, so it can be made while frames still read the old one.
 // Shadow atlases likewise have two pairs of slots, and ambient occlusion two slots.
 // A07-A09: two for the transmission pass's copy of the scene, six for the skin targets.
-constexpr uint32_t kInternalTextureSlots = 41;   // M2, M3: eight more (-34 to -41)
+constexpr uint32_t kInternalTextureSlots = 43;   // M2, M3: ten more (GI -34 to -37, sky -38 to -41, SSGI -42, -43)
 // Spare bindless slots for textures being replaced (reloads, texture_quality): the new image
 // goes into a spare while frames in flight still read the old slot, which becomes a spare
 // once they finish. Below the internal slots.
@@ -1334,6 +1334,10 @@ struct VulkanRenderer::Impl {
         VkImage map = VK_NULL_HANDLE;
         glm::vec3 sky{0.0f}, ground{0.0f};
         float intensity = 0.0f, rotation = 0.0f;
+        // M3: the physical sky, baked in with its clouds as they were.
+        bool atmosphere = false;
+        glm::vec3 sun{0.0f}, sunColor{0.0f};
+        float density = 0.0f, haze = 0.0f, skyIntensity = 0.0f, coverage = 0.0f, cloudDensity = 0.0f;
         bool operator==(const EnvironmentKey&) const = default;
     };
     CubeMap environmentCube, specularCube, irradianceCube;
@@ -1360,7 +1364,7 @@ struct VulkanRenderer::Impl {
     bool environmentChanged();
     void recordEnvironment(VkCommandBuffer cmd);
     // The environment map behind everything, before the scene's draws.
-    bool showsSky() const;
+    bool showsSky() const;   // an environment map, or the physical sky (M3)
     void recordSky(VkCommandBuffer cmd, VkDeviceAddress frame);
 
     // ---- Bloom (RendererBloom.cpp) ----------------------------------------------------
@@ -1899,6 +1903,43 @@ struct VulkanRenderer::Impl {
     void recordGiField(VkCommandBuffer cmd, Frame& f);
     void recordGiProbes(VkCommandBuffer cmd, Frame& f);
     vk::Image createVolume(glm::uvec3 size, VkFormat format, VkImageUsageFlags usage);
+
+    // M3 physical sky (RendererSky.cpp): three small tables (atmosphere.glsl) and, with
+    // clouds, a panorama of the upper sky. Made while the scene's Environment asks for the
+    // atmosphere; their images keep their own barriers, like GI's.
+    struct SkyTargets {
+        vk::Image transmittance, multiScatter, view, clouds;   // clouds: none with cloud_quality off
+        VkDescriptorPool pool = VK_NULL_HANDLE;
+        VkDescriptorSet sets[4] = {};   // a storage-image set for each, to write it
+        SkyQuality quality = SkyQuality::High;
+        CloudQuality cloudQuality = CloudQuality::Off;
+        uint64_t bytes = 0;
+        bool valid() const { return view.image != VK_NULL_HANDLE; }
+    };
+    struct SkyAirKey {
+        float density = -1.0f, haze = -1.0f;
+        bool operator==(const SkyAirKey&) const = default;
+    };
+    SkyTargets skyTargets;
+    SkyAirKey skyAir;   // what the transmittance and multiple scattering tables were made for
+    uint32_t skySlots[4] = {0, 0, 0, 0};
+    bool skyBusy = false;   // retired targets still in flight: their slots can't be reused yet
+    VkDescriptorSetLayout skySetLayout = VK_NULL_HANDLE;
+    VkPipelineLayout skyComputeLayout = VK_NULL_HANDLE;
+    VkPipeline skyAtmospherePipeline = VK_NULL_HANDLE, skyCloudsPipeline = VK_NULL_HANDLE;
+    bool skyThisFrame = false, skyTablesThisFrame = false, cloudsThisFrame = false;
+    glm::vec3 skySun{0.0f, 1.0f, 0.0f};   // toward the first directional light
+    glm::vec3 skySunColor{0.0f};   // its colour before the air tints it
+    void createSky();
+    void destroySky();
+    bool skyWanted() const;
+    CloudQuality effectiveCloudQuality() const;
+    void updateSkyTargets();
+    void destroySkyTargets(SkyTargets& targets);
+    // Tints directional lights by the air between them and the camera, and fills the
+    // header's sky fields (writeFrameData, before the lights are copied).
+    void prepareSky(FrameData& header, LightData* lights, uint32_t directionalCount, float sunSourceSize);
+    void recordSkyTables(VkCommandBuffer cmd);
 
     // ---- Retiring resources -----------------------------------------------------------
     // Freed once every frame submitted so far has finished, checked at each frame start.

@@ -401,6 +401,7 @@ bool VulkanRenderer::Impl::beginFrame() {
     updateTemporalTargets();
     updateScreenEffectTargets();
     updateGiTargets();
+    updateSkyTargets();
 
     SW_PROFILE_SCOPE("Acquire swapchain image");
     VkResult acquire =
@@ -923,6 +924,8 @@ void VulkanRenderer::Impl::writeFrameData(Frame& f) {
         d.cosInner = std::max(light.cosInner, light.cosOuter + 1e-4f);
         d.shadowView = kNoShadow;
     }
+    // M3: the air tints directional lights before anything reads them.
+    prepareSky(header, out, header.directionalCount, header.directionalCount ? used[0].sourceSize : 0.0f);
     planShadows(used, out, count, views, header);
     header.lightCount = count;
     prepareScreenEffects(header, out, header.directionalCount);
@@ -951,6 +954,8 @@ void VulkanRenderer::Impl::buildGraph(VkCommandBuffer, Frame& f, VkImage swapcha
 
     // The lighting cubes keep their own layouts and barriers: only this pass writes them,
     // and only when the environment changed.
+    // M3: the sky's tables and clouds, before the environment cube bakes them in.
+    if (skyThisFrame) graph.addPass("sky", {}, [this](VkCommandBuffer cmd) { recordSkyTables(cmd); });
     if (environmentChanged())
         graph.addPass("environment lighting", {}, [this](VkCommandBuffer cmd) { recordEnvironment(cmd); });
     // Skinned vertices: written by compute, then pulled by the shadow and scene vertex shaders.

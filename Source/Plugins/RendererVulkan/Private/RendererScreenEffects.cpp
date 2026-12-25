@@ -177,7 +177,7 @@ void VulkanRenderer::Impl::createScreenEffects() {
         reflectionSlots[i] = bindlessSlots() - 28 - i;
     }
     static_assert(
-        kInternalTextureSlots == 41,
+        kInternalTextureSlots == 43,
         "then the half-resolution particles' four (PT7b), then the modern look's eight (M2, M3)");
 
     VkFormatProperties props{};

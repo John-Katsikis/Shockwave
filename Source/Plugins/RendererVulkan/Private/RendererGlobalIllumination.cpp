@@ -188,7 +188,7 @@ void VulkanRenderer::Impl::createGlobalIllumination() {
         giSlots[pair][0] = bindlessSlots() - 34 - 2 * pair;
         giSlots[pair][1] = bindlessSlots() - 35 - 2 * pair;
     }
-    static_assert(kInternalTextureSlots == 41, "GI's four slots (34-37) sit below the half-resolution particles'");
+    static_assert(kInternalTextureSlots == 43, "GI's four slots (34-37) sit below the half-resolution particles'");
 
     // The field is read filtered where the GPU can, else nearest (a little blockier).
     const bool linear =

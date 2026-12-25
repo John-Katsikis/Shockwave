@@ -96,6 +96,7 @@ VulkanRenderer::Impl::~Impl() {
     destroyShadingPipelines();
     destroyScreenEffects();
     destroyGlobalIllumination();
+    destroySky();
     destroyCullingPipelines();
     destroyDecalPipeline();
     destroyAmbientOcclusionPipeline();

@@ -24,6 +24,8 @@ shockwave_compile_shaders(renderer_vulkan
     Shaders/gi_field.comp
     Shaders/gi_trace.comp
     Shaders/gi_update.comp
+    Shaders/sky_atmosphere.comp
+    Shaders/sky_clouds.comp
     Shaders/ui.vert
     Shaders/ui.frag
     Shaders/particle.vert

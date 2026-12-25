@@ -1,0 +1,162 @@
+#version 460
+#extension GL_EXT_scalar_block_layout : require
+#extension GL_EXT_nonuniform_qualifier : require
+#extension GL_GOOGLE_include_directive : require
+
+// The physical sky's tables (M3, RendererSky.cpp; atmosphere.glsl):
+//   0: transmittance, when the air changes;
+//   1: multiple scattering, from it, when the air changes;
+//   2: the sky view from the camera, every frame (the sun moves, the camera climbs).
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) uniform texture2D textures[];
+layout(set = 0, binding = 1) uniform sampler linearSampler;
+layout(set = 1, binding = 0, rgba16f) uniform writeonly image2D target;
+
+#include "atmosphere.glsl"
+
+// Must match SkyAtmospherePushConstants in RendererSky.cpp.
+layout(push_constant, scalar) uniform PushConstants {
+    vec3 sunDirection;   // toward the sun
+    uint mode;
+    uvec2 size;
+    float density;
+    float haze;
+    float altitude;   // the camera's, metres
+    uint transmittance;   // bindless slots of the tables already made
+    uint multiScatter;
+    uint steps;
+} pc;
+
+vec3 sunTransmittance(vec3 pos, vec3 sunDir) {
+    if (sphereExit(pos, sunDir, kGroundRadius) > 0.0) return vec3(0.0);
+    float tMax = sphereExit(pos, sunDir, kAtmosphereRadius);
+    vec3 depth = vec3(0.0);
+    const int steps = 40;
+    float t = 0.0;
+    for (int i = 0; i < steps; ++i) {
+        float next = ((float(i) + 0.3) / float(steps)) * tMax;
+        float dt = next - t;
+        t = next;
+        vec3 rayleigh, extinction;
+        float mie;
+        atmosphereAt(pos + t * sunDir, pc.density, pc.haze, rayleigh, mie, extinction);
+        depth += extinction * dt;
+    }
+    return exp(-depth);
+}
+
+vec3 sphericalDir(float theta, float phi) {
+    float cosPhi = cos(phi), sinPhi = sin(phi), cosTheta = cos(theta), sinTheta = sin(theta);
+    return vec3(sinPhi * sinTheta, cosPhi, sinPhi * cosTheta);
+}
+
+vec3 multiScatter(vec3 pos, vec3 sunDir) {
+    const float groundAlbedo = 0.3;
+    const int sqrtSamples = 8, steps = 20;
+    vec3 lum = vec3(0.0), fms = vec3(0.0);
+    float invSamples = 1.0 / float(sqrtSamples * sqrtSamples);
+    for (int i = 0; i < sqrtSamples; ++i)
+        for (int j = 0; j < sqrtSamples; ++j) {
+            float theta = 2.0 * kAtmospherePi * (float(i) + 0.5) / float(sqrtSamples);
+            float phi = acos(clamp(1.0 - 2.0 * (float(j) + 0.5) / float(sqrtSamples), -1.0, 1.0));
+            vec3 rayDir = sphericalDir(theta, phi);
+            float atmoDist = sphereExit(pos, rayDir, kAtmosphereRadius);
+            float groundDist = sphereExit(pos, rayDir, kGroundRadius);
+            float tMax = groundDist > 0.0 ? groundDist : atmoDist;
+            float cosTheta = dot(rayDir, sunDir);
+            float mieP = miePhase(cosTheta), rayleighP = rayleighPhase(-cosTheta);
+            vec3 l = vec3(0.0), f = vec3(0.0), transmittance = vec3(1.0);
+            float t = 0.0;
+            for (int s = 0; s < steps; ++s) {
+                float next = ((float(s) + 0.3) / float(steps)) * tMax;
+                float dt = next - t;
+                t = next;
+                vec3 p = pos + t * rayDir;
+                vec3 rayleigh, extinction;
+                float mie;
+                atmosphereAt(p, pc.density, pc.haze, rayleigh, mie, extinction);
+                vec3 sampleT = exp(-dt * extinction);
+                vec3 scatterNoPhase = rayleigh + mie;
+                vec3 scatterF = (scatterNoPhase - scatterNoPhase * sampleT) / max(extinction, vec3(1e-7));
+                f += transmittance * scatterF;
+                vec3 sunT = atmosphereTransmittance(pc.transmittance, p, sunDir);
+                vec3 inScatter = (rayleigh * rayleighP + mie * mieP) * sunT;
+                l += transmittance * (inScatter - inScatter * sampleT) / max(extinction, vec3(1e-7));
+                transmittance *= sampleT;
+            }
+            if (groundDist > 0.0) {
+                vec3 hit = pos + groundDist * rayDir;
+                if (dot(pos, sunDir) > 0.0) {
+                    hit = normalize(hit) * kGroundRadius;
+                    l += transmittance * groundAlbedo * atmosphereTransmittance(pc.transmittance, hit, sunDir);
+                }
+            }
+            fms += f * invSamples;
+            lum += l * invSamples;
+        }
+    return lum / max(1.0 - fms, vec3(1e-3));
+}
+
+vec3 skyView(vec2 uv) {
+    vec3 viewPos = atmosphereViewPos(pc.altitude);
+    float azimuth = (uv.x - 0.5) * 2.0 * kAtmospherePi;
+    float adjV;
+    if (uv.y < 0.5) {
+        float c = 1.0 - 2.0 * uv.y;
+        adjV = -c * c;
+    } else {
+        float c = uv.y * 2.0 - 1.0;
+        adjV = c * c;
+    }
+    float height = length(viewPos);
+    vec3 up = viewPos / height;
+    float horizon = acos(clamp(sqrt(max(height * height - kGroundRadius * kGroundRadius, 0.0)) / height, -1.0, 1.0)) -
+                    0.5 * kAtmospherePi;
+    float altitudeAngle = adjV * 0.5 * kAtmospherePi - horizon;
+    float cosAltitude = cos(altitudeAngle);
+    vec3 rayDir = vec3(cosAltitude * sin(azimuth), sin(altitudeAngle), -cosAltitude * cos(azimuth));
+    float sunAltitude = 0.5 * kAtmospherePi - acos(clamp(dot(pc.sunDirection, up), -1.0, 1.0));
+    vec3 sunDir = vec3(0.0, sin(sunAltitude), -cos(sunAltitude));
+    float atmoDist = sphereExit(viewPos, rayDir, kAtmosphereRadius);
+    float groundDist = sphereExit(viewPos, rayDir, kGroundRadius);
+    float tMax = groundDist < 0.0 ? atmoDist : groundDist;
+    float cosTheta = dot(rayDir, sunDir);
+    float mieP = miePhase(cosTheta), rayleighP = rayleighPhase(-cosTheta);
+    vec3 lum = vec3(0.0), transmittance = vec3(1.0);
+    float t = 0.0;
+    uint steps = max(pc.steps, 4u);
+    for (uint i = 0u; i < steps; ++i) {
+        float next = ((float(i) + 0.3) / float(steps)) * tMax;
+        float dt = next - t;
+        t = next;
+        vec3 p = viewPos + t * rayDir;
+        vec3 rayleigh, extinction;
+        float mie;
+        atmosphereAt(p, pc.density, pc.haze, rayleigh, mie, extinction);
+        vec3 sampleT = exp(-dt * extinction);
+        vec3 sunT = atmosphereTransmittance(pc.transmittance, p, sunDir);
+        vec3 psi = atmosphereMultiScatter(pc.multiScatter, p, sunDir);
+        vec3 inScatter = rayleigh * (rayleighP * sunT + psi) + mie * (mieP * sunT + psi);
+        lum += transmittance * (inScatter - inScatter * sampleT) / max(extinction, vec3(1e-7));
+        transmittance *= sampleT;
+    }
+    return lum;
+}
+
+void main() {
+    uvec2 id = gl_GlobalInvocationID.xy;
+    if (any(greaterThanEqual(id, pc.size))) return;
+    vec2 uv = (vec2(id) + 0.5) / vec2(pc.size);
+    vec3 value;
+    if (pc.mode == 2u) {
+        value = skyView(uv);
+    } else {
+        float sunCos = 2.0 * uv.x - 1.0;
+        float height = mix(kGroundRadius, kAtmosphereRadius, uv.y);
+        vec3 pos = vec3(0.0, height, 0.0);
+        vec3 sunDir = normalize(vec3(0.0, sunCos, -sqrt(max(1.0 - sunCos * sunCos, 0.0))));
+        value = pc.mode == 0u ? sunTransmittance(pos, sunDir) : multiScatter(pos, sunDir);
+    }
+    imageStore(target, ivec2(id), vec4(value, 1.0));
+}

@@ -1,6 +1,7 @@
 #version 460
 #extension GL_EXT_nonuniform_qualifier : require
 #extension GL_EXT_scalar_block_layout : require
+#extension GL_GOOGLE_include_directive : require
 
 // Image-based lighting, step 1 (RendererEnvironment.cpp): the scene's surroundings into
 // the environment cube's top level. They're an equirectangular environment map, or
@@ -11,6 +12,8 @@ layout(set = 0, binding = 0) uniform texture2D textures[];
 layout(set = 0, binding = 1) uniform sampler linearSampler;
 layout(set = 1, binding = 0, rgba16f) uniform writeonly image2DArray target;
 
+#include "atmosphere.glsl"
+
 // Must match EnvironmentSkyPushConstants in RendererEnvironment.cpp.
 layout(push_constant, scalar) uniform PushConstants {
     vec3 skyColor;
@@ -20,6 +23,12 @@ layout(push_constant, scalar) uniform PushConstants {
     vec2 rotation;   // cosine and sine of the map's turn about +Y
     float mapLevel;
     uint size;
+    vec3 sunDirection;   // M3: the physical sky, when skyView isn't 0
+    uint skyView;
+    vec3 sunIlluminance;
+    uint clouds;
+    float altitude;
+    uint transmittance;
 } pc;
 
 const float PI = 3.14159265;
@@ -45,7 +54,19 @@ void main() {
     if (id.x >= pc.size || id.y >= pc.size) return;
     vec3 d = cubeDirection(id, pc.size);
     vec3 color;
-    if (pc.map != 0u) {
+    if (pc.skyView != 0u) {
+        vec3 viewPos = atmosphereViewPos(pc.altitude);
+        color = atmosphereSky(pc.skyView, viewPos, d, pc.sunDirection) * pc.sunIlluminance;
+        // Below the horizon: the ground's colour, lit by the sun and sky.
+        float below = smoothstep(0.02, -0.02, d.y);
+        vec3 ground = pc.groundColor * pc.sunIlluminance / 3.14159265 *
+                      (max(pc.sunDirection.y, 0.0) * atmosphereTransmittance(pc.transmittance, viewPos, pc.sunDirection) + 0.1);
+        color = mix(color, color + ground, below);
+        if (pc.clouds != 0u && d.y > 0.0) {
+            vec4 cloud = textureLod(sampler2D(textures[nonuniformEXT(pc.clouds)], linearSampler), cloudPanoramaUv(d), 0.0);
+            color = color * cloud.a + cloud.rgb;
+        }
+    } else if (pc.map != 0u) {
         // Turn the world direction back by the map's rotation, then look it up: the map's
         // middle faces -Z (forward) and its top row is straight up.
         vec3 p = vec3(pc.rotation.x * d.x - pc.rotation.y * d.z, d.y, pc.rotation.y * d.x + pc.rotation.x * d.z);

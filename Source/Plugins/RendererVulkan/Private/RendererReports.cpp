@@ -575,6 +575,31 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
         settings.push_back(
             {"global_illumination", globalIlluminationName(gi),
              globalIlluminationName(s.globalIllumination ? gi : GlobalIllumination::Off), s.giReason, detail});
+        // The sky's quality has no off: the scene's Environment chooses the physical sky.
+        const SkyQuality sky = lookSettings.sky;
+        if (s.atmosphere)
+            std::snprintf(
+                detail, sizeof(detail), "physical sky: view table %ux%u, %s; %.2f MiB", skyTargets.view.extent.width,
+                skyTargets.view.extent.height, skyTablesThisFrame ? "air tables remade" : "air tables kept",
+                mib(s.atmosphereBytes));
+        else
+            std::snprintf(
+                detail, sizeof(detail), "%s",
+                lighting.atmosphere ? "no tables yet" : "the Environment's sky is classic");
+        settings.push_back({"sky_quality", skyQualityName(sky), skyQualityName(sky), s.atmosphereReason, detail});
+        const CloudQuality clouds = lookSettings.clouds;
+        if (s.clouds)
+            std::snprintf(
+                detail, sizeof(detail), "panorama %ux%u, %u steps a ray; %.2f MiB", skyTargets.clouds.extent.width,
+                skyTargets.clouds.extent.height, cloudSteps(clouds), mib(s.cloudBytes));
+        else
+            std::snprintf(detail, sizeof(detail), "no pass or image");
+        // Only a sky with clouds asks for them; without, off isn't a fallback.
+        const bool cloudsAsked = lighting.atmosphere && lighting.cloudCoverage > 0.0f;
+        settings.push_back(
+            {"cloud_quality", cloudQualityName(clouds),
+             cloudQualityName(s.clouds || !cloudsAsked ? clouds : CloudQuality::Off), cloudsAsked ? s.cloudReason : "",
+             detail});
     }
 
     // Vsync and low latency come down to the present mode the surface allowed.
