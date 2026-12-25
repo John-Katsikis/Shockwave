@@ -1,0 +1,96 @@
+shockwave_pcg 1
+# The trailer's valley: pines that gather in woods, keep off cliffs and out of the lake,
+# rocks where the woods thin out, and grass. Another seed grows another forest.
+
+param spacing Float 3.4 range 2 12   # metres between pines, at least
+param shore Float 5.6 range 0 20   # metres high: nothing grows below
+param treeline Float 40 range 5 90   # metres high: no pines above
+
+node area Source.Volume
+
+node spread Sample.Poisson
+  in points = area.points
+  in spacing = spacing
+
+node ground Transform.ProjectToTerrain
+  in points = spread.points
+  in align = true
+
+node gentle Filter.Slope
+  in points = ground.points
+  in max_degrees = 34
+
+node band Filter.Height
+  in points = gentle.points
+  in min = shore
+  in max = treeline
+
+node patches Attribute.Noise
+  in points = band.points
+  in name = "wood"
+  in frequency = 0.02
+
+node woods Filter.Attribute
+  in points = patches.points
+  in name = "wood"
+  in above = 0.47
+
+node upright Transform.AlignTo
+  in points = woods.points
+
+node sizes Transform.Randomise
+  in points = upright.points
+  in yaw = 0 360
+  in scale = 0.65 1.35
+
+node deal Set.Split
+  in points = sizes.points
+  in fraction = 0.4
+
+node deal_rest Set.Split
+  in points = deal.b
+  in fraction = 0.5
+
+node pines_a Output.Foliage
+  in points = deal.a
+  in foliage = "Foliage/valley.swfoliage"
+  in type = "pine-a"
+
+node pines_b Output.Foliage
+  in points = deal_rest.a
+  in foliage = "Foliage/valley.swfoliage"
+  in type = "pine-b"
+
+node pines_c Output.Foliage
+  in points = deal_rest.b
+  in foliage = "Foliage/valley.swfoliage"
+  in type = "pine-c"
+
+# Rocks, in the open.
+node open Filter.Attribute
+  in points = patches.points
+  in name = "wood"
+  in below = 0.46
+
+node some Filter.Density
+  in points = open.points
+  in keep = 0.05
+
+node tumble Transform.Randomise
+  in points = some.points
+  in offset = 0 -0.3 0 0 -0.1 0
+  in yaw = 0 360
+  in scale = 0.8 3.2
+
+node stones Set.Split
+  in points = tumble.points
+
+node rocks_a Output.Foliage
+  in points = stones.a
+  in foliage = "Foliage/valley.swfoliage"
+  in type = "rock-a"
+
+node rocks_b Output.Foliage
+  in points = stones.b
+  in foliage = "Foliage/valley.swfoliage"
+  in type = "rock-b"

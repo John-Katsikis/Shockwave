@@ -1,0 +1,4 @@
+swsequence 1
+# One match, seen by four people at once: this one is the player, with the HUD.
+duration 13
+event 0 start

@@ -1,0 +1,4 @@
+swmaterial 1
+base_color 0.11 0.14 0.045 1
+roughness 0.8
+double_sided true

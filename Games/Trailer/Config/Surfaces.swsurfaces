@@ -1,0 +1,8 @@
+swsurfaces 1
+surface default bundle Effects/Library/impact_concrete.swfx
+surface concrete bundle Effects/Library/impact_concrete.swfx
+surface wood bundle Effects/Library/impact_wood.swfx
+surface metal bundle Effects/Library/impact_metal.swfx
+surface glass bundle Effects/Library/impact_glass.swfx
+surface dirt bundle Effects/Library/impact_dirt.swfx
+surface flesh bundle Effects/Library/impact_flesh.swfx

@@ -1,0 +1,56 @@
+swsequence 1
+# The pane goes.
+duration 2.5
+
+bind hero entity "Hero"
+bind herogun entity "HeroGun"
+bind red2 entity "Red2"
+bind red2gun entity "Red2Gun"
+bind cam entity "Cam glass"
+
+track red2 Transform.position
+  key 0 2.7 0 -8.6
+
+track red2 Transform.rotation
+  key 0 0 0 0
+
+track red2 Animator.clip
+  key 0 "Pistol_Aim_Neutral"
+
+track cam Transform.position
+  key 0 1.9 1.35 -1.5
+  key 2.5 2 1.4 -1.9
+
+track cam Transform.rotation
+  key 0 0 -19.5367 0
+  key 2.5 -1.8671 -19.0256 0
+
+track hero ModelRenderer.visible
+  key 0 0
+
+track herogun ModelRenderer.visible
+  key 0 0
+
+track red2 ModelRenderer.visible
+  key 0 1
+
+track red2gun ModelRenderer.visible
+  key 0 1
+
+camera 0 cam
+event 0.55 fire.Off2Gun
+event 0.64 fire.Off2Gun
+event 0.73 fire.Off2Gun
+event 0.82 fire.Off2Gun
+event 0.91 fire.Off2Gun
+event 1 fire.Off2Gun
+event 1.09 fire.Off2Gun
+event 1.18 fire.Off2Gun
+event 1.27 fire.Off2Gun
+event 1.5 fire.Red2Gun
+event 1.6 fire.Red2Gun
+event 1.7 fire.Red2Gun
+event 1.8 fire.Red2Gun
+event 1.9 fire.Red2Gun
+event 2 fire.Red2Gun
+event 2.1 fire.Red2Gun

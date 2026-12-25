@@ -1,0 +1,27 @@
+shockwave_pcg 1
+# Grass, thick, in the part of the valley the cameras go through.
+
+node rows Source.Terrain
+  in spacing = 0.5
+
+node dry Filter.Height
+  in points = rows.points
+  in min = 5.35
+
+node gentle Filter.Slope
+  in points = dry.points
+  in max_degrees = 32
+
+node loose Transform.Randomise
+  in points = gentle.points
+  in offset = -0.3 0 -0.3 0.3 0 0.3
+  in yaw = 0 360
+  in scale = 0.7 1.5
+
+node settle Transform.ProjectToTerrain
+  in points = loose.points
+
+node sow Output.Foliage
+  in points = settle.points
+  in foliage = "Foliage/valley.swfoliage"
+  in type = "tuft"

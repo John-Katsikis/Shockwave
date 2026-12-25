@@ -1,0 +1,50 @@
+swsequence 1
+# The same view with another seed: rendered once for each of four.
+duration 0.625
+
+bind titles entity "Titles"
+bind cam entity "Cam seeds"
+bind env entity "Environment"
+bind sun entity "Sun"
+bind dusk entity "Dusk"
+bind night entity "Night"
+
+track cam Transform.position
+  key 0 30 46 92
+  key 0.625 29 45.6 90.5
+
+track cam Transform.rotation
+  key 0 -24 16 0
+  key 0.625 -24 16 0
+
+track env Environment.environment_map
+  key 0 "Sky/dusk.hdr"
+
+track env Environment.environment_intensity
+  key 0 1 step
+
+track sun Transform.rotation
+  key 0 -6.5 180 0 step
+
+track sun Light.color
+  key 0 1 0.5 0.22 1 step
+
+track sun Light.intensity
+  key 0 3.6 step
+
+track dusk PostProcessVolume.weight
+  key 0 1 step
+
+track night PostProcessVolume.weight
+  key 0 0 step
+
+track titles TitleCard.style
+  key 0 1
+
+track titles TitleCard.heading
+  key 0 "Another seed, another forest"
+
+track titles TitleCard.opacity
+  key 0 1
+
+camera 0 cam

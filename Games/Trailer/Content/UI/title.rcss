@@ -1,0 +1,17 @@
+/* The trailer's words: one big title, captions low on the left, and the end card. */
+body { font-family: "Noto Sans"; width: 100%; height: 100%; color: #f2f5f6; pointer-events: none; }
+div, p, h1, h2 { display: block; }
+#curtain { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background-color: #000000; }
+#big, #end { position: absolute; left: 0; width: 100%; text-align: center; }
+#big { top: 41%; }
+#big h1 { font-size: 11vh; font-weight: bold; letter-spacing: 3.4vh; padding-left: 3.4vh; }
+#big p { font-size: 2.6vh; letter-spacing: 0.7vh; color: #b9c6cb; margin-top: 1vh; }
+#caption { position: absolute; left: 8vw; bottom: 17vh; }
+#caption h2 { font-size: 4.6vh; font-weight: bold; letter-spacing: 0.35vh; }
+#caption p { font-size: 2.4vh; color: #c3ced2; margin-top: 0.4vh; }
+#end { top: 27%; }
+#end h1 { font-size: 10vh; font-weight: bold; letter-spacing: 3vh; padding-left: 3vh; margin-top: 3vh; }
+#end p { font-size: 2.5vh; letter-spacing: 0.35vh; color: #b9c6cb; margin-top: 2.2vh; white-space: pre-line; line-height: 1.7; }
+#mark { position: relative; width: 14vh; height: 14vh; margin: 0 auto; }
+.ring { display: block; position: absolute; left: 4vh; top: 4vh; width: 5vh; height: 5vh; border-radius: 3vh; border: 0.5vh #ff9a4a; }
+.ring.two { left: 1vh; top: 1vh; width: 11vh; height: 11vh; border-radius: 6vh; border: 0.25vh #ff9a4a90; }

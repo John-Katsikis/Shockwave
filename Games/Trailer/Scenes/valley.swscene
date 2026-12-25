@@ -1,0 +1,274 @@
+# Shockwave scene
+shockwave_scene 3
+
+entity "Environment"
+  Environment
+    sky_color 0.32 0.42 0.58 1
+    ground_color 0.18 0.16 0.14 1
+    ambient_intensity 1
+    environment_map Sky/day.hdr
+    environment_intensity 1
+    environment_rotation 0
+    show_environment 1
+    exposure 0
+    tonemapper ACES
+    bloom_intensity 0.04
+    shadow_distance 150
+    shadow_cascades 4
+    ao_radius 0.6
+    ao_intensity 1
+    cluster_far 400
+end
+
+entity "Day"
+  PostProcessVolume
+    profile "PostProcess/valley.swpostprocess"
+    enabled 1
+    unbounded 1
+    half_extents 5 5 5
+    priority 0
+    blend_distance 1
+    weight 1
+end
+
+entity "Dusk"
+  PostProcessVolume
+    profile "PostProcess/valley-dusk.swpostprocess"
+    enabled 1
+    unbounded 1
+    half_extents 5 5 5
+    priority 1
+    blend_distance 1
+    weight 0
+end
+
+entity "Night"
+  PostProcessVolume
+    profile "PostProcess/valley-night.swpostprocess"
+    enabled 1
+    unbounded 1
+    half_extents 5 5 5
+    priority 2
+    blend_distance 1
+    weight 0
+end
+
+entity "Titles"
+  TitleCard
+    heading ""
+    line ""
+    opacity 0
+    curtain 0
+    style 0
+  UIDocument
+    document "UI/title.rml"
+    visible 1
+    order 0
+    focus_on_show 0
+    preview ""
+end
+
+entity "Sun"
+  Transform
+    position 0 0 0
+    rotation -32 180 0
+    scale 1 1 1
+  Light
+    type Directional
+    color 1 0.9 0.76 1
+    intensity 3.4
+    range 10
+    spot_angle 30
+    spot_softness 0.2
+    enabled 1
+    cast_shadows 1
+    shadow_strength 1
+    shadow_softness 0.3
+    shadow_bias 1
+end
+
+entity "Valley"
+  Transform
+    position -192 0 -192
+    rotation 0 0 0
+    scale 1 1 1
+  Collider
+    shape Terrain
+    half_extents 0.5 0.5 0.5
+    radius 0.5
+    half_height 0.5
+    offset 0 0 0
+    enabled 1
+  RigidBody
+    motion Static
+    mass 1
+    friction 0.5
+    restitution 0
+    linear_damping 0.05
+    angular_damping 0.05
+    gravity_factor 1
+    linear_velocity 0 0 0
+    angular_velocity 0 0 0
+    collision_layer 0
+    collision_mask 65535
+    sensor 0
+    continuous 0
+    enabled 1
+  Terrain
+    asset "terrain/valley.swterrain"
+    visible 1
+    cast_shadows 1
+end
+
+entity "Growth"
+  Transform
+    position 0 0 0
+    rotation 0 0 0
+    scale 1 1 1
+  Foliage
+    asset "Foliage/valley.swfoliage"
+    visible 1
+end
+
+entity "Lake"
+  Transform
+    position -8 4.6 6
+    rotation 0 0 0
+    scale 240 1 200
+  MeshRenderer
+    mesh floor
+    material Materials/water.swmaterial
+    texture white
+    tint 1 1 1 1
+    tiling 1 1
+    visible 1
+    roughness 0.6
+    metallic 0
+    emissive 0 0 0 1
+    emissive_intensity 1
+    cast_shadows 1
+end
+
+entity "Forest"
+  Transform
+    position 0 30 0
+    rotation 0 0 0
+    scale 1 1 1
+  PersistentIdentity
+    id "5e0c7a11-2b3d-4f60-9a51-7c0de0000001"
+  PcgVolume
+    graph "Procedural/Forest.swpcg"
+    half_extents 188 45 188
+    seed 4
+    params ""
+    enabled 1
+    baked_hash "b81bace6ef83cced"
+    cell_size 64
+    mode baked
+end
+
+entity "Meadow"
+  Transform
+    position 0 20 40
+    rotation 0 0 0
+    scale 1 1 1
+  PersistentIdentity
+    id "5e0c7a11-2b3d-4f60-9a51-7c0de0000002"
+  PcgVolume
+    graph "Procedural/Grass.swpcg"
+    half_extents 70 25 60
+    seed 2
+    params ""
+    enabled 1
+    baked_hash "b635f1eba8e29822"
+    cell_size 64
+    mode baked
+end
+
+entity "Cam drone"
+  Transform
+    position 66 44 128
+    rotation -13.243 25.56 0
+    scale 1 1 1
+  Camera
+    fov 50
+    near_plane 0.1
+    primary 1
+end
+
+entity "Cam meadow"
+  Transform
+    position 14 8.9 69
+    rotation -2 14 0
+    scale 1 1 1
+  Camera
+    fov 46
+    near_plane 0.1
+    primary 0
+end
+
+entity "Cam hours"
+  Transform
+    position -30 17 82
+    rotation -5 -14 0
+    scale 1 1 1
+  Camera
+    fov 52
+    near_plane 0.1
+    primary 0
+end
+
+entity "Cam seeds"
+  Transform
+    position 30 46 92
+    rotation -24 16 0
+    scale 1 1 1
+  Camera
+    fov 55
+    near_plane 0.1
+    primary 0
+end
+
+entity "drone"
+  SequencePlayer
+    sequence "Sequences/drone.swsequence"
+    play_on_start 0
+    loop 0
+    skippable 1
+    lock_input 1
+    playing 0
+    tick 0
+end
+
+entity "meadow"
+  SequencePlayer
+    sequence "Sequences/meadow.swsequence"
+    play_on_start 0
+    loop 0
+    skippable 1
+    lock_input 1
+    playing 0
+    tick 0
+end
+
+entity "hours"
+  SequencePlayer
+    sequence "Sequences/hours.swsequence"
+    play_on_start 0
+    loop 0
+    skippable 1
+    lock_input 1
+    playing 0
+    tick 0
+end
+
+entity "seeds"
+  SequencePlayer
+    sequence "Sequences/seeds.swsequence"
+    play_on_start 0
+    loop 0
+    skippable 1
+    lock_input 1
+    playing 0
+    tick 0
+end

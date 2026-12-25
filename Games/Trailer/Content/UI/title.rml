@@ -1,0 +1,7 @@
+<rml><head><title>Title cards</title><link type="text/rcss" href="title.rcss"/></head>
+<body data-model="game">
+  <div id="curtain" data-style-opacity="curtain ? curtain : '0'"></div>
+  <div id="big" data-style-opacity="card0 ? card0 : '0'"><h1>{{heading}}</h1><p>{{line}}</p></div>
+  <div id="caption" data-style-opacity="card1 ? card1 : '0'"><h2>{{heading}}</h2><p>{{line}}</p></div>
+  <div id="end" data-style-opacity="card2 ? card2 : '0'"><div id="mark"><span class="ring"></span><span class="ring two"></span></div><h1>{{heading}}</h1><p>{{line}}</p></div>
+</body></rml>

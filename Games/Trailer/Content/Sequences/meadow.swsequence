@@ -1,0 +1,40 @@
+swsequence 1
+# Low through the grass at dusk, the sun going down over the water.
+duration 5
+
+bind cam entity "Cam meadow"
+bind env entity "Environment"
+bind sun entity "Sun"
+bind dusk entity "Dusk"
+bind night entity "Night"
+
+track cam Transform.position
+  key 0 14 8.9 69
+  key 5 10.5 9.4 66.5
+
+track cam Transform.rotation
+  key 0 -2 14 0
+  key 5 -1 9 0
+
+track env Environment.environment_map
+  key 0 "Sky/dusk.hdr"
+
+track env Environment.environment_intensity
+  key 0 1 step
+
+track sun Transform.rotation
+  key 0 -6.5 180 0 step
+
+track sun Light.color
+  key 0 1 0.5 0.22 1 step
+
+track sun Light.intensity
+  key 0 3.6 step
+
+track dusk PostProcessVolume.weight
+  key 0 1 step
+
+track night PostProcessVolume.weight
+  key 0 0 step
+
+camera 0 cam

@@ -1,0 +1,14 @@
+swsequence 1
+# The same match (fixed steps, so the same shots) from another camera.
+duration 13
+
+bind cam entity "View 3"
+bind hud entity "Arena HUD"
+bind gun entity "Arena Rifle"
+
+track hud UIDocument.visible
+  key 0 0
+track gun Transform.scale
+  key 0 0.001 0.001 0.001
+
+camera 0 cam

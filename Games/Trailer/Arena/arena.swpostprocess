@@ -1,0 +1,6 @@
+swpostprocess 1
+exposure 0.35
+bloom_intensity 0.08
+fog_density 0.012
+fog_color 0.12 0.15 0.2
+fog_anisotropy 0.6

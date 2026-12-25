@@ -1,0 +1,8 @@
+swmaterial 1
+surface concrete
+base_color 1 1 1 1
+roughness 1
+metallic 0
+texture base_color "textures/floor-color.png"
+texture normal "textures/floor-normal.png"
+texture metallic_roughness "textures/floor-mr.png"

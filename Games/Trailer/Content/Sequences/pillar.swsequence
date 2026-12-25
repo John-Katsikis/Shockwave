@@ -1,0 +1,99 @@
+swsequence 1
+# A grenade, and the pillar comes down.
+duration 5
+
+bind titles entity "Titles"
+bind hero entity "Hero"
+bind herogun entity "HeroGun"
+bind red1 entity "Red1"
+bind red1gun entity "Red1Gun"
+bind red2 entity "Red2"
+bind red2gun entity "Red2Gun"
+bind cam entity "Cam pillar"
+
+track red1 Transform.position
+  key 0 -2.7 0 -9.4
+
+track red1 Transform.rotation
+  key 0 0 0 0
+
+track red1 Animator.clip
+  key 0 "Pistol_Aim_Neutral"
+
+track red2 Transform.position
+  key 0 2.7 0 -8.6
+
+track red2 Transform.rotation
+  key 0 0 0 0
+
+track red2 Animator.clip
+  key 0 "Pistol_Aim_Neutral"
+
+track cam Transform.position
+  key 0 2.3 1.15 0.35
+  key 5 1.9 0.95 0.9
+
+track cam Transform.rotation
+  key 0 6.7476 32.4365 0
+  key 5 4.7501 26.9522 0
+
+track titles TitleCard.style
+  key 0 1
+
+track titles TitleCard.heading
+  key 0 "Break it"
+
+track titles TitleCard.line
+  key 0 "Fractured in the editor, simulated as it falls"
+
+track titles TitleCard.opacity
+  key 0 0
+  key 2 0
+  key 2.5 1 smooth
+  key 4.2 1
+  key 4.7 0 smooth
+
+track hero ModelRenderer.visible
+  key 0 0
+
+track herogun ModelRenderer.visible
+  key 0 0
+
+track red1 ModelRenderer.visible
+  key 0 1
+
+track red1gun ModelRenderer.visible
+  key 0 1
+
+track red2 ModelRenderer.visible
+  key 0 1
+
+track red2gun ModelRenderer.visible
+  key 0 1
+
+camera 0 cam
+event 0.1 fire.Off3Gun
+event 0.2 fire.Off3Gun
+event 0.3 fire.Off3Gun
+event 0.4 fire.Off3Gun
+event 0.5 fire.Off3Gun
+event 0.6 fire.Off3Gun
+event 0.7 fire.Off3Gun
+event 0.8 fire.Off3Gun
+event 1.25 boom.Spot2
+event 1.3 break.Pillar
+event 3.1 fire.Red2Gun
+event 3.2 fire.Red2Gun
+event 3.3 fire.Red2Gun
+event 3.4 fire.Red2Gun
+event 3.5 fire.Red2Gun
+event 3.6 fire.Red2Gun
+event 3.6 fire.Red1Gun
+event 3.7 fire.Red2Gun
+event 3.7 fire.Red1Gun
+event 3.8 fire.Red2Gun
+event 3.8 fire.Red1Gun
+event 3.9 fire.Red1Gun
+event 4 fire.Red1Gun
+event 4.1 fire.Red1Gun
+event 4.2 fire.Red1Gun

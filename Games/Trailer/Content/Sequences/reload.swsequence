@@ -1,0 +1,47 @@
+swsequence 1
+# Magazine out, magazine in.
+duration 3.75
+
+bind hero entity "Hero"
+bind key entity "Key light"
+bind rim entity "Rim light"
+bind cam entity "Cam reload"
+
+track key Transform.position
+  key 0 -1.8 2.6 9.6
+
+track key Transform.rotation
+  key 0 -22.6425 -64.29 0
+
+track key Light.intensity
+  key 0 13
+
+track rim Transform.position
+  key 0 2.8 2.7 6.6
+
+track rim Transform.rotation
+  key 0 -29.0227 129.806 0
+
+track rim Light.intensity
+  key 0 110
+
+track hero Transform.position
+  key 0 1 0 8
+
+track hero Transform.rotation
+  key 0 0 0 0
+
+track hero Animator.clip
+  key 0 "Pistol_Idle_Loop"
+  key 0.7 "Pistol_Reload"
+  key 2.35 "Pistol_Aim_Neutral"
+
+track cam Transform.position
+  key 0 -0.35 1.5 9
+  key 3.75 -0.1 1.42 9.25
+
+track cam Transform.rotation
+  key 0 -4.993 -61.7557 0
+  key 3.75 0 -48.4778 0
+
+camera 0 cam

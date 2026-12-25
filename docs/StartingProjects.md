@@ -166,5 +166,6 @@ general-purpose capability. For example, the prefab-unload and frame-timing fixe
 found while building Arena remain engine changes; its rifle and team rules do not.
 
 For an optional asset/rendering workload project, see [Render Lab](../Games/RenderLab/README.md).
+For a project made of cutscenes, see [the Shockwave trailer](../Games/Trailer/README.md).
 It keeps local asset-library derivatives outside Git and provides reproducible scene generators
 and benchmark profiles alongside its game code.

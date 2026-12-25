@@ -1,0 +1,52 @@
+swfoliage 2
+instances "Foliage/valley.instances"
+instances "Foliage/valley.5e0c7a11-2b3d-4f60-9a51-7c0de0000001.instances" generated
+instances "Foliage/valley.5e0c7a11-2b3d-4f60-9a51-7c0de0000002.instances" generated
+type "models/pine-a.glb"
+  distance 330
+  fade 30
+  shadows true
+  wind 0.012
+  max_slope 45
+  scale_min 0.8
+  scale_max 1.2
+type "models/pine-b.glb"
+  distance 330
+  fade 30
+  shadows true
+  wind 0.012
+  max_slope 45
+  scale_min 0.8
+  scale_max 1.2
+type "models/pine-c.glb"
+  distance 330
+  fade 30
+  shadows true
+  wind 0.012
+  max_slope 45
+  scale_min 0.8
+  scale_max 1.2
+type "models/tuft.glb"
+  distance 60
+  fade 30
+  shadows false
+  wind 0.16
+  max_slope 45
+  scale_min 0.8
+  scale_max 1.2
+type "models/rock-a.glb"
+  distance 200
+  fade 30
+  shadows true
+  wind 0
+  max_slope 45
+  scale_min 0.8
+  scale_max 1.2
+type "models/rock-b.glb"
+  distance 200
+  fade 30
+  shadows true
+  wind 0
+  max_slope 45
+  scale_min 0.8
+  scale_max 1.2

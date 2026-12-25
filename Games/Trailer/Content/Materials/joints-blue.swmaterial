@@ -1,0 +1,5 @@
+swmaterial 1
+surface flesh
+base_color 0.01 0.02 0.03 1
+roughness 0.6
+emissive 0.015 0.32 0.6

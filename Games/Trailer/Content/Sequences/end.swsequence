@@ -1,0 +1,47 @@
+swsequence 1
+# End card.
+duration 5
+
+bind titles entity "Titles"
+bind hero entity "Hero"
+bind cam entity "Cam end"
+
+track cam Transform.position
+  key 0 0 3.4 -10
+  key 5 0 3.5 -11
+
+track cam Transform.rotation
+  key 0 4.5265 0 0
+  key 5 4.4186 0 0
+
+track hero Transform.position
+  key 0 0 0 30
+
+track hero Transform.rotation
+  key 0 0 0 0
+
+track hero Animator.clip
+  key 0 "Idle_Loop"
+
+track titles TitleCard.curtain
+  key 0 0.45
+  key 4 0.6
+  key 5 1 smooth
+
+track titles TitleCard.style
+  key 0 2
+
+track titles TitleCard.heading
+  key 0 "SHOCKWAVE"
+
+track titles TitleCard.line
+  key 0 "Rendering   ·   Physics   ·   Animation   ·   AI   ·   Procedural worlds   ·   Multiplayer"
+
+track titles TitleCard.opacity
+  key 0 0
+  key 0.4 0
+  key 1.1 1 smooth
+  key 4.3 1
+  key 5 0 smooth
+
+camera 0 cam

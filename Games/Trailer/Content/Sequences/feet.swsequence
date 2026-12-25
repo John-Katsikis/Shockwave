@@ -1,0 +1,61 @@
+swsequence 1
+# Boots on broken ground: foot IK plants each one.
+duration 2.5
+
+bind hero entity "Hero"
+bind herogun entity "HeroGun"
+bind walker entity "Walker"
+bind walkergun entity "WalkerGun"
+bind key entity "Key light"
+bind rim entity "Rim light"
+bind cam entity "Cam feet"
+
+track key Transform.position
+  key 0 -1.5 1.6 17.2
+
+track key Transform.rotation
+  key 0 -20.5621 -46.1691 0
+
+track key Light.intensity
+  key 0 9
+
+track rim Transform.position
+  key 0 3.2 2.2 12.6
+
+track rim Transform.rotation
+  key 0 -31.4117 135 0
+
+track rim Light.intensity
+  key 0 60
+
+track walker Transform.position
+  key 0 1 0 12.9
+  key 2.5 1 0 16.3
+
+track walker Transform.rotation
+  key 0 0 0 0
+
+track walker Animator.clip
+  key 0 "Walk_Loop"
+
+track cam Transform.position
+  key 0 -0.4 0.22 16.3
+  key 2.5 -0.3 0.25 16.9
+
+track cam Transform.rotation
+  key 0 1.7018 -31.3287 0
+  key 2.5 2.1805 -45 0
+
+track hero ModelRenderer.visible
+  key 0 0
+
+track herogun ModelRenderer.visible
+  key 0 0
+
+track walker ModelRenderer.visible
+  key 0 1
+
+track walkergun ModelRenderer.visible
+  key 0 1
+
+camera 0 cam

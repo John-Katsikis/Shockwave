@@ -1,0 +1,8 @@
+swmaterial 1
+surface wood
+base_color 1 1 1 1
+roughness 1
+metallic 0
+texture base_color "textures/wood-color.png"
+texture normal "textures/wood-normal.png"
+texture metallic_roughness "textures/wood-mr.png"

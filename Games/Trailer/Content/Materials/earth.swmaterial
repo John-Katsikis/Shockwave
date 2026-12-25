@@ -1,0 +1,7 @@
+swmaterial 1
+surface dirt
+base_color 1 1 1 1
+roughness 1
+texture base_color "textures/earth-color.png"
+texture normal "textures/earth-normal.png"
+texture metallic_roughness "textures/earth-mr.png"

@@ -1,0 +1,78 @@
+swsequence 1
+# Out of the light, towards us.
+duration 5
+
+bind titles entity "Titles"
+bind hero entity "Hero"
+bind herogun entity "HeroGun"
+bind walker entity "Walker"
+bind walkergun entity "WalkerGun"
+bind key entity "Key light"
+bind rim entity "Rim light"
+bind cam entity "Cam walk"
+
+track key Transform.position
+  key 0 -1.6 2.6 10.5
+
+track key Transform.rotation
+  key 0 -17.2018 -35.0958 0
+
+track key Light.intensity
+  key 0 22
+
+track rim Transform.position
+  key 0 3.4 3.4 2.5
+
+track rim Transform.rotation
+  key 0 -24.2365 149.036 0
+
+track rim Light.intensity
+  key 0 60
+
+track walker Transform.position
+  key 0 1 0 0.9
+  key 5 1 0 7.6
+
+track walker Transform.rotation
+  key 0 0 0 0
+
+track walker Animator.clip
+  key 0 "Walk_Loop"
+
+track cam Transform.position
+  key 0 0.35 0.75 12.3
+  key 5 0.45 0.95 10.6
+
+track cam Transform.rotation
+  key 0 3.4369 -4.4779 0
+  key 5 6.2681 -8.6864 0
+
+track titles TitleCard.style
+  key 0 1
+
+track titles TitleCard.heading
+  key 0 "Characters with weight"
+
+track titles TitleCard.line
+  key 0 "Blended animation, IK and look-at"
+
+track titles TitleCard.opacity
+  key 0 0
+  key 1 0
+  key 1.5 1 smooth
+  key 4.1 1
+  key 4.6 0 smooth
+
+track hero ModelRenderer.visible
+  key 0 0
+
+track herogun ModelRenderer.visible
+  key 0 0
+
+track walker ModelRenderer.visible
+  key 0 1
+
+track walkergun ModelRenderer.visible
+  key 0 1
+
+camera 0 cam

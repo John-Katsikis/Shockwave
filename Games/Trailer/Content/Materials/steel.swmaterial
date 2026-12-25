@@ -1,0 +1,8 @@
+swmaterial 1
+surface metal
+base_color 1 1 1 1
+roughness 1
+metallic 1
+texture base_color "textures/steel-color.png"
+texture normal "textures/steel-normal.png"
+texture metallic_roughness "textures/steel-mr.png"

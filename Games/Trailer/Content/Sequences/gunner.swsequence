@@ -1,0 +1,153 @@
+swsequence 1
+# Close on the rifle.
+duration 2.5
+
+bind hero entity "Hero"
+bind herogun entity "HeroGun"
+bind blue1 entity "Blue1"
+bind blue1gun entity "Blue1Gun"
+bind blue2 entity "Blue2"
+bind blue2gun entity "Blue2Gun"
+bind blue3 entity "Blue3"
+bind blue3gun entity "Blue3Gun"
+bind red1 entity "Red1"
+bind red1gun entity "Red1Gun"
+bind red2 entity "Red2"
+bind red2gun entity "Red2Gun"
+bind red3 entity "Red3"
+bind red3gun entity "Red3Gun"
+bind cam entity "Cam gunner"
+
+track red1 Transform.position
+  key 0 -2.7 0 -9.4
+
+track red1 Transform.rotation
+  key 0 0 0 0
+
+track red1 Animator.clip
+  key 0 "Pistol_Aim_Neutral"
+
+track red2 Transform.position
+  key 0 2.7 0 -8.6
+
+track red2 Transform.rotation
+  key 0 0 0 0
+
+track red2 Animator.clip
+  key 0 "Pistol_Aim_Neutral"
+
+track red3 Transform.position
+  key 0 0.4 0 -13
+
+track red3 Transform.rotation
+  key 0 0 0 0
+
+track red3 Animator.clip
+  key 0 "Pistol_Aim_Neutral"
+
+track blue1 Transform.position
+  key 0 -2.6 0 4.3
+
+track blue1 Transform.rotation
+  key 0 0 180 0
+
+track blue1 Animator.clip
+  key 0 "Pistol_Aim_Neutral"
+
+track blue2 Transform.position
+  key 0 2.3 0 5.5
+
+track blue2 Transform.rotation
+  key 0 0 180 0
+
+track blue2 Animator.clip
+  key 0 "Pistol_Aim_Neutral"
+
+track blue3 Transform.position
+  key 0 0.2 0 8
+
+track blue3 Transform.rotation
+  key 0 0 180 0
+
+track blue3 Animator.clip
+  key 0 "Pistol_Aim_Neutral"
+
+track cam Transform.position
+  key 0 -1.45 1.5 2.35
+  key 2.5 -1.55 1.45 2.2
+
+track cam Transform.rotation
+  key 0 -2.4102 144.637 0
+  key 2.5 -0.9109 147.995 0
+
+track hero ModelRenderer.visible
+  key 0 0
+
+track herogun ModelRenderer.visible
+  key 0 0
+
+track blue1 ModelRenderer.visible
+  key 0 1
+
+track blue1gun ModelRenderer.visible
+  key 0 1
+
+track blue2 ModelRenderer.visible
+  key 0 1
+
+track blue2gun ModelRenderer.visible
+  key 0 1
+
+track blue3 ModelRenderer.visible
+  key 0 1
+
+track blue3gun ModelRenderer.visible
+  key 0 1
+
+track red1 ModelRenderer.visible
+  key 0 1
+
+track red1gun ModelRenderer.visible
+  key 0 1
+
+track red2 ModelRenderer.visible
+  key 0 1
+
+track red2gun ModelRenderer.visible
+  key 0 1
+
+track red3 ModelRenderer.visible
+  key 0 1
+
+track red3gun ModelRenderer.visible
+  key 0 1
+
+camera 0 cam
+event 0.25 fire.Blue1Gun
+event 0.35 fire.Blue1Gun
+event 0.45 fire.Blue1Gun
+event 0.55 fire.Blue1Gun
+event 0.65 fire.Blue1Gun
+event 0.75 fire.Blue1Gun
+event 0.85 fire.Blue1Gun
+event 0.9 fire.Red1Gun
+event 0.95 fire.Blue1Gun
+event 1 fire.Red1Gun
+event 1.1 fire.Red1Gun
+event 1.2 fire.Red1Gun
+event 1.2 fire.Red3Gun
+event 1.3 fire.Red1Gun
+event 1.3 fire.Red3Gun
+event 1.4 fire.Red3Gun
+event 1.45 fire.Blue1Gun
+event 1.5 fire.Red3Gun
+event 1.55 fire.Blue1Gun
+event 1.6 fire.Red3Gun
+event 1.65 fire.Blue1Gun
+event 1.7 fire.Red3Gun
+event 1.75 fire.Blue1Gun
+event 1.85 fire.Blue1Gun
+event 1.95 fire.Blue1Gun
+event 2.05 fire.Blue1Gun
+event 2.15 fire.Blue1Gun
+event 2.25 fire.Blue1Gun
