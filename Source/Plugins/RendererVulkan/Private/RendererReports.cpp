@@ -331,6 +331,34 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
         std::snprintf(
             detail, sizeof(detail), "last frame %u flipbook draws blended along motion vectors", p.motionDraws);
         settings.push_back({"particle_motion_vectors", onOff(motion), onOff(motion), "", detail});
+        const ParticleShadows shadows = particleShadows.load(std::memory_order_relaxed);
+        std::snprintf(
+            detail, sizeof(detail), "last frame %u lit particle draws took shadows, %u normal mapped", p.shadowedDraws,
+            p.normalMappedDraws);
+        settings.push_back(
+            {"particle_shadows", particleShadowsName(shadows), particleShadowsName(shadows), "", detail});
+        const ParticleDetail particleDetailSetting = particleDetail.load(std::memory_order_relaxed);
+        std::snprintf(
+            detail, sizeof(detail), "last frame %u draws with UV distortion, %u with a blend texture, %u with falloff",
+            p.uvDistortionDraws, p.blendTextureDraws, p.falloffDraws);
+        settings.push_back(
+            {"particle_detail", particleDetailName(particleDetailSetting), particleDetailName(particleDetailSetting),
+             "", detail});
+        // PT6: Effects reads it (priorities and distances); the renderer draws what it's given.
+        const ParticleQuality quality = particleQuality.load(std::memory_order_relaxed);
+        settings.push_back(
+            {"particle_quality", particleQualityName(quality), particleQualityName(quality), "",
+             "used by particle effects: which they start and how far they show"});
+        const char* sprites = particleGpuSprites.load(std::memory_order_relaxed) ? "true" : "false";
+        std::snprintf(detail, sizeof(detail), "last frame %u sprites expanded on the GPU", p.sprites);
+        settings.push_back({"particle_gpu_sprites", sprites, sprites, "", detail});
+        const ParticleResolution resolution = particleResolution.load(std::memory_order_relaxed);
+        std::snprintf(
+            detail, sizeof(detail), "last frame %u draws at half resolution; targets %.1f MiB", p.halfDraws,
+            static_cast<double>(imageBytes(particleHalf.color) + imageBytes(particleHalf.depth)) / (1024.0 * 1024.0));
+        settings.push_back(
+            {"particle_resolution", particleResolutionName(resolution), particleResolutionName(resolution), "",
+             detail});
     }
 
     // Character and specialized shading (A07-A09): what last frame drew.
@@ -617,7 +645,7 @@ RendererMemoryReport VulkanRenderer::Impl::memoryReport() const {
         add(GpuMemoryCategory::GameUi, f.uiIndexBuffer.allocation);
     }
     for (const ParticleBuffers& p : particleBuffers)
-        for (const vk::Buffer* b : {&p.vertices, &p.indices, &p.batches})
+        for (const vk::Buffer* b : {&p.vertices, &p.indices, &p.batches, &p.sprites})
             add(GpuMemoryCategory::Particles, b->allocation);
     for (uint32_t id = 0; id < kMaxMeshes; ++id) {
         if (!meshReady[id].load(std::memory_order_acquire)) continue;
@@ -627,6 +655,8 @@ RendererMemoryReport VulkanRenderer::Impl::memoryReport() const {
             add(GpuMemoryCategory::Meshes, b->allocation);
     }
     add(GpuMemoryCategory::Particles, particleBackground.image.allocation);   // distortion's scene copy
+    add(GpuMemoryCategory::ParticlesHalf, particleHalf.color.allocation);   // PT7b, only while in use
+    add(GpuMemoryCategory::ParticlesHalf, particleHalf.depth.allocation);
     add(GpuMemoryCategory::Transmission, transmissionBackground.image.allocation);   // A07b
     for (const vk::Image* image : {&skinTargets.light, &skinTargets.skin, &skinTargets.scratch})
         add(GpuMemoryCategory::Skin, image->allocation);   // A08

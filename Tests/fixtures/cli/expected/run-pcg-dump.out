@@ -1,0 +1,15 @@
+Procedural/Rocks.swpcg: 10 nodes, 3 slots
+  param spacing Float = 1.6
+  param clumping Float = 0.5
+  param keep_from String = "Pillar"
+  param clearance Float = 2
+  0  area Source.Volume  -> %0
+  1  scatter Sample.Poisson  points=%0  spacing=spacing  -> %1
+  2  ground Transform.ProjectToGround  points=%1  align=true  max_drop=100  from_above=50  -> %0
+  3  flat Filter.Slope  points=%0  min_degrees=0  max_degrees=25  -> %1
+  4  noise Attribute.Noise  points=%1  name="clump"  frequency=0.18  octaves=3  kind="gradient"  -> %0
+  5  clumps Filter.Attribute  points=%0  name="clump"  above=clumping  -> %1
+  6  pillars Source.Entities  tag=keep_from  -> %0
+  7  clear Filter.DistanceTo  points=%1  others=%0  min=clearance  flat=true  -> %2
+  8  vary Transform.Randomise  points=%2  offset=0 0 0 0 0 0  yaw=0 360  scale=0.6 1.3  -> %0
+  9  place Output.Prefab  points=%0  prefab="Prefabs/Boulder.swprefab"  weight=1  prefab_2="Prefabs/Slab.swprefab"  weight_2=2  prefab_3="Prefabs/Stone.swprefab"  weight_3=4  weight_4=1

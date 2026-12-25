@@ -38,6 +38,7 @@ after changing it; the outputs are committed so tests don't need Python.
   Scenes/particles-flipbook-*.swscene  each flipbook caught halfway between its cells
   Scenes/particles-soft.swscene, particles-distortion.swscene, particles-lit.swscene, and
                                      particles-soft-empty.swscene (the same room without them)
+  Scenes/particles-half.swscene, particles-half-empty.swscene: low_res smoke behind a post (PT7b)
   Content/postprocess/*.swpostprocess  fog, grading, neutral and auto exposure profiles (A05, A06)
   Content/postprocess/luts/*.cube    a warm grade and an identity LUT, 17 entries a side
   Scenes/postprocess-*.swscene       a foggy avenue with a lamp, a graded colour chart, a dark
@@ -833,18 +834,26 @@ def ripple(size=64, waves=3):
     return png(size, size, pixels)
 
 
+FX_TEXTURE_BLEND, FX_TEXTURE_ADD, FX_TEXTURE_SUBTRACT, FX_TEXTURE_MULTIPLY = range(4)   # TextureBlendType
+FX_FALLOFF_ADD, FX_FALLOFF_SUBTRACT, FX_FALLOFF_MULTIPLY = range(3)   # FalloffParameter::BlendType
 FX_LERP, FX_MOTION_VECTORS = 1, 2   # flipbook interpolation; 2 is Shockwave's patch to Effekseer
 FX_FLIPBOOK_FRAMES = 8   # simulation frames a flipbook cell shows
 
 
 def fx_sprite(at, size, color, blend=FX_ALPHA, material=FX_DEFAULT, soft=(0, 0, 0), distortion=1.0, texture=0,
-              flipbook=None):
+              flipbook=None, normal_map=-1, uv_distortion=None, blend_texture=None, model=None, falloff=None):
     """One still, camera-facing sprite at `at` (metres), size metres wide. soft: Effekseer's
     soft particle distances (far, near, near offset). flipbook: a UV animation, a dict of cells
     (x, y), frame_length (simulation frames a cell), interpolation (FX_LERP or
-    FX_MOTION_VECTORS), and for motion vectors, motion (normal image index, strength)."""
+    FX_MOTION_VECTORS), and for motion vectors, motion (normal image index, strength).
+    normal_map: a lit sprite's normal map, an index into the normal images (PT1).
+    uv_distortion: (colour image index, intensity), PT2. blend_texture: (colour image index,
+    FX_TEXTURE_* mode, blend alpha image index or -1), PT2. model: instead of a sprite, this
+    index into the effect's models, scaled by size, front faces shown. falloff: a model's
+    (FX_FALLOFF_* mode, begin rgba, end rgba, power), PT2."""
     return dict(at=at, size=size, color=color, blend=blend, material=material, soft=soft, distortion=distortion,
-                texture=texture, flipbook=flipbook)
+                texture=texture, flipbook=flipbook, normal_map=normal_map, uv_distortion=uv_distortion,
+                blend_texture=blend_texture, model=model, falloff=falloff)
 
 
 def fx_uv(flipbook):
@@ -861,7 +870,8 @@ def fx_uv(flipbook):
 
 
 def fx_node(n, number):
-    out = [i32(2, 1, number)]   # a sprite, drawn, its slot in the draw list
+    kind = 2 if n['model'] is None else 5   # EffectNodeType: sprite or model
+    out = [i32(kind, 1, number)]   # its kind, drawn, its slot in the draw list
     # Common values: one particle, bound at creation, never removed, living forever, no delay.
     out += [i32(80), i32(*[-1] * 7), i32(1, 1, 1, 1), i32(1, 0, 0), i32(FX_FOREVER, FX_FOREVER), f32(0, 0), f32(0, 0)]
     out += [i32(1, 96), i32(*[-1] * 6), f32(0, 0, 0, 0, 0, 0), f32(0, 0, 0, 0, 0, 0), f32(0, 0, 0, 0, 0, 0)]
@@ -874,19 +884,36 @@ def fx_node(n, number):
     out += [i32(n['material'])]
     if n['material'] != FX_DISTORTION:
         out += [f32(1)]   # emissive scaling
-    out += [i32(texture, *[-1] * 6), i32(n['blend'])]
+    distortion_index, distortion_intensity = n['uv_distortion'] or (-1, 0.01)
+    blend_index, blend_mode, blend_alpha = n['blend_texture'] or (-1, -1, -1)
+    # Colour, normal, alpha, UV distortion, blend, blend alpha, blend UV distortion.
+    out += [i32(texture, n['normal_map'], -1, distortion_index, blend_index, blend_alpha, -1), i32(n['blend'])]
     out += [i32(1, 1) * 7, i32(1, 0)]   # linear, clamped textures; depth test, no depth write
     out += [i32(0), i32(0)]   # no fade in or out
-    out += [fx_uv(n['flipbook']), i32(0, 0), f32(0.01), i32(0, -1, 0, 0), f32(0.01)]   # no other UV animation
-    out += [i32(0), f32(n['distortion']), i32(0, 0), i32(0), i32(0), f32(*n['soft'])]
-    out += [i32(2, 0, 0), i32(0), bytes(max(0, min(255, round(c * 255))) for c in n['color'])]
-    out += [i32(0), i32(1), f32(-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5)]
+    # The other textures' UVs (alpha, UV distortion, blend, blend alpha, blend UV distortion)
+    # cover the sprite, as the colour's does; between them, the UV distortion intensity and
+    # the blend texture's mode.
+    out += [fx_uv(n['flipbook']), i32(0, 0), f32(distortion_intensity), i32(0, blend_mode, 0, 0), f32(0.01)]
+    rgba = lambda color: bytes(max(0, min(255, round(c * 255))) for c in color)
+    # No alpha cutoff; falloff, or none.
+    falloff = i32(0)
+    if n['falloff']:
+        mode, begin, end, power = n['falloff']
+        falloff = i32(1, mode) + rgba(begin) + rgba(end) + f32(power)
+    out += [i32(0), f32(n['distortion']), i32(0, 0), i32(0), falloff, f32(*n['soft'])]
+    if n['model'] is None:
+        out += [i32(2, 0, 0), i32(0), rgba(n['color'])]
+        out += [i32(0), i32(1), f32(-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5)]
+    else:
+        # A model from a file, magnification 1, its index, fixed (not a billboard), front
+        # faces shown; one colour.
+        out += [i32(5, 0), f32(1), i32(n['model'], 2, 0), i32(0), rgba(n['color'])]
     out += [i32(0), i32(0)]   # no sound, no children
     return b''.join(out)
 
 
-def fx_file(*nodes, color=FX_COLOR_TEXTURES, normal=()):
-    """normal: normal images, which are linear: data such as motion vectors."""
+def fx_file(*nodes, color=FX_COLOR_TEXTURES, normal=(), models=()):
+    """normal: normal images, which are linear: data such as motion vectors. models: .efkmodel files."""
     body = [b'SKFE', i32(FX_VERSION), i32(len(color))]
     for path in color:
         body += [i32(len(path) + 1), (path + '\0').encode('utf-16-le')]
@@ -896,12 +923,35 @@ def fx_file(*nodes, color=FX_COLOR_TEXTURES, normal=()):
     body += [i32(len(FX_DISTORTION_TEXTURES))]
     for path in FX_DISTORTION_TEXTURES:
         body += [i32(len(path) + 1), (path + '\0').encode('utf-16-le')]
-    body += [i32(0) * 5]   # sounds, models, materials, curves, procedural models
+    body += [i32(0), i32(len(models))]   # no sounds; models
+    for path in models:
+        body += [i32(len(path) + 1), (path + '\0').encode('utf-16-le')]
+    body += [i32(0) * 3]   # materials, curves, procedural models
     body += [i32(4), f32(0, 0, 0, 0), i32(0)]   # dynamic inputs, no equations
     body += [i32(len(nodes), 0), f32(1), i32(-1), i32(0)]   # magnification 1, random seed, no culling
     body += [i32(-1, len(nodes))] + [fx_node(n, i) for i, n in enumerate(nodes)]
     runtime = b''.join(body)
     return b'EFKE' + i32(0) + b'BIN_' + i32(len(runtime)) + runtime
+
+
+def efk_sphere(radius=0.5, rings=16, segments=32):
+    """An Effekseer model (.efkmodel, version 5): a white sphere with outward normals."""
+    vertices, faces = [], []
+    for r in range(rings + 1):
+        theta = math.pi * r / rings
+        for s in range(segments + 1):
+            phi = 2 * math.pi * s / segments
+            n = (math.sin(theta) * math.cos(phi), math.cos(theta), math.sin(theta) * math.sin(phi))
+            tangent = (-math.sin(phi), 0.0, math.cos(phi))
+            binormal = (n[1] * tangent[2] - n[2] * tangent[1], n[2] * tangent[0] - n[0] * tangent[2],
+                        n[0] * tangent[1] - n[1] * tangent[0])
+            vertices.append(f32(*(c * radius for c in n), *n, *binormal, *tangent, s / segments, r / rings) +
+                            bytes([255, 255, 255, 255]))
+    for r in range(rings):
+        for s in range(segments):
+            a, b = r * (segments + 1) + s, (r + 1) * (segments + 1) + s
+            faces += [i32(a, b, a + 1), i32(a + 1, b, b + 1)]
+    return (i32(5, 1, 1, 1, len(vertices)) + b''.join(vertices) + i32(len(faces)) + b''.join(faces))
 
 
 def dot_flipbook(cell=64):
@@ -925,6 +975,50 @@ def dot_motion(cell=64):
     return png(cell * 2, cell, [red, 128, 128, 255] * (cell * 2 * cell))
 
 
+def dome_normals(size=64):
+    """A tangent-space normal map (data, not colour) of a dome filling the square: red along
+    u, green along v (down the image), 0.5 flat; outside the circle, flat."""
+    pixels = []
+    for y in range(size):
+        for x in range(size):
+            u, v = (x + 0.5) / size * 2 - 1, (y + 0.5) / size * 2 - 1
+            if u * u + v * v < 1:
+                pixels += [round((u * 0.5 + 0.5) * 255), round((v * 0.5 + 0.5) * 255), 255, 255]
+            else:
+                pixels += [128, 128, 255, 255]
+    return png(size, size, pixels)
+
+
+def stripes(size=64, bands=8):
+    """Colour: vertical black and white stripes, opaque."""
+    pixels = []
+    for y in range(size):
+        for x in range(size):
+            c = 255 if (x * bands // size) % 2 == 0 else 20
+            pixels += [c, c, c, 255]
+    return png(size, size, pixels)
+
+
+def uv_waves(size=64, waves=2):
+    """A UV distortion map (PT2), stored as a colour image, as Effekseer keeps them: red is the
+    offset along u, a sine down the image (0.5 for none); green 0.5, none along v."""
+    pixels = []
+    for y in range(size):
+        red = round((0.5 + 0.5 * math.sin((y + 0.5) / size * waves * 2 * math.pi)) * 255)
+        pixels += [red, 128, 128, 255] * size
+    return png(size, size, pixels)
+
+
+def orange_spot(size=64):
+    """A blend texture (PT2): orange, its alpha 0.8 in the middle falling to 0 at the edge."""
+    pixels = []
+    for y in range(size):
+        for x in range(size):
+            r = math.hypot((x + 0.5) / size * 2 - 1, (y + 0.5) / size * 2 - 1)
+            pixels += [255, 140, 20, round(max(0.0, 1 - r) * 0.8 * 255)]
+    return png(size, size, pixels)
+
+
 def particle_fixtures():
     fx = root / 'Content/effects'
     (fx / 'textures').mkdir(parents=True, exist_ok=True)
@@ -932,6 +1026,10 @@ def particle_fixtures():
     (fx / 'textures/ripple.png').write_bytes(ripple())
     (fx / 'textures/dot-flipbook.png').write_bytes(dot_flipbook())
     (fx / 'textures/dot-motion.png').write_bytes(dot_motion())
+    (fx / 'textures/dome-normals.png').write_bytes(dome_normals())
+    (fx / 'textures/stripes.png').write_bytes(stripes())
+    (fx / 'textures/uv-waves.png').write_bytes(uv_waves())
+    (fx / 'textures/orange-spot.png').write_bytes(orange_spot())
     soft = (1.0, 0.0, 0.0)   # fade over a metre to the scene behind
     # Big puffs half sunk into the floor and against the wall, in each blend mode, left to right.
     for name, blend, color in [('alpha', FX_ALPHA, (0.85, 0.85, 0.9, 0.9)), ('add', FX_ADD, (1, 0.6, 0.25, 1)),
@@ -944,6 +1042,49 @@ def particle_fixtures():
     (fx / 'heat-haze.efkefc').write_bytes(
         fx_file(fx_sprite((0, 0, 0), 2.5, (1, 1, 1, 1), FX_ALPHA, FX_DISTORTION, distortion=0.25)))
     (fx / 'lit-smoke.efkefc').write_bytes(fx_file(fx_sprite((0, 0, 0), 2.0, (0.8, 0.8, 0.8, 1), FX_ALPHA, FX_LIT)))
+    # PT1: a lit card, opaque so its lighting reads plainly, with and without a dome normal map.
+    card = dict(size=1.6, color=(0.8, 0.8, 0.8, 1), blend=FX_ALPHA, material=FX_LIT)
+    (fx / 'lit-card.efkefc').write_bytes(fx_file(fx_sprite((0, 0, 0), **card), color=['textures/white.png']))
+    (fx / 'lit-card-normal.efkefc').write_bytes(
+        fx_file(fx_sprite((0, 0, 0), normal_map=0, **card), color=['textures/white.png'],
+                normal=['textures/dome-normals.png']))
+    (fx / 'textures/white.png').write_bytes(png(4, 4, [255] * 64))
+    # PT2 UV distortion: a striped card, plain, and with its stripes waved by uv-waves.png
+    # (0.08 of the texture at full strength). particle_detail basic draws the waved one plain.
+    stripe_card = dict(size=1.6, color=(1, 1, 1, 1), blend=FX_ALPHA)
+    (fx / 'uv-plain.efkefc').write_bytes(
+        fx_file(fx_sprite((0, 0, 0), **stripe_card), color=['textures/stripes.png']))
+    (fx / 'uv-distortion.efkefc').write_bytes(
+        fx_file(fx_sprite((0, 0, 0), uv_distortion=(1, 0.08), **stripe_card),
+                color=['textures/stripes.png', 'textures/uv-waves.png']))
+    # PT2 blend texture: the striped card with an orange spot laid over its middle.
+    (fx / 'blend-texture.efkefc').write_bytes(
+        fx_file(fx_sprite((0, 0, 0), blend_texture=(1, FX_TEXTURE_BLEND, -1), **stripe_card),
+                color=['textures/stripes.png', 'textures/orange-spot.png']))
+    # PT2 falloff: a grey sphere whose edges turn cyan (added), and the same sphere plain.
+    (fx / 'models/sphere.efkmodel').parent.mkdir(parents=True, exist_ok=True)
+    (fx / 'models/sphere.efkmodel').write_bytes(efk_sphere())
+    ball = dict(size=1.6, color=(0.35, 0.35, 0.35, 1), blend=FX_ALPHA, model=0)
+    (fx / 'falloff-plain.efkefc').write_bytes(
+        fx_file(fx_sprite((0, 0, 0), **ball), color=['textures/white.png'], models=['models/sphere.efkmodel']))
+    (fx / 'falloff.efkefc').write_bytes(
+        fx_file(fx_sprite((0, 0, 0), falloff=(FX_FALLOFF_ADD, (0, 0, 0, 1), (0, 0.8, 1, 1), 2.0), **ball),
+                color=['textures/white.png'], models=['models/sphere.efkmodel']))
+    # PT3 per-particle sorting. Two crossing sheets of alpha sprites, one along x and one
+    # along z, six each, all one batch (EffectsTest).
+    sheet = dict(size=0.5, color=(0.9, 0.9, 0.9, 0.8), blend=FX_ALPHA)
+    across = [fx_sprite((-1.25 + 0.5 * i, 0, 0), **sheet) for i in range(6)]
+    along = [fx_sprite((0, 0, -1.25 + 0.5 * i), **sheet) for i in range(6)]
+    (fx / 'crossing-sheets.efkefc').write_bytes(fx_file(*across, *along))
+    # Two puffs through each other, red and blue, made red first and each nearest first, so
+    # drawn as made they layer wrongly. puff-red/-blue: one of their sprites each, for the
+    # reference picture, where each sprite is an effect of its own.
+    red, blue = (1, 0.25, 0.2, 0.85), (0.2, 0.45, 1, 0.85)
+    PUFFS = [(red, (-0.3, 0.0, 1.0)), (red, (0.05, 0.1, 0.2)), (red, (0.35, -0.05, -0.6)),
+             (blue, (0.3, 0.05, 0.6)), (blue, (-0.05, -0.1, -0.2)), (blue, (-0.35, 0.0, -1.0))]
+    (fx / 'puffs-crossing.efkefc').write_bytes(fx_file(*[fx_sprite(at, 1.1, color) for color, at in PUFFS]))
+    (fx / 'puff-red.efkefc').write_bytes(fx_file(fx_sprite((0, 0, 0), 1.1, red)))
+    (fx / 'puff-blue.efkefc').write_bytes(fx_file(fx_sprite((0, 0, 0), 1.1, blue)))
     # Two parts made near one first, a far glow behind it: sorted whole they keep that order,
     # sorted in parts the far one goes first (EffectsTest).
     (fx / 'two-layers.efkefc').write_bytes(fx_file(fx_sprite((0, 0, 0), 1.0, (1, 1, 1, 0.8)),
@@ -992,6 +1133,24 @@ def particle_fixtures():
         '# particles-soft.swscene without its particles: what soft particles fade to at the floor and',
         '# wall. Camera: "Main Camera".', 'shockwave_scene 2', ''] + room() + camera))
 
+    # PT7b: three alpha puffs marked low_res (drawn at half resolution when particle_resolution
+    # is half) behind a post that must stay clean: the depth-aware upsample keeps the smoke
+    # off its edges. particles-half-empty is the room and post without them.
+    def half_scene(name, comment, puffs):
+        lines = head + comment + ['shockwave_scene 2', ''] + room()
+        if puffs:
+            for i, x in enumerate([-2.2, 0, 2.2]):
+                lines += effect(f'Smoke {i + 1}', 'soft-alpha.efkefc', (x, 0, -0.6), low_res=1)
+        lines += ['entity "Post"', '  Transform', '    position 0 1.5 2', '    scale 0.6 3 0.6', '  MeshRenderer',
+                  '    mesh cube', '    tint 0.9 0.3 0.2 1', 'end', ''] + camera
+        (root / f'Scenes/{name}.swscene').write_text('\n'.join(lines))
+    half_scene('particles-half', [
+        '# Half-resolution smoke (PT7b): three alpha puffs marked low_res behind a red post, drawn',
+        '# at half resolution with particle_resolution half; full draws them as before. The post',
+        '# must show no smoke. Camera: "Main Camera".'], True)
+    half_scene('particles-half-empty', [
+        '# particles-half.swscene without its smoke: what the post looks like. Camera: "Main Camera".'], False)
+
     lines = head + [
         '# Heat haze (A04): a distortion sprite in front of the checker wall, with a post nearer',
         '# than it down its middle that must stay sharp (the haze bends only what is behind it).',
@@ -1014,6 +1173,73 @@ def particle_fixtures():
     lines += ['entity "Main Camera"', '  Transform', '    position 0 1.6 4', '  Camera', '    fov 50',
               '    near_plane 0.1', '    primary 1', 'end', '']
     (root / 'Scenes/particles-lit.swscene').write_text('\n'.join(lines))
+
+    lines = head + [
+        '# Particle shadows (PT1): a big lit puff behind a roof (out of view) that hides its left half',
+        '# from the sun, and a lamp front right of it behind a block. particle_shadows off lights',
+        '# it all; sun darkens the left half; all also darkens the right, where the block hides',
+        '# the lamp. Camera: "Main Camera".', 'shockwave_scene 2', '',
+        'entity "Environment"', '  Environment', '    sky_color 0.35 0.42 0.55 1', '    ground_color 0.2 0.18 0.15 1',
+        '    ambient_intensity 0.15', 'end', '',
+        'entity "Sun"', '  Transform', '    rotation -40 0 0', '  Light', '    type Directional',
+        '    color 1 0.96 0.9 1', '    intensity 2', 'end', '',
+        'entity "Floor"', '  Transform', '    scale 20 1 20', '  MeshRenderer', '    mesh floor',
+        '    texture grid', '    tint 0.8 0.8 0.8 1', 'end', '',
+        'entity "Roof"', '  Transform', '    position -2.5 3.5 2.4', '    scale 5 0.1 3', '  MeshRenderer',
+        '    mesh cube', '    tint 0.6 0.6 0.6 1', 'end', '',
+        'entity "Block"', '  Transform', '    position 1.6 1.5 1.2', '    scale 0.6 0.8 0.3', '  MeshRenderer',
+        '    mesh cube', '    tint 0.6 0.6 0.6 1', 'end', '',
+        'entity "Lamp"', '  Transform', '    position 2.5 1.5 2', '  Light', '    type Point',
+        '    color 1 0.5 0.2 1', '    intensity 8', '    range 6', 'end', '']
+    lines += effect('Smoke', 'lit-smoke.efkefc', (0, 1.5, 0))
+    lines += ['entity "Main Camera"', '  Transform', '    position 0 1.5 4.5', '  Camera', '    fov 50',
+              '    near_plane 0.1', '    primary 1', 'end', '']
+    (root / 'Scenes/particles-shadowed.swscene').write_text('\n'.join(lines))
+
+    lines = head + [
+        '# Normal-mapped particles (PT1): two lit cards in light from the front left, flat on the left,',
+        '# a dome normal map on the right: its left side lit, its right side dark. particle_lighting',
+        '# either way. Camera: "Main Camera".', 'shockwave_scene 2', '',
+        'entity "Environment"', '  Environment', '    sky_color 0.02 0.02 0.03 1', '    ground_color 0.02 0.02 0.03 1',
+        '    ambient_intensity 0', 'end', '',
+        'entity "Sun"', '  Transform', '    rotation -10 -50 0', '  Light', '    type Directional',
+        '    color 1 1 1 1', '    intensity 1', '    cast_shadows 0', 'end', '']
+    lines += effect('Flat card', 'lit-card.efkefc', (-1, 0, 0))
+    lines += effect('Mapped card', 'lit-card-normal.efkefc', (1, 0, 0))
+    lines += ['entity "Main Camera"', '  Transform', '    position 0 0 4', '  Camera', '    fov 50',
+              '    near_plane 0.1', '    primary 1', 'end', '']
+    (root / 'Scenes/particles-normal.swscene').write_text('\n'.join(lines))
+
+    # PT2: one card in front of a dark room, each feature on and its plain twin.
+    dark = ['entity "Environment"', '  Environment', '    sky_color 0.02 0.02 0.03 1',
+            '    ground_color 0.02 0.02 0.03 1', '    ambient_intensity 0', 'end', '']
+    card_camera = ['entity "Main Camera"', '  Transform', '    position 0 0 3', '  Camera', '    fov 50',
+                   '    near_plane 0.1', '    primary 1', 'end', '']
+    for scene, file, about in [
+            ('particles-uv-distortion', 'uv-distortion.efkefc',
+             'UV distortion (PT2): a striped card whose stripes wave from side to side.'),
+            ('particles-blend-texture', 'blend-texture.efkefc',
+             'Blend texture (PT2): the striped card with an orange spot blended over its middle.'),
+            ('particles-uv-plain', 'uv-plain.efkefc', 'The same striped card without UV distortion.'),
+            ('particles-falloff', 'falloff.efkefc',
+             'Falloff (PT2): a grey sphere (a model particle) whose edges turn cyan.'),
+            ('particles-falloff-plain', 'falloff-plain.efkefc', 'The same sphere without falloff.')]:
+        lines = head + [f'# {about} particle_detail basic draws', '# every PT2 card as its plain twin. Camera: "Main Camera".',
+                        'shockwave_scene 2', ''] + dark + effect('Card', file, (0, 0, 0)) + card_camera
+        (root / f'Scenes/{scene}.swscene').write_text('\n'.join(lines))
+
+    # PT3: the crossing puffs sorted per particle, in parts, and the reference: each sprite
+    # an effect of its own, sorted whole (so by its own middle).
+    for scene, sorting in [('particles-sort-per-particle', 'per_particle'), ('particles-sort-parts', 'parts')]:
+        lines = head + [f'# Per-particle sorting (PT3): red and blue puffs through each other, sorted {sorting}.',
+                        '# Camera: "Main Camera".', 'shockwave_scene 2', ''] + dark
+        lines += effect('Puffs', 'puffs-crossing.efkefc', (0, 0, 0), sorting=sorting) + card_camera
+        (root / f'Scenes/{scene}.swscene').write_text('\n'.join(lines))
+    lines = head + ['# Per-particle sorting (PT3) reference: each puff sprite an effect of its own, which',
+                    '# effects sort back to front. Camera: "Main Camera".', 'shockwave_scene 2', ''] + dark
+    for i, (color, at) in enumerate(PUFFS):
+        lines += effect(f'Puff {i + 1}', 'puff-red.efkefc' if color == red else 'puff-blue.efkefc', at)
+    (root / 'Scenes/particles-sort-reference.swscene').write_text('\n'.join(lines + card_camera))
 
     for name in ['lerp', 'motion']:
         lines = head + [

@@ -31,6 +31,8 @@
 #include <GameUI/GameUI.h>
 #include <Navigation/Navigation.h>
 #include <Physics/Physics.h>
+#include <Procedural/PcgComponents.h>
+#include <Procedural/PcgNodes.h>
 #include <Projects/Project.h>
 #include <Sequencer/SequenceEdit.h>
 #include <SteamServices/SteamServices.h>
@@ -65,6 +67,7 @@ inline constexpr const char* kUIDocumentPayload = "SW_UI_DOCUMENT";
 inline constexpr const char* kPrefabPayload = "SW_PREFAB";   // path inside Content
 inline constexpr const char* kCircuitPayload = "SW_CIRCUIT";   // path inside Content
 inline constexpr const char* kMaterialPayload = "SW_MATERIAL";   // path inside Content
+inline constexpr const char* kPcgGraphPayload = "SW_PCG_GRAPH";   // path inside Content (PG2)
 inline constexpr const char* kMaterialGraphPayload = "SW_MATERIAL_GRAPH";   // path inside Content (W4)
 // Labels for shockwave::ShadowQuality, indexed by its value.
 inline constexpr const char* kShadowQualityNames[] = {"Off", "Low", "Medium", "High", "Ultra"};
@@ -113,6 +116,11 @@ struct EditorOptions {
     // code, add a node to the graph --material-graph opened, wait for the background compile,
     // check a broken node's problem lands on it, undo, save and read the file back; exit 1 on failure.
     bool materialGraphTest = false;
+    std::string pcgGraphOnStart;   // --pcg-graph: open it in the Procedural graphs window
+    // --pcg-graph-test (tests, docs/Procedural.md#the-graph-window): with the window's own
+    // code, preview the graph --pcg-graph opened, look at each node's points, change it, undo,
+    // save, and generate what the preview showed; exit 1 on failure.
+    bool pcgGraphTest = false;
     std::string sequencerOnStart;   // --sequencer: open this .swsequence in the Sequencer window
     // --sequencer-test (tests, docs/Sequences.md#the-sequencer-panel): with the panel's own
     // code, scrub the sequence --sequencer opened, add a binding, a track, keys and an event,
@@ -227,8 +235,79 @@ private:
     void drawAudioCreateItems(shockwave::Entity parent);
     void drawAudioIcons(const ImVec2& pos, const ImVec2& size);
     void drawAISenses(const ImVec2& pos, const ImVec2& size);
+    // Procedural volumes (PG1, ProceduralPanel.cpp).
+    // Splines (SplinePanel.cpp, docs/Procedural.md#splines).
+    struct SplineTool {
+        bool on = false;   // the toolbar's Points, instead of the gizmo
+        shockwave::Entity entity;
+        int point = -1;   // the picked one
+        bool dragging = false, changed = false;
+        int how = -1;   // across, up and down, or onto the ground; -1 before the first move
+        glm::vec3 from{0.0f}, grab{0.0f};
+    };
+    shockwave::Entity createSpline();
+    shockwave::Entity splineBeingShaped() const;
+    void setSplinePoints(shockwave::Entity e, std::vector<glm::vec3> worldPoints);
+    bool insertSplinePoint(shockwave::Entity e, size_t before, const glm::vec3& at);
+    bool deleteSplinePoint();
+    void toggleSplineClosed(shockwave::Entity e);
+    void drawSplineToolButtons();
+    void
+    drawSpline(shockwave::Entity e, const ImVec2& pos, const ImVec2& size, ImU32 color, float thickness, bool edges);
+    void drawSplines(const ImVec2& pos, const ImVec2& size);
+    float splineUnderMouse(
+        const shockwave::SplineCurve& curve, const ImVec2& mouse, const ImVec2& pos, const ImVec2& size,
+        float within) const;
+    shockwave::Entity splineAt(const ImVec2& mouse, const ImVec2& pos, const ImVec2& size);
+    bool dragSplinePoint(const ImVec2& mouse, const ImVec2& pos, const ImVec2& size, glm::vec3& at);
+    bool updateSplineTool(const ImVec2& pos, const ImVec2& size, bool hovered);   // true: takes the click
+    void drawSplineNotes(shockwave::Entity e);
+    SplineTool m_splineTool;
+
+    shockwave::Entity createProceduralVolume();   // in front of the camera, with the first graph
+    shockwave::Entity createProceduralVolume(const std::string& graph, const glm::vec3& at);
+    std::vector<std::string> proceduralGraphs() const;   // every .swpcg in Content
+    void generateProcedural(shockwave::Entity e);
+    void clearProcedural(shockwave::Entity e);
+    void generateProcedural(const std::vector<shockwave::Entity>& volumes);   // as one undo step
+    // Levels the terrain where the volume's graph has Terrain.FlattenAlong (PG4).
+    void applyProceduralTerrain(shockwave::Entity e);
+    // Volumes over or under terrain that are out of date: sculpting it does that.
+    std::vector<shockwave::Entity> staleProceduralVolumes();
+    void updateProceduralTerrain();   // pcg_regenerate_after_sculpt, once a stroke has ended
+    void drawProceduralTerrain();   // Regenerate (N volumes), in the Terrain window
+    void drawProceduralFoliage(const std::string& asset, const shockwave::FoliageData& data);   // the Foliage window's
+    // Publishes foliage a volume changed, as part of the undo step pushUndo just made.
+    void commitProceduralFoliage(const std::vector<shockwave::PcgFoliageChange>& changes);
+    bool m_terrainEdited = false;   // since updateProceduralTerrain last looked
+    std::vector<shockwave::Entity> m_pcgStale;
+    double m_pcgStaleNext = 0.0;
+    void drawProceduralVolumeNotes(shockwave::Entity e);
+    void drawProceduralParams(shockwave::Entity e);
+    void drawProceduralVolume(shockwave::Entity e, const ImVec2& pos, const ImVec2& size, ImU32 color);
+    // Window > Procedural graphs (PG2, PcgEditorPanel.cpp).
+    void drawPcgWindow();
+    void drawPcgSidePanel();
+    void drawPcgInspection();
+    void drawPcgPorts();
+    void drawPcgCanvas(bool focused, bool fit);
+    void drawPcgPinRow(const std::string& node, const shockwave::PcgPinDesc& pin);
+    bool pcgValueField(const shockwave::PcgPinDesc& pin, std::string& text, bool canvas, float width);
+    void openPcgGraph(const std::string& path);   // inside Content
+    std::string newPcgGraph(const std::string& folder);   // makes and opens one; its path, or ""
+    bool savePcgGraph();
+    shockwave::Entity pcgPreviewVolume();   // the one the open graph is previewed for
+    void updatePcgPreview();   // every frame: starts and collects the background run
+    void stopPcgPreview();
+    void pcgSceneEdited(bool copyAgain = true);   // the preview reads the scene: run it again
+    void drawPcgPreview(const ImVec2& pos, const ImVec2& size);
+    void runPcgGraphTest();   // --pcg-graph-test
+    bool m_showPcgGraphs = false;
+    bool m_pcgGraphsChanged = false;   // a saved .swpcg was compiled again
+    std::shared_ptr<struct PcgEditorState> m_pcgEditor;   // created when the window first opens
     void bakeAICover();   // Navigation panel > Bake cover (AI3)
     void drawAIWindow();   // Window > AI (AIPanel.cpp)
+    void drawEffectBundlesWindow();   // Window > Effect bundles (EffectsPanel.cpp, PT4)
     void drawSpatialAudioNotes(const shockwave::ComponentInfo& info, shockwave::Entity e);
     void drawAudioStats();
     void drawAudioProjectSettings();   // rows inside the Project settings grid
@@ -260,6 +339,7 @@ private:
     void drawViewport();
     void drawViewportToolbar();
     void drawViewportOverlay(const ImVec2& pos, const ImVec2& size);
+    void useGizmo(ImGuizmo::OPERATION operation);
     void drawGizmo(const ImVec2& pos, const ImVec2& size);
     void drawOutline(shockwave::Entity e, const ImVec2& pos, const ImVec2& size, ImU32 color);
     void drawReflectionProbe(shockwave::Entity e, const ImVec2& pos, const ImVec2& size, ImU32 color);
@@ -356,6 +436,8 @@ private:
     void restartEffects();   // when Play starts and stops
     void drawParticleEffectNotes(shockwave::Entity e);
     void drawEffectsStats();
+    // The selected effect's culling sphere (PT6), three rings in the viewport.
+    void drawEffectBounds(const ImVec2& pos, const ImVec2& size);
     shockwave::Entity createParticleEffect(const std::string& effect);
     // Colour grading, exposure and fog (PostProcessPanel.cpp, A05/A06).
     shockwave::Entity createPostProcessVolume();
@@ -402,6 +484,7 @@ private:
     void runMaterialGraphTest();   // --material-graph-test
     bool m_showMaterialGraph = false;
     bool m_showAI = false;   // Window > AI
+    bool m_showEffectBundles = false;   // Window > Effect bundles (PT4)
     // Window > Sequencer (SequencerPanel.cpp, CN4, docs/Sequences.md#the-sequencer-panel): a
     // .swsequence on a timeline. Scrubbing previews it in m_world; the authored scene waits
     // in `previewBase` and is put back when the preview ends, before a save, Play, undo or
@@ -562,7 +645,8 @@ private:
         std::vector<std::string> unsaved;
         std::string status;
     } m_foliage;
-    enum class UndoKind { World, Terrain, Foliage };
+    // FoliageWithScene: undone and redone with the step before it.
+    enum class UndoKind { World, Terrain, Foliage, FoliageWithScene };
     std::vector<UndoKind> m_undoOrder, m_redoOrder;
     std::vector<shockwave::TerrainEdit> m_terrainUndo, m_terrainRedo;
     std::vector<shockwave::FoliageEdit> m_foliageUndo, m_foliageRedo;
@@ -916,6 +1000,15 @@ private:
     bool m_focusRename = false;
     bool m_revealSelection = false;   // open the selection's parents in the hierarchy next frame
     std::string m_hierarchyFilter;
+    bool m_hideGenerated = false;   // Hierarchy: leave out what procedural volumes made
+    struct {   // what the Inspector says about a PcgVolume, looked up twice a second
+        shockwave::Entity volume;
+        double next = 0.0;
+        std::string hash, error;
+        size_t generated = 0;   // entities and foliage instances
+        bool flattens = false;   // the graph has something to apply to the terrain
+        std::vector<std::string> atPlay;   // why it can't be made at play
+    } m_pcgStatus;
     std::string m_componentFilter;
 
     bool m_showHierarchy = true, m_showInspector = true, m_showContent = true, m_showConsole = true;
@@ -1032,6 +1125,8 @@ private:
 
     // Project hub form
     std::string m_newProjectName = "My Game";
+    bool m_newProjectEffects = true;   // the hub copies templates/Effects into a new project (PT5)
+    bool m_newProjectProcedural = true;   // and templates/Procedural (PG6)
     std::string m_newProjectLocation;
     std::string m_hubError;
 

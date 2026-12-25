@@ -54,6 +54,17 @@ struct GraphicsSettings {
     bool particleDistortion = true;
     ParticleLighting particleLighting = ParticleLighting::Scene;
     bool particleMotionVectors = true;
+    // Shadows on lit particles (PT1): off, the sun's cascades, or every shadowed light.
+    ParticleShadows particleShadows = ParticleShadows::All;
+    // Effekseer's advanced texture features (PT2): UV distortion, blend textures and
+    // falloff with full; basic draws without them.
+    ParticleDetail particleDetail = ParticleDetail::Full;
+    // How readily particle effects are skipped by priority and distance (PT6).
+    ParticleQuality particleQuality = ParticleQuality::High;
+    // Plain sprites built on the GPU from one record each (PT7); off builds every quad on the CPU.
+    bool particleGpuSprites = true;
+    // Effects marked low_res drawn into half-size targets and blended in (PT7b); full in every preset.
+    ParticleResolution particleResolution = ParticleResolution::Full;
     // Colour and fog (A05, A06): white balance and LUTs from postprocess profiles, their
     // auto exposure, and how fog is drawn. Grading and auto exposure are the scene's look,
     // so presets leave them alone; fog quality follows the preset.

@@ -63,6 +63,7 @@ struct LoadReport {
     // world), Prepare (its dependency closure and the budget), Retire (the old level and
     // its lease), Upload (the new world and lease), Start (the session and beginPlay).
     double validateMs = 0, readMs = 0, prepareMs = 0, retireMs = 0, uploadMs = 0, startMs = 0, totalMs = 0;
+    double generateMs = 0;   // of startMs, at_play procedural volumes (docs/Procedural.md)
     size_t assets = 0;   // in the new level's closure
     size_t shared = 0, added = 0, retired = 0;
     uint64_t addedCpuBytes = 0, addedGpuBytes = 0, retiredCpuBytes = 0, retiredGpuBytes = 0;

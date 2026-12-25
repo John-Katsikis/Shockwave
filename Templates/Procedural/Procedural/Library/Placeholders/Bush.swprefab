@@ -1,0 +1,20 @@
+# A placeholder for a bush, 1 m wide (Forest.swpcg).
+# Made of built-in meshes: put your own model in its place, with its origin on the ground.
+shockwave_prefab 1
+
+entity "Bush"
+  Transform
+end
+
+entity "Leaves"
+  Parent
+    entity "Bush"
+  Transform
+    position 0 0.35 0
+    scale 1 0.8 1
+  MeshRenderer
+    mesh sphere
+    texture white
+    tint 0.27 0.42 0.2 1
+    roughness 0.95
+end

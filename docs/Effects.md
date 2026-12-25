@@ -13,6 +13,11 @@ plugin, and survive a renderer swap or reload.
 New to Shockwave? [Tutorial: your first game in Shockwave](Tutorial.md) walks through a
 whole project first.
 
+
+To play particles together with a flash of light, a sound, a decal, a camera shake and an
+AI noise in one call, wrap them in an [effect bundle](EffectBundles.md) (`.swfx`). Every new
+project starts with 21 of them for shooters, the [effect library](EffectLibrary.md).
+
 ## Add an effect to a scene
 
 1. In the editor, use Create > Particle effect. This adds an entity with a
@@ -129,6 +134,9 @@ return false. When Play stops, every effect game code started is removed.
 Call `game.effects()` from the main thread: `beginPlay`, `frame`, `fixedUpdate` and
 `endPlay`. Don't call it from systems, which run on worker threads.
 
+In a circuit: `Effect.Play` gives a `handle` that `Effect.Stop` takes; `Effect.PlayOn` and
+`Effect.StopOn` are for an entity's own ParticleEffect.
+
 ## Soft particles, heat haze and lighting
 
 **Soft particles.** Where a particle meets a wall or the floor, it fades out over a short
@@ -158,9 +166,22 @@ with no copy of the scene and no memory for it.
 them with `particle_lighting scene` (the default above Low): every directional light,
 the point and spot lights that reach them through the light clusters
 (docs/ClusteredLighting.md), and the ambient light, brighter from the sky above than the
-ground below. They face the camera, so the side you see is the lit side. They don't take
-or cast shadows. `particle_lighting simple` lights them by the scene's first directional
-light and the ambient light alone, as before.
+ground below. They face the camera, so the side you see is the lit side.
+`particle_lighting simple` lights them by the scene's first directional light and the
+ambient light alone, as before.
+
+**Shadows and normal maps.** Lit parts take the lights' shadows: smoke in a doorway
+isn't lit by the sun outside, and a wall between a lamp and the smoke darkens it.
+`particle_shadows` picks which: `all` (High and Ultra) every shadow-casting light, `sun`
+(Medium) the directional lights alone, `off` (Low) none. Each pixel makes one shadow-map
+look-up, 0.15 m toward the light so a big soft card doesn't shadow itself; the shadow
+is as sharp as the shadow map, with no filtering. Particles don't cast shadows.
+
+A lit part's *Normal Texture* bends its lighting across each particle, so a puff of
+smoke looks round instead of flat: red is along the texture's u, green along v, and 0.5
+is flat, as Blender and most smoke tools bake them. Save it as data, not colour.
+Normal maps follow `particle_lighting` and cost one texture read a pixel. The graphics
+report's `particles` block counts `shadowed_draws` and `normal_mapped_draws`.
 
 **Smooth flipbooks (motion vectors).** A flipbook (a node's UV *Animation*) shows one
 cell of its texture after another. Effekseer's *Lerp* interpolation cross-fades from one
@@ -188,16 +209,38 @@ instead of fading: a 16-frame explosion looks like it has many more frames.
 `particle_motion_vectors false` cross-fades every flipbook (Low does). The graphics
 report's `particles` block counts `motion_draws`.
 
+**Texture detail (PT2).** Effekseer's *Advanced Render Settings* are drawn with its own maths,
+so an effect looks the same here as in the Effekseer editor:
+
+- *UV distortion*: a texture whose red and green (0.5 for none) move where the colour,
+  alpha and normal textures are read, by up to the intensity, so they ripple and flow. The
+  texture is read with its stored values, as the Effekseer editor reads it.
+- *Blend texture*: a second texture laid over the colour by *Blend Type*: over it by its
+  alpha, added, subtracted or multiplied, with its own alpha texture and UV distortion.
+  Chosen with no texture, it's white, as in Effekseer.
+- *Falloff* (model parts only, as in Effekseer): the colour moves from *Begin Color* where
+  the surface faces the camera to *End Color* edge on, along *Pow*, and is added,
+  subtracted or multiplied after lighting; alpha is multiplied by it. Rims that glow,
+  shells that fade at their edges.
+
+`particle_detail basic` draws without them, pixel for pixel as before (Low does). The
+graphics report's `particles` block counts `uv_distortion_draws`, `blend_texture_draws`
+and `falloff_draws`.
+
 **Sorting.** Blended effects are drawn back to front, each by the middle of its own
 particles. Its parts draw in the order the effect was made. A `ParticleEffect` with
 `sorting parts` sorts each of its parts by its own particles instead, for an effect
 spread out far enough that one part can be in front of a neighbouring effect and another
-behind it.
+behind it. `sorting per_particle` sorts its parts too, and inside each see-through part
+(sprites and models with alpha or multiply blending) draws the particles back to front,
+for puffs that pass through each other. It costs a sort of each such part's particles a
+frame (the Stats window's *Sorted* line and `player --benchmark`'s `sort_ms`);
+`player --check` warns when an effect has nothing it would sort.
 
 | Setting | Text name | What it does |
 |---|---|---|
 | Soft distance | `soft_distance` | Metres to fade over in front of geometry. -1 keeps the effect's own, 0 turns it off. |
-| Sorting | `sorting` | `whole` (the default) sorts the effect as one; `parts` sorts each part by itself. |
+| Sorting | `sorting` | `whole` (the default) sorts the effect as one; `parts` sorts each part by itself; `per_particle` also sorts the particles inside each see-through part. |
 
 `player --effect-info` lists each part of an effect and how it's drawn: supported,
 approximated or unsupported, with the graphics setting that turns it off. It needs no
@@ -213,7 +256,8 @@ Content/Effects/fire.efkefc: loaded
   node 0      supported     soft particles: fades over 0.5 m to the scene behind it [soft_particles]
   node 1      supported     sprite (distortion): bends the scene behind it by up to 0.2 m along its surface; one layer: see-through particles drawn before it are covered by the scene it shows [particle_distortion]
   node 2      supported     sprite (lit): lit by every light with particle_lighting scene, by the sun and ambient light with simple [particle_lighting]
-  node 2      approximated  normal map: lit by the particle's surface normal; the normal map isn't read
+  node 2      supported     normal map: bends the lighting across each particle, so smoke looks round [particle_lighting]
+  node 2      supported     shadows: darkened where the lights' shadows fall (sun, or every light) [particle_shadows]
 ```
 
 It exits with 1 when the effect can't load or has a problem that isn't a warning.
@@ -374,7 +418,7 @@ Each frame, a particle goes through four stages, and `player --benchmark` times 
 | Stage | Where | What it is |
 |---|---|---|
 | simulate | a worker thread | Effekseer moves, spawns and ages every particle. The main thread only pays for it when it has to wait for the worker before building (`main thread waited`). |
-| build quads | main thread | Each particle becomes a camera-facing quad: 4 vertices of 48 bytes. |
+| build quads | main thread | Each particle becomes a camera-facing quad: 4 vertices of 84 bytes, or, for plain sprites with `particle_gpu_sprites` on, one 64-byte record the GPU turns into the quad. |
 | upload | main thread | The renderer gathers the frame's quads and copies them into GPU memory. |
 | gpu draw | GPU | The `particles` pass: every quad blended into the scene. Big, overlapping smoke costs the most here. |
 
@@ -402,23 +446,29 @@ GPU), and the CPU stages on the cloud build machine:
 
 | Scene | Particles | Peak | simulate | build quads |
 |---|---|---|---|---|
-| 4v4 | 2,600 | 2,900 | 0.36 ms | 0.79 ms |
-| 8v8 | 5,200 | 5,800 | 0.80 ms | 1.69 ms |
-| 16v16 | 10,500 | 11,200 | 1.75 ms | 3.49 ms |
-| 24v24 | 15,800 | 16,600 | 2.84 ms | 5.41 ms |
-| 32v32 | 18,500 | 18,900 | 3.31 ms | 6.16 ms |
+| 4v4 | 2,700 | 3,000 | 0.51 ms | 1.28 ms |
+| 8v8 | 5,300 | 5,800 | 1.20 ms | 2.95 ms |
+| 16v16 | 10,700 | 11,200 | 2.03 ms | 4.36 ms |
+| 24v24 | 16,000 | 16,700 | 3.57 ms | 5.79 ms |
+| 32v32 | 17,800 | 20,000 | 4.16 ms | 5.50 ms |
 
-32v32 is at the limit: it wants more particles than fit, so some shots don't spawn
-everything. In practice the pool fills at about 18,900 rather than 20,000, because
-Effekseer hands out particles in blocks of 16 and counts the invisible "one shot"
-emitters too.
+32v32 is at the limit: it wants about 21,700 particles, more than the 20,000 budget. The
+scenes give each effect a priority: impacts on cover and smoke columns are background (0),
+rifles normal (1), grenades important (2). When the pool fills, background effects give
+way (see [Budget, priority and culling](#budget-priority-and-culling)), so the grenades
+still play in full:
+
+| 32v32 | Important (grenade) particles, average |
+|---|---|
+| Unlimited pool (`max_particles 100000`) | 432 |
+| Everything normal priority (`STRESS_BACKGROUND_PRIORITY=1`), the old behaviour | 122 |
+| Background effects give way | 431 |
 
 How to read a run, to decide what to change first:
 
-- **build quads and upload are most of the main thread's time**: build each particle's
-  quad on the GPU instead (upload one small record per particle and expand it in the
-  vertex shader). That removes most of the build cost and about three quarters of the
-  bytes uploaded.
+- **build quads and upload are most of the main thread's time**: check that
+  `particle_gpu_sprites` is on (see [GPU sprites](#gpu-sprites)), and that your sprites can
+  use it.
 - **main thread waited is large, or you need more than 20,000 particles**: the
   simulation itself is the limit, which only moving it to compute shaders on the GPU
   fixes.
@@ -428,25 +478,145 @@ How to read a run, to decide what to change first:
 
 To keep frames steady, effects don't allocate memory each frame once they've settled.
 Effekseer keeps its particles in a fixed pool, and the triangle lists and GPU buffers are
-reused, growing only when a frame needs more. At most 20,000 particles are alive at once,
-across every effect. Past that, new particles aren't spawned.
+reused, growing only when a frame needs more. By default at most 20,000 particles are
+alive at once, across every effect (the project key `max_particles`). Past that, new
+particles aren't spawned.
+
+## GPU sprites
+
+With `particle_gpu_sprites true` (the default in every preset), plain camera-facing sprites
+skip Effekseer's corner maths and the CPU's triangles: each sprite becomes one 64-byte
+record (`ParticleSprite`), and `particle_sprite.vert` makes its quad. It looks exactly the
+same (the GPU check compares both ways: RMSE 0.0). A sprite uses it when its node is:
+
+- a *Billboard* or *Rotated Billboard* sprite (not fixed-axis or free-rotation),
+- drawn with Effekseer's basic unlit shader (no lighting, distortion, alpha texture, UV
+  distortion, blend texture or custom material),
+- not depth sorted by Effekseer (*Depth sort* off), with no view offset,
+- in an effect not sorted `per_particle`,
+- and the sprite itself is a rectangle with one colour (no per-corner colours or custom
+  corner positions). Those sprites of the node are drawn after the others, on the
+  triangle path.
+
+Everything else (lit smoke, ribbons, tracks, rings, models) keeps the triangle path.
+`particle_gpu_sprites false` puts every sprite back on it, exactly as before. A renderer
+that doesn't draw sprites gets them turned into triangles first (`Renderer::drawParticles`).
+
+The 16v16 stress scene, 1280 x 720 on the software Vulkan driver of the cloud build
+machine (busy, so a few runs each; the GPU numbers are the software driver's):
+
+| | build quads | upload | uploaded a frame |
+|---|---|---|---|
+| `particle_gpu_sprites false` | 7.1 to 7.3 ms | 1.07 ms | 3.4 MB |
+| `particle_gpu_sprites true` | 4.9 to 5.1 ms | 0.18 ms | 0.65 MB |
+
+With the null renderer (build alone), build quads drops 30 to 45% across runs. The rest is
+Effekseer walking its instances, which no drawing change removes.
+
+## Half-resolution smoke
+
+Big soft clouds are mostly overdraw: many layers of see-through sprites over a lot of the
+screen. Mark such an effect `low_res` (the `ParticleEffect` field, or `low_res 1` in its
+`.swfx` bundle), and with the `particle_resolution half` setting its alpha-blended parts
+are drawn at half the screen's width and height, a quarter of the pixels:
+
+1. *particles (half)*: a half-size depth is made from the scene's, each pixel the farthest
+   of the 2 x 2 under it, so smoke is never hidden by something it's really in front of.
+   Then the marked parts draw into a half-size colour target, premultiplied, tested
+   against that depth (soft particles, lighting and shadows work as at full size).
+2. *particles (half) composite*: the half picture is blended over the scene. Each pixel
+   takes its four nearest half pixels, weighted by distance and by how close their depth is
+   to its own, so the smoke stays off the edges of nearer things (a post in front of a
+   cloud keeps a clean outline).
+
+Only alpha-blended, non-distortion parts go to half size. Additive sparks, heat haze and
+everything in effects that aren't marked stay at full size. Mark clouds, dust and fog
+banks; not sparks or small detailed sprites, which blur.
+
+`particle_resolution full` (the default in every preset) draws everything at full size,
+pixel for pixel as before: no extra passes, no memory. With `half`, the targets are made
+the first frame a marked effect is on screen and freed when none is (or the setting goes
+back to full). `player --graphics-report` shows the passes, `half_draws` and the targets'
+memory under *half-resolution particles*.
+
+Thirty big puffs filling the screen, 1280 x 720 on the software Vulkan driver of the cloud
+build machine:
+
+| | particles' GPU time | difference from full |
+|---|---|---|
+| `particle_resolution full` | 163 ms | |
+| `particle_resolution half` | 58 ms (45 half, 12 composite, 0.4 the rest) | RMSE 0.55 |
+
+A real GPU is far faster at both, but the saving comes from the same place: a quarter of
+the pixels shaded.
+
+## Budget, priority and culling
+
+Three things keep a busy scene within its particle budget, so the effects that matter are
+the ones that still play.
+
+**Priority.** `ParticleEffect` has `priority`: 0 background (ambient smoke, dust, impacts
+on scenery), 1 normal (the default), 2 important (explosions near the player, anything
+the player must see). One-shots from code pass it in `Effects::PlayOptions`, and bundles
+have a `priority` line ([EffectBundles.md](EffectBundles.md)). As the pool fills:
+
+| Pool in use | What happens |
+|---|---|
+| under 85% | Everything plays. |
+| 85% | New priority 0 plays are refused. |
+| 95% | New priority 1 plays are refused too, and the oldest priority 0 effect stops making particles each frame (the ones it made finish). |
+| any | Priority 2 always plays. If the pool is past 95%, it stops the oldest priority 0 effect to make room. |
+
+A refused looping effect starts once there's room again. `player --benchmark` and
+Window > Stats count the refused plays and stopped effects, and the benchmark shows live
+particles by priority.
+
+**Off screen.** Each effect has a bounding sphere: its `bounds` radius from a bundle, or
+the furthest particle seen from its centre so far plus 25%. Outside the camera's view its
+triangles aren't built, but it keeps simulating, so it looks right when you turn back. An
+effect that hasn't been drawn yet is always built once, to measure it. Select an entity
+and open Window > Effects to see its bounds as three rings in the viewport.
+
+**Far away.** `max_distance` (metres, 0: never) on `ParticleEffect` and in bundles: beyond
+it a one-shot isn't started, and a running effect is paused and hidden until the camera
+comes back within range.
+
+**particle_quality** (graphics setting: `low`, `medium`, `high`; the Low preset uses low,
+Medium medium, High and Ultra high):
+
+| | high | medium | low |
+|---|---|---|---|
+| `max_distance` | as authored | x 0.8 | x 0.6 |
+| Priority 0 effects | as above | start only under 50% pool use | never start |
+| Effekseer dynamic input 3 | 1 | 0.5 | 0 |
+
+An effect author can read dynamic input 3 in the Effekseer editor (for example to thin a
+spawn rate on lower settings). The engine sets it on every effect it plays and uses no
+other dynamic input.
+
+**Switching it off.** With every priority left at 1 and `max_distance` 0, nothing is
+stopped, nothing is hidden for distance, and only plays that couldn't have spawned anyway
+(pool 95% full) are refused. `particle_quality high` keeps effects as authored; off-screen
+effects are still skipped, which changes nothing on screen (tested byte for byte).
 
 ## Limits
 
 - Custom materials made in Effekseer's material editor (`.efkmat`) aren't drawn yet.
   Those parts are skipped, and `player --check` warns about them.
 - Effekseer's GPU particles aren't drawn yet.
-- UV distortion, blend textures and falloff are drawn without those touches. Normal maps
-  on lit parts are approximated: they're lit as if flat.
 - Heat haze is one layer: see-through particles drawn before it are covered, and two
   hazes don't bend each other.
-- Particles don't take or cast shadows.
+- Particles take shadows (lit parts) but don't cast them.
 - With soft particles on, see-through parts that write depth (*ZWrite* on a blended
   part) no longer do, because the scene's depth is being read. Solid parts still do.
   `player --effect-info` names those parts.
+- Half-resolution smoke is drawn before the other see-through particles, so a full-size
+  spark behind a `low_res` cloud is drawn over it, not through it. Keep `low_res` for
+  clouds that are mostly behind the rest of the effect.
 - Sounds inside an effect aren't played. Put an `AudioSource` next to the effect instead.
-- Sorting is by effect or by part, never by particle, so two parts that cross each other
-  can still overlap in the wrong order.
+- Particles are sorted one by one only with `sorting per_particle`, and only inside a
+  part: two parts that cross each other can still overlap in the wrong order. Ribbons,
+  rings and tracks keep their order (their pieces are joined).
 
 ## How it works
 
@@ -473,7 +643,10 @@ For people changing the engine:
   cluster lists. The null renderer ignores it.
 - Each running effect is captured as its own group, so batches never merge across
   effects. `sortBatches` orders the groups back to front by the middle of their bounds
-  (or each batch by its own, for `sorting parts`), keeping the made order on ties.
+  (or each batch by its own, for `sorting parts`), keeping the made order on ties. For
+  `sorting per_particle`, `CaptureRenderer::sortParticles` first reorders each Alpha or
+  Multiply batch's indices, a sprite quad or model instance at a time, far to near
+  (a stable radix sort on 16-bit distances; vertices stay put).
 - Effekseer's textures are loaded with Shockwave's image loader into the renderer's
   bindless texture table. Effekseer can free a texture during the simulation job, so the
   handle is queued and freed on the main thread at the next `update()`.

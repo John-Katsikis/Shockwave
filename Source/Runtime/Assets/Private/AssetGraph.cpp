@@ -100,6 +100,7 @@ const char* assetKindName(AssetKind kind) {
     case AssetKind::Terrain: return "terrain";
     case AssetKind::Foliage: return "foliage";
     case AssetKind::MaterialGraph: return "material graph";
+    case AssetKind::Procedural: return "procedural graph";
     }
     return "file";
 }
@@ -123,6 +124,7 @@ AssetKind assetKindOf(std::string_view path) {
     if (ext == ".swterrain") return AssetKind::Terrain;
     if (ext == ".swfoliage") return AssetKind::Foliage;
     if (ext == ".swmatgraph") return AssetKind::MaterialGraph;
+    if (ext == ".swpcg") return AssetKind::Procedural;
     const fs::path p{std::string(path)};
     if (isAudioFile(p)) return AssetKind::Audio;
     if (isImageFile(p) || ext == ".ktx2") return AssetKind::Texture;
@@ -587,6 +589,7 @@ void registerBuiltinProviders() {
         FoliageData foliage;
         if (!parseFoliage(r.text(), foliage, error)) return false;
         r.content(foliage.instancesFile, "instances", 0, AssetKind::Other);
+        for (const std::string& file : foliage.generated) r.content(file, "generated instances", 0, AssetKind::Other);
         for (size_t i = 0; i < foliage.types.size(); ++i)
             r.content(foliage.types[i].model, "type " + std::to_string(i) + " model", 0, AssetKind::Model);
         return true;

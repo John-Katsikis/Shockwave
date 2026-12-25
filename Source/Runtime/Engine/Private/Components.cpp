@@ -318,6 +318,11 @@ void registerBuiltins() {
         },
         "Rendering");
     // Levels (S02, docs/Levels.md).
+    registerComponent<Spline>(
+        "Spline",
+        {field("points", &Spline::points), field("closed", &Spline::closed),
+         field("width", &Spline::width, 0.05f, 0.0f, 1000.0f)},
+        "World");
     registerComponent<LevelSpawn>(
         "LevelSpawn", {field("id", &LevelSpawn::id), field("team", &LevelSpawn::team, 1.0f, -1.0f, 255.0f)},
         "Levels");

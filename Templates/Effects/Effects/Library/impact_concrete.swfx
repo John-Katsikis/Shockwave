@@ -1,0 +1,7 @@
+swfx 1
+# Shockwave effect library (PT5, docs/EffectLibrary.md): impacts. Written by
+# Tools/MakeEffects.py; change it there and run it again.
+# library: budget 40 seconds 2.0 size 0.4 m
+particles Effects/Library/impact_concrete.efkefc
+decal Decals/Library/hole.swmaterial size 0.08 life 30
+sound Audio/Library/impact_concrete.wav volume 0.6 pitch_random 0.1

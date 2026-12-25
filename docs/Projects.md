@@ -79,7 +79,10 @@ The same starter is available without opening the editor:
 ./build/bin/player --new-project /absolute/path/to/MyGame --name "My Game"
 ```
 
-Register the new folder in `SHOCKWAVE_EXTRA_GAMES` and build its module before Play.
+Register the new folder in `SHOCKWAVE_EXTRA_GAMES` and build its module before Play. Its
+Content starts with the [effect library](EffectLibrary.md) and the
+[procedural library](Procedural.md#the-starter-library); `--no-effect-library` and
+`--no-procedural-library` leave them out.
 [Starting projects](StartingProjects.md) gives the complete workflow, including
 projects outside the engine repository and the distinction between Sample and Arena.
 
@@ -147,6 +150,8 @@ renderer "vulkan"    # optional: the renderer plugin the player starts with
 | `ai_queries_per_tick` | no | `4` | Cover and position searches all AI agents together run per tick, 0 to 256. See [AI](AI.md#the-budget). |
 | `ai_attack_tokens` | no | `2` | Agents that may shoot at one target at once, 0 to 64. See [AI](AI.md#firing-and-attack-tokens). |
 | `replay_recording` | no | `off` | Match recording: `off` (no writer is ever made), `manual` (only `player --record-replay` or the editor's Record button) or `always` (every hosted match). See [Replays](Replays.md). |
+| `effect_lights` | no | `8` | Effect bundles' light flashes: at most this many at once (0 to 64; `0` turns them off, the rest of each bundle still plays). See [Effect bundles](EffectBundles.md). |
+| `max_particles` | no | `20000` | Particle effects' pool: at most this many particles alive at once (1,000 to 100,000). When it fills, background effects give way first. See [Effects](Effects.md#budget-priority-and-culling). |
 | `killcam_seconds` | no | `6` | Kill cams: seconds of the recent match every network peer keeps in memory (0 to 15; `0` keeps none and turns kill cams off). See [Replays](Replays.md#kill-cam). |
 | `pipeline_warmup` | no | `true` | Glass and skin pipelines are built when their materials load, on the loading screen. `false` builds them the first time one is drawn, as before S10; `player --no-pipeline-warmup` does the same for a run. See [Release tier](ReleaseTier.md#pipeline-warm-up). |
 | `asset_loading` | no | `all` | `all` imports every asset when the player starts. `levels` imports each level's assets when it needs them and unloads them when no level holds them. See [Asset residency](AssetResidency.md). |

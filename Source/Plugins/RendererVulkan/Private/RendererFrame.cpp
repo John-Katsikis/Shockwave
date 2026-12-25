@@ -340,6 +340,7 @@ void VulkanRenderer::Impl::recreateSwapchain() {
     destroyAoTargets(aoTargets);
     destroyTemporalTargets(temporalTargets);
     destroyParticleBackground(particleBackground);
+    destroyParticleHalf(particleHalf);
     destroyTransmissionBackground(transmissionBackground);
     destroySkinTargets(skinTargets);
     destroyImage(sceneColor);
@@ -961,6 +962,8 @@ void VulkanRenderer::Impl::buildGraph(VkCommandBuffer, Frame& f, VkImage swapcha
     }
     std::vector<vk::RenderGraph::Use> sceneUses = {
         {color, ImageUse::ColorAttachment}, {depth, ImageUse::DepthAttachment}};
+    // The shadow atlases drawn this frame; lit particles read them too (PT1).
+    std::vector<vk::RenderGraph::Use> shadowAtlasReads;
     if (!cascadePasses.empty()) {
         const auto atlas =
             graph.import("sun shadows", cascadeAtlas.image, VK_IMAGE_ASPECT_DEPTH_BIT, cascadeState, true);
@@ -968,6 +971,7 @@ void VulkanRenderer::Impl::buildGraph(VkCommandBuffer, Frame& f, VkImage swapcha
             "shadows (sun)", {{atlas, ImageUse::DepthAttachment}},
             [this, &f](VkCommandBuffer cmd) { recordShadows(cmd, f, cascadePasses, cascadeAtlas); }, vertexReads);
         sceneUses.push_back({atlas, ImageUse::Sampled});
+        shadowAtlasReads.push_back({atlas, ImageUse::Sampled});
     }
     if (!localPasses.empty()) {
         const auto atlas = graph.import("light shadows", localAtlas.image, VK_IMAGE_ASPECT_DEPTH_BIT, localState, true);
@@ -975,6 +979,7 @@ void VulkanRenderer::Impl::buildGraph(VkCommandBuffer, Frame& f, VkImage swapcha
             "shadows (lights)", {{atlas, ImageUse::DepthAttachment}},
             [this, &f](VkCommandBuffer cmd) { recordShadows(cmd, f, localPasses, localAtlas); }, vertexReads);
         sceneUses.push_back({atlas, ImageUse::Sampled});
+        shadowAtlasReads.push_back({atlas, ImageUse::Sampled});
     }
     if (prepassActive()) {
         // Surface prepass, then ambient occlusion from it; the scene tests its depth without writing.
@@ -1128,11 +1133,44 @@ void VulkanRenderer::Impl::buildGraph(VkCommandBuffer, Frame& f, VkImage swapcha
         // A04: opaque depth-writing batches first when the main pass keeps depth read-only
         // (soft particles, distortion); distortion's copy of the scene; then the particles.
         particleFrameAddress = f.frameAddress;
-        if (particleDepthPassThisFrame)
+        // Lit particles with particle_shadows on read the shadow atlases (PT1).
+        const std::vector<vk::RenderGraph::Use> particleShadowReads =
+            particleShadowsThisFrame ? shadowAtlasReads : std::vector<vk::RenderGraph::Use>{};
+        if (particleDepthPassThisFrame) {
+            std::vector<vk::RenderGraph::Use> uses = {
+                {color, ImageUse::ColorAttachment}, {depth, ImageUse::DepthAttachment}};
+            uses.insert(uses.end(), particleShadowReads.begin(), particleShadowReads.end());
             graph.addPass(
-                "particles (depth writing)", {{color, ImageUse::ColorAttachment}, {depth, ImageUse::DepthAttachment}},
-                [this](VkCommandBuffer cmd) { recordParticles(cmd, true); });
+                "particles (depth writing)", uses, [this](VkCommandBuffer cmd) { recordParticles(cmd, true); });
+        }
+        if (particleHalfThisFrame) {
+            // PT7b: low_res smoke at half resolution against the farthest of each 2x2 block of
+            // the scene's depth, then blended over the scene before the other blended particles.
+            const vk::RenderGraph::ImageId halfColor = graph.import(
+                "particles (half) colour", particleHalf.color.image, VK_IMAGE_ASPECT_COLOR_BIT, particleHalfColorState,
+                true);
+            const vk::RenderGraph::ImageId halfDepth = graph.import(
+                "particles (half) depth", particleHalf.depth.image, VK_IMAGE_ASPECT_DEPTH_BIT, particleHalfDepthState,
+                true);
+            std::vector<vk::RenderGraph::Use> uses = {
+                {halfColor, ImageUse::ColorAttachment},
+                {halfDepth, ImageUse::DepthAttachment},
+                {depth, ImageUse::DepthSampled}};
+            uses.insert(uses.end(), particleShadowReads.begin(), particleShadowReads.end());
+            std::vector<vk::RenderGraph::BufferAccess> reads;
+            if (clusterLists) reads.push_back({*clusterLists, vk::BufferUse::FragmentShaderRead});
+            if (froxels) reads.push_back({*froxels, vk::BufferUse::FragmentShaderRead});
+            graph.addPass("particles (half)", uses, [this](VkCommandBuffer cmd) { recordParticlesHalf(cmd); }, reads);
+            graph.addPass(
+                "particles (half) composite",
+                {{color, ImageUse::ColorAttachment},
+                 {depth, ImageUse::DepthSampled},
+                 {halfColor, ImageUse::Sampled},
+                 {halfDepth, ImageUse::DepthSampled}},
+                [this](VkCommandBuffer cmd) { recordParticleHalfComposite(cmd); });
+        }
         std::vector<vk::RenderGraph::Use> particleUses = {{color, ImageUse::ColorAttachment}};
+        particleUses.insert(particleUses.end(), particleShadowReads.begin(), particleShadowReads.end());
         if (particleBackgroundThisFrame) {
             const auto background = graph.import(
                 "particle background", particleBackground.image.image, VK_IMAGE_ASPECT_COLOR_BIT,

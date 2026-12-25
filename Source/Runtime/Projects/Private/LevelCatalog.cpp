@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <fstream>
 #include <iomanip>
 #include <set>
@@ -200,8 +201,8 @@ bool parseLevelCatalog(
         }
         if (!open) {
             if (key != "entry") {
-                const bool levelKey =
-                    key == "scene" || key == "kind" || key == "default_spawn" || key == "next" || key == "preload";
+                const bool levelKey = key == "scene" || key == "kind" || key == "default_spawn" || key == "next" ||
+                                      key == "preload" || key == "seed";
                 error(
                     levelKey ? "LevelStructure" : "LevelUnknownKey", number, key,
                     levelKey ? key + " belongs inside a `level` block" : "unknown key '" + key + "'");
@@ -217,7 +218,8 @@ bool parseLevelCatalog(
             continue;
         }
         const bool repeatable = key == "preload";
-        if (key != "scene" && key != "kind" && key != "default_spawn" && key != "next" && !repeatable) {
+        if (key != "scene" && key != "kind" && key != "default_spawn" && key != "next" && key != "seed" &&
+            !repeatable) {
             error("LevelUnknownKey", number, key, "unknown key '" + key + "' in level \"" + open->id + "\"");
             continue;
         }
@@ -236,6 +238,21 @@ bool parseLevelCatalog(
                 continue;
             }
             open->kind = LevelKind(found - std::begin(kKinds));
+            continue;
+        }
+        if (key == "seed") {
+            std::string text;
+            row >> text;
+            trailing();
+            uint32_t seed = 0;
+            const auto [end, problem] = std::from_chars(text.data(), text.data() + text.size(), seed);
+            if (text.empty() || problem != std::errc() || end != text.data() + text.size()) {
+                error(
+                    "LevelInvalidValue", number, key,
+                    "seed \"" + text + "\" isn't a whole number from 0 to 4294967295");
+                continue;
+            }
+            open->seed = seed;
             continue;
         }
         std::string value;
@@ -321,6 +338,7 @@ std::string levelCatalogText(const LevelCatalog& catalog) {
         if (!level.defaultSpawn.empty()) out += "  default_spawn " + quoted(level.defaultSpawn) + "\n";
         if (!level.next.empty()) out += "  next " + quoted(level.next) + "\n";
         for (const std::string& file : level.preload) out += "  preload " + quoted(file) + "\n";
+        if (level.seed) out += "  seed " + std::to_string(*level.seed) + "\n";
         out += "end\n";
     }
     return out;
@@ -559,7 +577,8 @@ std::string levelSchema() {
            "`Config/Levels.swlevels`. See docs/Levels.md for how it's used. A project without one has a\n"
            "single implicit level, `startup`: its startup scene.\n\n"
            "## Format\n\n"
-           "The first line is `shockwave_levels 1`. `#` starts a comment. Values are quoted, except `kind`.\n\n"
+           "The first line is `shockwave_levels 1`. `#` starts a comment. Values are quoted, except `kind` and "
+           "`seed`.\n\n"
            "| Key | Where | Values | Meaning |\n| --- | --- | --- | --- |\n"
            "| `entry` | top, once | level id | the level the game starts in |\n"
            "| `level` | top, repeats | level id | starts a level block, closed by `end` |\n"
@@ -567,7 +586,9 @@ std::string levelSchema() {
            "| `kind` | level, required | `menu`, `gameplay`, `ending` | what the level is for |\n"
            "| `default_spawn` | level, optional | spawn id | the LevelSpawn players arrive at |\n"
            "| `next` | level, optional | level id | the default destination; never automatic |\n"
-           "| `preload` | level, repeats | project-relative file | loaded before the level starts |\n\n"
+           "| `preload` | level, repeats | project-relative file | loaded before the level starts |\n"
+           "| `seed` | level, optional | 0 to 4294967295, no quotes | what procedural volumes made at play come "
+           "from; without it, their own seeds |\n\n"
            "Level and spawn ids are 1 to 64 lowercase letters, digits, `-` and `_`, starting with a letter.\n"
            "Paths stay inside the project. Cycles through `next` are allowed (replays, rotations).\n\n"
            "## Components\n\n"

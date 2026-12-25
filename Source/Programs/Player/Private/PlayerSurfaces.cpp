@@ -62,6 +62,7 @@ int Player::listSurfaces() {
             std::printf(" decal %s size %.3g life %.3g", r.decal.c_str(), double(r.size), double(r.life));
         if (!r.effect.empty()) std::printf(" effect %s", r.effect.c_str());
         if (!r.sound.empty()) std::printf(" sound %s", r.sound.c_str());
+        if (!r.bundle.empty()) std::printf(" bundle %s", r.bundle.c_str());
         const auto used = users.find(r.name);
         std::printf(
             ", %zu material%s\n", used == users.end() ? size_t(0) : used->second.size(),
@@ -90,7 +91,8 @@ int Player::listSurfaces() {
             json << (i ? "," : "") << "\n    {\"name\": " << shockwave::diagnosticJsonString(r.name)
                  << ", \"decal\": " << shockwave::diagnosticJsonString(r.decal) << ", \"size\": " << r.size
                  << ", \"life\": " << r.life << ", \"effect\": " << shockwave::diagnosticJsonString(r.effect)
-                 << ", \"sound\": " << shockwave::diagnosticJsonString(r.sound) << ", \"materials\": [";
+                 << ", \"sound\": " << shockwave::diagnosticJsonString(r.sound)
+                 << ", \"bundle\": " << shockwave::diagnosticJsonString(r.bundle) << ", \"materials\": [";
             const auto used = users.find(r.name);
             if (used != users.end())
                 for (size_t m = 0; m < used->second.size(); ++m)

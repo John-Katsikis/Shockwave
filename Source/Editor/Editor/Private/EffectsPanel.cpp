@@ -5,10 +5,14 @@
 #include "Editor.h"
 
 #include <Effects/Effects.h>
+#include <Engine/Hierarchy.h>
+#include <GameFramework/EffectBundle.h>
+#include <GameFramework/PlaySession.h>
 #include <UI/Gui.h>
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <filesystem>
 
 namespace editor {
@@ -105,6 +109,64 @@ void Editor::drawParticleEffectNotes(Entity e) {
     }
 }
 
+// Window > Effect bundles (PT4): every .swfx in Content with its problems, and Play, which
+// plays it during Play in front of the camera. Files are listed again every two seconds,
+// so a bundle saved from a text editor shows its new problems by itself.
+void Editor::drawEffectBundlesWindow() {
+    ImGui::SetNextWindowSize(ImVec2(460, 360), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Effect bundles", &m_showEffectBundles)) {
+        ImGui::End();
+        return;
+    }
+    struct Row {
+        std::string name;
+        std::vector<shockwave::Diagnostic> problems;
+    };
+    static std::vector<Row> rows;
+    static double listedAt = -100.0;
+    const double now = ImGui::GetTime();
+    if (now - listedAt > 2.0) {
+        listedAt = now;
+        rows.clear();
+        std::error_code ec;
+        const fs::path content = m_project.assetFolder;
+        if (m_hasProject && fs::is_directory(content, ec))
+            for (auto it = fs::recursive_directory_iterator(content, ec);
+                 !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+                if (!it->is_regular_file(ec) || it->path().extension() != ".swfx") continue;
+                Row row;
+                row.name = fs::relative(it->path(), content, ec).generic_string();
+                shockwave::EffectBundle bundle;
+                if (shockwave::readEffectBundle(it->path(), row.name, bundle, row.problems))
+                    shockwave::checkEffectBundleFiles(bundle, content, row.name, row.problems);
+                rows.push_back(std::move(row));
+            }
+        std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.name < b.name; });
+    }
+    shockwave::PlaySession* play = playing() ? session() : nullptr;
+    if (!play) ImGui::TextDisabled("Press Play to try a bundle: flashes and shakes need the game running.");
+    if (rows.empty()) ImGui::TextDisabled("No .swfx files in Content yet (docs/EffectBundles.md).");
+    for (const Row& row : rows) {
+        ImGui::PushID(row.name.c_str());
+        ImGui::BeginDisabled(!play || !row.problems.empty());
+        if (gui::button("Play") && play) {
+            // In front of the camera, as placementPoint puts new things.
+            shockwave::BundlePlay at;
+            at.position = placementPoint();
+            if (!shockwave::playBundle(play->context(), row.name, at)) error("Couldn't play " + row.name);
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::TextUnformatted(row.name.c_str());
+        for (const shockwave::Diagnostic& p : row.problems)
+            ImGui::TextColored(
+                gui::semanticColor(p.error() ? gui::currentTheme().error : gui::currentTheme().warning), "%s",
+                p.text().c_str());
+        ImGui::PopID();
+    }
+    ImGui::End();
+}
+
 void Editor::drawEffectsStats() {
     if (!m_effects) return;
     const shockwave::EffectsStats s = m_effects->stats();
@@ -116,6 +178,17 @@ void Editor::drawEffectsStats() {
     if (gui::beginPropertyGrid("effects")) {
         gui::propertyLabel("Playing");
         ImGui::Text("%u effects, %u particles", s.playing, s.particles);
+        // PT6: the pool, and what the budget and culling skipped.
+        gui::propertyLabel("Pool");
+        ImGui::Text(
+            "%u of %u particles (%.0f%%; max_particles)", s.particles, s.maxParticles,
+            s.maxParticles ? 100.0 * s.particles / s.maxParticles : 0.0);
+        gui::propertyLabel("Budget");
+        ImGui::Text(
+            "%llu plays refused, %llu effects stopped for room", static_cast<unsigned long long>(s.refused),
+            static_cast<unsigned long long>(s.stoppedForBudget));
+        gui::propertyLabel("Culled");
+        ImGui::Text("%u off screen, %u beyond max distance", s.culled, s.culledFar);
         gui::propertyLabel("Draw list");
         ImGui::Text("%u draws, %u vertices", s.batches, s.vertices);
         if (s.skippedBatches) {
@@ -126,6 +199,11 @@ void Editor::drawEffectsStats() {
         ImGui::Text(
             "%.3f ms simulation (worker), %.3f ms build", static_cast<double>(s.updateMs),
             static_cast<double>(s.buildMs));
+        if (s.sortedParticles) {
+            gui::propertyLabel("Sorted");
+            ImGui::Text(
+                "%u particles back to front, %.3f ms (in the build)", s.sortedParticles, static_cast<double>(s.sortMs));
+        }
         gui::propertyLabel("Waited");
         ImGui::Text("%.3f ms for the simulation, on the main thread", static_cast<double>(s.waitMs));
         const shockwave::ParticleStats upload = engine().renderer().particleStats();
@@ -136,6 +214,31 @@ void Editor::drawEffectsStats() {
         ImGui::EndTable();
     }
     ImGui::TextDisabled("GPU: the \"particles\" pass under GPU time per pass");
+}
+
+void Editor::drawEffectBounds(const ImVec2& pos, const ImVec2& size) {
+    const Entity e = selected();
+    glm::vec4 sphere;
+    if (!m_effects || !e.valid() || !m_world.has<shockwave::ParticleEffect>(e) || !m_effects->bounds(e, sphere)) return;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    ImVec4 c = gui::currentTheme().accent;
+    c.w *= 0.6f;
+    const ImU32 color = gui::semanticColorU32(c);
+    const glm::vec3 centre(sphere);
+    const glm::vec3 axes[3][2] = {{{1, 0, 0}, {0, 1, 0}}, {{1, 0, 0}, {0, 0, 1}}, {{0, 1, 0}, {0, 0, 1}}};
+    for (const auto& axis : axes) {
+        ImVec2 previous;
+        bool previousOk = false;
+        for (int i = 0; i <= 48; ++i) {
+            const float a = glm::two_pi<float>() * static_cast<float>(i) / 48.0f;
+            ImVec2 next;
+            const bool ok =
+                worldToScreen(centre + (axis[0] * std::cos(a) + axis[1] * std::sin(a)) * sphere.w, pos, size, next);
+            if (ok && previousOk) draw->AddLine(previous, next, color, 1.0f);
+            previous = next;
+            previousOk = ok;
+        }
+    }
 }
 
 }   // namespace editor

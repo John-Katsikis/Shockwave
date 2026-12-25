@@ -18,3 +18,5 @@ Made from Unreal-Godot/UAL1_Standard.glb by Games/Sample/Tools/TrimGlbClips.py, 
 keeps these clips and stores channels that never change as one key: Idle_Loop,
 Walk_Loop, Jog_Fwd_Loop, Sprint_Loop, Pistol_Idle_Loop, Pistol_Shoot, Pistol_Aim_Down,
 Pistol_Aim_Neutral, Pistol_Aim_Up. Mesh, skeleton and materials are unchanged.
+
+Rocks/*.glb - made by Games/Sample/Tools/MakeRocks.py, part of Shockwave.

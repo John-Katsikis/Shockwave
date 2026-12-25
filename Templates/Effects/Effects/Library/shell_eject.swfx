@@ -1,0 +1,6 @@
+swfx 1
+# Shockwave effect library (PT5, docs/EffectLibrary.md): weapons. Written by
+# Tools/MakeEffects.py; change it there and run it again.
+# library: budget 40 seconds 1.1 size 0.1 m
+particles Effects/Library/shell_eject.efkefc
+sound Audio/Library/shell.wav volume 0.4 pitch_random 0.15

@@ -37,10 +37,11 @@ public:
     ~EffectsWorld() override;
 
     // ---- One-shots ----
-    // Plays an effect once at a place; returns its handle, or -1 when it can't be loaded.
+    // Plays an effect once at a place; returns its handle, or -1 when it can't be loaded,
+    // or isn't started (options: its priority, max distance and bounds; PT6).
     Handle play(
         std::string_view effect, const glm::vec3& position, const glm::quat& rotation = glm::quat(1, 0, 0, 0),
-        float scale = 1.0f);
+        float scale = 1.0f, const Effects::PlayOptions& options = {});
     // Plays an effect at an entity's place in the world, once, without following it.
     Handle playAt(std::string_view effect, Entity entity);
     bool playing(Handle handle) const;

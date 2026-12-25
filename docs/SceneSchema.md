@@ -203,7 +203,10 @@ No fields; the component's presence is what matters.
 | `scale` | number; range 0.001 to 1000 | `1` |
 | `color` | r g b [a], linear 0..1, alpha optional | `1 1 1 1` |
 | `soft_distance` | number; range -1 to 100 | `-1` |
-| `sorting` | one of: whole, parts (or its number, counting from 0) | `whole` |
+| `sorting` | one of: whole, parts, per_particle (or its number, counting from 0) | `whole` |
+| `priority` | whole number; range 0 to 2 | `1` |
+| `max_distance` | number; range 0 to 10000 | `0` |
+| `low_res` | 1 or 0 (true/false also accepted) | `0` |
 
 ### Gameplay
 
@@ -328,6 +331,25 @@ No fields; the component's presence is what matters.
 | Field | Value | Default |
 |---|---|---|
 | `values` | quoted text | `""` |
+
+#### PcgVolume
+
+| Field | Value | Default |
+|---|---|---|
+| `graph` | quoted text | `""` |
+| `half_extents` | x y z | `10 10 10` |
+| `seed` | whole number | `1` |
+| `params` | quoted text | `""` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+| `baked_hash` | quoted text | `""` |
+| `cell_size` | number; range 16 to 512 | `64` |
+| `mode` | one of: baked, at_play (or its number, counting from 0) | `baked` |
+
+#### PcgGenerated
+
+| Field | Value | Default |
+|---|---|---|
+| `volume` | quoted text | `""` |
 
 ### Levels
 
@@ -785,6 +807,16 @@ No fields; the component's presence is what matters.
 | `focus_on_show` | 1 or 0 (true/false also accepted) | `0` |
 | `preview` | quoted text | `""` |
 
+### World
+
+#### Spline
+
+| Field | Value | Default |
+|---|---|---|
+| `points` | quoted text | `"-5 0 0; 5 0 0"` |
+| `closed` | 1 or 0 (true/false also accepted) | `0` |
+| `width` | number; range 0 to 1000 | `4` |
+
 ## Assets
 
 Names a scene can use, built-in and from this project's asset folder.
@@ -803,6 +835,20 @@ Names a scene can use, built-in and from this project's asset folder.
 - `panel`
 - `grid`
 - `water-ripples`
+- `Decals/Library/cracks.png`
+- `Decals/Library/hole.png`
+- `Decals/Library/scorch.png`
+- `Decals/Library/scuff.png`
+- `Decals/Library/splinter.png`
+- `Effects/Library/Texture/chunk.png`
+- `Effects/Library/Texture/droplet.png`
+- `Effects/Library/Texture/fire.png`
+- `Effects/Library/Texture/glow.png`
+- `Effects/Library/Texture/ring.png`
+- `Effects/Library/Texture/shell.png`
+- `Effects/Library/Texture/smoke.png`
+- `Effects/Library/Texture/smoke_normal.png`
+- `Effects/Library/Texture/spark.png`
 - `Effects/Texture/LaserMain01.png`
 - `Effects/Texture/Particle01.png`
 - `Effects/Texture/Particle02.png`
@@ -814,22 +860,47 @@ Names a scene can use, built-in and from this project's asset folder.
 
 - `models/Fox.glb`
 - `models/Mannequin.glb`
+- `models/Rocks/rock-a.glb`
+- `models/Rocks/rock-b.glb`
+- `models/Rocks/rock-c.glb`
 - `models/material-demo.glb`
 - `models/pbr-maps.glb`
 
 ### Materials (MeshRenderer.material, ModelRenderer.materials)
 
 - `water`
+- `Decals/Library/cracks.swmaterial`
+- `Decals/Library/hole.swmaterial`
+- `Decals/Library/scorch.swmaterial`
+- `Decals/Library/scuff.swmaterial`
+- `Decals/Library/splinter.swmaterial`
 
 ### Audio clips (AudioSource.clip)
 
+- `Audio/Library/airburst.wav`
+- `Audio/Library/explosion.wav`
+- `Audio/Library/explosion_large.wav`
+- `Audio/Library/impact_concrete.wav`
+- `Audio/Library/impact_dirt.wav`
+- `Audio/Library/impact_flesh.wav`
+- `Audio/Library/impact_glass.wav`
+- `Audio/Library/impact_metal.wav`
+- `Audio/Library/impact_water.wav`
+- `Audio/Library/impact_wood.wav`
+- `Audio/Library/pistol.wav`
+- `Audio/Library/rifle.wav`
+- `Audio/Library/shell.wav`
+- `Audio/Library/smoke_grenade.wav`
 - `Audio/ambient.wav`
 - `Audio/pulse.wav`
 
 ### Prefabs (Prefab.path)
 
+- `Prefabs/Boulder.swprefab`
 - `Prefabs/Crate stack.swprefab`
 - `Prefabs/Lamp row.swprefab`
+- `Prefabs/Slab.swprefab`
+- `Prefabs/Stone.swprefab`
 - `Prefabs/Street lamp.swprefab`
 
 ## Project manifest

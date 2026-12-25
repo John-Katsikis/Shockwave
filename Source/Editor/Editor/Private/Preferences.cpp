@@ -155,6 +155,8 @@ bool loadPreferences(const fs::path& path, Preferences& prefs, std::string& erro
             loaded.sourceControl = value == "git" ? "git" : "none";
         else if (key == "identity_for_new_entities")
             loaded.identityForNewEntities = value != "false" && value != "0" && value != "off";
+        else if (key == "pcg_regenerate_after_sculpt")
+            loaded.pcgRegenerateAfterSculpt = value == "true" || value == "1" || value == "on";
         else if (key == "shared_cache")
             loaded.sharedCache = value;
         else if (key == "shared_cache_write")
@@ -217,6 +219,8 @@ bool savePreferences(const fs::path& path, const Preferences& prefs, std::string
         << "source_control = " << prefs.sourceControl << "   # none, git (status marks and Git LFS locks)\n"
         << "identity_for_new_entities = " << (prefs.identityForNewEntities ? "true" : "false")
         << "   # new entities get a PersistentIdentity\n"
+        << "pcg_regenerate_after_sculpt = " << flag(prefs.pcgRegenerateAfterSculpt)
+        << "   # procedural volumes follow the terrain after each stroke\n"
         << "shared_cache = " << prefs.sharedCache
         << "   # a shared texture cache folder; empty: SHOCKWAVE_SHARED_CACHE\n"
         << "shared_cache_write = " << flag(prefs.sharedCacheWrite)

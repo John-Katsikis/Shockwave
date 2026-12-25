@@ -94,6 +94,10 @@ void Editor::drawCreateMenuItems(Entity parent) {
     if (ImGui::MenuItem("Postprocess volume")) createPostProcessVolume();
     ImGui::SetItemTooltip("Exposure, white balance, a LUT, bloom and fog where the camera is (a .swpostprocess "
                           "profile)");
+    if (ImGui::MenuItem("Procedural volume")) createProceduralVolume();
+    ImGui::SetItemTooltip("A box a .swpcg graph fills with things (docs/Procedural.md)");
+    if (ImGui::MenuItem("Spline")) createSpline();
+    ImGui::SetItemTooltip("A curve through points, for a graph to follow: a fence, a road, a shore");
 }
 
 void Editor::drawMenuBar() {
@@ -238,8 +242,11 @@ void Editor::drawMenuBar() {
             ImGui::MenuItem("Player Settings", nullptr, &m_showPlayerSettings);
             ImGui::MenuItem("Circuits", nullptr, &m_showCircuits);
             ImGui::MenuItem("Material graph", nullptr, &m_showMaterialGraph);
+            ImGui::MenuItem("Procedural graphs", nullptr, &m_showPcgGraphs);
             ImGui::MenuItem("Sequencer", nullptr, &m_sequencer.open);
             ImGui::SetItemTooltip("Edit .swsequence cutscenes on a timeline and scrub them in the viewport");
+            ImGui::MenuItem("Effect bundles", nullptr, &m_showEffectBundles);
+            ImGui::SetItemTooltip("Every .swfx in Content, its problems, and Play to try it (docs/EffectBundles.md)");
             ImGui::MenuItem("AI", nullptr, &m_showAI);
             ImGui::SetItemTooltip(
                 "The selected agent's behaviour tree, live during Play, with its values (docs/AI.md)");
@@ -685,7 +692,7 @@ void Editor::drawStatsWindow() {
     // How the scheduler laid out the game's systems: each stage runs after the one
     // above it, and systems sharing a stage run at the same time.
     ImGui::SeparatorText("Systems");
-    const auto stages = session()->schedule().stages();
+    const auto stages = session() ? session()->schedule().stages() : std::vector<std::vector<std::string>>{};
     for (size_t i = 0; i < stages.size(); ++i) {
         std::string row;
         for (const std::string& name : stages[i]) row += (row.empty() ? "" : ", ") + name;
@@ -695,7 +702,7 @@ void Editor::drawStatsWindow() {
     ImGui::TextDisabled("%.0f ticks per second", engine().tickRate());
 
     ImGui::SeparatorText("Physics (Jolt)");
-    if (const auto* physics = session()->physics()) {
+    if (const auto* physics = session() ? session()->physics() : nullptr) {
         ImGui::Text(
             "%u bodies, %u active, %u characters", physics->bodyCount(), physics->activeBodyCount(),
             physics->characterCount());
@@ -760,6 +767,11 @@ void Editor::drawPreferencesWindow() {
     if (ImGui::Checkbox("Give new entities an identity", &m_prefs.identityForNewEntities)) changed = true;
     ImGui::SetItemTooltip("Each entity made here gets a PersistentIdentity, so links to it are saved as @<id> and "
                           "survive merges, renames and reordering");
+    if (ImGui::Checkbox("Regenerate procedural volumes after sculpting", &m_prefs.pcgRegenerateAfterSculpt))
+        changed = true;
+    ImGui::SetItemTooltip(
+        "When a terrain stroke ends, volumes it put out of date are generated again. Off: the Terrain "
+        "window has a Regenerate button");
     if (ImGui::InputTextWithHint(
             "Shared texture cache", "SHOCKWAVE_SHARED_CACHE or off", &m_prefs.sharedCache,
             ImGuiInputTextFlags_EnterReturnsTrue)) {

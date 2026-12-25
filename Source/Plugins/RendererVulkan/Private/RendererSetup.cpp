@@ -51,6 +51,11 @@ VulkanRenderer::Impl::Impl(Window& w, JobSystem& j, bool vsync, const std::strin
     sceneDepthSlot = bindlessSlots() - 15;
     particleBackgroundSlots[0] = bindlessSlots() - 16;
     particleBackgroundSlots[1] = bindlessSlots() - 17;
+    // PT7b: after the screen effects' (-26 to -29), the half-resolution particles'.
+    particleHalfSlots[0][0] = bindlessSlots() - 30;
+    particleHalfSlots[0][1] = bindlessSlots() - 31;
+    particleHalfSlots[1][0] = bindlessSlots() - 32;
+    particleHalfSlots[1][1] = bindlessSlots() - 33;
     createRenderTargets();
     createShadowMaps();
     createEnvironment();
@@ -84,6 +89,7 @@ VulkanRenderer::Impl::~Impl() {
     destroyAoTargets(aoTargets);
     destroyTemporalTargets(temporalTargets);
     destroyParticleBackground(particleBackground);
+    destroyParticleHalf(particleHalf);
     destroyTemporalPipelines();
     destroyClusters();
     destroyPostProcess();
@@ -264,6 +270,7 @@ void VulkanRenderer::Impl::recreateSceneTargets() {
     destroyAoTargets(aoTargets);
     destroyTemporalTargets(temporalTargets);
     destroyParticleBackground(particleBackground);
+    destroyParticleHalf(particleHalf);
     destroyTransmissionBackground(transmissionBackground);
     destroySkinTargets(skinTargets);
     destroyHzb(hzb);

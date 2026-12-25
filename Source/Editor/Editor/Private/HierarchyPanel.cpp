@@ -3,6 +3,7 @@
 #include "Editor.h"
 
 #include <Engine/Prefab.h>
+#include <Procedural/PcgComponents.h>
 #include <UI/Gui.h>
 
 #include <imgui_stdlib.h>
@@ -45,6 +46,11 @@ void Editor::drawHierarchy() {
         drawCreateMenuItems(kNullEntity);
         ImGui::EndPopup();
     }
+    const size_t generated = m_world.count<shockwave::PcgGenerated>();
+    if (generated > 0) {
+        ImGui::Checkbox("Hide generated", &m_hideGenerated);
+        ImGui::SetItemTooltip("Leave out the %zu entities procedural volumes made", generated);
+    }
     ImGui::Separator();
     drawPrefabEditingNote();
 
@@ -54,6 +60,7 @@ void Editor::drawHierarchy() {
     ChildMap children;
     std::vector<Entity> roots;
     m_world.forEachEntity([&](Entity e) {
+        if (m_hideGenerated && m_world.has<shockwave::PcgGenerated>(e)) return;
         const Entity parent = shockwave::parentOf(m_world, e);
         if (parent.valid()) {
             children[parent.index].push_back(e);
@@ -71,6 +78,7 @@ void Editor::drawHierarchy() {
         const std::string filter = lower(m_hierarchyFilter);
         std::vector<Entity> matches;
         m_world.forEachEntity([&](Entity e) {
+            if (m_hideGenerated && m_world.has<shockwave::PcgGenerated>(e)) return;
             if (lower(displayName(e)).find(filter) != std::string::npos ||
                 lower(kindLabel(e)).find(filter) != std::string::npos) {
                 matches.push_back(e);
@@ -123,7 +131,8 @@ bool Editor::drawHierarchyRow(Entity e, bool hasChildren) {
     MeshRenderer* renderer = m_world.get<MeshRenderer>(e);
     auto* model = m_world.get<shockwave::ModelRenderer>(e);
     bool* visible = renderer ? &renderer->visible : model ? &model->visible : nullptr;
-    const bool hidden = visible && !*visible;
+    // Greyed: switched off, or made by a procedural volume, so not to be edited by hand.
+    const bool hidden = (visible && !*visible) || m_world.has<shockwave::PcgGenerated>(e);
     if (visible) {
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(2.0f, 2.0f));
         ImGui::Checkbox("##visible", visible);

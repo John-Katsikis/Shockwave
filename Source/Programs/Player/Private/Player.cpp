@@ -22,6 +22,7 @@
 #include <GameFramework/NetworkPump.h>
 #include <GameFramework/PlaySession.h>
 #include <GameFramework/SaveGame.h>
+#include <GameFramework/EffectBundle.h>
 #include <GameFramework/Surfaces.h>
 #include <Input/InputBinding.h>
 #include <Multiplayer/NetworkComponents.h>
@@ -29,6 +30,7 @@
 #include <AI/AIComponents.h>
 #include <Navigation/Navigation.h>
 #include <Physics/Physics.h>
+#include <Procedural/PcgComponents.h>
 #include <Projects/Project.h>
 #include <Sequencer/SequenceWorld.h>
 
@@ -54,8 +56,10 @@ void Player::onStart() {
     shockwave::registerAnimationComponents();
     shockwave::registerSequencerComponents();
     shockwave::registerCircuitComponents();
+    shockwave::registerProceduralComponents();
     shockwave::net::registerNetworkComponents();
     shockwave::registerSurfaceAssets();
+    shockwave::registerEffectBundleAssets();
     const shockwave::GameModule& module = m_module;   // its types are registered already
     shockwave::createBuiltinAssets(engine().renderer(), engine().assets());
     if (module.createAssets) module.createAssets(engine());
@@ -92,7 +96,7 @@ void Player::onStart() {
     }
     m_ui = std::make_unique<shockwave::GameUI>(&engine());
     m_ui->setContentFolder(m_project.assetFolder);
-    m_effects = std::make_unique<shockwave::Effects>(&engine());
+    m_effects = std::make_unique<shockwave::Effects>(&engine(), m_project.maxParticles);
     m_effects->setContentFolder(m_project.assetFolder);
     m_postProcess = std::make_unique<shockwave::PostProcessLibrary>(&engine().renderer());
     m_postProcess->setContentFolder(m_project.assetFolder);
@@ -123,6 +127,10 @@ void Player::onStart() {
                      : m_tool.mode == Tool::Mode::SurfaceSchema     ? surfaceSchema()
                      : m_tool.mode == Tool::Mode::Destructibles     ? listDestructibles()
                      : m_tool.mode == Tool::Mode::MoveAsset         ? moveAsset()
+                     : m_tool.mode == Tool::Mode::PcgSchema         ? pcgSchema()
+                     : m_tool.mode == Tool::Mode::PcgDump           ? dumpPcgGraph()
+                     : m_tool.mode == Tool::Mode::PcgBake           ? pcgBake()
+                     : m_tool.mode == Tool::Mode::PcgClean          ? pcgClean()
                                                                     : schema();
         engine().quit();
         return;
@@ -251,6 +259,14 @@ void Player::onStart() {
     if (!m_tool.flowTest.empty()) startFlowTest();
     if (!m_tool.recordInputs.empty() || !m_tool.replayInputs.empty()) startInputs();
     if (!m_tool.renderSequence.empty()) startRenderSequence();
+    if (!m_tool.playBundle.empty()) {
+        // --play-bundle (PT4): once, now, as game code would.
+        shockwave::BundlePlay play;
+        play.position = {m_tool.playBundleAt[0], m_tool.playBundleAt[1], m_tool.playBundleAt[2]};
+        if (!shockwave::playBundle(session()->context(), m_tool.playBundle, play))
+            throw std::runtime_error("can't play the effect bundle " + m_tool.playBundle);
+        SW_LOG(shockwave::LogGame, Info, "played {}", m_tool.playBundle);
+    }
     if (!loadFile.empty()) {
         // Read now; the world is swapped in before the first tick.
         shockwave::SaveGames& saves = *session()->saves();
@@ -384,13 +400,17 @@ void Player::benchmark(double dt) {
         m_effectsUpdateMs += effects.updateMs;
         m_effectsBuildMs += effects.buildMs;
         m_particles.waitMs += effects.waitMs;
+        m_particles.sortMs += effects.sortMs;
+        m_particles.sorted += effects.sortedParticles;
         m_particles.particles += effects.particles;
         m_particles.peakParticles = std::max(m_particles.peakParticles, effects.particles);
+        for (int i = 0; i < 3; ++i) m_particles.byPriority[i] += effects.particlesByPriority[i];
         const shockwave::ParticleStats upload = engine().renderer().particleStats();
         m_particles.uploadMs += upload.uploadMs;
         m_particles.uploadBytes += static_cast<double>(upload.uploadBytes);
         for (const auto& pass : engine().renderer().passTimings())   // the latest frame the GPU finished
-            if (pass.name == "particles") m_particles.gpuMs += pass.gpuMs;
+            if (pass.name == "particles" || pass.name.starts_with("particles (half)"))   // and PT7b's two
+                m_particles.gpuMs += pass.gpuMs;
         ++m_uiFrames;
     }
     if (m_benchmarkMeasuring && m_benchmarkTime >= m_tool.benchmarkSeconds) {
@@ -445,12 +465,19 @@ void Player::reportBenchmark() {
         std::printf(
             "particles:    %.0f average, %u peak (cap %d)\n"
             "  simulate    %.3f ms (worker; main thread waited %.3f ms)\n"
-            "  build quads %.3f ms (main thread)\n"
+            "  build quads %.3f ms (main thread; sorting %.0f particles in it %.3f ms)\n"
             "  upload      %.3f ms (main thread, %.2f MB a frame)\n"
-            "  gpu draw    %.3f ms (particles pass)\n",
-            m_particles.particles / frames, m_particles.peakParticles, shockwave::Effects::kMaxParticles,
+            "  gpu draw    %.3f ms (particles pass)\n"
+            "  budget      %llu plays refused, %llu effects stopped for room; last frame %u off screen, %u "
+            "beyond max distance\n"
+            "  priority    %.0f background, %.0f normal, %.0f important (average particles)\n",
+            m_particles.particles / frames, m_particles.peakParticles, m_effects->maxParticles(),
             m_effectsUpdateMs / frames, m_particles.waitMs / frames, m_effectsBuildMs / frames,
-            m_particles.uploadMs / frames, m_particles.uploadBytes / frames / 1e6, m_particles.gpuMs / frames);
+            m_particles.sorted / frames, m_particles.sortMs / frames, m_particles.uploadMs / frames,
+            m_particles.uploadBytes / frames / 1e6, m_particles.gpuMs / frames,
+            static_cast<unsigned long long>(effects.refused), static_cast<unsigned long long>(effects.stoppedForBudget),
+            effects.culled, effects.culledFar, m_particles.byPriority[0] / frames, m_particles.byPriority[1] / frames,
+            m_particles.byPriority[2] / frames);
     }
     if (const shockwave::AnimationWorld* animation = session() ? session()->animation() : nullptr) {
         const shockwave::AnimationStats a = animation->stats();
@@ -513,9 +540,15 @@ void Player::reportBenchmark() {
          << "  \"effects_update_ms\": " << m_effectsUpdateMs / frames << ",\n"
          << "  \"effects_build_ms\": " << m_effectsBuildMs / frames << ",\n"
          << "  \"particles\": {\"average\": " << m_particles.particles / frames
-         << ", \"peak\": " << m_particles.peakParticles << ", \"cap\": " << shockwave::Effects::kMaxParticles
-         << ", \"simulate_ms\": " << m_effectsUpdateMs / frames << ", \"wait_ms\": " << m_particles.waitMs / frames
-         << ", \"build_ms\": " << m_effectsBuildMs / frames << ", \"upload_ms\": " << m_particles.uploadMs / frames
+         << ", \"peak\": " << m_particles.peakParticles << ", \"cap\": " << m_effects->maxParticles()
+         << ", \"refused\": " << effects.refused << ", \"stopped_for_budget\": " << effects.stoppedForBudget
+         << ", \"culled\": " << effects.culled << ", \"culled_far\": " << effects.culledFar << ", \"by_priority\": ["
+         << m_particles.byPriority[0] / frames << ", " << m_particles.byPriority[1] / frames << ", "
+         << m_particles.byPriority[2] / frames << "]" << ", \"simulate_ms\": " << m_effectsUpdateMs / frames
+         << ", \"wait_ms\": " << m_particles.waitMs / frames << ", \"build_ms\": " << m_effectsBuildMs / frames
+         << ", \"sort_ms\": " << m_particles.sortMs / frames
+         << ", \"sorted_particles\": " << m_particles.sorted / frames
+         << ", \"upload_ms\": " << m_particles.uploadMs / frames
          << ", \"upload_bytes\": " << m_particles.uploadBytes / frames << ", \"gpu_ms\": " << m_particles.gpuMs / frames
          << "},\n"
          << "  \"passes\": [";

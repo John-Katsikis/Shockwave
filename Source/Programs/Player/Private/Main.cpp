@@ -14,6 +14,7 @@
 #include <GameFramework/GameModule.h>
 #include <GameFramework/GameModuleLibrary.h>
 #include <GameFramework/PlaySession.h>
+#include <GameFramework/EffectBundle.h>
 #include <GameFramework/Surfaces.h>
 #include <GameFramework/SaveGame.h>
 #include <Physics/Physics.h>
@@ -209,7 +210,11 @@ int main(int argc, char** argv) {
                 "--surfaces",
                 "--surface-schema",
                 "--destructibles",
-                "--move-asset"};
+                "--move-asset",
+                "--pcg-schema",
+                "--pcg --dump",
+                "--pcg-bake",
+                "--pcg-clean"};
             mode(tool.mode != Tool::Mode::Play, toolNames[int(tool.mode)]);
             mode(package.requested, "--package");
             mode(!tool.screenshot.empty(), "--screenshot");
@@ -263,7 +268,8 @@ int main(int argc, char** argv) {
                 "--levels",       "--level-schema",   "--asset-dependencies", "--cook",
                 "--cook-info",    "--release-tier",   "--perf-run",           "--diagnostics",
                 "--symbolize",    "--verify-install", "--fracture",           "--diff-scene",
-                "--merge-scene",  "--doctor",         "--cache-info",         "--cache-trim"};
+                "--merge-scene",  "--doctor",         "--cache-info",         "--cache-trim",
+                "--pcg-schema",   "--pcg --dump",     "--pcg-bake",           "--pcg-clean"};
             const bool anyStrict = std::any_of(modes.begin(), modes.end(), [](const std::string& m) {
                 return std::find(strict.begin(), strict.end(), m) != strict.end();
             });
@@ -284,8 +290,14 @@ int main(int argc, char** argv) {
                 throw player::UsageError("--merge-scene needs --out <file> (git: --out %A)");
             if (!fractureModel.empty() && (state.fracturePieces == 0 || output.empty()))
                 throw player::UsageError("--fracture needs --pieces N and --output file.glb");
-            if (tool.dryRun && tool.mode != Tool::Mode::MoveAsset)
-                throw player::UsageError("--dry-run goes with --move-asset");
+            if (tool.dryRun && tool.mode != Tool::Mode::MoveAsset && tool.mode != Tool::Mode::PcgBake)
+                throw player::UsageError("--dry-run goes with --move-asset or --pcg-bake");
+            if (!tool.pcgVolume.empty() && tool.mode != Tool::Mode::PcgBake)
+                throw player::UsageError("--volume goes with --pcg-bake");
+            if (tool.pcgApplyTerrain && tool.mode != Tool::Mode::PcgBake)
+                throw player::UsageError("--apply-terrain goes with --pcg-bake");
+            if (tool.mode == Tool::Mode::PcgClean && tool.scene.empty())
+                throw player::UsageError("--pcg-clean needs --scene file.swscene");
             if (state.fracturePieces != 0 && fractureModel.empty())
                 throw player::UsageError("--pieces goes with --fracture");
             if (!netEncode.empty() && output.empty())
@@ -404,7 +416,11 @@ int main(int argc, char** argv) {
             return player::materialGraphInfo(
                 state.materialGraph, tool.mode == player::Tool::Mode::CircuitDump, tool.benchmarkJson);
         if (!state.materialGraphSchema.empty()) return player::materialGraphSchema(state.materialGraphSchema);
-        if (!effectInfo.empty()) return player::effectInfo(effectInfo, tool.benchmarkJson);   // no project
+        if (!effectInfo.empty()) {   // no project
+            if (effectInfo.extension() == ".swfx") return player::effectBundleInfo(effectInfo, tool.benchmarkJson);
+            return player::effectInfo(effectInfo, tool.benchmarkJson);
+        }
+        if (!state.effectBundleSchema.empty()) return player::effectBundleSchema(state.effectBundleSchema);
         if (!postProcessSchema.empty()) return player::postProcessSchema(postProcessSchema);
         if (!postProcessInfo.empty()) return player::postProcessInfo(postProcessInfo, tool.benchmarkJson);
         if (!lutNeutral.empty()) return player::lutExportNeutral(lutNeutralSize, lutNeutral);
@@ -464,17 +480,22 @@ int main(int argc, char** argv) {
             shockwave::Project created;
             std::string error;
             const char* base = SDL_GetBasePath();
-            if (!base || !shockwave::createGameProject(
-                             newProjectFolder, newProjectName, newProjectModule,
-                             std::filesystem::path(base) / "templates" / "Blank", created, error))
+            const std::filesystem::path templates = std::filesystem::path(base ? base : "") / "templates";
+            std::vector<std::filesystem::path> libraries;
+            if (!state.noEffectLibrary) libraries.push_back(templates / "Effects");
+            if (!state.noProceduralLibrary) libraries.push_back(templates / "Procedural");
+            if (!base ||
+                !shockwave::createGameProject(
+                    newProjectFolder, newProjectName, newProjectModule, templates / "Blank", created, error, libraries))
                 throw std::runtime_error(error.empty() ? "can't locate project templates" : error);
             std::printf("project %s\nmodule %s\n", created.file.string().c_str(), created.gameModule.c_str());
             std::puts("Add this folder to SHOCKWAVE_EXTRA_GAMES, then build player/editor before Play. See the project's "
                       "README.md.");
             return 0;
         }
-        if (!newProjectName.empty() || !newProjectModule.empty())
-            throw std::runtime_error("--name and --module require --new-project");
+        if (!newProjectName.empty() || !newProjectModule.empty() || state.noEffectLibrary || state.noProceduralLibrary)
+            throw std::runtime_error(
+                "--name, --module, --no-effect-library and --no-procedural-library require --new-project");
         // A packaged game runs the project it ships with, wherever it's started from.
         if (manifest.empty()) manifest = player::packagedProjectFile();
         if (manifest.empty()) {
@@ -824,6 +845,9 @@ int main(int argc, char** argv) {
             surfaces = {};
             if (!shockwave::loadSurfaces(project.root, surfaces, surfaceProblems)) surfaces = {};
         }
+        // Effect bundles (PT4): read from Content; effect_lights caps their flashes.
+        shockwave::effectBundleSettings().contentRoot = project.assetFolder;
+        shockwave::effectBundleSettings().maxLights = uint32_t(project.effectLights);
         if (tool.userPaths) {
             config.pipelineCacheFolder = (tool.userPaths->cache() / "pipeline-cache").string() + "/";
             config.guiSettingsFile = (tool.userPaths->config() / "imgui.ini").string();

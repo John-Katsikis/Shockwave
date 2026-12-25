@@ -1,0 +1,64 @@
+shockwave_pcg 1
+# Trees and grass on terrain, off a road that levels the ground under it (PcgTerrainCheck.cmake).
+param clear Float 6   # metres from the middle of the road that stay empty
+
+node road Source.Spline
+  in entity = "Road"
+
+node level Terrain.FlattenAlong
+  in spline = road.spline
+  in falloff = 5
+
+node area Source.Volume
+
+node spread Sample.Poisson
+  in points = area.points
+  in spacing = 5
+
+node ground Transform.ProjectToTerrain
+  in points = spread.points
+
+node beside Filter.NearSpline
+  in points = ground.points
+  in spline = road.spline
+  in min = clear
+
+node vary Transform.Randomise
+  in points = beside.points
+  in yaw = 0 360
+  in scale = 0.7 1.3
+
+node trees Output.Prefab
+  in points = vary.points
+  in prefab = "prefabs/Tree.swprefab"
+
+node grid Source.Terrain
+  in spacing = 1
+
+node painted Attribute.TerrainLayer
+  in points = grid.points
+  in layer = 1
+  in name = "green"
+
+node green Filter.Attribute
+  in points = painted.points
+  in name = "green"
+  in above = 0.5
+
+node off Filter.NearSpline
+  in points = green.points
+  in spline = road.spline
+  in min = clear
+
+node jitter Transform.Randomise
+  in points = off.points
+  in offset = -0.4 0 -0.4 0.4 0 0.4
+  in yaw = 0 360
+
+node drop Transform.ProjectToTerrain
+  in points = jitter.points
+
+node grass Output.Foliage
+  in points = drop.points
+  in foliage = "foliage/meadow.swfoliage"
+  in type = "grass-tuft"

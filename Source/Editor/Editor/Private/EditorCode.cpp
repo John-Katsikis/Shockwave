@@ -44,6 +44,7 @@ void Editor::createGameInstance() {
 
 void Editor::unloadGameModule() {
     stop();
+    stopPcgPreview();   // its nodes can be the module's
     m_runtimeLevels.reset();
     if (m_gameInstance) m_gameInstance->shutdown();
     m_gameInstance.reset();

@@ -448,6 +448,91 @@ void runTree(AIState& s, AIWorld& self, AIState::BrainRun& r, double dt, uint64_
 
 }   // namespace
 
+AIState::BrainRun& AIState::prepareBrain(AIWorld& self, Entity e, const AIBrain& brain) {
+    BrainRun& run = brains[e.index];
+    if (run.entity != e) {
+        stopCustom(self, run);
+        run = BrainRun{};
+        run.entity = e;
+    }
+    if (!brain.enabled) {
+        stopCustom(self, run);
+        if (run.tree) restart(self, run, true);
+        run.valuesRead = false;   // back on, it carries on from AIBrain.values
+        run.problem = "AIBrain is off";
+        return run;
+    }
+    const bool useTree = brain.brain.empty() || brain.brain == "tree";
+    if (!useTree) {
+        // A registered brain (AIBrain.h).
+        if (run.tree) restart(self, run, true);
+        AIBrainFactory factory = nullptr;
+        uint64_t generation = 0;
+        {
+            BrainRegistry& r = brainRegistry();
+            std::lock_guard lock(r.mutex);
+            if (const auto it = r.brains.find(brain.brain); it != r.brains.end()) {
+                factory = it->second.factory;
+                generation = it->second.generation;
+            }
+        }
+        if (run.custom && (run.customName != brain.brain || run.customGeneration != generation)) stopCustom(self, run);
+        if (!factory) {
+            run.problem = "no brain named '" + brain.brain + "' is registered";
+            return run;
+        }
+        if (!run.custom) {
+            run.custom = factory(world, e);
+            run.customName = brain.brain;
+            run.customGeneration = generation;
+            if (!run.custom) {
+                run.problem = "brain '" + brain.brain + "' made nothing for this agent";
+                return run;
+            }
+        }
+        run.problem.clear();
+        return run;
+    }
+    stopCustom(self, run);
+    std::string problem;
+    std::shared_ptr<const AITree> tree = treeFor(brain.tree, problem);
+    if (tree != run.tree || run.treePath != brain.tree) {
+        // A new tree (or a new version of it): start from the root, keeping the values
+        // of the same name and type.
+        const std::shared_ptr<const AITree> old = run.tree;
+        std::vector<AIValue> previous = run.values;
+        if (run.tree) restart(self, run, old && old->registryVersion == aiRegistryVersion());
+        run.treePath = brain.tree;
+        run.tree = tree;
+        if (tree) {
+            run.values.clear();
+            for (const AIValueDecl& v : tree->values) run.values.push_back(v.initial);
+            if (old)
+                for (size_t i = 0; i < tree->values.size(); ++i)
+                    for (size_t j = 0; j < old->values.size() && j < previous.size(); ++j)
+                        if (old->values[j].name == tree->values[i].name &&
+                            old->values[j].initial.type == tree->values[i].initial.type)
+                            run.values[i] = previous[j];
+            if (!run.valuesRead) readValues(*tree, brain.values, run.values);
+            run.valuesRead = true;
+            run.savedValues = run.values;
+            const size_t n = tree->nodes.size();
+            run.status.assign(n, kNotReached);
+            run.last.assign(n, kNotReached);
+            run.actionState.assign(n, 0);
+            run.word.assign(n, 0);
+        }
+    }
+    run.problem = problem;
+    return run;
+}
+
+void AIState::storeValues(BrainRun& run) {
+    if (!run.tree || sameValues(run.values, run.savedValues)) return;
+    run.savedValues = run.values;
+    if (AIBrain* stored = world.get<AIBrain>(run.entity)) stored->values = writeValues(*run.tree, run.values);
+}
+
 void AIState::tickBrains(AIWorld& self, double dt) {
     // Trees whose files changed are read again; their agents restart from the root.
     pollTimer += dt;
@@ -484,89 +569,14 @@ void AIState::tickBrains(AIWorld& self, double dt) {
     }
     for (Entity e : agents) {
         const AIBrain brain = *world.get<AIBrain>(e);   // a copy: brains may add components
-        BrainRun& run = brains[e.index];
-        if (run.entity != e) {
-            stopCustom(self, run);
-            run = BrainRun{};
-            run.entity = e;
-        }
-        if (!brain.enabled) {
-            stopCustom(self, run);
-            if (run.tree) restart(self, run, true);
-            run.problem = "AIBrain is off";
-            continue;
-        }
-        const bool useTree = brain.brain.empty() || brain.brain == "tree";
-        if (!useTree) {
-            // A registered brain (AIBrain.h).
-            if (run.tree) restart(self, run, true);
-            AIBrainFactory factory = nullptr;
-            uint64_t generation = 0;
-            {
-                BrainRegistry& r = brainRegistry();
-                std::lock_guard lock(r.mutex);
-                if (const auto it = r.brains.find(brain.brain); it != r.brains.end()) {
-                    factory = it->second.factory;
-                    generation = it->second.generation;
-                }
-            }
-            if (run.custom && (run.customName != brain.brain || run.customGeneration != generation))
-                stopCustom(self, run);
-            if (!factory) {
-                run.problem = "no brain named '" + brain.brain + "' is registered";
-                continue;
-            }
-            if (!run.custom) {
-                run.custom = factory(world, e);
-                run.customName = brain.brain;
-                run.customGeneration = generation;
-                if (!run.custom) {
-                    run.problem = "brain '" + brain.brain + "' made nothing for this agent";
-                    continue;
-                }
-            }
-            run.problem.clear();
+        BrainRun& run = prepareBrain(self, e, brain);
+        if (run.custom) {
             AIBrainContext context{world, e, self, dt, stats.ticks};
             run.custom->tick(context);
             run.runningPath = run.custom->describe();
-            continue;
-        }
-        stopCustom(self, run);
-        std::string problem;
-        std::shared_ptr<const AITree> tree = treeFor(brain.tree, problem);
-        if (tree != run.tree || run.treePath != brain.tree) {
-            // A new tree (or a new version of it): start from the root, keeping the values
-            // of the same name and type.
-            const std::shared_ptr<const AITree> old = run.tree;
-            std::vector<AIValue> previous = run.values;
-            if (run.tree) restart(self, run, old && old->registryVersion == aiRegistryVersion());
-            run.treePath = brain.tree;
-            run.tree = tree;
-            if (tree) {
-                run.values.clear();
-                for (const AIValueDecl& v : tree->values) run.values.push_back(v.initial);
-                if (old)
-                    for (size_t i = 0; i < tree->values.size(); ++i)
-                        for (size_t j = 0; j < old->values.size() && j < previous.size(); ++j)
-                            if (old->values[j].name == tree->values[i].name &&
-                                old->values[j].initial.type == tree->values[i].initial.type)
-                                run.values[i] = previous[j];
-                if (!run.valuesRead) readValues(*tree, brain.values, run.values);
-                run.valuesRead = true;
-                run.savedValues = run.values;
-                const size_t n = tree->nodes.size();
-                run.status.assign(n, kNotReached);
-                run.last.assign(n, kNotReached);
-                run.actionState.assign(n, 0);
-                run.word.assign(n, 0);
-            }
-        }
-        run.problem = problem;
-        if (!run.tree) continue;
-        runTree(*this, self, run, dt, stats.ticks);
-        if (!sameValues(run.values, run.savedValues)) {
-            run.savedValues = run.values;
-            if (AIBrain* stored = world.get<AIBrain>(e)) stored->values = writeValues(*run.tree, run.values);
+        } else if (run.tree) {
+            runTree(*this, self, run, dt, stats.ticks);
+            storeValues(run);
         }
     }
 }
@@ -604,6 +614,84 @@ bool AIWorld::brainView(Entity agent, BrainView& out) const {
     if (const AIBrain* b = m->world.get<AIBrain>(agent); b && !b->brain.empty()) out.brain = b->brain;
     out.running = run.runningPath;
     out.problem = run.problem;
+    return true;
+}
+
+namespace {
+
+// The value of that name in a tree, or -1.
+int valueIndex(const AITree& tree, std::string_view name) {
+    for (size_t i = 0; i < tree.values.size(); ++i)
+        if (tree.values[i].name == name) return int(i);
+    return -1;
+}
+
+bool isNumber(AIValueType type) { return type == AIValueType::Int || type == AIValueType::Float; }
+
+// The values a brain that is off would start with.
+std::vector<AIValue> storedValues(const AITree& tree, const std::string& text) {
+    std::vector<AIValue> values;
+    for (const AIValueDecl& v : tree.values) values.push_back(v.initial);
+    readValues(tree, text, values);
+    return values;
+}
+
+bool usesTree(const AIBrain& brain) { return brain.brain.empty() || brain.brain == "tree"; }
+
+}   // namespace
+
+bool AIWorld::brainValue(Entity agent, std::string_view name, AIValue& out) const {
+    const AIBrain* brain = m->world.alive(agent) ? m->world.get<AIBrain>(agent) : nullptr;
+    if (!brain) return false;
+    const auto it = m->brains.find(agent.index);
+    const AIState::BrainRun* run = it != m->brains.end() && it->second.entity == agent ? &it->second : nullptr;
+    if (!usesTree(*brain))
+        return run && run->custom && run->customName == brain->brain && run->custom->value(name, out);
+    if (run && run->tree && run->treePath == brain->tree) {
+        const int i = valueIndex(*run->tree, name);
+        if (i >= 0) out = run->values[size_t(i)];
+        return i >= 0;
+    }
+    // Not ticked yet, or off: what it will start with.
+    std::string problem;
+    const auto tree = m->treeFor(brain->tree, problem);
+    const int i = tree ? valueIndex(*tree, name) : -1;
+    if (i >= 0) out = storedValues(*tree, brain->values)[size_t(i)];
+    return i >= 0;
+}
+
+bool AIWorld::setBrainValue(Entity agent, std::string_view name, const AIValue& value) {
+    AIBrain* component = m->world.alive(agent) ? m->world.get<AIBrain>(agent) : nullptr;
+    if (!component) return false;
+    const AIBrain brain = *component;   // a copy: a registered brain's factory may add components
+    auto assign = [&](const AITree& tree, std::vector<AIValue>& values) {
+        const int i = valueIndex(tree, name);
+        if (i < 0) return false;
+        AIValue& v = values[size_t(i)];
+        if (v.type != value.type && !(isNumber(v.type) && isNumber(value.type))) return false;
+        if (!std::isfinite(value.number) || !std::isfinite(value.vector.x + value.vector.y + value.vector.z))
+            return false;
+        const AIValueType type = v.type;
+        v = value;
+        v.type = type;
+        if (type == AIValueType::Int) v.number = std::round(v.number);
+        return true;
+    };
+    if (!brain.enabled) {
+        if (!usesTree(brain) || value.type == AIValueType::Entity) return false;
+        std::string problem;
+        const auto tree = m->treeFor(brain.tree, problem);
+        if (!tree) return false;
+        std::vector<AIValue> values = storedValues(*tree, brain.values);
+        if (!assign(*tree, values)) return false;
+        component->values = writeValues(*tree, values);
+        m->prepareBrain(*this, agent, brain);   // stops what still runs, and will read them when it's on
+        return true;
+    }
+    AIState::BrainRun& run = m->prepareBrain(*this, agent, brain);
+    if (run.custom) return run.custom->setValue(name, value);
+    if (!run.tree || !assign(*run.tree, run.values)) return false;
+    m->storeValues(run);
     return true;
 }
 

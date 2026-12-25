@@ -11,6 +11,7 @@
 #include <Engine/Prefab.h>
 #include <Multiplayer/NetworkComponents.h>
 #include <Physics/Physics.h>
+#include <Procedural/PcgComponents.h>
 #include <UI/Gui.h>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -131,6 +132,8 @@ std::string Editor::kindLabel(Entity e) {
     }
     if (m_world.has<shockwave::ParticleEffect>(e)) return "Particle effect";
     if (m_world.has<shockwave::PostProcessVolume>(e)) return "Postprocess volume";
+    if (m_world.has<shockwave::PcgVolume>(e)) return "Procedural volume";
+    if (m_world.has<shockwave::Spline>(e)) return "Spline";
     if (m_world.has<shockwave::CharacterController>(e)) return "Character";
     if (m_world.has<shockwave::PhysicsSettings>(e)) return "Physics";
     if (m_world.has<shockwave::Collider>(e)) {
@@ -389,6 +392,8 @@ void Editor::duplicateSelected() {
     if (!isEditingPrefab())
         for (Entity copy : copies)
             shockwave::renewPersistentIds(m_world, shockwave::subtree(m_world, copy), m_prefs.identityForNewEntities);
+    // What a copied procedural volume made belongs to the copy; a copied rock is just a rock.
+    for (Entity copy : copies) shockwave::relinkPcgGenerated(m_world, shockwave::subtree(m_world, copy));
     m_selection = copies;
     m_rangeAnchor = copies.back();
     log(copies.size() == 1 ? "Duplicated as " + displayName(copies[0])
@@ -402,6 +407,11 @@ void Editor::deleteSelected() {
     size_t count = 0;
     const std::string first = displayName(roots[0]);
     for (Entity e : roots) {
+        // A volume takes the foliage it made with it, as it does what's under it.
+        for (const Entity part : shockwave::subtree(m_world, e))
+            if (const auto* id = m_world.get<shockwave::PersistentIdentity>(part);
+                id && m_world.has<shockwave::PcgVolume>(part))
+                commitProceduralFoliage(shockwave::clearPcgFoliage(engine().assets(), id->id));
         count += shockwave::subtree(m_world, e).size();
         shockwave::destroyWithChildren(m_world, e);
     }
@@ -502,7 +512,11 @@ void Editor::pushUndo(shockwave::World before) {
     if (m_undo.size() > kMaxUndo) {
         m_undo.erase(m_undo.begin());
         const auto oldest = std::find(m_undoOrder.begin(), m_undoOrder.end(), UndoKind::World);
-        if (oldest != m_undoOrder.end()) m_undoOrder.erase(oldest);
+        // What went with it is a step of its own now.
+        if (oldest != m_undoOrder.end())
+            for (auto it = m_undoOrder.erase(oldest); it != m_undoOrder.end() && *it == UndoKind::FoliageWithScene;
+                 ++it)
+                *it = UndoKind::Foliage;
     }
     m_redo.clear();
     m_terrainRedo.clear();
@@ -510,6 +524,7 @@ void Editor::pushUndo(shockwave::World before) {
     m_redoOrder.clear();
     m_dirty = true;
     m_identityCheckDue = true;
+    pcgSceneEdited();
 }
 
 void Editor::giveNewEntitiesIdentities() {
@@ -558,7 +573,7 @@ void Editor::undo() {
     m_undoOrder.pop_back();
     if (kind == UndoKind::Terrain) {
         stepTerrainUndo(false);
-    } else if (kind == UndoKind::Foliage) {
+    } else if (kind == UndoKind::Foliage || kind == UndoKind::FoliageWithScene) {
         stepFoliageUndo(false);
     } else {
         if (m_undo.empty()) return;
@@ -568,6 +583,8 @@ void Editor::undo() {
     }
     m_redoOrder.push_back(kind);
     m_dirty = true;
+    pcgSceneEdited();
+    if (kind == UndoKind::FoliageWithScene) undo();
 }
 
 void Editor::redo() {
@@ -577,7 +594,7 @@ void Editor::redo() {
     m_redoOrder.pop_back();
     if (kind == UndoKind::Terrain) {
         stepTerrainUndo(true);
-    } else if (kind == UndoKind::Foliage) {
+    } else if (kind == UndoKind::Foliage || kind == UndoKind::FoliageWithScene) {
         stepFoliageUndo(true);
     } else {
         if (m_redo.empty()) return;
@@ -587,6 +604,8 @@ void Editor::redo() {
     }
     m_undoOrder.push_back(kind);
     m_dirty = true;
+    pcgSceneEdited();
+    if (!m_redoOrder.empty() && m_redoOrder.back() == UndoKind::FoliageWithScene) redo();
 }
 
 void Editor::handleShortcuts() {
@@ -619,9 +638,9 @@ void Editor::handleShortcuts() {
 
     // Single keys only when the camera isn't flying.
     if (m_looking || io.KeyCtrl || io.KeyAlt) return;
-    if (ImGui::IsKeyPressed(ImGuiKey_W, false)) m_gizmoOperation = ImGuizmo::TRANSLATE;
-    if (ImGui::IsKeyPressed(ImGuiKey_E, false)) m_gizmoOperation = ImGuizmo::ROTATE;
-    if (ImGui::IsKeyPressed(ImGuiKey_R, false)) m_gizmoOperation = ImGuizmo::SCALE;
+    if (ImGui::IsKeyPressed(ImGuiKey_W, false)) useGizmo(ImGuizmo::TRANSLATE);
+    if (ImGui::IsKeyPressed(ImGuiKey_E, false)) useGizmo(ImGuizmo::ROTATE);
+    if (ImGui::IsKeyPressed(ImGuiKey_R, false)) useGizmo(ImGuizmo::SCALE);
     if (ImGui::IsKeyPressed(ImGuiKey_T, false)) {
         m_gizmoMode = m_gizmoMode == ImGuizmo::WORLD ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
     }
@@ -632,7 +651,8 @@ void Editor::handleShortcuts() {
     if (ImGui::IsKeyPressed(ImGuiKey_F, false)) focusSelected();
     if (ImGui::IsKeyPressed(ImGuiKey_F2, false)) beginRename(selected());
     if (ImGui::IsKeyPressed(ImGuiKey_F8, false)) m_viewThroughCamera = !m_viewThroughCamera;
-    if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) && !sequencer) deleteSelected();   // the Sequencer deletes keys
+    if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) && !sequencer && !deleteSplinePoint())
+        deleteSelected();   // the Sequencer deletes keys, the Points tool points
     if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) m_showControls = !m_showControls;
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup)) {
         select(kNullEntity);

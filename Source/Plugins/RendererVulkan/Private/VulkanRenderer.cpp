@@ -54,6 +54,11 @@ void VulkanRenderer::setParticleSettings(const ParticleSettings& settings) {
     m_impl->particleDistortion = settings.distortion;
     m_impl->particleLighting = settings.lighting;
     m_impl->particleFlipbookMotion = settings.flipbookMotion;
+    m_impl->particleShadows = settings.shadows;
+    m_impl->particleDetail = settings.detail;
+    m_impl->particleQuality = settings.quality;
+    m_impl->particleGpuSprites = settings.gpuSprites;
+    m_impl->particleResolution = settings.resolution;
 }
 ClusterStats VulkanRenderer::clusterStats() const { return m_impl->lastClusterStats; }
 bool VulkanRenderer::requestSceneCapture(std::string&) {

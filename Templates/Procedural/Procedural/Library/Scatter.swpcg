@@ -1,0 +1,41 @@
+shockwave_pcg 1
+# Points spread over the ground, in patches, off the steep parts. Not for a volume of its
+# own: a node the other graphs here use (docs/Procedural.md#graphs-in-graphs).
+
+param spacing Float 2 range 0.25 20   # metres between points, at least
+param patchy Float 0 range 0 1   # 0 covers everything, 1 nothing
+param patch_frequency Float 0.08   # patches to the metre
+param steepest Float 30 range 0 90   # degrees; none on anything steeper
+
+input area Points   # boxes to fill, such as Source.Volume's
+output points Points = patches.points
+
+node spread Sample.Poisson
+  in points = area
+  in spacing = spacing
+
+node ground Transform.ProjectToGround
+  in points = spread.points
+  in align = true
+
+node gentle Filter.Slope
+  in points = ground.points
+  in max_degrees = steepest
+
+node noise Attribute.Noise
+  in points = gentle.points
+  in name = "patch"
+  in frequency = patch_frequency
+
+node patches Filter.Attribute
+  in points = noise.points
+  in name = "patch"
+  in above = patchy
+
+editor
+  spread 0 0
+  ground 280 0
+  gentle 600 0
+  noise 900 0
+  patches 1240 0
+end

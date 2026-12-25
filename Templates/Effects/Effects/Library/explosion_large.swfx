@@ -1,0 +1,11 @@
+swfx 1
+# Shockwave effect library (PT5, docs/EffectLibrary.md): explosions. Written by
+# Tools/MakeEffects.py; change it there and run it again.
+# library: budget 400 seconds 6.2 size 14 m
+particles Effects/Library/explosion_large.efkefc
+light color 1 0.65 0.3 intensity 120 range 20 time 0.2 fade 0.6
+light_offset 0 1.5 0
+sound Audio/Library/explosion_large.wav volume 1 pitch_random 0.04
+decal Decals/Library/scorch.swmaterial size 5 life 90
+shake trauma 1 radius 40
+noise radius 120

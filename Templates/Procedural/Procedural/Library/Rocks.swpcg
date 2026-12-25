@@ -1,0 +1,51 @@
+shockwave_pcg 1
+# Rocks in clumps, leaning with the ground, none close to things whose names start with
+# keep_from. Draw a Procedural volume over a floor or terrain and generate. The rocks are
+# placeholders from Placeholders/: pick your own.
+
+param spacing Float 1.5 range 0.3 20   # metres between rocks, at least
+param clumping Float 0.5 range 0 1   # 0 covers everything, 1 nothing
+param steepest Float 40 range 0 90   # degrees; none on anything steeper
+param keep_from String "Building"   # names of the things to stay away from
+param clearance Float 2 range 0 20   # metres to stay away from the middle of them
+param rock Asset "Procedural/Library/Placeholders/Rock.swprefab"
+param pebble Asset "Procedural/Library/Placeholders/Pebble.swprefab"
+
+node area Source.Volume
+
+node clumps Graph "Procedural/Library/Scatter.swpcg"
+  in area = area.points
+  in spacing = spacing
+  in patchy = clumping
+  in patch_frequency = 0.15
+  in steepest = steepest
+
+node avoid Source.Entities
+  in tag = keep_from
+
+node clear Filter.DistanceTo
+  in points = clumps.points
+  in others = avoid.points
+  in min = clearance
+  in flat = true
+
+node vary Transform.Randomise
+  in points = clear.points
+  in yaw = 0 360
+  in scale = 0.5 1.5
+
+node place Output.Prefab
+  in points = vary.points
+  in prefab = rock
+  in weight = 1
+  in prefab_2 = pebble
+  in weight_2 = 3
+
+editor
+  area 0 0
+  clumps 260 0
+  avoid 260 240
+  clear 560 0
+  vary 840 0
+  place 1160 0
+end

@@ -22,6 +22,9 @@ shockwave_compile_shaders(renderer_vulkan
     Shaders/ui.vert
     Shaders/ui.frag
     Shaders/particle.vert
+    Shaders/particle_sprite.vert
+    Shaders/particle_half_depth.frag
+    Shaders/particle_half_composite.frag
     Shaders/particle.frag
     Shaders/skinning.comp
     Shaders/clusters.comp

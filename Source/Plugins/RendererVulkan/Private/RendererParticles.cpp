@@ -35,6 +35,18 @@ struct ParticlePushConstants {
 // ParticlePushConstants::flags, as in particle.frag.
 constexpr uint32_t kParticlePassSceneLighting = 1u << 0;   // lit batches take every light (particle_lighting scene)
 constexpr uint32_t kParticlePassSoft = 1u << 1;   // soft batches fade against scene depth (soft_particles)
+constexpr uint32_t kParticlePassShadowSun = 1u << 2;   // lit batches take the sun's shadow (particle_shadows sun, all)
+constexpr uint32_t kParticlePassShadowLocal = 1u << 3;   // and point and spot lights' (particle_shadows all)
+constexpr uint32_t kParticlePassHalf = 1u << 4;   // PT7b: the half-resolution pass (pixels cover 2x2)
+
+uint32_t particleShadowFlags(ParticleShadows shadows) {
+    switch (shadows) {
+    case ParticleShadows::Off: return 0;
+    case ParticleShadows::Sun: return kParticlePassShadowSun;
+    case ParticleShadows::All: return kParticlePassShadowSun | kParticlePassShadowLocal;
+    }
+    return 0;
+}
 static_assert(sizeof(ParticlePushConstants) == 104, "ParticlePushConstants must match the particle shaders");
 
 void setBlend(VkPipelineColorBlendAttachmentState& state, ParticleBlend blend) {
@@ -90,6 +102,7 @@ void VulkanRenderer::Impl::createParticlePipelines() {
     vk::check(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &particleLayout), "vkCreatePipelineLayout");
 
     VkShaderModule vert = vk::loadShaderModule(device, shaderPath("particle.vert"));
+    VkShaderModule spriteVert = vk::loadShaderModule(device, shaderPath("particle_sprite.vert"));
     VkShaderModule frag = vk::loadShaderModule(device, shaderPath("particle.frag"));
     VkPipelineShaderStageCreateInfo stages[2]{};
     stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -160,7 +173,54 @@ void VulkanRenderer::Impl::createParticlePipelines() {
     for (size_t i = 0; i < particlePipelines.size() && result == VK_SUCCESS; ++i) {
         setBlend(blendAttachment, static_cast<ParticleBlend>(i));
         result = vkCreateGraphicsPipelines(device, vk::pipelineCache(), 1, &info, nullptr, &particlePipelines[i]);
+        // PT7: built with the others at start, so the first sprite costs no pipeline.
+        stages[0].module = spriteVert;
+        if (result == VK_SUCCESS)
+            result =
+                vkCreateGraphicsPipelines(device, vk::pipelineCache(), 1, &info, nullptr, &particleSpritePipelines[i]);
+        stages[0].module = vert;
     }
+    // PT7b: Alpha batches into the half-resolution colour, premultiplied over transparent
+    // (alpha accumulates too), and the two fullscreen passes around them.
+    setBlend(blendAttachment, ParticleBlend::Alpha);
+    blendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    blendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    for (int sprites = 0; sprites < 2 && result == VK_SUCCESS; ++sprites) {
+        stages[0].module = sprites ? spriteVert : vert;
+        result =
+            vkCreateGraphicsPipelines(device, vk::pipelineCache(), 1, &info, nullptr, &particleHalfPipelines[sprites]);
+    }
+    VkShaderModule fullscreen = vk::loadShaderModule(device, shaderPath("tonemap.vert"));
+    VkShaderModule halfDepth = vk::loadShaderModule(device, shaderPath("particle_half_depth.frag"));
+    VkShaderModule halfComposite = vk::loadShaderModule(device, shaderPath("particle_half_composite.frag"));
+    stages[0].module = fullscreen;
+    stages[1].module = halfDepth;
+    blendAttachment.colorWriteMask = 0;   // depth only
+    blendAttachment.blendEnable = VK_FALSE;
+    depth.depthCompareOp = VK_COMPARE_OP_ALWAYS;
+    if (result == VK_SUCCESS)
+        result = vkCreateGraphicsPipelines(device, vk::pipelineCache(), 1, &info, nullptr, &particleHalfDepthPipeline);
+    depth.depthCompareOp = VK_COMPARE_OP_GREATER_OR_EQUAL;
+    // Over the scene: premultiplied colour, the scene's alpha kept; no depth attachment.
+    stages[1].module = halfComposite;
+    blendAttachment.colorWriteMask =
+        VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+    blendAttachment.blendEnable = VK_TRUE;
+    blendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+    blendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    blendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+    blendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    blendAttachment.colorBlendOp = blendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
+    rendering.depthAttachmentFormat = VK_FORMAT_UNDEFINED;
+    if (result == VK_SUCCESS)
+        result =
+            vkCreateGraphicsPipelines(device, vk::pipelineCache(), 1, &info, nullptr, &particleHalfCompositePipeline);
+    rendering.depthAttachmentFormat = kDepthFormat;
+    stages[0].module = vert;
+    stages[1].module = frag;
+    vkDestroyShaderModule(device, halfComposite, nullptr);
+    vkDestroyShaderModule(device, halfDepth, nullptr);
+    vkDestroyShaderModule(device, fullscreen, nullptr);
     // The reactive mask's (G09): one channel, the greatest of what each particle writes.
     const VkBool32 reactive = VK_TRUE;
     const VkSpecializationMapEntry entry{0, 0, sizeof(VkBool32)};
@@ -174,6 +234,10 @@ void VulkanRenderer::Impl::createParticlePipelines() {
     rendering.pColorAttachmentFormats = &reactiveFormat;
     if (result == VK_SUCCESS)
         result = vkCreateGraphicsPipelines(device, vk::pipelineCache(), 1, &info, nullptr, &reactiveParticlePipeline);
+    stages[0].module = spriteVert;
+    if (result == VK_SUCCESS)
+        result = vkCreateGraphicsPipelines(device, vk::pipelineCache(), 1, &info, nullptr, &reactiveSpritePipeline);
+    vkDestroyShaderModule(device, spriteVert, nullptr);
     vkDestroyShaderModule(device, frag, nullptr);
     vkDestroyShaderModule(device, vert, nullptr);
     vk::check(result, "vkCreateGraphicsPipelines");
@@ -185,13 +249,26 @@ void VulkanRenderer::Impl::destroyParticles() {
         if (pipeline) vkDestroyPipeline(device, pipeline, nullptr);
         pipeline = VK_NULL_HANDLE;
     }
+    for (VkPipeline& pipeline : particleSpritePipelines) {
+        if (pipeline) vkDestroyPipeline(device, pipeline, nullptr);
+        pipeline = VK_NULL_HANDLE;
+    }
     if (reactiveParticlePipeline) vkDestroyPipeline(device, reactiveParticlePipeline, nullptr);
     reactiveParticlePipeline = VK_NULL_HANDLE;
+    if (reactiveSpritePipeline) vkDestroyPipeline(device, reactiveSpritePipeline, nullptr);
+    reactiveSpritePipeline = VK_NULL_HANDLE;
+    for (VkPipeline* pipeline :
+         {&particleHalfPipelines[0], &particleHalfPipelines[1], &particleHalfDepthPipeline,
+          &particleHalfCompositePipeline}) {
+        if (*pipeline) vkDestroyPipeline(device, *pipeline, nullptr);
+        *pipeline = VK_NULL_HANDLE;
+    }
+    destroyParticleHalf(particleHalf);
     if (particleLayout) vkDestroyPipelineLayout(device, particleLayout, nullptr);
     particleLayout = VK_NULL_HANDLE;
     destroyParticleBackground(particleBackground);
     for (ParticleBuffers& buffers : particleBuffers) {
-        for (vk::Buffer* buffer : {&buffers.vertices, &buffers.indices, &buffers.batches})
+        for (vk::Buffer* buffer : {&buffers.vertices, &buffers.indices, &buffers.batches, &buffers.sprites})
             if (buffer->buffer) vmaDestroyBuffer(context->allocator(), buffer->buffer, buffer->allocation);
         buffers = {};
     }
@@ -207,12 +284,18 @@ void VulkanRenderer::Impl::drawParticles(const ParticleDrawList& list) {
     particleVertices.insert(particleVertices.end(), list.vertices.begin(), list.vertices.end());
     particleIndices.reserve(particleIndices.size() + list.indices.size());
     for (uint32_t index : list.indices) particleIndices.push_back(index + vertexBase);
+    const uint32_t spriteBase = static_cast<uint32_t>(particleSpriteRecords.size());
+    particleSpriteRecords.insert(particleSpriteRecords.end(), list.sprites.begin(), list.sprites.end());
     const glm::vec3 lightDirection =
         glm::length(list.lightDirection) > 0.0f ? glm::normalize(list.lightDirection) : glm::vec3(0, -1, 0);
     const bool distortion = particleDistortion.load(std::memory_order_relaxed);
     const bool motion = particleFlipbookMotion.load(std::memory_order_relaxed);
+    const bool detail = particleDetail.load(std::memory_order_relaxed) == ParticleDetail::Full;
     for (const ParticleBatch& batch : list.batches) {
-        if (batch.indexCount == 0 || batch.firstIndex + batch.indexCount > list.indices.size()) continue;
+        const bool sprites = batch.spriteCount > 0;
+        if (sprites ? batch.firstSprite + batch.spriteCount > list.sprites.size()
+                    : batch.indexCount == 0 || batch.firstIndex + batch.indexCount > list.indices.size())
+            continue;
         if ((batch.flags & kParticleDistortion) && !distortion) {
             ++particleSkippedDistortion;   // particle_distortion off
             continue;
@@ -239,18 +322,60 @@ void VulkanRenderer::Impl::drawParticles(const ParticleDrawList& list) {
             data.motionTexture = textureSlot(batch.motionTexture.id);
             data.motionScale = batch.motionScale;
         }
+        // Normal maps light lit batches only (they follow particle_lighting), and need a texture.
+        if ((data.flags & kParticleNormalMap) && (!(data.flags & kParticleLit) || !isTexture(batch.normalTexture.id)))
+            data.flags &= ~kParticleNormalMap;
+        if (data.flags & kParticleNormalMap) data.normalTexture = textureSlot(batch.normalTexture.id);
+        // PT2: Effekseer's advanced texture features, with particle_detail full. Basic draws
+        // as before them.
+        if ((data.flags & kParticleUVDistortion) && (!detail || !isTexture(batch.uvDistortionTexture.id)))
+            data.flags &= ~kParticleUVDistortion;
+        if (data.flags & kParticleUVDistortion) {
+            data.uvDistortionTexture = textureSlot(batch.uvDistortionTexture.id);
+            data.uvDistortionIntensity = batch.uvDistortionIntensity;
+        }
+        if (!detail) data.flags &= ~kParticleBlendTexture;
+        if (data.flags & kParticleBlendTexture) {
+            auto slotOr0 = [&](TextureHandle t) { return isTexture(t.id) ? textureSlot(t.id) : 0u; };
+            data.blendTexture = slotOr0(batch.blendTexture);   // 0: white, as Effekseer's stand-in
+            data.blendAlphaTexture = slotOr0(batch.blendAlphaTexture);
+            data.blendDistortionTexture = slotOr0(batch.blendDistortionTexture);
+            data.blendDistortionIntensity = batch.blendDistortionIntensity;
+            data.blendMode = static_cast<uint32_t>(batch.blendMode);
+        }
+        if (!detail) data.flags &= ~kParticleFalloff;
+        if (data.flags & kParticleFalloff) {
+            data.falloffBegin = batch.falloffBegin;
+            data.falloffEnd = batch.falloffEnd;
+            data.falloffPower = batch.falloffPower;
+            data.falloffMode = static_cast<uint32_t>(batch.falloffMode);
+        }
         particleBatchData.push_back(data);
         // Opaque batches don't blend, so they have nothing to fade.
         const bool soft = batch.blend != ParticleBlend::Opaque && (data.softDistance > 0.0f || data.softNear > 0.0f);
-        particleDraws.push_back(
-            {indexBase + batch.firstIndex, batch.indexCount, batch.blend, batch.cull, batch.depthTest, batch.depthWrite,
-             soft, (batch.flags & kParticleDistortion) != 0});
+        ParticleDraw draw{
+            indexBase + batch.firstIndex,
+            batch.indexCount,
+            batch.blend,
+            batch.cull,
+            batch.depthTest,
+            batch.depthWrite,
+            soft,
+            (batch.flags & kParticleDistortion) != 0};
+        draw.lowRes = batch.lowRes && batch.blend == ParticleBlend::Alpha && !(batch.flags & kParticleDistortion);
+        if (sprites) {   // six vertices a sprite, pulled by particle_sprite.vert
+            draw.firstIndex = (spriteBase + batch.firstSprite) * 6;
+            draw.indexCount = batch.spriteCount * 6;
+            draw.sprites = true;
+        }
+        particleDraws.push_back(draw);
     }
     particleGatherMs += msSince(start);
 }
 
 void VulkanRenderer::Impl::clearParticles() {
     particleVertices.clear();
+    particleSpriteRecords.clear();
     particleIndices.clear();
     particleBatchData.clear();
     particleDraws.clear();
@@ -261,6 +386,7 @@ void VulkanRenderer::Impl::clearParticles() {
 void VulkanRenderer::Impl::prepareParticles() {
     lastParticleStats = {};
     particleSoftThisFrame = particleDepthPassThisFrame = particleBackgroundThisFrame = false;
+    particleShadowsThisFrame = false;
     // Distortion off: drawParticles left its batches out, and its copy of the scene is freed.
     const bool distortion = particleDistortion.load(std::memory_order_relaxed);
     lastParticleStats.skippedDistortion = particleSkippedDistortion;
@@ -271,6 +397,11 @@ void VulkanRenderer::Impl::prepareParticles() {
         anyDepthWrite |= d.depthWrite;
     }
     updateParticleBackground(distortion && (anyDistortion || particleBackground.image.image));
+    // PT7b: half-resolution targets while particle_resolution is half and a batch asks.
+    bool anyLowRes = false;
+    for (const ParticleDraw& d : particleDraws) anyLowRes |= d.lowRes;
+    updateParticleHalf(particleResolution.load(std::memory_order_relaxed) == ParticleResolution::Half && anyLowRes);
+    particleHalfThisFrame = anyLowRes && particleHalf.color.image != VK_NULL_HANDLE;
     if (particleDraws.empty()) return;
     // Soft particles and distortion read scene depth, so the main pass can't write it.
     particleSoftThisFrame =
@@ -287,6 +418,18 @@ void VulkanRenderer::Impl::prepareParticles() {
             (particleBatchData[&d - particleDraws.data()].flags & kParticleLit) != 0;
     }
     lastParticleStats.depthPass = particleDepthPassThisFrame;
+    for (const ParticleDraw& d : particleDraws) lastParticleStats.halfDraws += particleHalfThisFrame && d.lowRes;
+    // Shadows (PT1): only lit, undistorted batches are lit, so only they read the atlases.
+    const bool shadows = particleShadows.load(std::memory_order_relaxed) != ParticleShadows::Off;
+    for (const ParticleBatchData& data : particleBatchData) {
+        const bool lit = (data.flags & (kParticleLit | kParticleDistortion)) == kParticleLit;
+        lastParticleStats.shadowedDraws += lit && shadows;
+        lastParticleStats.normalMappedDraws += lit && (data.flags & kParticleNormalMap) != 0;
+        lastParticleStats.uvDistortionDraws += (data.flags & kParticleUVDistortion) != 0;
+        lastParticleStats.blendTextureDraws += (data.flags & kParticleBlendTexture) != 0;
+        lastParticleStats.falloffDraws += (data.flags & kParticleFalloff) != 0;
+        particleShadowsThisFrame |= lit && shadows;
+    }
     SW_PROFILE_SCOPE("Particles upload");
     const auto start = Clock::now();
     // beginFrame waited for the GPU to finish this slot's previous frame, so its buffers
@@ -312,6 +455,7 @@ void VulkanRenderer::Impl::prepareParticles() {
     const size_t vertexBytes = particleVertices.size() * sizeof(ParticleVertex);
     const size_t indexBytes = particleIndices.size() * sizeof(uint32_t);
     const size_t batchBytes = particleBatchData.size() * sizeof(ParticleBatchData);
+    const size_t spriteBytes = particleSpriteRecords.size() * sizeof(ParticleSprite);
     if (fit(b.vertices, b.vertexData, b.vertexCapacity, vertexBytes, size_t{1} << 20, storage))
         b.vertexAddress = bufferAddress(b.vertices.buffer);
     fit(b.indices, b.indexData, b.indexCapacity, indexBytes, size_t{1} << 19, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
@@ -320,12 +464,20 @@ void VulkanRenderer::Impl::prepareParticles() {
     std::memcpy(b.vertexData, particleVertices.data(), vertexBytes);
     std::memcpy(b.indexData, particleIndices.data(), indexBytes);
     std::memcpy(b.batchData, particleBatchData.data(), batchBytes);
+    if (spriteBytes > 0) {
+        if (fit(b.sprites, b.spriteData, b.spriteCapacity, spriteBytes, size_t{1} << 18, storage))
+            b.spriteAddress = bufferAddress(b.sprites.buffer);
+        std::memcpy(b.spriteData, particleSpriteRecords.data(), spriteBytes);
+    }
     VmaAllocator allocator = context->allocator();
     vk::check(vmaFlushAllocation(allocator, b.vertices.allocation, 0, vertexBytes), "vmaFlushAllocation");
     vk::check(vmaFlushAllocation(allocator, b.indices.allocation, 0, indexBytes), "vmaFlushAllocation");
     vk::check(vmaFlushAllocation(allocator, b.batches.allocation, 0, batchBytes), "vmaFlushAllocation");
+    if (spriteBytes > 0)
+        vk::check(vmaFlushAllocation(allocator, b.sprites.allocation, 0, spriteBytes), "vmaFlushAllocation");
     lastParticleStats.uploadMs = particleGatherMs + msSince(start);
-    lastParticleStats.uploadBytes = vertexBytes + indexBytes + batchBytes;
+    lastParticleStats.uploadBytes = vertexBytes + indexBytes + batchBytes + spriteBytes;
+    lastParticleStats.sprites = static_cast<uint32_t>(particleSpriteRecords.size());
     lastParticleStats.vertices = static_cast<uint32_t>(particleVertices.size());
     lastParticleStats.draws = static_cast<uint32_t>(particleDraws.size());
 }
@@ -433,6 +585,7 @@ void VulkanRenderer::Impl::recordParticles(VkCommandBuffer cmd, bool depthPass) 
     if (particleBackgroundThisFrame) push.backgroundSlot = particleBackground.slot;
     if (particleLighting.load(std::memory_order_relaxed) == ParticleLighting::Scene)
         push.flags |= kParticlePassSceneLighting;
+    if (particleShadowsThisFrame) push.flags |= particleShadowFlags(particleShadows.load(std::memory_order_relaxed));
     VkPipeline bound = VK_NULL_HANDLE;
     for (uint32_t i = 0; i < particleDraws.size(); ++i) {
         const ParticleDraw& draw = particleDraws[i];
@@ -440,21 +593,25 @@ void VulkanRenderer::Impl::recordParticles(VkCommandBuffer cmd, bool depthPass) 
         // main pass the rest; without one, every batch is drawn here.
         const bool early = particleDepthPassThisFrame && draw.depthWrite && draw.blend == ParticleBlend::Opaque;
         if (particleDepthPassThisFrame && early != depthPass) continue;
-        const VkPipeline pipeline = particlePipelines[static_cast<size_t>(draw.blend)];
+        if (particleHalfThisFrame && draw.lowRes) continue;   // drawn at half resolution (PT7b)
+        const VkPipeline pipeline =
+            (draw.sprites ? particleSpritePipelines : particlePipelines)[static_cast<size_t>(draw.blend)];
         if (pipeline != bound) {
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-            if (!bound) {
-                vkCmdPushConstants(
-                    cmd, particleLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push),
-                    &push);
-            }
+            // The vertex shaders read different buffers through the same push constant.
+            push.vertices = draw.sprites ? b.spriteAddress : b.vertexAddress;
+            vkCmdPushConstants(
+                cmd, particleLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
             bound = pipeline;
         }
         vkCmdSetCullMode(cmd, cullMode(draw.cull));
         vkCmdSetDepthTestEnable(cmd, draw.depthTest);
         // See-through batches that ask to write depth can't over read-only depth.
         vkCmdSetDepthWriteEnable(cmd, draw.depthWrite && !readOnly);
-        vkCmdDrawIndexed(cmd, draw.indexCount, 1, draw.firstIndex, 0, i);   // instance i: its batch
+        if (draw.sprites)
+            vkCmdDraw(cmd, draw.indexCount, 1, draw.firstIndex, i);
+        else
+            vkCmdDrawIndexed(cmd, draw.indexCount, 1, draw.firstIndex, 0, i);   // instance i: its batch
     }
     vkCmdEndRendering(cmd);
 }
@@ -472,12 +629,198 @@ void VulkanRenderer::Impl::recordParticleReactive(VkCommandBuffer cmd) {
     vkCmdPushConstants(
         cmd, particleLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
     vkCmdSetDepthWriteEnable(cmd, VK_FALSE);
+    bool spritesBound = false;
     for (uint32_t i = 0; i < particleDraws.size(); ++i) {
         const ParticleDraw& draw = particleDraws[i];
+        if (draw.sprites != spritesBound) {
+            spritesBound = draw.sprites;
+            vkCmdBindPipeline(
+                cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, spritesBound ? reactiveSpritePipeline : reactiveParticlePipeline);
+            push.vertices = spritesBound ? b.spriteAddress : b.vertexAddress;
+            vkCmdPushConstants(
+                cmd, particleLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
+        }
         vkCmdSetCullMode(cmd, cullMode(draw.cull));
         vkCmdSetDepthTestEnable(cmd, draw.depthTest);
-        vkCmdDrawIndexed(cmd, draw.indexCount, 1, draw.firstIndex, 0, i);
+        if (draw.sprites)
+            vkCmdDraw(cmd, draw.indexCount, 1, draw.firstIndex, i);
+        else
+            vkCmdDrawIndexed(cmd, draw.indexCount, 1, draw.firstIndex, 0, i);
     }
+}
+
+}   // namespace shockwave
+
+namespace shockwave {
+
+// ---- Half resolution (PT7b) ----------------------------------------------------------
+
+void VulkanRenderer::Impl::destroyParticleHalf(ParticleHalfTargets& targets) {
+    destroyImage(targets.color);
+    destroyImage(targets.depth);
+    targets = {};
+}
+
+void VulkanRenderer::Impl::updateParticleHalf(bool want) {
+    const VkExtent2D extent{(sceneColor.extent.width + 1) / 2, (sceneColor.extent.height + 1) / 2};
+    const bool fits = particleHalf.color.image && particleHalf.color.extent.width == extent.width &&
+                      particleHalf.color.extent.height == extent.height;
+    if (want == static_cast<bool>(particleHalf.color.image) && (!want || fits)) return;
+    auto retireCurrent = [this] {
+        if (!particleHalf.color.image) return;
+        const int pair = particleHalf.pair;
+        particleHalfSlotBusy[pair] = true;
+        retire([this, old = particleHalf, pair]() mutable {
+            destroyParticleHalf(old);
+            particleHalfSlotBusy[pair] = false;
+        });
+        particleHalf = {};
+    };
+    if (!want) {
+        retireCurrent();
+        return;
+    }
+    int free = -1;
+    for (int i = 0; i < 2 && free < 0; ++i)
+        if (!particleHalfSlotBusy[i] && !(particleHalf.color.image && particleHalf.pair == i)) free = i;
+    if (free < 0) return;   // both pairs in flight: the next frame tries again
+    ParticleHalfTargets next;
+    next.pair = free;
+    next.color = createImage(
+        extent, kSceneColorFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+        VK_IMAGE_ASPECT_COLOR_BIT, 1, true);
+    next.depth = createImage(
+        extent, kDepthFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+        VK_IMAGE_ASPECT_DEPTH_BIT, 1, true);
+    {
+        std::lock_guard lock(descriptorMutex);
+        const VkDescriptorImageInfo images[2] = {
+            {VK_NULL_HANDLE, next.color.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+            {VK_NULL_HANDLE, next.depth.view, VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL}};
+        VkWriteDescriptorSet writes[2]{};
+        for (int i = 0; i < 2; ++i) {
+            writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[i].dstSet = bindlessSet;
+            writes[i].dstBinding = 0;
+            writes[i].dstArrayElement = particleHalfSlots[free][i];
+            writes[i].descriptorCount = 1;
+            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+            writes[i].pImageInfo = &images[i];
+        }
+        vkUpdateDescriptorSets(context->device(), 2, writes, 0, nullptr);
+    }
+    retireCurrent();
+    particleHalf = next;
+    particleHalfColorState = {};   // new images start undefined
+    particleHalfDepthState = {};
+}
+
+void VulkanRenderer::Impl::recordParticlesHalf(VkCommandBuffer cmd) {
+    // First the half depth (the farthest of each 2x2 block of the scene's), then the low_res
+    // batches tested against it without writing it, into the colour cleared to transparent.
+    const VkExtent2D extent = particleHalf.color.extent;
+    VkRenderingAttachmentInfo colorAttachment{};
+    colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+    colorAttachment.imageView = particleHalf.color.view;
+    colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    colorAttachment.clearValue.color = {{0.0f, 0.0f, 0.0f, 0.0f}};
+    VkRenderingAttachmentInfo depthAttachment{};
+    depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+    depthAttachment.imageView = particleHalf.depth.view;
+    depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+    depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;   // every pixel is written first
+    depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;   // the composite reads it
+    VkRenderingInfo rendering{};
+    rendering.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+    rendering.renderArea = {{0, 0}, extent};
+    rendering.layerCount = 1;
+    rendering.colorAttachmentCount = 1;
+    rendering.pColorAttachments = &colorAttachment;
+    rendering.pDepthAttachment = &depthAttachment;
+    vkCmdBeginRendering(cmd, &rendering);
+    const VkViewport viewport{0.0f,
+                              static_cast<float>(extent.height),
+                              static_cast<float>(extent.width),
+                              -static_cast<float>(extent.height),
+                              0.0f,
+                              1.0f};
+    const VkRect2D scissor{{0, 0}, extent};
+    vkCmdSetViewport(cmd, 0, 1, &viewport);
+    vkCmdSetScissor(cmd, 0, 1, &scissor);
+
+    const ParticleBuffers& b = particleBuffers[frameIndex];
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, particleLayout, 0, 1, &bindlessSet, 0, nullptr);
+    vkCmdBindIndexBuffer(cmd, b.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
+    ParticlePushConstants push{
+        viewProjection, b.vertexAddress, b.batchAddress, particleFrameAddress, sceneDepthSlot, 0, kParticlePassHalf, 0};
+    if (softParticles.load(std::memory_order_relaxed)) push.flags |= kParticlePassSoft;
+    if (particleLighting.load(std::memory_order_relaxed) == ParticleLighting::Scene)
+        push.flags |= kParticlePassSceneLighting;
+    if (particleShadowsThisFrame) push.flags |= particleShadowFlags(particleShadows.load(std::memory_order_relaxed));
+    const VkShaderStageFlags stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, particleHalfDepthPipeline);
+    vkCmdPushConstants(cmd, particleLayout, stages, 0, sizeof(push), &push);
+    vkCmdSetCullMode(cmd, VK_CULL_MODE_NONE);
+    vkCmdSetDepthTestEnable(cmd, VK_TRUE);
+    vkCmdSetDepthWriteEnable(cmd, VK_TRUE);
+    vkCmdDraw(cmd, 3, 1, 0, 0);
+    vkCmdSetDepthWriteEnable(cmd, VK_FALSE);
+    int bound = -1;
+    for (uint32_t i = 0; i < particleDraws.size(); ++i) {
+        const ParticleDraw& draw = particleDraws[i];
+        if (!draw.lowRes) continue;
+        if (int(draw.sprites) != bound) {
+            bound = int(draw.sprites);
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, particleHalfPipelines[bound]);
+            push.vertices = draw.sprites ? b.spriteAddress : b.vertexAddress;
+            vkCmdPushConstants(cmd, particleLayout, stages, 0, sizeof(push), &push);
+        }
+        vkCmdSetCullMode(cmd, cullMode(draw.cull));
+        vkCmdSetDepthTestEnable(cmd, draw.depthTest);
+        if (draw.sprites)
+            vkCmdDraw(cmd, draw.indexCount, 1, draw.firstIndex, i);
+        else
+            vkCmdDrawIndexed(cmd, draw.indexCount, 1, draw.firstIndex, 0, i);
+    }
+    vkCmdEndRendering(cmd);
+}
+
+void VulkanRenderer::Impl::recordParticleHalfComposite(VkCommandBuffer cmd) {
+    VkRenderingAttachmentInfo colorAttachment{};
+    colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+    colorAttachment.imageView = sceneColor.view;
+    colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    VkRenderingInfo rendering{};
+    rendering.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+    rendering.renderArea = {{0, 0}, sceneColor.extent};
+    rendering.layerCount = 1;
+    rendering.colorAttachmentCount = 1;
+    rendering.pColorAttachments = &colorAttachment;
+    vkCmdBeginRendering(cmd, &rendering);
+    setSceneViewport(cmd);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, particleHalfCompositePipeline);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, particleLayout, 0, 1, &bindlessSet, 0, nullptr);
+    // backgroundSlot carries the half colour and pad the half depth (particle_half.glsl).
+    const ParticlePushConstants push{
+        viewProjection,
+        0,
+        0,
+        particleFrameAddress,
+        sceneDepthSlot,
+        particleHalfSlots[particleHalf.pair][0],
+        0,
+        particleHalfSlots[particleHalf.pair][1]};
+    vkCmdPushConstants(
+        cmd, particleLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
+    vkCmdSetCullMode(cmd, VK_CULL_MODE_NONE);
+    vkCmdSetDepthTestEnable(cmd, VK_FALSE);
+    vkCmdSetDepthWriteEnable(cmd, VK_FALSE);
+    vkCmdDraw(cmd, 3, 1, 0, 0);
+    vkCmdEndRendering(cmd);
 }
 
 }   // namespace shockwave

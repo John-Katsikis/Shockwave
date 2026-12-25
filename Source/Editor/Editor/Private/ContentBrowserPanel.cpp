@@ -38,6 +38,7 @@ enum class TileKind {
     Circuit,
     Material,
     MaterialGraph,
+    PcgGraph,
     Other
 };
 
@@ -124,6 +125,15 @@ void drawIcon(ImDrawList* draw, TileKind kind, const std::string& name, ImVec2 c
         draw->AddRect(ImVec2(c.x - r, c.y), ImVec2(c.x - r + 2 * s, c.y + r), color, 0.0f, 0, 2.0f);
         draw->AddRect(ImVec2(c.x + r - 2 * s, c.y), ImVec2(c.x + r, c.y + r), color, 0.0f, 0, 2.0f);
         draw->AddRect(ImVec2(c.x - s, c.y - r), ImVec2(c.x + s, c.y), color, 0.0f, 0, 2.0f);
+        return;
+    }
+    if (kind == TileKind::PcgGraph) {
+        // Dots scattered in a box.
+        draw->AddRect(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), color, 0.0f, 0, 2.0f);
+        for (const ImVec2 dot :
+             {ImVec2(-0.5f, -0.4f), ImVec2(0.45f, -0.55f), ImVec2(0.0f, 0.1f), ImVec2(-0.55f, 0.55f),
+              ImVec2(0.55f, 0.45f)})
+            draw->AddCircleFilled(ImVec2(c.x + r * dot.x, c.y + r * dot.y), r * 0.13f, color);
         return;
     }
     if (kind == TileKind::Circuit || kind == TileKind::MaterialGraph) {
@@ -363,6 +373,7 @@ void Editor::drawContentItems() {
                                   : f.path.extension() == ".swprefab"     ? TileKind::Prefab
                                   : f.path.extension() == ".swcircuit"    ? TileKind::Circuit
                                   : f.path.extension() == ".swmatgraph"   ? TileKind::MaterialGraph
+                                  : f.path.extension() == ".swpcg"        ? TileKind::PcgGraph
                                                                           : TileKind::Other;
             const uint64_t thumb =
                 f.imported && kind == TileKind::Texture ? engine().renderer().guiTexture(f.texture) : 0;
@@ -420,7 +431,7 @@ void Editor::drawContentItems() {
         const bool failed = tile.file && !tile.file->error.empty();
         const bool usable = tile.kind == TileKind::UIDocument || tile.kind == TileKind::Prefab ||
                             tile.kind == TileKind::Circuit || tile.kind == TileKind::Material ||
-                            tile.kind == TileKind::MaterialGraph ||
+                            tile.kind == TileKind::MaterialGraph || tile.kind == TileKind::PcgGraph ||
                             (tile.kind != TileKind::Other && (!tile.file || tile.file->imported));
         if (i % columns != 0) ImGui::SameLine();
 
@@ -526,6 +537,9 @@ void Editor::drawContentItems() {
             case TileKind::MaterialGraph:
                 ImGui::TextDisabled("Material graph. Drop onto a material's Graph field to draw it with this");
                 break;
+            case TileKind::PcgGraph:
+                ImGui::TextDisabled("Procedural graph. Drag into the viewport to fill a box with it, or double-click");
+                break;
             case TileKind::Other: break;
             }
             ImGui::EndTooltip();
@@ -541,6 +555,7 @@ void Editor::drawContentItems() {
                                   : tile.kind == TileKind::Circuit       ? kCircuitPayload
                                   : tile.kind == TileKind::Material      ? kMaterialPayload
                                   : tile.kind == TileKind::MaterialGraph ? kMaterialGraphPayload
+                                  : tile.kind == TileKind::PcgGraph      ? kPcgGraphPayload
                                                                          : kTexturePayload;
             ImGui::SetDragDropPayload(payload, tile.name.c_str(), tile.name.size() + 1);
             if (tile.texture) {
@@ -555,7 +570,7 @@ void Editor::drawContentItems() {
         if (tile.kind == TileKind::Folder && m_contentRoot == ContentRoot::Assets && ImGui::BeginDragDropTarget()) {
             for (const char* kind :
                  {kAudioPayload, kModelPayload, kUIDocumentPayload, kPrefabPayload, kCircuitPayload, kMaterialPayload,
-                  kMaterialGraphPayload, kTexturePayload})
+                  kMaterialGraphPayload, kPcgGraphPayload, kTexturePayload})
                 if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kind)) {
                     const std::string name(static_cast<const char*>(p->Data));
                     beginAssetMove(name, tile.name + "/" + fs::path(name).filename().generic_string());
@@ -598,6 +613,7 @@ void Editor::drawContentItems() {
             case TileKind::Circuit: openCircuit(tile.name); break;
             case TileKind::Material: openMaterial(tile.name); break;
             case TileKind::MaterialGraph: openMaterialGraph(tile.name); break;
+            case TileKind::PcgGraph: openPcgGraph(tile.name); break;
             case TileKind::Other: break;
             }
         }
@@ -669,12 +685,25 @@ void Editor::drawContentItems() {
                 if (ImGui::MenuItem("Open in text editor"))
                     SDL_OpenURL(("file://" + fs::absolute(tile.path).generic_string()).c_str());
                 break;
+            case TileKind::PcgGraph:
+                if (ImGui::MenuItem("Edit")) openPcgGraph(tile.name);
+                if (ImGui::MenuItem("Place a volume in front of the camera"))
+                    createProceduralVolume(tile.name, placementPoint());
+                if (ImGui::MenuItem("Open in text editor"))
+                    SDL_OpenURL(("file://" + fs::absolute(tile.path).generic_string()).c_str());
+                break;
             case TileKind::MaterialGraph:
                 if (ImGui::MenuItem("Edit")) openMaterialGraph(tile.name);
                 if (ImGui::MenuItem("Open in text editor"))
                     SDL_OpenURL(("file://" + fs::absolute(tile.path).generic_string()).c_str());
                 break;
-            case TileKind::Other: break;
+            case TileKind::Other:
+                if (tile.path.extension() == ".swfx") {   // effect bundles (PT4)
+                    if (ImGui::MenuItem("Open in text editor"))
+                        SDL_OpenURL(("file://" + fs::absolute(tile.path).generic_string()).c_str());
+                    if (ImGui::MenuItem("Effect bundles window")) m_showEffectBundles = true;
+                }
+                break;
             }
             if (failed && ImGui::MenuItem("Retry imports")) m_retryAssetImports = true;
             ImGui::Separator();
@@ -709,6 +738,8 @@ void Editor::drawContentItems() {
             "background", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
         if (m_contentRoot == ContentRoot::Assets && ImGui::MenuItem("Import...")) showImportDialog(folderPath);
         if (m_contentRoot == ContentRoot::Assets && ImGui::MenuItem("New circuit")) newCircuit(m_contentFolder);
+        if (m_contentRoot == ContentRoot::Assets && ImGui::MenuItem("New procedural graph"))
+            newPcgGraph(m_contentFolder);
         if (m_contentRoot == ContentRoot::Assets && ImGui::MenuItem("New material"))
             newMaterial(m_contentFolder, "Material", {}, {});
         if (ImGui::MenuItem("Show in file manager")) openInFileManager(folderPath);

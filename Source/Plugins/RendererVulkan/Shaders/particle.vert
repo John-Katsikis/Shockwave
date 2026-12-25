@@ -16,6 +16,10 @@ struct ParticleVertex {
     uint normal;     // xyz as unorm8, mapping -1..1
     uint params;     // half2: flipbook rate, alpha threshold
     uint tangent;    // as normal
+    vec2 distortionUv;       // PT2: UV distortion texture
+    vec2 blendUv;            // blend texture
+    vec2 blendAlphaUv;       // blend alpha texture
+    vec2 blendDistortionUv;  // blend UV distortion texture
 };
 
 layout(buffer_reference, scalar) readonly buffer ParticleVertices {
@@ -52,6 +56,9 @@ layout(location = 7) out vec3 outWorldPosition;
 // in clip space, for the fragment to measure the scene's displacement on screen with.
 layout(location = 8) out vec4 outClipTangent;
 layout(location = 9) out vec4 outClipBinormal;
+// PT2: the advanced textures' own uvs, two to a slot.
+layout(location = 10) out vec4 outDistortionBlendUv;   // xy distortion, zw blend
+layout(location = 11) out vec4 outBlendAlphaDistortionUv;   // xy blend alpha, zw blend distortion
 
 vec3 srgbToLinear(vec3 c) {
     return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
@@ -73,4 +80,6 @@ void main() {
     outWorldPosition = v.position;
     outClipTangent = pc.viewProjection * vec4(v.position + tangent, 1.0);
     outClipBinormal = pc.viewProjection * vec4(v.position + cross(normal, tangent), 1.0);
+    outDistortionBlendUv = vec4(v.distortionUv, v.blendUv);
+    outBlendAlphaDistortionUv = vec4(v.blendAlphaUv, v.blendDistortionUv);
 }

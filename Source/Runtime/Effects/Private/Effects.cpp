@@ -13,6 +13,7 @@
 #include <Engine/Components.h>
 #include <Engine/Engine.h>
 #include <Engine/Hierarchy.h>
+#include <Renderer/Culling.h>
 #include <Renderer/Renderer.h>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -40,7 +41,10 @@ void registerEffectsComponents() {
          field("loop", &ParticleEffect::loop), field("speed", &ParticleEffect::speed, 0.01f, 0.0f, 10.0f),
          field("scale", &ParticleEffect::scale, 0.01f, 0.001f, 1000.0f), field("color", &ParticleEffect::color),
          field("soft_distance", &ParticleEffect::softDistance, 0.01f, -1.0f, 100.0f),
-         enumField("sorting", &ParticleEffect::sorting, {"whole", "parts"})},
+         enumField("sorting", &ParticleEffect::sorting, {"whole", "parts", "per_particle"}),
+         field("priority", &ParticleEffect::priority, 1.0f, 0.0f, 2.0f),
+         field("max_distance", &ParticleEffect::maxDistance, 1.0f, 0.0f, 10000.0f),
+         field("low_res", &ParticleEffect::lowRes)},
         "Effects");
     registerAssetPathField("ParticleEffect", "effect", AssetKind::Effect);
     // An effect: the textures and models Effekseer opens for it, read the way it plays.
@@ -143,6 +147,11 @@ void nodeFeatures(Effekseer::EffectNode* node, const std::string& path, EffectIn
     if (const char* kind = nodeKind(node->GetType())) {
         ++info.nodes;
         const Effekseer::EffectBasicRenderParameter p = node->GetBasicRenderParameter();
+        const Effekseer::EffectNodeType type = node->GetType();
+        if ((type == Effekseer::EffectNodeType::Sprite || type == Effekseer::EffectNodeType::Model) &&
+            p.MaterialType != RendererMaterialType::BackDistortion &&
+            (p.AlphaBlend == Effekseer::AlphaBlendType::Blend || p.AlphaBlend == Effekseer::AlphaBlendType::Mul))
+            ++info.sortableNodes;
         auto add = [&](std::string feature, const char* status, std::string detail, const char* setting = "") {
             info.features.push_back({path, std::move(feature), status, std::move(detail), setting});
         };
@@ -162,7 +171,10 @@ void nodeFeatures(Effekseer::EffectNode* node, const std::string& path, EffectIn
                 "lit by every light with particle_lighting scene, by the sun and ambient light with simple",
                 "particle_lighting");
             if (uses(Texture::Normal))
-                add("normal map", "approximated", "lit by the particle's surface normal; the normal map isn't read");
+                add("normal map", "supported", "bends the lighting across each particle, so smoke looks round",
+                    "particle_lighting");
+            add("shadows", "supported", "darkened where the lights' shadows fall (sun, or every light)",
+                "particle_shadows");
         } else {
             add(kind, "supported", "");
         }
@@ -181,9 +193,23 @@ void nodeFeatures(Effekseer::EffectNode* node, const std::string& path, EffectIn
             if (uses(Texture::Alpha)) add("alpha texture", "supported", "");
             if (p.EdgeParam.Threshold > 0.0f || p.EdgeParam.Color[3] > 0.0f) add("alpha cutoff edge", "supported", "");
             if (uses(Texture::UVDistortion))
-                add("UV distortion", "unsupported", "drawn with its textures' UVs left as they are");
-            if (uses(Texture::Blend)) add("blend texture", "unsupported", "drawn without the blend texture");
-            if (p.EnableFalloff) add("falloff", "unsupported", "drawn without the colour change toward the edges");
+                add("UV distortion", "supported",
+                    "its textures ripple: read where the distortion texture moves them, as Effekseer does",
+                    "particle_detail");
+            if (p.TextureBlendType >= 0 && p.TextureBlendType <= 3) {
+                static const char* const modes[] = {"over it", "added", "subtracted", "multiplied"};
+                add("blend texture", "supported",
+                    std::string("a second texture ") + modes[p.TextureBlendType] +
+                        (uses(Texture::Blend) ? "" : " (none chosen: white, as in Effekseer)"),
+                    "particle_detail");
+            }
+            if (p.EnableFalloff) {
+                static const char* const modes[] = {"added", "subtracted", "multiplied"};
+                const int mode = std::clamp(static_cast<int>(p.FalloffParam.ColorBlendType), 0, 2);
+                add("falloff", "supported",
+                    std::string("a model's colour toward its edges, ") + modes[mode] + " after lighting",
+                    "particle_detail");
+            }
             if (p.SoftParticleDistanceFar > 0.0f || p.SoftParticleDistanceNear > 0.0f) {
                 std::string detail;
                 if (p.SoftParticleDistanceFar > 0.0f)
@@ -224,6 +250,18 @@ struct Effects::Impl {
         uint64_t seen = 0;
         float softDistance = -1.0f;   // ParticleEffect's
         ParticleEffect::Sorting sorting = ParticleEffect::Sorting::Whole;
+        bool refused = false;   // its start was refused for the budget, and counted once (PT6)
+    };
+    // PT6: what each live instance was played with, by handle.
+    struct Instance {
+        int priority = 1;
+        float maxDistance = 0.0f;   // as authored; particle_quality scales it
+        float bounds = 0.0f;   // authored radius in metres; 0: measured
+        float seenRadius = 0.0f;   // the furthest vertex from its centre seen so far
+        uint64_t order = 0;   // when it started: lower is older
+        bool hiddenFar = false;   // paused and not drawn: beyond its max distance
+        bool stopping = false;   // stopped for the budget
+        bool lowRes = false;   // PT7b: its alpha batches may draw at half resolution
     };
     // An effect instance to draw this frame, and how.
     struct DrawItem {
@@ -243,6 +281,16 @@ struct Effects::Impl {
     std::unordered_map<uint32_t, Running> running;   // by entity index
     std::vector<Handle> oneShots;   // game code's, and entity effects left to finish
     std::vector<DrawItem> drawOrder;
+    std::unordered_map<Handle, Instance> instances;
+    uint64_t playOrder = 0;
+    int maxParticles = kMaxParticles;
+    // particle_gpu_sprites (PT7), from the renderer's settings; without an engine (tools,
+    // tests) off unless setGpuSprites turns it on.
+    bool gpuSprites = false;
+    ParticleQuality quality = ParticleQuality::High;
+    glm::vec3 eye{0.0f};   // the last build's camera
+    bool eyeKnown = false;
+    uint32_t farThisFrame = 0;   // effects beyond their max distance: not started or paused
     uint64_t frame = 0;
     double pollTimer = 0.0;
     bool enabled = true;
@@ -255,9 +303,13 @@ struct Effects::Impl {
     glm::vec3 ambient{0.3f};
     EffectsStats stats;
 
-    explicit Impl(Engine* engine_) : engine(engine_) {
+    Impl(Engine* engine_, int maxParticles_)
+        : engine(engine_), maxParticles(std::clamp(maxParticles_, kMinParticles, kMaxParticlesAllowed)) {
         ::shockwave::Renderer* renderer = engine ? &engine->renderer() : nullptr;
-        manager = Effekseer::Manager::Create(kMaxParticles);
+        // Effekseer hands particles out in blocks of 16, so its pool runs dry about 6%
+        // short of its size. An eighth more than the budget lets the count reach the cap
+        // the budget's thresholds are measured against.
+        manager = Effekseer::Manager::Create(maxParticles + maxParticles / 8);
         manager->SetCoordinateSystem(Effekseer::CoordinateSystem::RH);
         capture = Effekseer::MakeRefPtr<effects::CaptureRenderer>(renderer, &graveyard);
         manager->SetSpriteRenderer(capture->CreateSpriteRenderer());
@@ -363,12 +415,76 @@ struct Effects::Impl {
         return l;
     }
 
-    Handle play(std::string_view effect, const glm::mat4& transform) {
+    Handle play(std::string_view effect, const glm::mat4& transform, const PlayOptions& options) {
         Loaded& l = load(effect);
         if (l.effect == nullptr) return -1;
         const Handle handle = manager->Play(l.effect, 0.0f, 0.0f, 0.0f);
-        if (handle >= 0) manager->SetMatrix(handle, toEffekseer(transform));
+        if (handle < 0) return handle;
+        manager->SetMatrix(handle, toEffekseer(transform));
+        // particle_quality as dynamic input 3, for effects that thin themselves (PT6).
+        manager->SetDynamicInput(handle, 3, qualityInput());
+        Instance& instance = instances[handle];
+        instance = Instance{};
+        instance.priority = std::clamp(options.priority, 0, 2);
+        instance.maxDistance = options.maxDistance;
+        instance.bounds = std::max(options.bounds, 0.0f);
+        instance.lowRes = options.lowRes;
+        instance.order = ++playOrder;
         return handle;
+    }
+
+    // ---- PT6: the budget, priorities and distance ----
+    float usage() const { return static_cast<float>(std::max(manager->GetTotalInstanceCount(), 0)) / maxParticles; }
+    float distanceScale() const {
+        return quality == ParticleQuality::Low ? 0.6f : quality == ParticleQuality::Medium ? 0.8f : 1.0f;
+    }
+    float qualityInput() const {
+        return quality == ParticleQuality::Low ? 0.0f : quality == ParticleQuality::Medium ? 0.5f : 1.0f;
+    }
+    // Beyond its max distance from the last camera (0: never).
+    bool beyond(const glm::vec3& position, float maxDistance) const {
+        const float limit = maxDistance * distanceScale();
+        return limit > 0.0f && eyeKnown && glm::distance(position, eye) > limit;
+    }
+    // Whether the pool has room for a play of this priority.
+    bool budgetAllows(int priority) const {
+        const float used = usage();
+        if (priority <= 0)
+            return quality != ParticleQuality::Low && !(quality == ParticleQuality::Medium && used >= 0.5f) &&
+                   used < kRefuseBackground;
+        if (priority == 1) return used < kRefuseNormal;
+        return true;
+    }
+    // Stops the oldest priority 0 effect still making particles; its live ones finish.
+    bool stopOldestBackground() {
+        Handle oldest = -1;
+        uint64_t order = UINT64_MAX;
+        for (const auto& [handle, instance] : instances)
+            if (instance.priority == 0 && !instance.stopping && instance.order < order && alive(handle)) {
+                oldest = handle;
+                order = instance.order;
+            }
+        if (oldest < 0) return false;
+        manager->StopRoot(oldest);
+        instances[oldest].stopping = true;
+        for (auto& [index, r] : running)
+            if (r.handle == oldest) r.stopping = true;
+        ++stats.stoppedForBudget;
+        return true;
+    }
+    // A one-shot from game code: refused beyond its distance or when the pool is too full.
+    Handle playOneShot(std::string_view effect, const glm::mat4& transform, const PlayOptions& options) {
+        const int priority = std::clamp(options.priority, 0, 2);
+        if (beyond(glm::vec3(transform[3]), options.maxDistance)) {
+            ++farThisFrame;
+            return -1;
+        }
+        if (!budgetAllows(priority)) {
+            ++stats.refused;
+            return -1;
+        }
+        if (priority == 2 && usage() >= kRefuseNormal) stopOldestBackground();
+        return play(effect, transform, options);
     }
 
     bool alive(Handle handle) const { return handle >= 0 && manager->Exists(handle); }
@@ -377,6 +493,7 @@ struct Effects::Impl {
         manager->StopAllEffects();
         running.clear();
         oneShots.clear();
+        instances.clear();
     }
 
     // Reloads effects whose file, textures or models changed; running ones start again.
@@ -420,21 +537,45 @@ struct Effects::Impl {
             const glm::mat4 transform =
                 worldMatrix(world, e) * glm::scale(glm::mat4(1.0f), glm::vec3(std::max(pe.scale, 0.0f)));
             const bool live = alive(r.handle);
+            const glm::vec3 position(transform[3]);
+            const int priority = std::clamp(pe.priority, 0, 2);
+            const bool far = beyond(position, pe.maxDistance);
             if (pe.playing && (!live || r.stopping) && (!r.wasPlaying || !r.started || pe.loop)) {
-                // Particles from before still finish, as a one-shot.
-                if (live) oneShots.push_back(r.handle);
-                r.handle = play(pe.effect, transform);
-                r.started = true;
-                r.stopping = false;
+                // PT6: not started beyond its max distance, or while the pool is too full
+                // for its priority (counted once, until it starts).
+                if (far) {
+                    ++farThisFrame;
+                } else if (!budgetAllows(priority)) {
+                    if (!r.refused) ++stats.refused;
+                    r.refused = true;
+                } else {
+                    // Particles from before still finish, as a one-shot.
+                    if (live) oneShots.push_back(r.handle);
+                    r.handle = play(pe.effect, transform, {priority, pe.maxDistance, 0.0f, pe.lowRes});
+                    r.started = true;
+                    r.stopping = false;
+                    r.refused = false;
+                }
             } else if (!pe.playing && live && !r.stopping) {
                 manager->StopRoot(r.handle);
                 r.stopping = true;
             }
-            r.wasPlaying = pe.playing;
+            r.wasPlaying = pe.playing && (r.started || !far);
             if (r.handle >= 0) {
                 manager->SetMatrix(r.handle, toEffekseer(transform));
                 manager->SetSpeed(r.handle, std::max(pe.speed, 0.0f));
                 manager->SetAllColor(r.handle, toEffekseer(pe.color));
+                // PT6: beyond its max distance, paused and not drawn until it's back.
+                if (auto it = instances.find(r.handle); it != instances.end()) {
+                    it->second.priority = priority;
+                    it->second.maxDistance = pe.maxDistance;
+                    it->second.lowRes = pe.lowRes;
+                    if (far != it->second.hiddenFar) {
+                        manager->SetPaused(r.handle, far);
+                        it->second.hiddenFar = far;
+                    }
+                    if (far) ++farThisFrame;
+                }
             }
         });
         // Entities that lost their ParticleEffect, or are gone.
@@ -447,6 +588,9 @@ struct Effects::Impl {
             it = running.erase(it);
         }
         std::erase_if(oneShots, [&](Handle h) { return !alive(h); });
+        std::erase_if(instances, [&](const auto& entry) { return !alive(entry.first); });
+        // PT6: nearly full, the oldest background effect stops making particles.
+        if (usage() >= kRefuseNormal) stopOldestBackground();
     }
 
     // The first enabled directional light and Environment, as the renderer sees them.
@@ -469,6 +613,45 @@ struct Effects::Impl {
         ambient = glm::vec3(environment.skyColor + environment.groundColor) * 0.5f * environment.ambientIntensity;
     }
 
+    // PT6: each drawn effect's furthest vertex from its centre, for the next frames'
+    // off-screen test (effects with authored bounds keep theirs).
+    // Every corner a batch draws: its triangles' vertices, or its sprites' corners (PT7),
+    // the same points either way.
+    template <class F>
+    static void forEachPoint(const ParticleDrawList& list, const ParticleBatch& batch, F&& f) {
+        for (uint32_t k = batch.firstIndex; k < batch.firstIndex + batch.indexCount; ++k)
+            f(list.vertices[list.indices[k]].position);
+        if (batch.spriteCount == 0) return;
+        glm::vec3 r0, u0;
+        particleSpriteAxes(list.view, 0.0f, r0, u0);
+        for (uint32_t s = batch.firstSprite; s < batch.firstSprite + batch.spriteCount; ++s) {
+            const ParticleSprite& sprite = list.sprites[s];
+            const float c = std::cos(sprite.rotation), sn = std::sin(sprite.rotation);
+            const glm::vec3 right = (r0 * c + u0 * sn) * sprite.halfSize.x, up = (u0 * c - r0 * sn) * sprite.halfSize.y;
+            f(sprite.center - right - up);
+            f(sprite.center + right - up);
+            f(sprite.center - right + up);
+            f(sprite.center + right + up);
+        }
+    }
+
+    void measureBounds(const std::vector<glm::vec4>& spheres) {
+        const ParticleDrawList list = capture->drawList();
+        const std::vector<uint32_t>& groups = capture->batchGroups();
+        std::vector<float> furthest(spheres.size(), 0.0f);
+        for (size_t b = 0; b < list.batches.size(); ++b) {
+            const uint32_t g = groups[b];
+            const glm::vec3 centre(spheres[g]);
+            const ParticleBatch& batch = list.batches[b];
+            forEachPoint(list, batch, [&](const glm::vec3& p) {
+                furthest[g] = std::max(furthest[g], glm::distance(p, centre));
+            });
+        }
+        for (size_t g = 0; g < spheres.size(); ++g)
+            if (auto it = instances.find(drawOrder[g].handle); it != instances.end() && it->second.bounds <= 0.0f)
+                it->second.seenRadius = std::max(it->second.seenRadius, furthest[g]);
+    }
+
     // Back to front, so see-through particles layer correctly. An effect sorted whole
     // keeps the order its parts were made in and goes by the middle of its particles' bounds;
     // one sorted in parts sorts each batch by the middle of its own (A04). Equal distances
@@ -487,11 +670,10 @@ struct Effects::Impl {
         std::vector<Bounds> batchBounds(list.batches.size()), groupBounds(drawOrder.size());
         for (size_t b = 0; b < list.batches.size(); ++b) {
             const ParticleBatch& batch = list.batches[b];
-            for (uint32_t k = batch.firstIndex; k < batch.firstIndex + batch.indexCount; ++k) {
-                const glm::vec3& p = list.vertices[list.indices[k]].position;
+            forEachPoint(list, batch, [&](const glm::vec3& p) {
                 batchBounds[b].lo = glm::min(batchBounds[b].lo, p);
                 batchBounds[b].hi = glm::max(batchBounds[b].hi, p);
-            }
+            });
             groupBounds[groups[b]].add(batchBounds[b]);
         }
         auto distance = [&](const Bounds& b, float fallback) {
@@ -499,7 +681,7 @@ struct Effects::Impl {
         };
         std::vector<std::pair<float, uint32_t>> keys(list.batches.size());
         for (uint32_t b = 0; b < keys.size(); ++b) {
-            const bool parts = drawOrder[groups[b]].sorting == ParticleEffect::Sorting::Parts;
+            const bool parts = drawOrder[groups[b]].sorting != ParticleEffect::Sorting::Whole;
             const float key = distance(parts ? batchBounds[b] : groupBounds[groups[b]], list.batches[b].depth);
             keys[b] = {key, b};
             capture->setBatchDepth(b, key);
@@ -540,14 +722,51 @@ struct Effects::Impl {
         for (const auto& [index, r] : running) add(r.handle, r.softDistance, r.sorting);
         for (Handle h : oneShots) add(h, -1.0f, ParticleEffect::Sorting::Whole);
 
+        // PT6: off screen (its sphere outside the view) or beyond its max distance, an
+        // effect isn't built; it keeps simulating, so it's right when it comes back.
+        this->eye = eye;
+        eyeKnown = true;
+        const Frustum frustum(viewProjection);
+        std::vector<glm::vec4> spheres(drawOrder.size());
+        uint32_t culled = 0;
         capture->begin(view, projection);
         for (uint32_t i = 0; i < drawOrder.size(); ++i) {
             const Effekseer::Matrix43 m = manager->GetMatrix(drawOrder[i].handle);
-            capture->setDepth(glm::dot(glm::vec3(m.Value[3][0], m.Value[3][1], m.Value[3][2]) - eye, front));
+            const glm::vec3 centre(m.Value[3][0], m.Value[3][1], m.Value[3][2]);
+            const float scale = glm::length(glm::vec3(m.Value[0][0], m.Value[0][1], m.Value[0][2]));
+            spheres[i] = glm::vec4(centre, 0.0f);
+            if (const auto it = instances.find(drawOrder[i].handle); it != instances.end()) {
+                const Instance& instance = it->second;
+                if (instance.hiddenFar) continue;
+                const float radius = instance.bounds > 0.0f ? instance.bounds * scale : instance.seenRadius * 1.25f;
+                spheres[i].w = radius;
+                // Not measured yet: drawn, so it can be.
+                if (radius > 0.0f && !frustum.intersects(spheres[i])) {
+                    ++culled;
+                    continue;
+                }
+            }
+            capture->setDepth(glm::dot(centre - eye, front));
             capture->beginGroup(i, drawOrder[i].softDistance);
+            // PT7: sorted per particle, its sprites stay triangles (the sort moves indices).
+            capture->setGpuSprites(gpuSprites && drawOrder[i].sorting != ParticleEffect::Sorting::PerParticle);
+            const auto instance = instances.find(drawOrder[i].handle);
+            capture->setLowRes(instance != instances.end() && instance->second.lowRes);
             manager->DrawHandle(drawOrder[i].handle, parameter);
         }
         capture->end();
+        measureBounds(spheres);
+        // PT3: particles inside each part of effects sorted per_particle, far to near.
+        const auto sortStart = Clock::now();
+        uint32_t sortedParticles = 0;
+        std::vector<bool> perParticle(drawOrder.size());
+        bool anyPerParticle = false;
+        for (size_t i = 0; i < drawOrder.size(); ++i) {
+            perParticle[i] = drawOrder[i].sorting == ParticleEffect::Sorting::PerParticle;
+            anyPerParticle = anyPerParticle || perParticle[i];
+        }
+        if (anyPerParticle) sortedParticles = capture->sortParticles(eye, front, perParticle);
+        const float sortMs = anyPerParticle ? msSince(sortStart) : 0.0f;
         sortBatches(eye, front);
         ParticleDrawList list = capture->drawList();
         list.lightDirection = lightDirection;
@@ -560,17 +779,23 @@ struct Effects::Impl {
         stats.particles = static_cast<uint32_t>(std::max(manager->GetTotalInstanceCount(), 0));
         stats.batches = static_cast<uint32_t>(list.batches.size());
         stats.vertices = static_cast<uint32_t>(list.vertices.size());
+        stats.sprites = static_cast<uint32_t>(list.sprites.size());
         stats.skippedBatches = capture->skippedBatches();
         stats.updateMs = updateMs;
         stats.buildMs = msSince(start);
         stats.waitMs = waitMs;
+        stats.sortMs = sortMs;
+        stats.sortedParticles = sortedParticles;
+        stats.maxParticles = static_cast<uint32_t>(maxParticles);
+        stats.culled = culled;
+        stats.culledFar = farThisFrame;
         return list;
     }
 };
 
 // ---- Effects ------------------------------------------------------------------------------
 
-Effects::Effects(Engine* engine) : m(std::make_unique<Impl>(engine)) {
+Effects::Effects(Engine* engine, int maxParticles) : m(std::make_unique<Impl>(engine, maxParticles)) {
     if (engine) {
         std::lock_guard lock(registryMutex());
         registry()[engine] = this;
@@ -607,8 +832,19 @@ void Effects::update(World& world, double dt) {
     m->join();
     m->graveyard.flush(m->engine ? &m->engine->renderer() : nullptr);
     if (!m->enabled) return;
+    if (m->engine) {
+        m->quality = m->engine->renderer().particleSettings().quality;
+        m->gpuSprites = m->engine->renderer().particleSettings().gpuSprites;
+    }
+    m->farThisFrame = 0;
+    m->stats.particles = static_cast<uint32_t>(std::max(m->manager->GetTotalInstanceCount(), 0));
+    m->stats.maxParticles = static_cast<uint32_t>(m->maxParticles);
     m->pollFiles(dt);
     m->sync(world);
+    m->stats.particlesByPriority = {};
+    for (const auto& [handle, instance] : m->instances)
+        m->stats.particlesByPriority[std::clamp(instance.priority, 0, 2)] +=
+            static_cast<uint32_t>(std::max(m->manager->GetInstanceCount(handle), 0));
     m->readLighting(world);
     m->simulate(std::max(dt, 0.0));
 }
@@ -708,9 +944,9 @@ void Effects::reloadAll() {
     m->cache.clear();
 }
 
-Effects::Handle Effects::play(std::string_view effect, const glm::mat4& transform) {
+Effects::Handle Effects::play(std::string_view effect, const glm::mat4& transform, const PlayOptions& options) {
     m->join();
-    const Handle h = m->play(effect, transform);
+    const Handle h = m->playOneShot(effect, transform, options);
     if (h >= 0) m->oneShots.push_back(h);
     return h;
 }
@@ -784,6 +1020,30 @@ void Effects::setEnabled(bool enabled) {
 
 bool Effects::enabled() const { return m->enabled; }
 
-EffectsStats Effects::stats() const { return m->stats; }
+EffectsStats Effects::stats() const {
+    m->join();   // the live count as it is now
+    m->stats.particles = static_cast<uint32_t>(std::max(m->manager->GetTotalInstanceCount(), 0));
+    return m->stats;
+}
+
+int Effects::maxParticles() const { return m->maxParticles; }
+void Effects::setGpuSprites(bool on) { m->gpuSprites = on; }
+
+void Effects::setQuality(ParticleQuality quality) { m->quality = quality; }
+
+ParticleQuality Effects::quality() const { return m->quality; }
+
+bool Effects::bounds(Entity entity, glm::vec4& sphere) const {
+    m->join();
+    const Handle h = handleOf(entity);
+    const auto it = m->instances.find(h);
+    if (h < 0 || it == m->instances.end() || !m->alive(h)) return false;
+    const Effekseer::Matrix43 matrix = m->manager->GetMatrix(h);
+    const float scale = glm::length(glm::vec3(matrix.Value[0][0], matrix.Value[0][1], matrix.Value[0][2]));
+    const float radius = it->second.bounds > 0.0f ? it->second.bounds * scale : it->second.seenRadius * 1.25f;
+    if (radius <= 0.0f) return false;
+    sphere = glm::vec4(matrix.Value[3][0], matrix.Value[3][1], matrix.Value[3][2], radius);
+    return true;
+}
 
 }   // namespace shockwave

@@ -54,6 +54,7 @@ public:
     }
     void addLight(const LightDesc&) override { m_lights.fetch_add(1, std::memory_order_relaxed); }
     void drawParticles(const ParticleDrawList&) override {}
+    bool particleSprites() const override { return true; }   // it draws nothing, so nothing to expand
 
     void setGrid(const GridSettings&) override {}
     void setLighting(const LightingDesc&) override {}

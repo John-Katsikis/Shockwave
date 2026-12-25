@@ -63,6 +63,7 @@ public:
         const DrawMaterial& material, const RenderInstanceKey& key) override;
     void addLight(const LightDesc& light) override;
     void drawParticles(const ParticleDrawList& particles) override;
+    bool particleSprites() const override { return true; }   // PT7: particle_sprite.vert
     void drawSkinnedMesh(
         MeshHandle mesh, const glm::mat4& transform, std::span<const glm::mat4> joints, TextureHandle texture,
         const glm::vec4& tint, const DrawMaterial& material, const RenderInstanceKey& key) override;

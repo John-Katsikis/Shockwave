@@ -8,6 +8,7 @@
 #include <Engine/BakedLighting.h>
 #include <Engine/ReflectionProbes.h>
 #include <Engine/Engine.h>
+#include <Engine/SceneFile.h>
 #include <GameFramework/AppShell.h>
 #include <GameFramework/FlowTest.h>
 #include <GameFramework/GameModule.h>
@@ -48,6 +49,23 @@ namespace player {
 
 namespace fs = std::filesystem;
 
+// A scene loaded for a tool, keeping top-level lines it doesn't know (editor_camera).
+struct ToolScene {
+    shockwave::World world;
+    std::vector<std::string> header;
+    shockwave::SceneFileHooks hooks;
+    ToolScene() {
+        hooks.readHeader = [this](const std::string& key, std::istream& in) {
+            std::string rest;
+            std::getline(in, rest);
+            header.push_back(key + rest);
+        };
+        hooks.writeHeader = [this](std::ostream& out) {
+            for (const std::string& line : header) out << line << '\n';
+        };
+    }
+};
+
 // What the player was asked to do. Tools run in a hidden window and quit before the
 // first frame; they need the renderer only to import assets the way the game does.
 struct Tool {
@@ -78,10 +96,17 @@ struct Tool {
         Surfaces,   // --surfaces [--json out] (docs/Surfaces.md)
         SurfaceSchema,   // --surface-schema file.md (docs/SurfaceSchema.md)
         Destructibles,   // --destructibles [--scene file] [--json out] (docs/Destruction.md)
-        MoveAsset   // --move-asset <from> <to> [--dry-run] [--json out] (docs/TeamWorkflow.md)
+        MoveAsset,   // --move-asset <from> <to> [--dry-run] [--json out] (docs/TeamWorkflow.md)
+        PcgSchema,   // --pcg-schema file.md (docs/PcgNodes.md)
+        PcgDump,   // --pcg <file.swpcg> --dump (docs/Procedural.md)
+        PcgBake,   // --pcg-bake [--scene file] [--volume name] [--dry-run] [--json out]
+        PcgClean   // --pcg-clean --scene file
     } mode = Mode::Play;
     std::string moveFrom, moveTo;   // --move-asset (TW3)
     bool dryRun = false;   // --dry-run
+    std::string pcgGraph;   // --pcg: a .swpcg, inside Content or a path to one (PG1)
+    std::string pcgVolume;   // --volume: the one PcgVolume --pcg-bake bakes
+    bool pcgApplyTerrain = false;   // --apply-terrain: --pcg-bake levels the ground as graphs say, first
     // Cooking (PlayerCook.cpp): --target, and --release for --cook and --check.
     std::string cookTarget;
     bool release = false;
@@ -158,6 +183,9 @@ struct Tool {
     // --screenshot, paused at --at.
     fs::path playReplay;
     float replayAt = 0;
+    // --play-bundle <file.swfx> x y z (PT4): played once Play starts, at that point (up +Y).
+    std::string playBundle;
+    std::array<float, 3> playBundleAt{};
     int replayFollow = 0;
     // --record-inputs / --replay-inputs <file> (docs/InputReplays.md): a developer tool for
     // offline games, one fixed tick a frame.
@@ -403,6 +431,9 @@ int imageDiff(
 int materialInfo(const fs::path& asset, const fs::path& json);
 // --effect-info (PlayerEffects.cpp): an effect file's parts and how each is drawn (A04).
 int effectInfo(const fs::path& effect, const fs::path& json);
+// --effect-info for a .swfx and --effect-bundle-schema (PlayerEffects.cpp, PT4).
+int effectBundleInfo(const fs::path& bundle, const fs::path& json);
+int effectBundleSchema(const fs::path& file);
 // Match replays (PlayerReplays.cpp, RP1, docs/Replays.md). --replay-info file.swreplay
 // [--json out]: the header, length, records by kind, bytes a second and markers. No project.
 int replayInfo(const fs::path& file, const fs::path& json);
@@ -561,8 +592,19 @@ private:
     int listSurfaces();
     int surfaceSchema();
     void checkSurfaceTable(std::vector<std::string>& problems);
+    // --check: every .swfx in Content parses and names files that are there (PT4).
+    void checkEffectBundles(std::vector<std::string>& problems);
     int listDestructibles();   // --destructibles (DS2, PlayerDestruction.cpp)
     int moveAsset();   // --move-asset (TW3, PlayerTeam.cpp)
+    // Procedural generation (PG1, PlayerProcedural.cpp): the tools, and --check for a
+    // scene's volumes and for every .swpcg in Content.
+    int pcgSchema();
+    int dumpPcgGraph();
+    int pcgBake();
+    int pcgClean();
+    std::vector<std::pair<std::string, std::string>> foliageOrphans();
+    void checkPcgVolumes(const shockwave::World& world, const std::string& scene, std::vector<std::string>& problems);
+    void checkPcgGraphs(std::vector<std::string>& problems);
     std::vector<fs::path> projectScenes() const;
     // --audio-mix: plays the scene with an offline mixer, writes a .wav and prints levels
     // per channel and what each spatial source sounds like (PlayerAudio.cpp).
@@ -665,6 +707,7 @@ private:
     std::string levelForScene(const fs::path& scene);
     void loadLevelCatalog();   // once
     fs::path sceneForLevel(const std::string& level) const;
+    std::optional<uint32_t> levelSeed(const std::string& level) const;   // for at_play volumes
     // After the frame: carries out travel; a level that fails to start goes back to the entry
     // (or, with the shell's error screen, stays on it with Retry and Main menu).
     void processTravel();
@@ -744,7 +787,9 @@ private:
     // Each particle stage on its own (docs/Effects.md, "What it costs"), averaged per frame.
     struct ParticleTotals {
         double waitMs = 0, uploadMs = 0, gpuMs = 0, uploadBytes = 0, particles = 0;
+        double sortMs = 0, sorted = 0;   // per-particle sorting (PT3), inside build
         uint32_t peakParticles = 0;
+        double byPriority[3] = {0, 0, 0};   // particles alive, summed per frame (PT6)
     } m_particles;
     shockwave::World m_world;
     shockwave::FlyCamera m_camera;

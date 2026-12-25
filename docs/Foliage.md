@@ -40,6 +40,16 @@ type "models/grass.glb"
   scale_max 1.2                          # these (0.01 to 100)
 ```
 
+Version 2 also has a line for each [procedural volume](Procedural.md#terrain-and-foliage) that plants
+here, under the first `instances`:
+
+```
+instances "foliage/meadow.7c0e....instances" generated
+```
+
+Those files are drawn with the rest. Painting never changes them, and saving deletes one whose volume
+no longer plants anything.
+
 The first line is `swfoliage 1` or `swfoliage 2`; `#` starts a comment. The version 2 keys
 in a version 1 file are an error. `instances` is required, and there
 can be up to 256 types. An unknown key, a key given twice for one type, a value out of range
@@ -50,7 +60,7 @@ z`, `float yaw` (radians about +Y), `float scale`. The file's size must be a mul
 and every type must be one the header has. Saving writes the instances first and then the
 header, each to a temporary name renamed over the old file.
 
-Each instance gets a fixed number from 0 to 1 from its index in the file (a hash, the same
+Each instance gets a fixed number from 0 to 1 from its index in its file (a hash, the same
 every run). Density and fade use it, so the same instances are drawn every run, and
 re-ordering the file changes which ones.
 
@@ -99,7 +109,7 @@ every time; the editor sways foliage only while playing.
   collides below it (terrain or any collider), and is skipped where the ground is steeper
   than the type's max slope; its yaw is random and its scale between scale_min and
   scale_max.
-- **Erase** removes the chosen type's instances in the circle.
+- **Erase** removes the chosen type's painted instances in the circle.
 
 Each stroke is one undo step, in the same journal as scene edits and terrain strokes, so
 Ctrl+Z undoes whichever came last. Undo matches instances by value. **Save foliage** (and
@@ -107,7 +117,8 @@ Save scene) writes every edited foliage.
 
 When terrain is sculpted under foliage, the instances inside the changed area that stood
 on the old ground (within 5 cm) move onto the new height. Instances above the ground, such
-as ones painted on a rock, stay where they are.
+as ones painted on a rock, stay where they are. Generated ones wait for their volume to be
+generated again.
 
 The editor keeps instances sorted (by type, cell, then their values) and numbers their
 random values from that order, which is the order it saves them in, so reading the file back

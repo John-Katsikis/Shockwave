@@ -27,9 +27,10 @@ one warning per name.
 | `life` | 0 to 3600 | `20` | Seconds the mark stays, fading over the last 2; 0 until removed. |
 | `effect` | a particle effect in Content | none | Played at the hit, its up along the surface normal. |
 | `sound` | an audio clip in Content | none | Played at the hit. |
+| `bundle` | an effect bundle (`.swfx`) in Content | none | Played at the hit instead of the decal, effect and sound (docs/EffectBundles.md). |
 
-Every key is optional. The `flesh` surface's effect and sound are left out when the game
-passes `gore = false` (a player setting).
+Every key is optional. The `flesh` surface's effect and sound (or its bundle) are left out
+when the game passes `gore = false` (a player setting).
 
 | Code | Problem |
 |---|---|
@@ -37,5 +38,5 @@ passes `gore = false` (a player setting).
 | `SurfacesSyntax` | An unknown line or key, a key given twice, a missing value, or a path outside Content. |
 | `SurfacesRange` | `size` or `life` out of range. |
 | `SurfacesDuplicate` | Two surfaces with the same name. |
-| `SurfacesMissingFile` | A decal, effect or sound that isn't in Content (`player --check`). |
+| `SurfacesMissingFile` | A decal, effect, sound or bundle that isn't in Content (`player --check`). |
 | `SurfacesUnknown` | A material names a surface the table doesn't have (`player --check`, a warning). |

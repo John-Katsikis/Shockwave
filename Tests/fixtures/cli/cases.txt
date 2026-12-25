@@ -45,6 +45,8 @@ missing--graphics-set: --graphics-set
 missing--anti-aliasing: --anti-aliasing
 missing--render-scale: --render-scale
 missing--new-project: --new-project
+no-effect-library-alone: --no-effect-library
+no-procedural-library-alone: --no-procedural-library
 missing--name: --name
 missing--module: --module
 missing--project: --project
@@ -276,3 +278,23 @@ pieces-alone: --pieces 4
 pieces-zero: --fracture a.glb --pieces 0 --output b.glb
 pieces-too-many: --fracture a.glb --pieces 257 --output b.glb
 fracture-and-replay-info: --fracture a.glb --pieces 4 --output b.glb --replay-info r.swreplay
+
+# Effect bundles (PT4)
+run-effect-bundle-schema: --effect-bundle-schema -
+missing--effect-bundle-schema: --effect-bundle-schema
+run-effect-bundle-info: --effect-info {SOURCE}/Tests/fixtures/graphics/Content/effects/flash.swfx
+run-effect-bundle-info-missing: --effect-info {TEMP}/none.swfx
+play-bundle-not-swfx: --play-bundle effects/flash.efkefc 0 0 0
+play-bundle-bad-number: --play-bundle effects/flash.swfx 0 up 0
+missing--play-bundle: --play-bundle effects/flash.swfx 0 0
+
+# Procedural generation (PG1): nothing here writes a scene
+run-pcg-schema: --pcg-schema - --renderer null
+missing--pcg-schema: --pcg-schema
+missing--pcg: --pcg
+run-pcg-dump: --pcg Procedural/Rocks.swpcg --dump --project {SOURCE}/Games/Sample --renderer null
+run-pcg-dump-missing: --pcg Procedural/None.swpcg --project {SOURCE}/Games/Sample --renderer null
+run-pcg-bake-none: --pcg-bake --dry-run --project {SOURCE}/Tests/fixtures/ai --renderer null
+pcg-clean-no-scene: --pcg-clean
+pcg-volume-alone: --volume Rocks
+pcg-apply-terrain-alone: --apply-terrain

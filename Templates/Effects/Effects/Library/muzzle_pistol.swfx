@@ -1,0 +1,8 @@
+swfx 1
+# Shockwave effect library (PT5, docs/EffectLibrary.md): weapons. Written by
+# Tools/MakeEffects.py; change it there and run it again.
+# library: budget 40 seconds 1.2 size 0.3 m
+particles Effects/Library/muzzle_pistol.efkefc
+light color 1 0.75 0.45 intensity 8 range 3 time 0.03 fade 0.03
+sound Audio/Library/pistol.wav volume 0.9 pitch_random 0.06
+noise radius 30

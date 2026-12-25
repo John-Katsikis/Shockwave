@@ -52,6 +52,19 @@ public:
     // When the agent stops using it (disabled, another brain picked, removed, a load): undo
     // anything that would carry on by itself, such as a navigation goal.
     virtual void stop(AIBrainContext&) {}
+    // Named values other code reads and writes (AIWorld::brainValue and setBrainValue, the AI.Set
+    // and AI.Get circuit nodes): what a tree's `value` lines are. False: no value of that
+    // name and type. May be called before the first tick.
+    virtual bool value(std::string_view name, AIValue& out) const {
+        (void)name;
+        (void)out;
+        return false;
+    }
+    virtual bool setValue(std::string_view name, const AIValue& value) {
+        (void)name;
+        (void)value;
+        return false;
+    }
     // One line for the AI panel and player --ai-report: what it's doing now.
     virtual std::string describe() const { return {}; }
 };

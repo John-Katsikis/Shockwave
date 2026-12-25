@@ -2,7 +2,8 @@
 
 // The nodes circuits are built from. Three sources:
 //   - built in: events, flow (Branch, Sequence, DoOnce, Gate...), math, entities, input,
-//     audio, UI (CircuitNodes.cpp);
+//     audio, UI (CircuitNodes.cpp), animation graphs, destructibles, surfaces, AI, effects
+//     and replays (CircuitGameplayNodes.cpp);
 //   - made from component reflection: for every registered component, including a game's
 //     SW_COMPONENTs, Component.<Name>.Get / Set / Has / Add / Remove, and
 //     Component.<Name>.Get.<field> / Set.<field> for each field;
@@ -40,8 +41,11 @@
 namespace shockwave {
 
 class CircuitWorld;
+class AIWorld;
+class AnimationWorld;
 class AudioWorld;
 class Assets;
+class EffectsWorld;
 class Input;
 class PhysicsWorld;
 class UIWorld;
@@ -108,6 +112,23 @@ public:
     }
 };
 
+// The game framework's gameplay calls as circuits see them (docs/Circuits.md): destructible
+// props, impacts by surface and effect bundles. GameFramework provides them.
+class CircuitGameplay {
+public:
+    virtual ~CircuitGameplay() = default;
+    // Both: whether this call broke the prop (docs/Destruction.md). Host and offline only.
+    virtual bool damageDestructible(Entity prop, float amount, const glm::vec3& point, const glm::vec3& direction) = 0;
+    virtual bool breakDestructible(Entity prop, const glm::vec3& point, const glm::vec3& direction) = 0;
+    // The surface table's decal, effect and sound (docs/Surfaces.md). The decal, or none.
+    virtual Entity spawnImpact(
+        const glm::vec3& point, const glm::vec3& normal, const std::string& surface, Entity receiver, float scale) = 0;
+    // A .swfx (docs/EffectBundles.md). False when it can't be read.
+    virtual bool playBundle(
+        const std::string& bundle, const glm::vec3& position, const glm::vec3& normal, float scale, Entity source,
+        Entity receiver) = 0;
+};
+
 // What circuits can reach while they run: the session's services. Any may be null (tools
 // and tests); nodes that need a missing one do nothing.
 struct CircuitHost {
@@ -119,6 +140,10 @@ struct CircuitHost {
     CircuitWorld* circuits = nullptr;   // session-owned message destination
     net::NetworkWorld* network = nullptr;   // the session's (offline too); null in tools
     CircuitTravel* travel = nullptr;   // level travel; null without a LevelHost
+    AnimationWorld* animation = nullptr;
+    AIWorld* ai = nullptr;
+    EffectsWorld* effects = nullptr;
+    CircuitGameplay* gameplay = nullptr;   // destructibles, impacts and effect bundles
 };
 
 // Events start a circuit running. Which kind of circuit may use which is checked when it
@@ -144,7 +169,8 @@ enum class CircuitEvent : uint8_t {
     GameEvent,   // a registered game event (NodeDesc::eventParam names it)
     TravelFinished,   // a level travel ended, delivered to the level playing afterwards
     AnimationEvent,   // an animation graph's clip crossed an event line (outputs entity, name)
-    SequenceEvent   // a sequence's event line fired (outputs player entity, name)
+    SequenceEvent,   // a sequence's event line fired (outputs player entity, name)
+    AIEvent   // an agent noticed, lost or heard something (NodeDesc::eventParam: which kind)
 };
 enum class CircuitKind : uint8_t { Entity, Game };
 const char* circuitEventName(CircuitEvent event);

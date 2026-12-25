@@ -57,6 +57,9 @@ round for the replay bar and kill cams. Closing the session closes the file.
 A recording stops by itself, with a log line, at 2 GiB or after 4 hours. A recording that
 can't start (a full disk, say) says so in the log, and the match plays on.
 
+In a circuit: `Replay.AddMarker` (type kill, round_start or round_end; subject; other) marks
+the moment for the replay bar. `recorded` is false when nothing is being recorded here.
+
 ## Reading a replay
 
 ```sh

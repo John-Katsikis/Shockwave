@@ -1,0 +1,12 @@
+# A rock (Tools/MakeRocks.py) that things can stand on and bump into; its origin is where
+# it meets the ground. Procedural/Rocks.swpcg scatters it.
+shockwave_prefab 1
+
+entity "Slab"
+  Transform
+  ModelRenderer
+    model models/Rocks/rock-b.glb
+  Collider
+    shape Sphere
+    radius 0.45
+end

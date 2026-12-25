@@ -442,6 +442,90 @@ void redrop() {
     check(f.instances[1].position.y == 5.0f, "one floating above the ground stays");
     check(f.instances[2].position.y == 2.0f, "one outside the rectangle stays");
 }
+
+// PG4: what procedural volumes made is kept in files of its own.
+void generated() {
+    namespace fs = std::filesystem;
+    const fs::path content = fs::temp_directory_path() / "shockwave_foliage_generated";
+    fs::remove_all(content);
+    fs::create_directories(content);
+    auto bytesOf = [](const fs::path& file) {
+        std::ifstream in(file, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    std::string error;
+    FoliageData f;
+    f.version = 2;
+    f.instancesFile = "meadow.instances";
+    f.types.push_back({"grass.glb"});
+    for (int i = 0; i < 20; ++i) f.instances.push_back({0, {float(i), 0.0f, 0.0f}, 0.0f, 1.0f});
+    finishFoliageEdit(f);
+    const std::vector<FoliageInstance> painted = f.instances;
+    std::vector<FoliageInstance> made;
+    for (int i = 0; i < 30; ++i) made.push_back({0, {float(i) + 0.5f, 0.0f, 1.0f}, 0.0f, 1.0f});
+    check(setGeneratedFoliage(f, "bbbb", made), "added");
+    check(setGeneratedFoliage(f, "aaaa", {made.begin(), made.begin() + 5}), "another volume's");
+    check(!setGeneratedFoliage(f, "aaaa", {made.begin(), made.begin() + 5}), "the same again changes nothing");
+    check(f.instances.size() == 55, "all of them are drawn");
+    check(generatedFoliageCount(f, "bbbb") == 30 && generatedFoliageCount(f, "aaaa") == 5, "each volume's");
+    const fs::path file = content / "meadow.swfoliage";
+    check(writeFoliage(file, content, f, error), "saves: " + error);
+    const std::string own = bytesOf(content / "meadow.bbbb.instances");
+    check(own.size() == 30 * kFoliageInstanceBytes, "a file of its own");
+    check(
+        bytesOf(file).find("instances \"meadow.bbbb.instances\" generated\n") != std::string::npos,
+        "marked in the header");
+    FoliageData back;
+    check(readFoliage(file, content, back, error), "reads: " + error);
+    renumberFoliage(back);
+    check(back.instances == f.instances && back.generated == f.generated, "reads back the same");
+    std::vector<FoliageInstance> still;
+    for (const FoliageInstance& in : back.instances)
+        if (in.source == 0) still.push_back(in);
+    check(still == painted, "the painted ones keep their order and random numbers");
+
+    // Painting and erasing over it leaves the volume's file as it was, to the byte.
+    const auto stamp = fs::last_write_time(content / "meadow.bbbb.instances");
+    const FoliageData before = f;
+    eraseFoliage(f, {10.0f, 0.5f}, 6.0f, 0);
+    scatterFoliage(f, {{4.0f, 1.0f}, 3.0f, 8.0f, 0, 7}, [](glm::vec2 xz, glm::vec3& point, glm::vec3& normal) {
+        point = {xz.x, 0.0f, xz.y};
+        normal = {0.0f, 1.0f, 0.0f};
+        return true;
+    });
+    finishFoliageEdit(f);
+    check(f.instances != before.instances, "painting did something");
+    check(writeFoliage(file, content, f, error), "saves: " + error);
+    check(bytesOf(content / "meadow.bbbb.instances") == own, "byte for byte");
+    check(fs::last_write_time(content / "meadow.bbbb.instances") == stamp, "not even written");
+
+    // One undo step takes a volume's away and puts it back.
+    FoliageData cleared = f;
+    check(setGeneratedFoliage(cleared, "aaaa", {}), "removed");
+    const FoliageEdit edit = makeFoliageEdit("meadow.swfoliage", f, cleared);
+    FoliageData undone = cleared;
+    applyFoliageEdit(undone, edit, false);
+    check(undone.instances == f.instances && undone.generated == f.generated, "undo");
+    applyFoliageEdit(undone, edit, true);
+    check(undone.instances == cleared.instances && undone.generated == cleared.generated, "redo");
+    check(writeFoliage(file, content, cleared, error), "saves: " + error);
+    check(!fs::exists(content / "meadow.aaaa.instances"), "its file goes too");
+    check(fs::exists(content / "meadow.bbbb.instances"), "the other's doesn't");
+
+    const std::string head = "swfoliage 2\ninstances \"a.instances\"\n";
+    auto bad = [&](const std::string& text, const std::string& expect) {
+        FoliageData x;
+        std::string why;
+        check(
+            !parseFoliage(text, x, why) && why.find(expect) != std::string::npos,
+            "expected " + expect + ", got " + why);
+    };
+    bad("swfoliage 1\ninstances \"a.instances\"\ninstances \"a.b.instances\" generated\n",
+        "line 3: generated needs swfoliage 2");
+    bad(head + "instances \"../a.b.instances\" generated\n", "line 3: instances \"../a.b.instances\"");
+    bad(head + "instances \"a.b.instances\" generated\ninstances \"a.b.instances\" generated\n", "line 4:");
+    fs::remove_all(content);
+}
 }   // namespace
 
 int main(int argc, char** argv) {
@@ -456,6 +540,7 @@ int main(int argc, char** argv) {
     if (which == "all" || which == "erase") erase();
     if (which == "all" || which == "undo") undo();
     if (which == "all" || which == "redrop") redrop();
+    if (which == "all" || which == "generated") generated();
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;
 }

@@ -26,6 +26,8 @@ constexpr StringPin kStringPins[] = {
     {"Audio.PlaySound", "clip", AssetKind::Audio},
     {"Audio.PlaySoundAt", "clip", AssetKind::Audio},
     {"Audio.PlaySoundOn", "clip", AssetKind::Audio},
+    {"Effect.Play", "effect", AssetKind::Effect},
+    {"Effect.PlayBundle", "bundle", AssetKind::Other},   // .swfx: its own provider reads it
     // UI nodes take a UIDocument entity's name or a document's file: only a file counts.
     {"UI.Show", "document", AssetKind::UIDocument},
     {"UI.Hide", "document", AssetKind::UIDocument},

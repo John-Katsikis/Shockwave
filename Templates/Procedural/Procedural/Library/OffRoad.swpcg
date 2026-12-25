@@ -1,0 +1,23 @@
+shockwave_pcg 1
+# Takes points off a road: those nearer than clearance to the middle of a Spline. Not for a
+# volume of its own: put it between a graph's points and its output
+# (docs/Procedural.md#graphs-in-graphs).
+
+param road String "Road"   # the name of the entity with the Spline
+param clearance Float 2.5 range 0 20   # metres from the middle of the road
+
+input points Points
+output points Points = clear.points
+
+node line Source.Spline
+  in entity = road
+
+node clear Filter.NearSpline
+  in points = points
+  in spline = line.spline
+  in min = clearance
+
+editor
+  line 0 160
+  clear 260 0
+end

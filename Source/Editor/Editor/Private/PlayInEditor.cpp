@@ -4,6 +4,7 @@
 #include <AI/AITactics.h>
 #include <AI/AIWorld.h>
 #include <Assets/BuiltinAssets.h>
+#include <GameFramework/EffectBundle.h>
 #include <GameFramework/Surfaces.h>
 #include <Physics/Physics.h>
 #include <UI/Gui.h>
@@ -97,6 +98,9 @@ void Editor::play() {
                     surfaces = {};
                     for (const auto& d : surfaceProblems) warn("Config/Surfaces.swsurfaces: " + d.text());
                 }
+                // Effect bundles (PT4): read from Content; effect_lights caps their flashes.
+                shockwave::effectBundleSettings().contentRoot = m_project.assetFolder;
+                shockwave::effectBundleSettings().maxLights = uint32_t(m_project.effectLights);
             }
             std::string menu = m_playCatalog.entry;
             for (const shockwave::LevelEntry& entry : m_playCatalog.levels)
@@ -217,6 +221,7 @@ shockwave::LevelHost::Hooks Editor::levelHooks() {
         const shockwave::LevelEntry* entry = m_playCatalog.find(request.level);
         const std::string scene = entry ? entry->scene : (m_scenePath.empty() ? "" : m_project.relative(m_scenePath));
         session.setSaveFolder(saveGamesFolder(), scene);
+        if (entry) session.setLevelSeed(entry->seed);
         session.setGameCircuit(m_project.gameCircuitPath());
         if (m_playNetworkStart) {
             shockwave::net::NetworkStart start = *m_playNetworkStart;

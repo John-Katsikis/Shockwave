@@ -40,6 +40,7 @@ project
 project_create_cli
 save_games
 save_games_cli linux
+circuit_gameplay
 circuits
 circuits_cli
 physics
@@ -81,6 +82,11 @@ ai_tactics
 surfaces
 destructibles
 fracture
+pcg
+pcg_cli
+pcg_edit
+pcg_library
+pcg_terrain_cli
 file_watch
 source_control
 shared_texture_cache
@@ -93,3 +99,5 @@ replay_file
 replay_playback
 kill_cam
 ai_combat
+effect_bundles
+effect_library

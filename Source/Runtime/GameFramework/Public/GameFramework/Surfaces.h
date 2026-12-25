@@ -40,6 +40,8 @@ struct SurfaceResponse {
     float life = 20.0f;   // seconds the mark stays (it fades over the last 2)
     std::string effect;   // a particle effect in Content
     std::string sound;   // an audio clip in Content
+    // An effect bundle (.swfx, PT4) played instead of the decal, effect and sound when set.
+    std::string bundle;
     int line = 0;   // where it was defined
 };
 
@@ -85,8 +87,9 @@ struct ImpactOptions {
     bool gore = true;   // false skips the effect and sound of the flesh surface (a player's setting)
 };
 // The decal (facing out along the normal, with a DecalLifetime), the effect and the sound
-// for a hit at `point` on `surface`. Returns the decal entity, or null when the row has
-// none or there's no table. Changes the world's structure: call it outside the schedule
+// for a hit at `point` on `surface`; a row with a bundle plays that instead (its decal
+// isn't returned). Returns the decal entity, or null when the row has none or there's no
+// table. Changes the world's structure: call it outside the schedule
 // or from an exclusive system.
 Entity spawnImpact(
     GameContext& game, const glm::vec3& point, const glm::vec3& normal, std::string_view surface,

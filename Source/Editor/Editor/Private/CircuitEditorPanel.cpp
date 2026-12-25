@@ -6,6 +6,7 @@
 // playing, saving the file swaps the new version into the running game, and the variables
 // list shows live values for the game circuit or the selected entity.
 #include "Editor.h"
+#include "GraphEditor.h"
 
 #include <Circuits/Circuit.h>
 #include <Circuits/CircuitNodes.h>
@@ -46,11 +47,7 @@ struct CircuitEditorState {
     std::vector<CircuitDocument> undo, redo;
     std::vector<shockwave::CircuitProblem> problems;
     std::set<std::string> errorNodes, warningNodes;
-    // The add-node menu.
-    std::string search;
-    ImVec2 newNodeAt{0, 0};
-    ed::PinId dragFrom = 0;   // a wire dropped on empty space: connect the new node to it
-    bool focusSearch = false;
+    GraphAddMenu add;
     // Opening another circuit with unsaved changes asks first.
     std::string pendingOpen;
     // Rename.
@@ -68,20 +65,6 @@ struct CircuitEditorState {
 };
 
 namespace {
-
-// ---- Ids ---------------------------------------------------------------------------------
-// Pins: node id, then whether it's an output, whether it's exec, and its index.
-uint64_t pinId(uint32_t node, bool output, bool exec, uint32_t index) {
-    return (uint64_t(node) << 16) | (output ? 0x8000u : 0u) | (exec ? 0x4000u : 0u) | (index & 0x3fffu);
-}
-struct PinRef {
-    uint32_t node = 0;
-    bool output = false, exec = false;
-    uint32_t index = 0;
-};
-PinRef decodePin(uint64_t id) {
-    return {uint32_t(id >> 16), (id & 0x8000u) != 0, (id & 0x4000u) != 0, uint32_t(id & 0x3fffu)};
-}
 
 // Get.<variable> and Set.<variable>, as the compiler makes them.
 std::shared_ptr<const NodeDesc> variableNode(const std::string& type, PinType valueType) {
@@ -134,39 +117,7 @@ ImVec4 pinColor(PinType type) {
 
 bool compatible(PinType from, PinType to) { return from == to || (from == PinType::Int && to == PinType::Float); }
 
-// An exec pin is a small arrow; a data pin a circle, filled when something's connected.
-void drawPinIcon(PinType type, bool connected) {
-    const float size = ImGui::GetTextLineHeight();
-    ImGui::Dummy(ImVec2(size, size));
-    const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
-    const ImVec2 c((min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f);
-    const ImU32 color = ImGui::GetColorU32(pinColor(type));
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    const float r = size * 0.28f;
-    if (type == PinType::Exec) {
-        const ImVec2 points[3] = {{c.x - r, c.y - r * 1.2f}, {c.x + r * 1.1f, c.y}, {c.x - r, c.y + r * 1.2f}};
-        if (connected)
-            draw->AddConvexPolyFilled(points, 3, color);
-        else
-            draw->AddPolyline(points, 3, color, ImDrawFlags_Closed, 1.5f);
-        return;
-    }
-    if (connected)
-        draw->AddCircleFilled(c, r, color);
-    else
-        draw->AddCircle(c, r, color, 0, 1.5f);
-}
-
-std::string lower(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char ch) { return std::tolower(ch); });
-    return text;
-}
-
-bool identifier(const std::string& s) {
-    if (s.empty() || !(std::isalpha(static_cast<unsigned char>(s[0])) || s[0] == '_')) return false;
-    return std::all_of(
-        s.begin(), s.end(), [](char ch) { return std::isalnum(static_cast<unsigned char>(ch)) || ch == '_'; });
-}
+GraphPinStyle pinStyle(PinType type) { return {pinColor(type), type == PinType::Exec}; }
 
 // "Component.Transform.Set.position" -> "set_position"; "Flow.Branch" -> "branch".
 std::string baseName(const std::string& type) {
@@ -184,7 +135,7 @@ std::string baseName(const std::string& type) {
         if (std::isupper(static_cast<unsigned char>(ch)) && !name.empty() && name.back() != '_') name += '_';
         name += std::isalnum(static_cast<unsigned char>(ch)) ? char(std::tolower(static_cast<unsigned char>(ch))) : '_';
     }
-    return identifier(name) ? name : "node";
+    return graphIdentifier(name) ? name : "node";
 }
 
 }   // namespace
@@ -253,7 +204,7 @@ bool linkSource(const CircuitEditorState& s, const std::string& text, int& node,
     const size_t dot = text.find('.');
     if (dot == std::string::npos) return false;
     const std::string name = text.substr(0, dot);
-    if (!identifier(name) || !identifier(text.substr(dot + 1))) return false;
+    if (!graphIdentifier(name) || !graphIdentifier(text.substr(dot + 1))) return false;
     node = nodeIndex(s, name);
     output = text.substr(dot + 1);
     return node >= 0;
@@ -292,7 +243,7 @@ void renameVariable(CircuitEditorState& s, const std::string& from, const std::s
 
 // Connects an output pin to an input pin, replacing what the input (data) or the output
 // (exec) was connected to. Returns why not, or "" when it worked.
-std::string connect(CircuitEditorState& s, PinRef out, PinRef in, bool apply) {
+std::string connect(CircuitEditorState& s, GraphPinRef out, GraphPinRef in, bool apply) {
     if (out.output == in.output) return "Connect an output to an input";
     if (!out.output) std::swap(out, in);
     if (out.exec != in.exec) return "Exec pins connect to exec pins";
@@ -338,7 +289,7 @@ std::string connect(CircuitEditorState& s, PinRef out, PinRef in, bool apply) {
 }
 
 void disconnect(CircuitEditorState& s, uint64_t linkPin) {
-    const PinRef pin = decodePin(linkPin);
+    const GraphPinRef pin = decodeGraphPin(linkPin);
     const int index = nodeIndex(s, pin.node);
     if (index < 0) return;
     auto& node = s.doc.nodes[size_t(index)];
@@ -367,7 +318,7 @@ void addNode(CircuitEditorState& s, const std::string& type, ImVec2 at, ed::PinI
     s.ids.push_back(s.nextId++);
     ed::SetNodePosition(s.ids.back(), at);
     if (from) {
-        const PinRef start = decodePin(from.Get());
+        const GraphPinRef start = decodeGraphPin(from.Get());
         const auto desc = descFor(s.doc, s.doc.nodes.back());
         const uint32_t id = s.ids.back();
         if (desc) {
@@ -375,7 +326,7 @@ void addNode(CircuitEditorState& s, const std::string& type, ImVec2 at, ed::PinI
             const size_t count = start.exec ? (start.output ? desc->execInputs.size() : desc->execOutputs.size())
                                             : (start.output ? desc->inputs.size() : desc->outputs.size());
             for (uint32_t k = 0; k < count; ++k) {
-                const PinRef end{id, !start.output, start.exec, k};
+                const GraphPinRef end{id, !start.output, start.exec, k};
                 if (connect(s, start, end, false).empty()) {
                     s.undo.pop_back();   // connect remembers too; keep one step for both
                     connect(s, start, end, true);
@@ -386,6 +337,45 @@ void addNode(CircuitEditorState& s, const std::string& type, ImVec2 at, ed::PinI
     }
     changed(s);
 }
+
+// The circuit's side of the shared add-node menu: its variables and every node its kind may use.
+class CircuitGraphHost : public GraphEditorHost {
+public:
+    explicit CircuitGraphHost(const CircuitEditorState& state) : m_state(state) {}
+
+    // Organize by intent first, rather than exposing a flat registry of implementation IDs.
+    std::vector<GraphNodeCategory> categories() const override {
+        return {{"Events", true}, {"Gameplay actions", true}, {"Flow control"},         {"Queries / values"},
+                {"Variables"},    {"Math / utilities"},       {"Components / advanced"}};
+    }
+
+    std::vector<GraphNodeCatalogEntry> catalog() const override {
+        std::vector<GraphNodeCatalogEntry> entries;
+        for (const auto& variable : m_state.doc.variables) {
+            entries.push_back({"Get." + variable.name, "Variables", "The variable " + variable.name});
+            entries.push_back({"Set." + variable.name, "Variables", "Sets the variable " + variable.name});
+        }
+        for (const auto& node : shockwave::allNodes()) {
+            if (node->event != shockwave::CircuitEvent::None && !shockwave::eventAllowed(node->event, m_state.kind))
+                continue;
+            entries.push_back({node->id, category(*node), node->description});
+        }
+        return entries;
+    }
+
+private:
+    static std::string category(const NodeDesc& node) {
+        const auto starts = [&](const char* prefix) { return node.id.rfind(prefix, 0) == 0; };
+        if (node.event != shockwave::CircuitEvent::None) return "Events";
+        if (starts("Flow.")) return "Flow control";
+        if (starts("Component.")) return "Components / advanced";
+        if (!node.pure()) return "Gameplay actions";
+        if (starts("Math.") || starts("Rotation.") || starts("Vector.") || starts("Data.")) return "Math / utilities";
+        return "Queries / values";
+    }
+
+    const CircuitEditorState& m_state;
+};
 
 }   // namespace
 
@@ -635,7 +625,7 @@ void Editor::drawCircuitsWindow() {
         ImGui::PushID(static_cast<int>(v));
         std::string name = variable.name;
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
-        if (ImGui::InputText("##name", &name, ImGuiInputTextFlags_EnterReturnsTrue) && identifier(name) &&
+        if (ImGui::InputText("##name", &name, ImGuiInputTextFlags_EnterReturnsTrue) && graphIdentifier(name) &&
             name != variable.name) {
             const bool taken = std::any_of(
                 s.doc.variables.begin(), s.doc.variables.end(), [&](const auto& x) { return x.name == name; });
@@ -682,10 +672,10 @@ void Editor::drawCircuitsWindow() {
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - gui::buttonWidth("Add") - 4.0f * dpi);
     ImGui::InputTextWithHint("##newvar", "new variable", &s.newVariable);
     ImGui::SameLine();
-    const bool newValid =
-        identifier(s.newVariable) && std::none_of(s.doc.variables.begin(), s.doc.variables.end(), [&](const auto& x) {
-            return x.name == s.newVariable;
-        });
+    const bool newValid = graphIdentifier(s.newVariable) &&
+                          std::none_of(s.doc.variables.begin(), s.doc.variables.end(), [&](const auto& x) {
+                              return x.name == s.newVariable;
+                          });
     ImGui::BeginDisabled(!newValid);
     if (gui::button("Add")) {
         remember(s);
@@ -758,29 +748,8 @@ void Editor::drawCircuitsWindow() {
 
     // ---- The graph ----
     ed::SetCurrentEditor(s.context);
-    ed::Style& style = ed::GetStyle();
-    style.NodeRounding = 0.0f;
-    style.NodeBorderWidth = 1.0f;
-    style.HoveredNodeBorderWidth = 1.0f;
-    style.SelectedNodeBorderWidth = 2.0f;
-    style.PinRounding = 0.0f;
-    style.LinkStrength = 80.0f;
-    style.NodePadding = ImVec4(8.0f * dpi, 6.0f * dpi, 8.0f * dpi, 6.0f * dpi);
-    style.Colors[ed::StyleColor_Bg] = gui::semanticColor(theme.background);
-    style.Colors[ed::StyleColor_Grid] =
-        gui::semanticColor(ImVec4(theme.border.x, theme.border.y, theme.border.z, 0.35f));
-    style.Colors[ed::StyleColor_NodeBg] = gui::semanticColor(theme.panel);
-    style.Colors[ed::StyleColor_NodeBorder] = gui::semanticColor(theme.border);
-    style.Colors[ed::StyleColor_HovNodeBorder] = gui::semanticColor(theme.accentHover);
-    style.Colors[ed::StyleColor_SelNodeBorder] = gui::semanticColor(theme.accent);
-    style.Colors[ed::StyleColor_HovLinkBorder] = gui::semanticColor(theme.accentHover);
-    style.Colors[ed::StyleColor_SelLinkBorder] = gui::semanticColor(theme.accent);
-    style.Colors[ed::StyleColor_NodeSelRect] = gui::semanticColor(theme.selection);
-    style.Colors[ed::StyleColor_NodeSelRectBorder] = gui::semanticColor(theme.accent);
-    style.Colors[ed::StyleColor_LinkSelRect] = gui::semanticColor(theme.selection);
-    style.Colors[ed::StyleColor_LinkSelRectBorder] = gui::semanticColor(theme.accent);
-    style.Colors[ed::StyleColor_PinRect] = gui::semanticColor(theme.selection);
-    style.Colors[ed::StyleColor_PinRectBorder] = gui::semanticColor(theme.accent);
+    applyGraphStyle(dpi);
+    const ed::Style& style = ed::GetStyle();
 
     ed::Begin("graph");
     if (arrange) {
@@ -875,8 +844,8 @@ void Editor::drawCircuitsWindow() {
             if (!sourceDesc) continue;
             for (size_t o = 0; o < sourceDesc->outputs.size(); ++o) {
                 if (sourceDesc->outputs[o].name != output) continue;
-                const uint64_t from = pinId(s.ids[size_t(source)], true, false, uint32_t(o));
-                const uint64_t to = pinId(s.ids[i], false, false, uint32_t(k));
+                const uint64_t from = graphPinId(s.ids[size_t(source)], true, false, uint32_t(o));
+                const uint64_t to = graphPinId(s.ids[i], false, false, uint32_t(k));
                 links.push_back({to, from, to, sourceDesc->outputs[o].type});
                 connectedPins.insert(from);
                 connectedPins.insert(to);
@@ -892,8 +861,8 @@ void Editor::drawCircuitsWindow() {
                                              : std::find(desc->execInputs.begin(), desc->execInputs.end(), exec.pin);
             if (out == sourceDesc->execOutputs.end() || in == desc->execInputs.end()) continue;
             const uint64_t from =
-                pinId(s.ids[size_t(source)], true, true, uint32_t(out - sourceDesc->execOutputs.begin()));
-            const uint64_t to = pinId(s.ids[i], false, true, uint32_t(in - desc->execInputs.begin()));
+                graphPinId(s.ids[size_t(source)], true, true, uint32_t(out - sourceDesc->execOutputs.begin()));
+            const uint64_t to = graphPinId(s.ids[i], false, true, uint32_t(in - desc->execInputs.begin()));
             links.push_back({from, from, to, PinType::Exec});
             connectedPins.insert(from);
             connectedPins.insert(to);
@@ -939,9 +908,9 @@ void Editor::drawCircuitsWindow() {
         }
         ImGui::BeginGroup();
         for (size_t k = 0; k < desc->execInputs.size(); ++k) {
-            const uint64_t pid = pinId(id, false, true, uint32_t(k));
+            const uint64_t pid = graphPinId(id, false, true, uint32_t(k));
             ed::BeginPin(pid, ed::PinKind::Input);
-            drawPinIcon(PinType::Exec, connectedPins.count(pid) > 0);
+            drawGraphPin(pinStyle(PinType::Exec), connectedPins.count(pid) > 0);
             if (k > 0 || desc->execInputs.size() > 1) {
                 ImGui::SameLine();
                 ImGui::TextUnformatted(desc->execInputs[k].c_str());
@@ -950,10 +919,10 @@ void Editor::drawCircuitsWindow() {
         }
         for (size_t k = 0; k < desc->inputs.size(); ++k) {
             const PinDesc& pin = desc->inputs[k];
-            const uint64_t pid = pinId(id, false, false, uint32_t(k));
+            const uint64_t pid = graphPinId(id, false, false, uint32_t(k));
             const bool linked = connectedPins.count(pid) > 0;
             ed::BeginPin(pid, ed::PinKind::Input);
-            drawPinIcon(pin.type, linked);
+            drawGraphPin(pinStyle(pin.type), linked);
             ImGui::SameLine();
             ImGui::TextUnformatted(pin.name.c_str());
             ed::EndPin();
@@ -1048,7 +1017,7 @@ void Editor::drawCircuitsWindow() {
             }
             if (pin.type == PinType::Entity || pin.type == PinType::Mesh || pin.type == PinType::Texture ||
                 pin.type == PinType::Model || pin.name == "clip" || pin.name == "prefab" || pin.name == "document" ||
-                pin.name == "action") {
+                pin.name == "action" || pin.name == "effect" || pin.name == "bundle") {
                 ImGui::SameLine();
                 if (gui::button("Pick")) ImGui::OpenPopup("picker");
                 if (ImGui::BeginPopup("picker")) {
@@ -1083,10 +1052,12 @@ void Editor::drawCircuitsWindow() {
                         for (const auto& [name, handle] : engine().assets().models()) choose(name);
                     } else if (m_assetFolder) {
                         for (const auto& file : m_assetFolder->files()) {
-                            const auto ext = lower(file.path.extension().string());
+                            const auto ext = lowerCase(file.path.extension().string());
                             const bool match = pin.name == "clip"       ? (ext == ".wav" || ext == ".ogg")
                                                : pin.name == "prefab"   ? ext == ".swprefab"
                                                : pin.name == "document" ? ext == ".rml"
+                                               : pin.name == "effect"   ? ext == ".efkefc"
+                                               : pin.name == "bundle"   ? ext == ".swfx"
                                                : pin.type == PinType::Model || pin.type == PinType::Mesh
                                                    ? file.kind == shockwave::AssetFolder::Kind::Model
                                                    : file.kind == shockwave::AssetFolder::Kind::Texture;
@@ -1112,21 +1083,21 @@ void Editor::drawCircuitsWindow() {
         ImGui::SameLine(0.0f, 16.0f * dpi);
         ImGui::BeginGroup();
         for (size_t k = 0; k < desc->execOutputs.size(); ++k) {
-            const uint64_t pid = pinId(id, true, true, uint32_t(k));
+            const uint64_t pid = graphPinId(id, true, true, uint32_t(k));
             ed::BeginPin(pid, ed::PinKind::Output);
             if (desc->execOutputs[k] != "then" || desc->execOutputs.size() > 1) {
                 ImGui::TextUnformatted(desc->execOutputs[k].c_str());
                 ImGui::SameLine();
             }
-            drawPinIcon(PinType::Exec, connectedPins.count(pid) > 0);
+            drawGraphPin(pinStyle(PinType::Exec), connectedPins.count(pid) > 0);
             ed::EndPin();
         }
         for (size_t k = 0; k < desc->outputs.size(); ++k) {
-            const uint64_t pid = pinId(id, true, false, uint32_t(k));
+            const uint64_t pid = graphPinId(id, true, false, uint32_t(k));
             ed::BeginPin(pid, ed::PinKind::Output);
             ImGui::TextUnformatted(desc->outputs[k].name.c_str());
             ImGui::SameLine();
-            drawPinIcon(desc->outputs[k].type, connectedPins.count(pid) > 0);
+            drawGraphPin(pinStyle(desc->outputs[k].type), connectedPins.count(pid) > 0);
             ed::EndPin();
         }
         ImGui::EndGroup();
@@ -1150,28 +1121,17 @@ void Editor::drawCircuitsWindow() {
     if (ed::BeginCreate(gui::accent(), 2.0f)) {
         ed::PinId a = 0, b = 0;
         if (ed::QueryNewLink(&a, &b) && a && b) {
-            const std::string why = connect(s, decodePin(a.Get()), decodePin(b.Get()), false);
+            const std::string why = connect(s, decodeGraphPin(a.Get()), decodeGraphPin(b.Get()), false);
             if (!why.empty()) {
                 ed::Suspend();
                 ImGui::SetTooltip("%s", why.c_str());
                 ed::Resume();
                 ed::RejectNewItem(gui::semanticColor(theme.error), 2.0f);
             } else if (ed::AcceptNewItem(gui::accent(), 3.0f)) {
-                connect(s, decodePin(a.Get()), decodePin(b.Get()), true);
+                connect(s, decodeGraphPin(a.Get()), decodeGraphPin(b.Get()), true);
             }
         }
-        ed::PinId pin = 0;
-        if (ed::QueryNewNode(&pin) && pin) {
-            if (ed::AcceptNewItem()) {
-                s.dragFrom = pin;
-                s.newNodeAt = ed::ScreenToCanvas(ImGui::GetMousePos());
-                s.search.clear();
-                s.focusSearch = true;
-                ed::Suspend();
-                ImGui::OpenPopup("Add node");
-                ed::Resume();
-            }
-        }
+        s.add.acceptDroppedWire();
         ed::EndCreate();   // only after a BeginCreate that returned true
     }
 
@@ -1199,70 +1159,12 @@ void Editor::drawCircuitsWindow() {
     ed::Suspend();
     static ed::NodeId menuNode = 0;
     static ed::LinkId menuLink = 0;
-    if (ed::ShowBackgroundContextMenu()) {
-        s.newNodeAt = ed::ScreenToCanvas(ImGui::GetMousePos());
-        s.dragFrom = 0;
-        s.search.clear();
-        s.focusSearch = true;
-        ImGui::OpenPopup("Add node");
-    }
+    if (ed::ShowBackgroundContextMenu()) s.add.open(0, ed::ScreenToCanvas(ImGui::GetMousePos()));
     if (ed::ShowNodeContextMenu(&menuNode)) ImGui::OpenPopup("Node");
     if (ed::ShowLinkContextMenu(&menuLink)) ImGui::OpenPopup("Wire");
-    if (ImGui::BeginPopup("Add node")) {
-        if (s.focusSearch) {
-            ImGui::SetKeyboardFocusHere();
-            s.focusSearch = false;
-        }
-        ImGui::SetNextItemWidth(280.0f * dpi);
-        ImGui::InputTextWithHint("##search", "search nodes", &s.search);
-        const std::string filter = lower(s.search);
-        ImGui::BeginChild("nodes", ImVec2(280.0f * dpi, 320.0f * dpi));
-        std::vector<std::pair<std::string, std::string>> choices;   // type, description
-        for (const auto& variable : s.doc.variables) {
-            choices.emplace_back("Get." + variable.name, "The variable " + variable.name);
-            choices.emplace_back("Set." + variable.name, "Sets the variable " + variable.name);
-        }
-        for (const auto& node : shockwave::allNodes()) {
-            if (node->event != shockwave::CircuitEvent::None && !shockwave::eventAllowed(node->event, s.kind)) continue;
-            choices.emplace_back(node->id, node->description);
-        }
-        // Organize by intent first, rather than exposing a flat registry of implementation IDs.
-        auto groupFor = [&](const std::string& type) {
-            const auto node = shockwave::findNode(type);
-            if (type.rfind("Get.", 0) == 0 || type.rfind("Set.", 0) == 0) return std::string("Variables");
-            if (node && node->event != shockwave::CircuitEvent::None) return std::string("Events");
-            if (type.rfind("Flow.", 0) == 0) return std::string("Flow control");
-            if (type.rfind("Component.", 0) == 0) return std::string("Components / advanced");
-            if (node && !node->pure()) return std::string("Gameplay actions");
-            if (type.rfind("Math.", 0) == 0 || type.rfind("Rotation.", 0) == 0 || type.rfind("Vector.", 0) == 0 ||
-                type.rfind("Data.", 0) == 0)
-                return std::string("Math / utilities");
-            return std::string("Queries / values");
-        };
-        for (const char* group :
-             {"Events", "Gameplay actions", "Flow control", "Queries / values", "Variables", "Math / utilities",
-              "Components / advanced"}) {
-            const bool expanded =
-                !filter.empty() ||
-                ImGui::CollapsingHeader(
-                    group, (std::string_view(group) == "Events" || std::string_view(group) == "Gameplay actions")
-                               ? ImGuiTreeNodeFlags_DefaultOpen
-                               : 0);
-            if (!expanded) continue;
-            if (!filter.empty()) ImGui::SeparatorText(group);
-            for (const auto& [type, description] : choices) {
-                if (groupFor(type) != group) continue;
-                if (!filter.empty() && lower(type + " " + description).find(filter) == std::string::npos) continue;
-                if (ImGui::Selectable(type.c_str())) {
-                    addNode(s, type, s.newNodeAt, s.dragFrom);
-                    s.dragFrom = 0;
-                    ImGui::CloseCurrentPopup();
-                }
-                ImGui::SetItemTooltip("%s", description.c_str());
-            }
-        }
-        ImGui::EndChild();
-        ImGui::EndPopup();
+    if (std::string type; s.add.draw(CircuitGraphHost(s), dpi, type)) {
+        addNode(s, type, s.add.at, s.add.from);
+        s.add.from = 0;
     }
     if (ImGui::BeginPopup("Node")) {
         const int index = nodeIndex(s, uint32_t(menuNode.Get()));
@@ -1285,7 +1187,7 @@ void Editor::drawCircuitsWindow() {
         ImGui::SetNextItemWidth(200.0f * dpi);
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
         const bool enter = ImGui::InputText("##rename", &s.renameText, ImGuiInputTextFlags_EnterReturnsTrue);
-        const bool valid = identifier(s.renameText) && s.renameText != "self" &&
+        const bool valid = graphIdentifier(s.renameText) && s.renameText != "self" &&
                            (s.renameText == s.renaming || nodeIndex(s, s.renameText) < 0);
         if (!valid)
             ImGui::TextColored(gui::semanticColor(theme.error), "Letters, digits and _, not used by another node");

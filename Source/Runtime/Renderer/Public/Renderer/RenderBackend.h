@@ -141,6 +141,9 @@ public:
     virtual void addLight(const LightDesc& light) = 0;
     // This frame's particles (Renderer/Particles.h); copy what you need before returning.
     virtual void drawParticles(const ParticleDrawList& particles) = 0;
+    // PT7: whether drawParticles draws ParticleDrawList::sprites itself. If not, the
+    // Renderer turns them into vertices and indices first (expandParticleSprite).
+    virtual bool particleSprites() const { return false; }
     // Renderer::drawSkinnedMesh; joints must be copied before returning.
     virtual void drawSkinnedMesh(
         MeshHandle mesh, const glm::mat4& transform, std::span<const glm::mat4> joints, TextureHandle texture,

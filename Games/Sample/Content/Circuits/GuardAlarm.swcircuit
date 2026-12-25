@@ -1,0 +1,65 @@
+shockwave_circuit 1
+# Attach to a guard (AISenses, AIBrain, an AnimationGraph with a bool "alert" and a trigger
+# "startle"). Sure of what it sees, it startles, sparks fly where it stands and its tree's
+# "alarmed" value turns true; losing sight calms the animation down again. Send Alarm to try it
+# without an enemy.
+
+var alarms Int 0
+
+node alerted AI.OnAlerted
+
+node startle Animation.Trigger
+  exec alerted.then
+  in param = "startle"
+
+node pose Animation.SetBool
+  exec startle.then
+  in param = "alert"
+  in value = true
+
+node remember AI.SetBool
+  exec pose.then
+  in name = "alarmed"
+  in value = true
+
+node burst Effect.PlayBundle
+  exec remember.then
+  exec sent.then
+  in bundle = "Effects/Library/impact_metal.swfx"
+  in position = here.position
+  in source = self
+
+node here Component.Transform.Get
+
+node count Set.alarms
+  exec burst.then
+  in value = next.result
+
+node next Math.AddInt
+  in a = alarms
+  in b = 1
+
+node sent Event.Message
+  in message = "Alarm"
+
+node lost AI.OnLostSight
+
+node calm Animation.SetBool
+  exec lost.then
+  in param = "alert"
+  in value = false
+
+editor
+  alerted -560 0
+  startle -300 0
+  pose 20 0
+  remember 340 0
+  burst 660 0
+  here 340 260
+  count 1080 0
+  next 760 260
+  sent -560 200
+  lost -560 400
+  calm -300 400
+  @note sent "Public command: Alarm"
+end

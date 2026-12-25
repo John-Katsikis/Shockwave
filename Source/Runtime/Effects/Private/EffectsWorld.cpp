@@ -22,10 +22,11 @@ EffectsWorld::EffectsWorld(World& world, Effects* effects) : m_world(world), m_e
 
 EffectsWorld::~EffectsWorld() { stopAll(); }
 
-EffectsWorld::Handle
-EffectsWorld::play(std::string_view effect, const glm::vec3& position, const glm::quat& rotation, float scale) {
+EffectsWorld::Handle EffectsWorld::play(
+    std::string_view effect, const glm::vec3& position, const glm::quat& rotation, float scale,
+    const Effects::PlayOptions& options) {
     if (!m_effects) return -1;
-    const Handle h = m_effects->play(effect, placement(position, rotation, scale));
+    const Handle h = m_effects->play(effect, placement(position, rotation, scale), options);
     if (h >= 0) m_started.push_back(h);
     return h;
 }

@@ -10,6 +10,7 @@
 #include <glm/gtc/packing.hpp>
 
 #include <algorithm>
+#include <limits>
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -92,6 +93,12 @@ int alphaTextureSlot(RendererShaderType shader) {
     return -1;
 }
 
+// After the alpha texture: UV distortion, blend, blend alpha and blend UV distortion (PT2).
+int uvDistortionTextureSlot(RendererShaderType shader) {
+    const int alpha = alphaTextureSlot(shader);
+    return alpha >= 0 ? alpha + 1 : -1;
+}
+
 // Effekseer's "Motion vectors" flipbook interpolation (cmake/patches/effekseer/0001): the
 // motion vector texture comes after the alpha, UV distortion and three blend textures.
 constexpr int32_t kFlipbookMotionVectors = 2;
@@ -124,6 +131,7 @@ struct Decoded {
     Effekseer::Color color;
     uint32_t normal = 0, tangent = 0;
     glm::vec2 uv{0.0f}, alphaUv{0.0f};
+    glm::vec2 distortionUv{0.0f}, blendUv{0.0f}, blendAlphaUv{0.0f}, blendDistortionUv{0.0f};   // PT2
     float flipbookIndex = 0.0f, alphaThreshold = 0.0f;
 };
 
@@ -139,6 +147,10 @@ Decoded decodeAs(const uint8_t* data) {
     if constexpr (requires { v.Tangent; }) d.tangent = packColor(v.Tangent);
     if constexpr (requires { v.AlphaUV; }) {
         d.alphaUv = {v.AlphaUV[0], v.AlphaUV[1]};
+        d.distortionUv = {v.UVDistortionUV[0], v.UVDistortionUV[1]};
+        d.blendUv = {v.BlendUV[0], v.BlendUV[1]};
+        d.blendAlphaUv = {v.BlendAlphaUV[0], v.BlendAlphaUV[1]};
+        d.blendDistortionUv = {v.BlendUVDistortionUV[0], v.BlendUVDistortionUV[1]};
         d.flipbookIndex = v.FlipbookIndexAndNextRate;
         d.alphaThreshold = v.AlphaThreshold;
     }
@@ -276,11 +288,19 @@ public:
         state.softNear = basic.SoftParticleDistanceNear;
         state.softNearOffset = basic.SoftParticleDistanceNearOffset;
         state.distortion = basic.DistortionIntensity;
+        state.uvDistortion = basic.UVDistortionIntensity;
+        state.textureBlend = basic.TextureBlendType;
+        state.blendUVDistortion = basic.BlendUVDistortionIntensity;
+        state.sortable = true;   // each instance one unit
+        state.falloff = parameter.EnableFalloff;
+        state.falloffParam = parameter.FalloffParam;
         for (size_t i = 0; i < m_matrixes.size(); ++i) {
             const int32_t frame = m_times[i] % model->GetFrameCount();
+            const ModelUVs uvs{m_uv[i],      m_alphaUV[i],      m_uvDistortionUV[i],
+                               m_blendUV[i], m_blendAlphaUV[i], m_blendUVDistortionUV[i]};
             m_renderer->addModel(
-                state, *model.Get(), frame, m_matrixes[i], m_uv[i], m_alphaUV[i], m_flipbookIndexAndNextRate[i],
-                m_alphaThreshold[i], m_colors[i]);
+                state, *model.Get(), frame, m_matrixes[i], uvs, m_flipbookIndexAndNextRate[i], m_alphaThreshold[i],
+                m_colors[i]);
         }
     }
 
@@ -294,6 +314,7 @@ private:
 
 void CaptureStandardRenderer::BeginRenderingAndRenderingIfRequired(
     const EffekseerRenderer::StandardRendererState& state, int32_t count, int& stride, void*& data) {
+    m_lastState = state;
     switch (state.Collector.ShaderType) {
     case RendererShaderType::Material:
         stride = static_cast<int>(
@@ -315,33 +336,40 @@ void CaptureStandardRenderer::BeginRenderingAndRenderingIfRequired(
     // Zeroed, so quads a node reserved but didn't fill come out as nothing.
     if (m_scratch.size() < m_used + bytes) m_scratch.resize(std::max(m_used + bytes, m_scratch.size() * 2));
     std::memset(m_scratch.data() + m_used, 0, bytes);
-    m_chunks.push_back({state, m_used, count, stride});
+    m_chunks.push_back({state, m_used, count, stride, m_renderer->spriteDrawing()});
     data = m_scratch.data() + m_used;
     m_used += bytes;
 }
 
+BatchState batchStateOf(const EffekseerRenderer::StandardRendererState& s, bool sortable) {
+    BatchState state;
+    state.shader = s.Collector.ShaderType;
+    state.collector = &s.Collector;
+    state.blend = s.AlphaBlend;
+    state.cull = s.CullingType;
+    state.depthTest = s.DepthTest;
+    state.depthWrite = s.DepthWrite;
+    state.emissive = s.EmissiveScaling;
+    state.edgeThreshold = s.EdgeThreshold;
+    state.edgeScale = s.EdgeColorScaling;
+    std::memcpy(state.edgeColor, s.EdgeColor, 4);
+    state.flipbook = s.Flipbook;
+    state.materialFile = s.MaterialType == Effekseer::RendererMaterialType::File;
+    state.softFar = s.SoftParticleDistanceFar;
+    state.softNear = s.SoftParticleDistanceNear;
+    state.softNearOffset = s.SoftParticleDistanceNearOffset;
+    state.distortion = s.DistortionIntensity;
+    state.uvDistortion = s.UVDistortionIntensity;
+    state.textureBlend = s.TextureBlendType;
+    state.blendUVDistortion = s.BlendUVDistortionIntensity;
+    state.sortable = sortable;
+    return state;
+}
+
 void CaptureStandardRenderer::flush() {
-    for (const Chunk& chunk : m_chunks) {
-        const EffekseerRenderer::StandardRendererState& s = chunk.state;
-        BatchState state;
-        state.shader = s.Collector.ShaderType;
-        state.collector = &s.Collector;
-        state.blend = s.AlphaBlend;
-        state.cull = s.CullingType;
-        state.depthTest = s.DepthTest;
-        state.depthWrite = s.DepthWrite;
-        state.emissive = s.EmissiveScaling;
-        state.edgeThreshold = s.EdgeThreshold;
-        state.edgeScale = s.EdgeColorScaling;
-        std::memcpy(state.edgeColor, s.EdgeColor, 4);
-        state.flipbook = s.Flipbook;
-        state.materialFile = s.MaterialType == Effekseer::RendererMaterialType::File;
-        state.softFar = s.SoftParticleDistanceFar;
-        state.softNear = s.SoftParticleDistanceNear;
-        state.softNearOffset = s.SoftParticleDistanceNearOffset;
-        state.distortion = s.DistortionIntensity;
-        m_renderer->addQuads(state, m_scratch.data() + chunk.offset, chunk.stride, chunk.count);
-    }
+    for (const Chunk& chunk : m_chunks)
+        m_renderer->addQuads(
+            batchStateOf(chunk.state, chunk.sortable), m_scratch.data() + chunk.offset, chunk.stride, chunk.count);
     m_chunks.clear();
     m_used = 0;
 }
@@ -360,8 +388,132 @@ CaptureRenderer::~CaptureRenderer() { GetImpl()->DeleteProxyTextures(this); }
 
 Effekseer::Backend::GraphicsDeviceRef CaptureRenderer::GetGraphicsDevice() const { return m_device; }
 
+namespace {
+
+// Effekseer's sprite renderer, marking the vertices it reserves as sortable quads (PT3).
+// PT7: with GPU sprites on, plain camera-facing sprites skip Effekseer's corner maths and
+// the triangle conversion: each becomes one ParticleSprite, read from the instance's own
+// parameters. A sprite that isn't a one-colour rectangle is drawn by Effekseer's own code
+// after them, on the triangle path.
+class CaptureSpriteRenderer final : public EffekseerRenderer::SpriteRendererBase<CaptureRenderer, false> {
+public:
+    explicit CaptureSpriteRenderer(CaptureRenderer* renderer)
+        : SpriteRendererBase<CaptureRenderer, false>(renderer), m_capture(renderer) {}
+    void BeginRendering(const NodeParameter& parameter, int32_t count, void* userData) override {
+        m_sprites = false;
+        m_started = false;
+        m_others.clear();
+        if (spritesFit(parameter)) {
+            // Asks for no vertices, only for the node's state.
+            SpriteRendererBase::BeginRendering(parameter, 0, userData);
+            const EffekseerRenderer::StandardRendererState& s = m_capture->GetStandardRenderer()->lastState();
+            m_sprites = s.Collector.ShaderType == RendererShaderType::Unlit &&
+                        s.MaterialType != Effekseer::RendererMaterialType::File && !s.Distortion;
+            if (m_sprites) {
+                m_state = s;
+                m_flipbook = s.Flipbook;
+                return;
+            }
+        }
+        m_capture->setSpriteDrawing(true);
+        SpriteRendererBase::BeginRendering(parameter, count, userData);
+        m_capture->setSpriteDrawing(false);
+    }
+    void Rendering(const NodeParameter& parameter, const InstanceParameter& instance, void* userData) override {
+        if (!m_sprites) {
+            SpriteRendererBase::Rendering(parameter, instance, userData);
+            return;
+        }
+        ParticleSprite sprite;
+        if (!toSprite(parameter, instance, sprite)) {
+            m_others.push_back(instance);
+            return;
+        }
+        if (!m_started) {
+            m_capture->flushTriangles();   // keep the order things were drawn in
+            m_started = true;
+            m_drawable = m_capture->beginSprites(batchStateOf(m_state, false));
+        }
+        if (m_drawable) m_capture->addSprite(sprite);
+    }
+    void EndRendering(const NodeParameter& parameter, void* userData) override {
+        if (!m_sprites) {
+            SpriteRendererBase::EndRendering(parameter, userData);
+            return;
+        }
+        if (m_others.empty()) return;
+        // The rest, as Effekseer would have drawn them.
+        m_sprites = false;
+        m_capture->setSpriteDrawing(true);
+        SpriteRendererBase::BeginRendering(parameter, static_cast<int32_t>(m_others.size()), userData);
+        m_capture->setSpriteDrawing(false);
+        for (const InstanceParameter& instance : m_others) SpriteRendererBase::Rendering(parameter, instance, userData);
+        SpriteRendererBase::EndRendering(parameter, userData);
+        m_others.clear();
+    }
+
+private:
+    bool spritesFit(const NodeParameter& p) const {
+        return m_capture->gpuSprites() && p.ZSort == Effekseer::ZSortType::None && !p.EnableViewOffset &&
+               (p.Billboard == Effekseer::BillboardType::Billboard ||
+                p.Billboard == Effekseer::BillboardType::RotatedBillboard) &&
+               p.DepthParameterPtr != nullptr;
+    }
+    // Effekseer's billboard (SpriteRendererBase::RenderingInstance): the same matrix, then
+    // centre, half size and the turn from it; false when the sprite isn't a one-colour
+    // rectangle.
+    bool toSprite(const NodeParameter& p, const InstanceParameter& in, ParticleSprite& out) const {
+        const Effekseer::SIMD::Vec2f* q = in.Positions;
+        if (q[0].GetX() != q[2].GetX() || q[1].GetX() != q[3].GetX() || q[0].GetY() != q[1].GetY() ||
+            q[2].GetY() != q[3].GetY())
+            return false;
+        const Effekseer::Color& c = in.Colors[0];
+        for (int i = 1; i < 4; ++i)
+            if (in.Colors[i].R != c.R || in.Colors[i].G != c.G || in.Colors[i].B != c.B || in.Colors[i].A != c.A)
+                return false;
+        Effekseer::SIMD::Mat43f m = Effekseer::SIMD::Mat43f::Identity;
+        Effekseer::SIMD::Vec3f s, R, F;
+        const Effekseer::SIMD::Vec3f front = m_capture->GetCameraFrontDirection();
+        EffekseerRenderer::CalcBillboard(p.Billboard, m, s, R, F, in.SRTMatrix43, front);
+        EffekseerRenderer::ApplyDepthParameters(
+            m, front, m_capture->GetCameraPosition(), s, p.DepthParameterPtr, p.IsRightHand);
+        const glm::vec3 right(m.X.GetX(), m.Y.GetX(), m.Z.GetX()), up(m.X.GetY(), m.Y.GetY(), m.Z.GetY());
+        const glm::vec3 t(m.X.GetW(), m.Y.GetW(), m.Z.GetW());
+        const float x0 = q[0].GetX() * s.GetX(), x1 = q[1].GetX() * s.GetX();
+        const float y0 = q[0].GetY() * s.GetY(), y1 = q[2].GetY() * s.GetY();
+        const float rightLength = glm::length(right), upLength = glm::length(up);
+        if (rightLength <= 0.0f || upLength <= 0.0f) return false;
+        out.center = t + right * ((x0 + x1) * 0.5f) + up * ((y0 + y1) * 0.5f);
+        out.halfSize = {(x1 - x0) * 0.5f * rightLength, (y1 - y0) * 0.5f * upLength};
+        const glm::vec3 &r0 = m_capture->spriteRight(), &u0 = m_capture->spriteUp();
+        const glm::vec3 r = right / rightLength;
+        out.rotation = std::atan2(glm::dot(r, u0), glm::dot(r, r0));
+        EffekseerRenderer::SimpleVertex v{};
+        v.SetColor(c, false);
+        Decoded d = decodeAs<EffekseerRenderer::SimpleVertex>(reinterpret_cast<const uint8_t*>(&v));
+        out.color = packColor(d.color);
+        const glm::vec2 lo(in.UV.X, in.UV.Y), hi(in.UV.X + in.UV.Width, in.UV.Y + in.UV.Height);
+        glm::vec2 nextLo, nextHi;
+        float rate = 0.0f;
+        flipbook(m_flipbook, 0.0f, lo, nextLo, rate);   // the basic shader carries no flipbook index
+        flipbook(m_flipbook, 0.0f, hi, nextHi, rate);
+        out.uvRect = {lo, hi};
+        out.nextUvRect = {nextLo, nextHi};
+        out.params = glm::packHalf2x16({rate, 0.0f});
+        return true;
+    }
+
+    CaptureRenderer* m_capture;
+    bool m_sprites = false, m_started = false, m_drawable = false;
+    EffekseerRenderer::StandardRendererState m_state;
+    EffekseerRenderer::RendererStateFlipbook m_flipbook;
+    std::vector<InstanceParameter> m_others;
+};
+
+}   // namespace
+
 ::Effekseer::SpriteRendererRef CaptureRenderer::CreateSpriteRenderer() {
-    return ::Effekseer::SpriteRendererRef(new EffekseerRenderer::SpriteRendererBase<CaptureRenderer, false>(this));
+    return ::Effekseer::SpriteRendererRef(new CaptureSpriteRenderer(this));
 }
 ::Effekseer::RibbonRendererRef CaptureRenderer::CreateRibbonRenderer() {
     return ::Effekseer::RibbonRendererRef(new EffekseerRenderer::RibbonRendererBase<CaptureRenderer, false>(this));
@@ -390,13 +542,17 @@ bool CaptureRenderer::EndRendering() {
 void CaptureRenderer::begin(const glm::mat4& view, const glm::mat4& projection) {
     m_vertices.clear();
     m_indices.clear();
+    m_sprites.clear();
     m_batches.clear();
     m_groups.clear();
+    m_units.clear();
+    m_unitStarts.clear();
     m_group = 0;
     m_softOverride = -1.0f;
     m_newGroup = false;
     m_skipped = 0;
     m_view = view;
+    particleSpriteAxes(view, 0.0f, m_spriteRight, m_spriteUp);
     // glm's column-major, column-vector matrices have the same memory layout as
     // Effekseer's row-major, row-vector ones.
     Effekseer::Matrix44 camera, proj;
@@ -418,14 +574,82 @@ void CaptureRenderer::beginGroup(uint32_t group, float softDistance) {
 void CaptureRenderer::reorderBatches(const std::vector<uint32_t>& order) {
     std::vector<ParticleBatch> batches;
     std::vector<uint32_t> groups;
+    std::vector<Units> units;
     batches.reserve(order.size());
     groups.reserve(order.size());
+    units.reserve(order.size());
     for (uint32_t i : order) {
         batches.push_back(m_batches[i]);
         groups.push_back(m_groups[i]);
+        units.push_back(m_units[i]);
     }
     m_batches.swap(batches);
     m_groups.swap(groups);
+    m_units.swap(units);
+}
+
+uint32_t CaptureRenderer::sortParticles(const glm::vec3& eye, const glm::vec3& front, const std::vector<bool>& sorted) {
+    uint32_t moved = 0;
+    for (size_t b = 0; b < m_batches.size(); ++b) {
+        const ParticleBatch& batch = m_batches[b];
+        const Units& units = m_units[b];
+        // Add and subtract give the same picture in any order; opaque uses depth.
+        if (!units.sortable || units.count < 2 || m_groups[b] >= sorted.size() || !sorted[m_groups[b]] ||
+            (batch.blend != ParticleBlend::Alpha && batch.blend != ParticleBlend::Multiply))
+            continue;
+        const uint32_t count = units.count;
+        const uint32_t end = batch.firstIndex + batch.indexCount;
+        auto unitEnd = [&](uint32_t u) { return u + 1 < count ? m_unitStarts[units.first + u + 1] : end; };
+        // Each unit's distance: the middle of its bounds, along the view.
+        m_sortDistances.resize(count);
+        float nearest = std::numeric_limits<float>::max(), farthest = -std::numeric_limits<float>::max();
+        for (uint32_t u = 0; u < count; ++u) {
+            glm::vec3 lo(std::numeric_limits<float>::max()), hi(-std::numeric_limits<float>::max());
+            for (uint32_t k = m_unitStarts[units.first + u]; k < unitEnd(u); ++k) {
+                const glm::vec3& p = m_vertices[m_indices[k]].position;
+                lo = glm::min(lo, p);
+                hi = glm::max(hi, p);
+            }
+            const float d = glm::dot((lo + hi) * 0.5f - eye, front);
+            m_sortDistances[u] = d;
+            nearest = std::min(nearest, d);
+            farthest = std::max(farthest, d);
+        }
+        // 16-bit keys, 0 the farthest: an ascending sort puts them far to near.
+        const float scale = farthest > nearest ? 65535.0f / (farthest - nearest) : 0.0f;
+        m_sortKeys.resize(count);
+        m_sortOrder.resize(count);
+        m_sortSwap.resize(count);
+        for (uint32_t u = 0; u < count; ++u) {
+            m_sortKeys[u] = static_cast<uint16_t>(std::clamp((farthest - m_sortDistances[u]) * scale, 0.0f, 65535.0f));
+            m_sortOrder[u] = u;
+        }
+        // Two stable 8-bit passes, low byte then high.
+        for (int shift : {0, 8}) {
+            uint32_t offsets[257] = {};
+            for (uint32_t u = 0; u < count; ++u) ++offsets[((m_sortKeys[u] >> shift) & 0xFF) + 1];
+            for (int i = 0; i < 256; ++i) offsets[i + 1] += offsets[i];
+            for (uint32_t u : m_sortOrder) m_sortSwap[offsets[(m_sortKeys[u] >> shift) & 0xFF]++] = u;
+            m_sortOrder.swap(m_sortSwap);
+        }
+        // The batch's indices, unit by unit in the new order; vertices stay put.
+        m_sortIndices.clear();
+        m_sortIndices.reserve(batch.indexCount);
+        for (uint32_t u : m_sortOrder)
+            m_sortIndices.insert(
+                m_sortIndices.end(), m_indices.begin() + m_unitStarts[units.first + u], m_indices.begin() + unitEnd(u));
+        std::copy(m_sortIndices.begin(), m_sortIndices.end(), m_indices.begin() + batch.firstIndex);
+        // The units now start where they were put.
+        uint32_t at = batch.firstIndex;
+        for (uint32_t u = 0; u < count; ++u) {
+            const uint32_t length = unitEnd(m_sortOrder[u]) - m_unitStarts[units.first + m_sortOrder[u]];
+            m_sortSwap[u] = at;
+            at += length;
+        }
+        std::copy(m_sortSwap.begin(), m_sortSwap.begin() + count, m_unitStarts.begin() + units.first);
+        moved += count;
+    }
+    return moved;
 }
 
 ParticleDrawList CaptureRenderer::drawList() const {
@@ -433,6 +657,8 @@ ParticleDrawList CaptureRenderer::drawList() const {
     list.vertices = m_vertices;
     list.indices = m_indices;
     list.batches = m_batches;
+    list.sprites = m_sprites;
+    list.view = m_view;
     const Effekseer::Vector3D direction = GetLightDirection();
     const Effekseer::Color light = GetLightColor(), ambient = GetLightAmbientColor();
     // Effekseer's light direction points toward the light; ParticleDrawList's is where it shines.
@@ -447,7 +673,9 @@ TextureHandle CaptureRenderer::textureOf(const Effekseer::Backend::TextureRef& t
     return {};
 }
 
-bool CaptureRenderer::beginBatch(const BatchState& state, uint32_t triangles) {
+bool CaptureRenderer::beginSprites(const BatchState& state) { return beginBatch(state, 0, true); }
+
+bool CaptureRenderer::beginBatch(const BatchState& state, uint32_t triangles, bool sprites) {
     if (!drawable(state)) {
         ++m_skipped;
         return false;
@@ -464,8 +692,13 @@ bool CaptureRenderer::beginBatch(const BatchState& state, uint32_t triangles) {
                                                               : ParticleCull::None;
     batch.depthTest = state.depthTest;
     batch.depthWrite = state.depthWrite;
-    if (state.shader == RendererShaderType::Lit || state.shader == RendererShaderType::AdvancedLit)
+    if (state.shader == RendererShaderType::Lit || state.shader == RendererShaderType::AdvancedLit) {
         batch.flags |= kParticleLit;
+        // Lit shaders' second slot is the normal map (PT1). Effekseer's flat stand-in has
+        // no texture of its own (handle 0), so an effect without one stays unmapped.
+        if (c.TextureCount > 1) batch.normalTexture = textureOf(c.Textures[1]);
+        if (batch.normalTexture.id) batch.flags |= kParticleNormalMap;
+    }
     if (distortionShader(state.shader)) {
         batch.flags |= kParticleDistortion;
         batch.distortion = state.distortion;
@@ -486,6 +719,40 @@ bool CaptureRenderer::beginBatch(const BatchState& state, uint32_t triangles) {
                 state.flipbook.MotionVectorStrength * glm::vec2(state.flipbook.OneSizeX, state.flipbook.OneSizeY);
             if (batch.motionTexture.id) batch.flags |= kParticleFlipbookMotion;
         }
+        // UV distortion (PT2): only with a texture of its own; Effekseer's stand-in moves nothing.
+        const int distortionSlot = uvDistortionTextureSlot(state.shader);
+        if (distortionSlot >= 0 && distortionSlot < c.TextureCount) {
+            batch.uvDistortionTexture = textureOf(c.Textures[distortionSlot]);
+            batch.uvDistortionIntensity = state.uvDistortion;
+            if (batch.uvDistortionTexture.id && state.uvDistortion != 0.0f)
+                batch.flags |= kParticleUVDistortion;
+            else
+                batch.uvDistortionTexture = {};
+        }
+        // Blend texture (PT2): whenever the node sets a mode, as Effekseer draws it (white
+        // when no texture is chosen).
+        if (state.textureBlend >= 0 && state.textureBlend <= 3 && distortionSlot >= 0) {
+            batch.flags |= kParticleBlendTexture;
+            batch.blendMode = static_cast<ParticleTextureBlend>(state.textureBlend);
+            auto slot = [&](int i) { return i < c.TextureCount ? textureOf(c.Textures[i]) : TextureHandle{}; };
+            batch.blendTexture = slot(distortionSlot + 1);
+            batch.blendAlphaTexture = slot(distortionSlot + 2);
+            batch.blendDistortionTexture = slot(distortionSlot + 3);
+            batch.blendDistortionIntensity = state.blendUVDistortion;
+        }
+        // Falloff (PT2), model nodes only; colours authored in sRGB, as vertex colours.
+        if (state.falloff) {
+            const Effekseer::FalloffParameter& f = state.falloffParam;
+            auto linear = [](const Effekseer::Color& c) {
+                return glm::vec4(
+                    srgbToLinear(c.R / 255.0f), srgbToLinear(c.G / 255.0f), srgbToLinear(c.B / 255.0f), c.A / 255.0f);
+            };
+            batch.flags |= kParticleFalloff;
+            batch.falloffBegin = linear(f.BeginColor);
+            batch.falloffEnd = linear(f.EndColor);
+            batch.falloffPower = f.Pow;
+            batch.falloffMode = static_cast<ParticleFalloffBlend>(std::clamp(static_cast<int>(f.ColorBlendType), 0, 2));
+        }
         const float scale = state.edgeScale;
         batch.edgeColor = glm::vec4(
             srgbToLinear(state.edgeColor[0] / 255.0f) * scale, srgbToLinear(state.edgeColor[1] / 255.0f) * scale,
@@ -493,24 +760,40 @@ bool CaptureRenderer::beginBatch(const BatchState& state, uint32_t triangles) {
     }
     batch.emissive = state.emissive;
     batch.depth = m_depth;
+    batch.lowRes = m_lowRes && batch.blend == ParticleBlend::Alpha && !(batch.flags & kParticleDistortion);
     batch.indexCount = triangles * 3;
+    if (sprites) {   // PT7: filled by addSprite
+        batch.indexCount = 0;
+        batch.firstSprite = static_cast<uint32_t>(m_sprites.size());
+    }
 
     // Back to back with the same look, in the same effect: one draw.
     if (!m_batches.empty() && !m_newGroup) {
         ParticleBatch& last = m_batches.back();
-        if (last.firstIndex + last.indexCount == batch.firstIndex && last.texture.id == batch.texture.id &&
-            last.alphaTexture.id == batch.alphaTexture.id && last.motionTexture.id == batch.motionTexture.id &&
+        const bool follows = sprites ? last.indexCount == 0 && last.firstSprite + last.spriteCount == batch.firstSprite
+                                     : last.spriteCount == 0 && last.firstIndex + last.indexCount == batch.firstIndex;
+        if (follows && last.texture.id == batch.texture.id && last.alphaTexture.id == batch.alphaTexture.id &&
+            last.motionTexture.id == batch.motionTexture.id && last.normalTexture.id == batch.normalTexture.id &&
             last.motionScale == batch.motionScale && last.blend == batch.blend && last.cull == batch.cull &&
             last.depthTest == batch.depthTest && last.depthWrite == batch.depthWrite && last.flags == batch.flags &&
             last.emissive == batch.emissive && last.edgeColor == batch.edgeColor &&
             last.softDistance == batch.softDistance && last.softNear == batch.softNear &&
-            last.softNearOffset == batch.softNearOffset && last.distortion == batch.distortion) {
-            last.indexCount += batch.indexCount;
+            last.softNearOffset == batch.softNearOffset && last.distortion == batch.distortion &&
+            last.uvDistortionTexture.id == batch.uvDistortionTexture.id &&
+            last.uvDistortionIntensity == batch.uvDistortionIntensity &&
+            last.blendTexture.id == batch.blendTexture.id && last.blendAlphaTexture.id == batch.blendAlphaTexture.id &&
+            last.blendDistortionTexture.id == batch.blendDistortionTexture.id &&
+            last.blendDistortionIntensity == batch.blendDistortionIntensity && last.blendMode == batch.blendMode &&
+            last.falloffBegin == batch.falloffBegin && last.falloffEnd == batch.falloffEnd &&
+            last.falloffPower == batch.falloffPower && last.falloffMode == batch.falloffMode &&
+            last.lowRes == batch.lowRes && m_units.back().sortable == state.sortable) {
+            last.indexCount += batch.indexCount;   // sprites: addSprite counts them
             return true;
         }
     }
     m_batches.push_back(batch);
     m_groups.push_back(m_group);
+    m_units.push_back({state.sortable, static_cast<uint32_t>(m_unitStarts.size()), 0});
     m_newGroup = false;
     return true;
 }
@@ -528,6 +811,10 @@ void CaptureRenderer::addQuads(const BatchState& state, const uint8_t* vertices,
         v.color = packColor(d.color);
         v.uv = d.uv;
         v.alphaUV = d.alphaUv;
+        v.distortionUV = d.distortionUv;
+        v.blendUV = d.blendUv;
+        v.blendAlphaUV = d.blendAlphaUv;
+        v.blendDistortionUV = d.blendDistortionUv;
         float rate = 0.0f;
         flipbook(state.flipbook, d.flipbookIndex, d.uv, v.nextUV, rate);
         v.normal = d.normal ? d.normal : packNormal({0, 1, 0});
@@ -538,6 +825,10 @@ void CaptureRenderer::addQuads(const BatchState& state, const uint8_t* vertices,
     m_indices.reserve(m_indices.size() + static_cast<size_t>(quads) * 6);
     for (int32_t q = 0; q < quads; ++q) {
         const uint32_t b = base + static_cast<uint32_t>(q) * 4;
+        if (state.sortable) {
+            m_unitStarts.push_back(static_cast<uint32_t>(m_indices.size()));
+            ++m_units.back().count;
+        }
         // Effekseer's quad order (EffekseerRendererGL's index buffer).
         for (uint32_t index : {b + 3, b + 1, b + 0, b + 3, b + 0, b + 2}) m_indices.push_back(index);
     }
@@ -545,8 +836,7 @@ void CaptureRenderer::addQuads(const BatchState& state, const uint8_t* vertices,
 
 void CaptureRenderer::addModel(
     const BatchState& state, const Effekseer::Model& model, int32_t frame, const Effekseer::Matrix44& world,
-    const Effekseer::RectF& uv, const Effekseer::RectF& alphaUv, float flipbookIndex, float alphaThreshold,
-    const Effekseer::Color& color) {
+    const ModelUVs& uvs, float flipbookIndex, float alphaThreshold, const Effekseer::Color& color) {
     const int32_t faceCount = model.GetFaceCount(frame);
     const int32_t vertexCount = model.GetVertexCount(frame);
     if (faceCount <= 0 || vertexCount <= 0 || !beginBatch(state, static_cast<uint32_t>(faceCount))) return;
@@ -559,6 +849,10 @@ void CaptureRenderer::addModel(
             p.X * m[0][1] + p.Y * m[1][1] + p.Z * m[2][1] + w * m[3][1],
             p.X * m[0][2] + p.Y * m[1][2] + p.Z * m[2][2] + w * m[3][2]);
     };
+    if (state.sortable) {
+        m_unitStarts.push_back(static_cast<uint32_t>(m_indices.size()));
+        ++m_units.back().count;
+    }
     const uint32_t base = static_cast<uint32_t>(m_vertices.size());
     const float threshold = advanced(state.shader) ? alphaThreshold : 0.0f;
     for (int32_t i = 0; i < vertexCount; ++i) {
@@ -566,8 +860,13 @@ void CaptureRenderer::addModel(
         ParticleVertex v{};
         v.position = transform(s.Position, 1.0f);
         v.color = packColor(s.VColor, color);
-        v.uv = {s.UV.X * uv.Width + uv.X, s.UV.Y * uv.Height + uv.Y};
-        v.alphaUV = {s.UV.X * alphaUv.Width + alphaUv.X, s.UV.Y * alphaUv.Height + alphaUv.Y};
+        auto in = [&](const Effekseer::RectF& r) { return glm::vec2(s.UV.X * r.Width + r.X, s.UV.Y * r.Height + r.Y); };
+        v.uv = in(uvs.color);
+        v.alphaUV = in(uvs.alpha);
+        v.distortionUV = in(uvs.distortion);
+        v.blendUV = in(uvs.blend);
+        v.blendAlphaUV = in(uvs.blendAlpha);
+        v.blendDistortionUV = in(uvs.blendDistortion);
         float rate = 0.0f;
         flipbook(state.flipbook, flipbookIndex, v.uv, v.nextUV, rate);
         v.normal = packNormal(transform(s.Normal, 0.0f));

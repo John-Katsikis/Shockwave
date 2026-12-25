@@ -18,6 +18,9 @@
 //       max_slope 45                           # degrees: Paint skips steeper ground (0..90)
 //       scale_min 0.8                          # Paint picks each scale in [scale_min, scale_max]
 //       scale_max 1.2                          # (0.01..100)
+// and, for what procedural volumes make (PG4, docs/Procedural.md#terrain-and-foliage), files
+// of their own that painting never changes:
+//     instances "foliage/meadow.<volume id>.instances" generated
 //
 // Each instance is 24 bytes, little-endian: uint16 type, uint16 unused (0), float x, y, z,
 // float yaw (radians), float scale. Positions are relative to the entity.
@@ -57,7 +60,8 @@ struct FoliageInstance {
     glm::vec3 position{0.0f};   // metres from the entity
     float yaw = 0.0f;   // radians about +Y
     float scale = 1.0f;
-    float random = 0.0f;   // fixed 0..1 from its index in the file (foliageRandom): density and fade
+    float random = 0.0f;   // fixed 0..1 from its index in its file (foliageRandom): density and fade
+    uint16_t source = 0;   // 0: painted; n: from FoliageData::generated[n - 1]
     bool operator==(const FoliageInstance&) const = default;
 };
 
@@ -73,8 +77,9 @@ struct FoliageCell {
 struct FoliageData {
     uint32_t version = 1;   // 2 once anything is painted (foliageText writes the v2 keys)
     std::vector<FoliageType> types;
-    std::string instancesFile;   // Content path, as the header names it
-    // In the file's order until sortFoliage; then by type, then cell.
+    std::string instancesFile;   // Content path, as the header names it: the painted ones
+    std::vector<std::string> generated;   // the files of what procedural volumes made, sorted
+    // All of them together. In the file's order until sortFoliage; then by type, then cell.
     std::vector<FoliageInstance> instances;
     std::vector<FoliageCell> cells;   // sortFoliage
 };
@@ -99,7 +104,8 @@ std::vector<uint8_t> encodeFoliageInstances(std::span<const FoliageInstance> ins
 bool readFoliage(
     const std::filesystem::path& file, const std::filesystem::path& content, FoliageData& foliage, std::string& error);
 // Writes the instances, then the header, each to a temporary name renamed over the old one.
-// Instances are written in the order they're in.
+// Instances are written in the order they're in. A generated file is written only when what's
+// in it changed, and deleted when the header on disk names it and foliage doesn't.
 bool writeFoliage(
     const std::filesystem::path& file, const std::filesystem::path& content, const FoliageData& foliage,
     std::string& error);
@@ -111,7 +117,17 @@ void renumberFoliage(FoliageData& foliage);
 // After painting or undo: version 2, sorted, renumbered (what writeFoliage then saves).
 void finishFoliageEdit(FoliageData& foliage);
 
-// ---- Painting (W2b) ----
+// ---- What procedural volumes made (PG4) ----
+// Where volume's instances go: meadow.<volume id>.instances, beside the painted ones.
+std::string generatedFoliageFile(const FoliageData& foliage, std::string_view volume);
+// The volume a generated file is of, by its name; empty when it isn't named like one.
+std::string generatedFoliageVolume(std::string_view file);
+size_t generatedFoliageCount(const FoliageData& foliage, std::string_view volume);
+// Replaces everything volume made with instances (their source is set here); none removes its
+// file. Finishes the edit. False when that changes nothing.
+bool setGeneratedFoliage(FoliageData& foliage, std::string_view volume, std::vector<FoliageInstance> instances);
+
+// ---- Painting (W2b): only ever changes painted instances ----
 // The ground under a point (metres in the foliage's space): where it is and its normal.
 // False where there's none (the instance is skipped).
 using FoliageGround = std::function<bool(glm::vec2 xz, glm::vec3& point, glm::vec3& normal)>;
@@ -127,9 +143,9 @@ struct FoliagePaint {
 // max_slope, with a random yaw and a scale in [scale_min, scale_max]. Appends them
 // (unsorted, random numbers unset: finishFoliageEdit). Returns how many it added.
 size_t scatterFoliage(FoliageData& foliage, const FoliagePaint& paint, const FoliageGround& ground);
-// Removes the type's instances inside the circle; returns how many.
+// Removes the type's painted instances inside the circle; returns how many.
 size_t eraseFoliage(FoliageData& foliage, glm::vec2 centre, float radius, uint16_t type);
-// Terrain sculpted under foliage: instances inside [low, high] (x, z) that stood on the old
+// Terrain sculpted under foliage: painted instances inside [low, high] (x, z) that stood on the old
 // ground (within tolerance metres of before's height) move to after's height. Returns how
 // many moved.
 size_t redropFoliage(

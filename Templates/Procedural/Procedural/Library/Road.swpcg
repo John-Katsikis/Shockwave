@@ -1,0 +1,73 @@
+shockwave_pcg 1
+# The sides of a road along a Spline (+ Add > Spline): kerbs down both, and grass over the
+# rest of the volume, none of it on the road. Name the spline's entity in road. The
+# kerbs and grass are placeholders from Placeholders/: pick your own. To clear a road through a
+# graph of yours, put OffRoad.swpcg in it.
+
+param road String "Road"   # the name of the entity with the Spline
+param right_edge Float 2 range 0 20   # metres from the middle to the kerbs
+param left_edge Float -2 range -20 0   # and on the left, less than 0
+param clearance Float 2.5 range 0 20   # metres from the middle that grass stays away
+param grass_spacing Float 1 range 0.4 10   # metres between tufts; less is slower
+param kerb_length Float 1 range 0.25 5
+param kerb Asset "Procedural/Library/Placeholders/Kerb.swprefab"
+param grass Asset "Procedural/Library/Placeholders/Grass.swprefab"
+
+node line Source.Spline
+  in entity = road
+
+node right Sample.AlongSpline
+  in spline = line.spline
+  in spacing = kerb_length
+  in offset = right_edge
+
+node left Sample.AlongSpline
+  in spline = line.spline
+  in spacing = kerb_length
+  in offset = left_edge
+
+node kerbs Set.Merge
+  in a = right.points
+  in b = left.points
+
+node kerb_ground Transform.ProjectToGround
+  in points = kerbs.points
+
+node place_kerbs Output.Prefab
+  in points = kerb_ground.points
+  in prefab = kerb
+
+node area Source.Volume
+
+node tufts Graph "Procedural/Library/Scatter.swpcg"
+  in area = area.points
+  in spacing = grass_spacing
+  in patchy = 0.35
+
+node verge Graph "Procedural/Library/OffRoad.swpcg"
+  in points = tufts.points
+  in road = road
+  in clearance = clearance
+
+node vary Transform.Randomise
+  in points = verge.points
+  in yaw = 0 360
+  in scale = 0.7 1.4
+
+node place_grass Output.Prefab
+  in points = vary.points
+  in prefab = grass
+
+editor
+  line 0 0
+  right 240 -80
+  left 240 120
+  kerbs 520 0
+  kerb_ground 740 0
+  place_kerbs 1020 0
+  area 0 360
+  tufts 240 360
+  verge 540 360
+  vary 780 360
+  place_grass 1100 360
+end

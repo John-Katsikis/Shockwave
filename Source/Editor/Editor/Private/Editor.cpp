@@ -14,12 +14,14 @@
 #include <Sequencer/SequenceWorld.h>
 #include <Engine/Prefab.h>
 #include <GameFramework/NetworkPump.h>
+#include <GameFramework/EffectBundle.h>
 #include <GameFramework/Surfaces.h>
 #include <GameUI/GameUI.h>
 #include <Multiplayer/NetworkComponents.h>
 #include <AI/AIComponents.h>
 #include <Navigation/Navigation.h>
 #include <Physics/Physics.h>
+#include <Procedural/PcgComponents.h>
 #include <UI/Gui.h>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -55,8 +57,10 @@ void Editor::onStart() {
     shockwave::registerAnimationComponents();
     shockwave::registerSequencerComponents();
     shockwave::registerCircuitComponents();
+    shockwave::registerProceduralComponents();
     shockwave::net::registerNetworkComponents();
     shockwave::registerSurfaceAssets();
+    shockwave::registerEffectBundleAssets();
     m_gameUI = std::make_unique<shockwave::GameUI>(&engine());
     shockwave::registerEffectsComponents();
     m_effects = std::make_unique<shockwave::Effects>(&engine());
@@ -137,6 +141,7 @@ void Editor::onStart() {
     if (m_hasProject && m_options.playOnStart) play();
     if (m_hasProject && !m_options.circuitOnStart.empty()) openCircuit(m_options.circuitOnStart);
     if (m_hasProject && !m_options.materialGraphOnStart.empty()) openMaterialGraph(m_options.materialGraphOnStart);
+    if (m_hasProject && !m_options.pcgGraphOnStart.empty()) openPcgGraph(m_options.pcgGraphOnStart);
     if (m_hasProject && !m_options.sequencerOnStart.empty()) openSequence(m_options.sequencerOnStart);
 }
 
@@ -154,6 +159,7 @@ void Editor::onShutdown() {
     m_gameUI.reset();
     m_navOverlay.release(engine().renderer());
     releaseMaterialGraphPreview();
+    m_pcgEditor.reset();   // waits for its preview to stop
     m_bakedLighting.release();
     m_reflections.release();
     m_effects.reset();
@@ -238,6 +244,7 @@ void Editor::onGui() {
         logAssetChanges(m_assetFolder->refresh(true));
     } else if (!networkPlay()) {   // network play keeps content fixed until Stop
         logAssetChanges(m_assetFolder->poll(dt));
+        if (!shockwave::pcgLibrary().poll(dt).empty()) m_pcgGraphsChanged = true;   // logs a saved graph's problems
     }
     // Prefab files saved here or in any program update their copies (not mid-Play: Stop
     // brings back the authored scene, which catches up then).
@@ -269,7 +276,9 @@ void Editor::onGui() {
     if (m_showPlayerSettings) drawPlayerSettingsWindow();
     if (m_showCircuits) drawCircuitsWindow();
     if (m_showMaterialGraph) drawMaterialGraphWindow();
+    if (m_showPcgGraphs) drawPcgWindow();
     if (m_showAI) drawAIWindow();
+    if (m_showEffectBundles) drawEffectBundlesWindow();
     if (m_sequencer.open)
         drawSequencerWindow();
     else if (m_sequencer.previewing)
@@ -366,6 +375,9 @@ void Editor::onFrame(double dt) {
     if (m_options.packageRelease) runPackageRelease();
     updateMaterialGraph();
     if (m_options.materialGraphTest) runMaterialGraphTest();
+    updateProceduralTerrain();
+    updatePcgPreview();
+    if (m_options.pcgGraphTest) runPcgGraphTest();
     if (m_options.sequencerTest) runSequencerTest();
     if (m_options.outsideChangeTest) runOutsideChangeTest();
     checkOutsideChanges(dt);

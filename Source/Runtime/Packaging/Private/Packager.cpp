@@ -112,10 +112,11 @@ bool globMatch(std::string_view pattern, std::string_view text) {
 // One file or folder of the project, as the copy walks it.
 bool excludedEntry(const PackageSettings& settings, const std::string& rel, const std::string& name) {
     // steam_appid.txt makes Steam treat the folder as a development launch, and packet
-    // captures hold players' traffic: neither ships, even when the project has them.
-    static const char* always[] = {".*",    "Saved",           "Source",
-                                   "Tools", "CMakeLists.txt",  "Config/Package.swpackage",
-                                   "*.tmp", "steam_appid.txt", "*.swnetcap"};
+    // captures hold players' traffic: neither ships, even when the project has them. What
+    // large procedural volumes' cells made (.pcgcache) only saves baking time.
+    static const char* always[] = {
+        ".*",    "Saved",           "Source",     "Tools",     "CMakeLists.txt", "Config/Package.swpackage",
+        "*.tmp", "steam_appid.txt", "*.swnetcap", "*.pcgcache"};
     auto matches = [&](const std::string& pattern) {
         return pattern.find('/') != std::string::npos ? globMatch(pattern, rel) : globMatch(pattern, name);
     };

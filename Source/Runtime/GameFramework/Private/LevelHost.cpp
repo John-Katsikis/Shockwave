@@ -99,6 +99,7 @@ bool LevelHost::planAssets(
 
 void LevelHost::report(LoadReport load) {
     load.totalMs = load.validateMs + load.readMs + load.prepareMs + load.retireMs + load.uploadMs + load.startMs;
+    if (m_session && load.status == TravelStatus::Succeeded) load.generateMs = m_session->procedural().ms;
     if (m_residency) {
         load.loadedAssets = size_t(m_residency->loadedCount() - m_countsAtStart.first);
         load.unloadedAssets = size_t(m_residency->unloadedCount() - m_countsAtStart.second);

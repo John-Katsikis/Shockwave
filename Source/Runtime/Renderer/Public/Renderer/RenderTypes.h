@@ -489,6 +489,7 @@ enum class GpuMemoryCategory : uint32_t {
     ScreenReflections,   // V1: the reflection image and last frame's scene
     MotionBlur,   // V3
     DepthOfField,   // V2
+    ParticlesHalf,   // PT7b: the half-resolution particle colour and depth
     Count
 };
 const char* gpuMemoryCategoryName(GpuMemoryCategory category);   // "render targets", ...

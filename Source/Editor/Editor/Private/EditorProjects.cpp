@@ -6,6 +6,7 @@
 #include <Engine/Prefab.h>
 #include <Engine/SceneFile.h>
 #include <Physics/Physics.h>
+#include <Procedural/PcgProgram.h>
 #include <UI/Gui.h>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -66,9 +67,19 @@ bool Editor::openProject(const fs::path& path, const fs::path& sceneToOpen) {
     logAssetChanges(
         m_assetFolder->open(m_options.assetFolder.empty() ? m_project.assetFolder : fs::path(m_options.assetFolder)));
     m_gameUI->setContentFolder(m_project.assetFolder);
+    // The project's particle pool (PT6): a new Effects when its size changes.
+    if (m_effects->maxParticles() !=
+        std::clamp(
+            m_project.maxParticles, shockwave::Effects::kMinParticles, shockwave::Effects::kMaxParticlesAllowed)) {
+        const bool enabled = m_effects->enabled();
+        m_effects = std::make_unique<shockwave::Effects>(&engine(), m_project.maxParticles);
+        m_effects->setEnabled(enabled);
+    }
     m_effects->setContentFolder(m_project.assetFolder);
     m_postProcess->setContentFolder(m_project.assetFolder);
     shockwave::prefabs().setup(m_project.assetFolder, &engine().assets());
+    m_pcgEditor.reset();   // waits for its preview to stop
+    shockwave::pcgLibrary().clear();
     loadEditorState();
     scanScenes();
     restartSourceControl();
@@ -119,6 +130,8 @@ void Editor::closeProject() {
     m_effects->setContentFolder({});
     m_postProcess->setContentFolder({});
     shockwave::prefabs().setup({}, nullptr);
+    m_pcgEditor.reset();   // waits for its preview to stop
+    shockwave::pcgLibrary().clear();
     m_scenePath.clear();
     m_selection.clear();
     m_undo.clear();
@@ -136,8 +149,11 @@ bool Editor::createNewProject(const fs::path& folder, const std::string& name) {
     // Every project owns its module; never inherit the currently open game's behavior.
     const std::string module = shockwave::projectModuleId(name);
     const char* base = SDL_GetBasePath();
-    if (!base ||
-        !shockwave::createGameProject(folder, name, module, fs::path(base) / "templates" / "Blank", project, err)) {
+    const fs::path templates = fs::path(base ? base : "") / "templates";
+    std::vector<fs::path> libraries;
+    if (m_newProjectEffects) libraries.push_back(templates / "Effects");
+    if (m_newProjectProcedural) libraries.push_back(templates / "Procedural");
+    if (!base || !shockwave::createGameProject(folder, name, module, templates / "Blank", project, err, libraries)) {
         m_hubError = err;
         error("Couldn't create the project: " + err);
         return false;

@@ -53,7 +53,7 @@ def slug(text):
 def run(player, args, env):
     command = [str(player), '--project', str(project), '--no-user-graphics'] + args
     if os.environ.get('DISPLAY') is None and os.environ.get('WAYLAND_DISPLAY') is None and shutil.which('xvfb-run'):
-        command = ['xvfb-run', '-a'] + command
+        command = ['xvfb-run', '-a', '-s', '-noreset'] + command
     result = subprocess.run(command, env=env, capture_output=True, text=True)
     if result.returncode != 0:
         sys.exit(f'failed: {" ".join(command)}\n{result.stdout}\n{result.stderr}')

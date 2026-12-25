@@ -1,0 +1,36 @@
+# A placeholder for a tree, 4 m high (Forest.swpcg).
+# Made of built-in meshes: put your own model in its place, with its origin on the ground.
+shockwave_prefab 1
+
+entity "Tree"
+  Transform
+end
+
+entity "Trunk"
+  Parent
+    entity "Tree"
+  Transform
+    position 0 0.9 0
+    scale 0.3 1.8 0.3
+  MeshRenderer
+    mesh cube
+    texture white
+    tint 0.33 0.24 0.16 1
+    roughness 0.95
+  Collider
+    shape Box
+    half_extents 0.5 0.5 0.5
+end
+
+entity "Crown"
+  Parent
+    entity "Tree"
+  Transform
+    position 0 2.7 0
+    scale 2.2 2.6 2.2
+  MeshRenderer
+    mesh sphere
+    texture white
+    tint 0.2 0.36 0.16 1
+    roughness 0.95
+end

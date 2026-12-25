@@ -8,17 +8,227 @@ Besides these, every circuit variable has two nodes: `Get.<variable>` (output `v
 
 "Changes" says what a node may do. Presentation nodes are safe in every circuit; authority nodes change gameplay and only run where the circuit has authority (the host, or offline); network requests ask the host, which still decides. A circuit whose `Circuit` component runs it as LocalOwner may use presentation nodes and network requests, one run as Presentation only presentation nodes.
 
+## AI
+
+### AI.GetBool
+
+Reads a bool from an agent's brain. found: it has one of that type, and it has been given a value.
+
+- Changes: presentation
+- In `agent` Entity, default self
+- In `name` String, required
+- Out `value` Bool
+- Out `found` Bool
+
+### AI.GetEntity
+
+Reads an entity from an agent's brain. found: it has one of that type, and it has been given a value.
+
+- Changes: presentation
+- In `agent` Entity, default self
+- In `name` String, required
+- Out `value` Entity
+- Out `found` Bool
+
+### AI.GetNumber
+
+Reads a number (int or float) from an agent's brain. found: it has one of that type, and it has been given a value.
+
+- Changes: presentation
+- In `agent` Entity, default self
+- In `name` String, required
+- Out `value` Float
+- Out `found` Bool
+
+### AI.GetPosition
+
+Reads a position (vec3) from an agent's brain. found: it has one of that type, and it has been given a value.
+
+- Changes: presentation
+- In `agent` Entity, default self
+- In `name` String, required
+- Out `value` Vec3
+- Out `found` Bool
+
+### AI.OnAlerted
+
+An agent is sure of its target (subject). Entity circuits hear their own agent's; the game circuit hears every agent's. Runs where the AI does: the host, or offline.
+
+- Event: AIEvent (entity and game circuits)
+- Changes: presentation
+- Exec out: `then`
+- Out `agent` Entity
+- Out `subject` Entity
+- Out `position` Vec3
+
+### AI.OnEvent
+
+A behaviour tree's emit action ran; name says which. Entity circuits hear their own agent's; the game circuit hears every agent's. Runs where the AI does: the host, or offline.
+
+- Event: AIEvent (entity and game circuits)
+- Changes: presentation
+- Exec out: `then`
+- Out `agent` Entity
+- Out `name` String
+- Out `position` Vec3
+
+### AI.OnForgot
+
+An agent forgot about something. Entity circuits hear their own agent's; the game circuit hears every agent's. Runs where the AI does: the host, or offline.
+
+- Event: AIEvent (entity and game circuits)
+- Changes: presentation
+- Exec out: `then`
+- Out `agent` Entity
+- Out `subject` Entity
+- Out `position` Vec3
+
+### AI.OnHeardNoise
+
+A noise reached an agent; subject made it (none when unknown), position is where. Entity circuits hear their own agent's; the game circuit hears every agent's. Runs where the AI does: the host, or offline.
+
+- Event: AIEvent (entity and game circuits)
+- Changes: presentation
+- Exec out: `then`
+- Out `agent` Entity
+- Out `subject` Entity
+- Out `position` Vec3
+
+### AI.OnLostSight
+
+An agent can't see its target any more. Entity circuits hear their own agent's; the game circuit hears every agent's. Runs where the AI does: the host, or offline.
+
+- Event: AIEvent (entity and game circuits)
+- Changes: presentation
+- Exec out: `then`
+- Out `agent` Entity
+- Out `subject` Entity
+- Out `position` Vec3
+
+### AI.OnNoticed
+
+An unaware agent noticed something (subject). Entity circuits hear their own agent's; the game circuit hears every agent's. Runs where the AI does: the host, or offline.
+
+- Event: AIEvent (entity and game circuits)
+- Changes: presentation
+- Exec out: `then`
+- Out `agent` Entity
+- Out `subject` Entity
+- Out `position` Vec3
+
+### AI.SetBool
+
+Sets a bool in an agent's brain (a `value` of its behaviour tree). success: it has one of that type.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `agent` Entity, default self
+- In `name` String, required
+- In `value` Bool, default true
+- Out `success` Bool
+
+### AI.SetEntity
+
+Sets an entity in an agent's brain (a `value` of its behaviour tree). success: it has one of that type.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `agent` Entity, default self
+- In `name` String, required
+- In `value` Entity
+- Out `success` Bool
+
+### AI.SetNumber
+
+Sets a number (int or float) in an agent's brain (a `value` of its behaviour tree). success: it has one of that type.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `agent` Entity, default self
+- In `name` String, required
+- In `value` Float
+- Out `success` Bool
+
+### AI.SetPosition
+
+Sets a position (vec3) in an agent's brain (a `value` of its behaviour tree). success: it has one of that type.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `agent` Entity, default self
+- In `name` String, required
+- In `value` Vec3
+- Out `success` Bool
+
 ## Animation
+
+### Animation.GetParam
+
+A parameter of the entity's animation graph; bools and triggers are 0 or 1.
+
+- Changes: presentation
+- In `entity` Entity, default self
+- In `param` String, required
+- Out `value` Float
+- Out `found` Bool
 
 ### Animation.OnEvent
 
 An animation graph's clip passed one of its event lines (a footstep, say). Entity circuits hear their own entity's; the game circuit hears every entity's.
 
 - Event: AnimationEvent (entity and game circuits)
-- Changes: authority
+- Changes: presentation
 - Exec out: `then`
 - Out `entity` Entity
 - Out `name` String
+
+### Animation.SetBool
+
+Sets a bool parameter of the target's animation graph.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `param` String, required
+- In `value` Bool, default true
+- Out `success` Bool
+
+### Animation.SetFloat
+
+Sets a float parameter of the target's animation graph. success: it has a graph with that parameter.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `param` String, required
+- In `value` Float
+- Out `success` Bool
+
+### Animation.State
+
+The state the entity's animation graph is in (empty without a graph), and for how long.
+
+- Changes: presentation
+- In `entity` Entity, default self
+- Out `state` String
+- Out `seconds` Float
+
+### Animation.Trigger
+
+Fires a trigger parameter of the target's animation graph: true for its next evaluation only.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `param` String, required
+- Out `success` Bool
 
 ## Audio
 
@@ -7616,6 +7826,9 @@ Every field of the entity's ParticleEffect; found is false when it has none.
 - Out `color` Color
 - Out `soft_distance` Float
 - Out `sorting` Int
+- Out `priority` Int
+- Out `max_distance` Float
+- Out `low_res` Bool
 
 ### Component.ParticleEffect.Get.color
 
@@ -7641,6 +7854,22 @@ The entity's ParticleEffect loop.
 - In `target` Entity, default self
 - Out `loop` Bool
 
+### Component.ParticleEffect.Get.low_res
+
+The entity's ParticleEffect low_res.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `low_res` Bool
+
+### Component.ParticleEffect.Get.max_distance
+
+The entity's ParticleEffect max_distance.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `max_distance` Float
+
 ### Component.ParticleEffect.Get.playing
 
 The entity's ParticleEffect playing.
@@ -7648,6 +7877,14 @@ The entity's ParticleEffect playing.
 - Changes: presentation
 - In `target` Entity, default self
 - Out `playing` Bool
+
+### Component.ParticleEffect.Get.priority
+
+The entity's ParticleEffect priority.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `priority` Int
 
 ### Component.ParticleEffect.Get.scale
 
@@ -7713,7 +7950,10 @@ Sets the fields given (connected or written) of the entity's ParticleEffect; the
 - In `scale` Float
 - In `color` Color
 - In `soft_distance` Float
-- In `sorting` Int, options 0=whole; 1=parts
+- In `sorting` Int, options 0=whole; 1=parts; 2=per_particle
+- In `priority` Int
+- In `max_distance` Float
+- In `low_res` Bool
 
 ### Component.ParticleEffect.Set.color
 
@@ -7745,6 +7985,26 @@ Sets the entity's ParticleEffect loop.
 - In `target` Entity, default self
 - In `loop` Bool, required
 
+### Component.ParticleEffect.Set.low_res
+
+Sets the entity's ParticleEffect low_res.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `low_res` Bool, required
+
+### Component.ParticleEffect.Set.max_distance
+
+Sets the entity's ParticleEffect max_distance.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `max_distance` Float, required
+
 ### Component.ParticleEffect.Set.playing
 
 Sets the entity's ParticleEffect playing.
@@ -7754,6 +8014,16 @@ Sets the entity's ParticleEffect playing.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `playing` Bool, required
+
+### Component.ParticleEffect.Set.priority
+
+Sets the entity's ParticleEffect priority.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `priority` Int, required
 
 ### Component.ParticleEffect.Set.scale
 
@@ -7783,7 +8053,7 @@ Sets the entity's ParticleEffect sorting.
 - Exec in: `exec`
 - Exec out: `then`
 - In `target` Entity, default self
-- In `sorting` Int, options 0=whole; 1=parts, required
+- In `sorting` Int, options 0=whole; 1=parts; 2=per_particle, required
 
 ### Component.ParticleEffect.Set.speed
 
@@ -7937,6 +8207,272 @@ Sets the entity's Patrol wait.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `wait` Float, required
+
+### Component.PcgGenerated.Add
+
+Gives the entity a PcgGenerated with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.PcgGenerated.Get
+
+Every field of the entity's PcgGenerated; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `volume` String
+
+### Component.PcgGenerated.Get.volume
+
+The entity's PcgGenerated volume.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `volume` String
+
+### Component.PcgGenerated.Has
+
+The entity has a PcgGenerated.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.PcgGenerated.Remove
+
+Takes the PcgGenerated off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.PcgGenerated.Set
+
+Sets the fields given (connected or written) of the entity's PcgGenerated; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `volume` String
+
+### Component.PcgGenerated.Set.volume
+
+Sets the entity's PcgGenerated volume.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `volume` String, required
+
+### Component.PcgVolume.Add
+
+Gives the entity a PcgVolume with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.PcgVolume.Get
+
+Every field of the entity's PcgVolume; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `graph` String
+- Out `half_extents` Vec3
+- Out `seed` Int
+- Out `params` String
+- Out `enabled` Bool
+- Out `baked_hash` String
+- Out `cell_size` Float
+- Out `mode` Int
+
+### Component.PcgVolume.Get.baked_hash
+
+The entity's PcgVolume baked_hash.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `baked_hash` String
+
+### Component.PcgVolume.Get.cell_size
+
+The entity's PcgVolume cell_size.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `cell_size` Float
+
+### Component.PcgVolume.Get.enabled
+
+The entity's PcgVolume enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.PcgVolume.Get.graph
+
+The entity's PcgVolume graph.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `graph` String
+
+### Component.PcgVolume.Get.half_extents
+
+The entity's PcgVolume half_extents.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `half_extents` Vec3
+
+### Component.PcgVolume.Get.mode
+
+The entity's PcgVolume mode.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `mode` Int
+
+### Component.PcgVolume.Get.params
+
+The entity's PcgVolume params.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `params` String
+
+### Component.PcgVolume.Get.seed
+
+The entity's PcgVolume seed.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `seed` Int
+
+### Component.PcgVolume.Has
+
+The entity has a PcgVolume.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.PcgVolume.Remove
+
+Takes the PcgVolume off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.PcgVolume.Set
+
+Sets the fields given (connected or written) of the entity's PcgVolume; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `graph` String
+- In `half_extents` Vec3
+- In `seed` Int
+- In `params` String
+- In `enabled` Bool
+- In `baked_hash` String
+- In `cell_size` Float
+- In `mode` Int, options 0=baked; 1=at_play
+
+### Component.PcgVolume.Set.baked_hash
+
+Sets the entity's PcgVolume baked_hash.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `baked_hash` String, required
+
+### Component.PcgVolume.Set.cell_size
+
+Sets the entity's PcgVolume cell_size.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `cell_size` Float, required
+
+### Component.PcgVolume.Set.enabled
+
+Sets the entity's PcgVolume enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.PcgVolume.Set.graph
+
+Sets the entity's PcgVolume graph.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `graph` String, required
+
+### Component.PcgVolume.Set.half_extents
+
+Sets the entity's PcgVolume half_extents.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `half_extents` Vec3, required
+
+### Component.PcgVolume.Set.mode
+
+Sets the entity's PcgVolume mode.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `mode` Int, options 0=baked; 1=at_play, required
+
+### Component.PcgVolume.Set.params
+
+Sets the entity's PcgVolume params.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `params` String, required
+
+### Component.PcgVolume.Set.seed
+
+Sets the entity's PcgVolume seed.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `seed` Int, required
 
 ### Component.PersistentIdentity.Add
 
@@ -9597,6 +10133,109 @@ Sets the entity's Spin speed.
 - In `target` Entity, default self
 - In `speed` Float, required
 
+### Component.Spline.Add
+
+Gives the entity a Spline with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.Spline.Get
+
+Every field of the entity's Spline; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `points` String
+- Out `closed` Bool
+- Out `width` Float
+
+### Component.Spline.Get.closed
+
+The entity's Spline closed.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `closed` Bool
+
+### Component.Spline.Get.points
+
+The entity's Spline points.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `points` String
+
+### Component.Spline.Get.width
+
+The entity's Spline width.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `width` Float
+
+### Component.Spline.Has
+
+The entity has a Spline.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.Spline.Remove
+
+Takes the Spline off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.Spline.Set
+
+Sets the fields given (connected or written) of the entity's Spline; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `points` String
+- In `closed` Bool
+- In `width` Float
+
+### Component.Spline.Set.closed
+
+Sets the entity's Spline closed.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `closed` Bool, required
+
+### Component.Spline.Set.points
+
+Sets the entity's Spline points.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `points` String, required
+
+### Component.Spline.Set.width
+
+Sets the entity's Spline width.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `width` Float, required
+
 ### Component.Terrain.Add
 
 Gives the entity a Terrain with default values, if it has none.
@@ -10072,6 +10711,95 @@ Writes text to the log and the editor's Console.
 - Exec in: `exec`
 - Exec out: `then`
 - In `text` String
+
+## Destructible
+
+### Destructible.Break
+
+Breaks a Destructible now, whatever its health. point 0 0 0 is the prop's own place.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `point` Vec3
+- In `direction` Vec3
+- Out `broke` Bool
+
+### Destructible.Damage
+
+Lowers a Destructible's health; at 0 it breaks, on every machine. broke: this call broke it. point 0 0 0 is the prop's own place.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `amount` Float, default 25
+- In `point` Vec3
+- In `direction` Vec3
+- Out `broke` Bool
+
+## Effect
+
+### Effect.Play
+
+Plays a particle effect ("Effects/laser.efkefc") once at a place. handle is for Effect.Stop; -1 when it didn't start.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `effect` String, required
+- In `position` Vec3
+- In `rotation` Rotation
+- In `scale` Float, default 1
+- Out `handle` Int
+
+### Effect.PlayBundle
+
+Plays an effect bundle ("Effects/Library/x.swfx"): particles, light, sound, decal, camera shake and AI noise. source is who caused it, for the noise; the decal sticks to receiver.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `bundle` String, required
+- In `position` Vec3
+- In `normal` Vec3, default 0 1 0
+- In `scale` Float, default 1
+- In `source` Entity
+- In `receiver` Entity
+- Out `played` Bool
+
+### Effect.PlayOn
+
+Starts an entity's ParticleEffect from its first frame.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- Out `success` Bool
+
+### Effect.Stop
+
+Stops an effect Effect.Play started. Its live particles finish unless immediately.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `handle` Int, required
+- In `immediately` Bool, default false
+- Out `stopped` Bool
+
+### Effect.StopOn
+
+Stops an entity's ParticleEffect. Its live particles finish unless immediately.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `immediately` Bool, default false
+- Out `success` Bool
 
 ## Entity
 
@@ -10762,6 +11490,7 @@ The first collider along a ray.
 - Out `entity` Entity
 - Out `point` Vec3
 - Out `distance` Float
+- Out `normal` Vec3
 
 ### Physics.SetVelocity
 
@@ -10772,6 +11501,20 @@ Sets a body's speed and direction, in m/s.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `velocity` Vec3
+
+## Replay
+
+### Replay.AddMarker
+
+Marks this moment in the replay being recorded, for the replay bar. A kill's subject is who died and other is who did it. recorded: a replay is being recorded here.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `type` Int, options 0=kill; 1=round_start; 2=round_end, default 0
+- In `subject` Entity
+- In `other` Entity
+- Out `recorded` Bool
 
 ## Rotation
 
@@ -10824,10 +11567,34 @@ A rotation's Euler angles in degrees.
 A sequence passed one of its event lines (docs/Sequences.md). Entity circuits on the SequencePlayer hear their own sequence's; the game circuit hears every sequence's.
 
 - Event: SequenceEvent (entity and game circuits)
-- Changes: authority
+- Changes: presentation
 - Exec out: `then`
 - Out `player` Entity
 - Out `name` String
+
+## Surface
+
+### Surface.Impact
+
+The mark, effect and sound of a hit, from the project's surface table (Config/Surfaces.swsurfaces). An empty surface is the receiver's own; the mark sticks to the receiver.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `point` Vec3
+- In `normal` Vec3, default 0 1 0
+- In `receiver` Entity
+- In `surface` String
+- In `scale` Float, default 1
+- Out `decal` Entity
+
+### Surface.Of
+
+What an entity is made of: its PhysicsSurface, else its material's surface, else "default".
+
+- Changes: presentation
+- In `entity` Entity, default self
+- Out `surface` String
 
 ## Text
 

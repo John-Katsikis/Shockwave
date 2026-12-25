@@ -172,6 +172,7 @@ public:
         m_pendingLights.push_back(light);
     }
     void drawParticles(const ParticleDrawList&) override {}   // Next: splat particles over the image
+    bool particleSprites() const override { return true; }   // nothing drawn, nothing to expand
 
     // ---- Settings ----
     void setGrid(const GridSettings&) override {}

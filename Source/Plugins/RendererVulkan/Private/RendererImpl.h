@@ -10,6 +10,7 @@
 #include <RHI/Pipeline.h>
 #include <RHI/RenderGraph.h>
 #include <RHI/Swapchain.h>
+#include <Renderer/Culling.h>
 
 #include <imgui.h>
 #include <imgui_impl_vulkan.h>
@@ -40,7 +41,7 @@ constexpr uint32_t kMaxMeshes = 65536;
 // slot the old one isn't using, so it can be made while frames still read the old one.
 // Shadow atlases likewise have two pairs of slots, and ambient occlusion two slots.
 // A07-A09: two for the transmission pass's copy of the scene, six for the skin targets.
-constexpr uint32_t kInternalTextureSlots = 29;
+constexpr uint32_t kInternalTextureSlots = 33;
 // Spare bindless slots for textures being replaced (reloads, texture_quality): the new image
 // goes into a spare while frames in flight still read the old slot, which becomes a spare
 // once they finish. Below the internal slots.
@@ -536,29 +537,8 @@ struct SkinJob {
     uint32_t jointCount;
 };
 
-// A view's six clip planes (Gribb & Hartmann), for testing bounding spheres. Works for any
-// projection with 0..1 depth, reversed or not; a plane a projection doesn't have (the far
-// plane of an infinite one) is left out.
-// The camera's culls the scene's draws (drawMesh); each shadow map's culls its casters.
-struct Frustum {
-    std::array<glm::vec4, 6> planes{};
-    uint32_t count = 0;
-
-    explicit Frustum(const glm::mat4& m) {
-        auto row = [&](int i) { return glm::vec4(m[0][i], m[1][i], m[2][i], m[3][i]); };
-        const glm::vec4 r0 = row(0), r1 = row(1), r2 = row(2), r3 = row(3);
-        for (const glm::vec4& p : {r3 + r0, r3 - r0, r3 + r1, r3 - r1, r2, r3 - r2}) {
-            const float length = glm::length(glm::vec3(p));
-            if (length > 1e-6f) planes[count++] = p / length;
-        }
-    }
-    bool intersects(const glm::vec4& sphere) const {
-        for (uint32_t i = 0; i < count; ++i) {
-            if (glm::dot(glm::vec3(planes[i]), glm::vec3(sphere)) + planes[i].w < -sphere.w) return false;
-        }
-        return true;
-    }
-};
+// Frustum (Renderer/Culling.h): the camera's culls the scene's draws (drawMesh); each
+// shadow map's culls its casters.
 
 // One per thread so drawMesh never takes a lock on the hot path.
 struct alignas(64) DrawList {
@@ -1155,9 +1135,22 @@ struct VulkanRenderer::Impl {
         float distortion;   // metres at full strength (kParticleDistortion)
         glm::vec2 motionScale;   // uv a full flipbook motion vector moves over one frame
         uint32_t motionTexture;   // kParticleFlipbookMotion
-        float pad[3];
+        uint32_t normalTexture;   // kParticleNormalMap (PT1)
+        // PT2, Effekseer's advanced texture features (particle_detail full).
+        uint32_t uvDistortionTexture;   // kParticleUVDistortion
+        float uvDistortionIntensity;
+        uint32_t blendTexture;   // kParticleBlendTexture
+        uint32_t blendAlphaTexture;   // 0: none
+        uint32_t blendDistortionTexture;   // 0: none
+        float blendDistortionIntensity;
+        uint32_t blendMode;   // ParticleTextureBlend
+        uint32_t falloffMode;   // kParticleFalloff: ParticleFalloffBlend
+        float falloffPower;
+        float pad0;
+        glm::vec4 falloffBegin;   // facing the camera
+        glm::vec4 falloffEnd;   // edge on
     };
-    static_assert(sizeof(ParticleBatchData) == 128, "ParticleBatchData must match shaders/particle.frag");
+    static_assert(sizeof(ParticleBatchData) == 192, "ParticleBatchData must match shaders/particle.frag");
     struct ParticleDraw {
         uint32_t firstIndex, indexCount;
         ParticleBlend blend;
@@ -1165,19 +1158,26 @@ struct VulkanRenderer::Impl {
         bool depthTest, depthWrite;
         bool soft;   // fades against the scene's depth (softDistance or softNear)
         bool distortion;
+        // PT7: a sprite batch: firstIndex and indexCount are its first vertex and vertex
+        // count (six per sprite) in this frame's sprite buffer, drawn without indices.
+        bool sprites = false;
+        bool lowRes = false;   // PT7b: drawn by the half-resolution pass when particle_resolution is half
     };
     // Per frame in flight, persistently mapped, grown (only) when a frame doesn't fit.
     struct ParticleBuffers {
-        vk::Buffer vertices, indices, batches;
-        void *vertexData = nullptr, *indexData = nullptr, *batchData = nullptr;
-        size_t vertexCapacity = 0, indexCapacity = 0, batchCapacity = 0;   // bytes
-        VkDeviceAddress vertexAddress = 0, batchAddress = 0;
+        vk::Buffer vertices, indices, batches, sprites;
+        void *vertexData = nullptr, *indexData = nullptr, *batchData = nullptr, *spriteData = nullptr;
+        size_t vertexCapacity = 0, indexCapacity = 0, batchCapacity = 0, spriteCapacity = 0;   // bytes
+        VkDeviceAddress vertexAddress = 0, batchAddress = 0, spriteAddress = 0;
     };
     std::array<ParticleBuffers, kFramesInFlight> particleBuffers{};
     VkPipelineLayout particleLayout = VK_NULL_HANDLE;
     std::array<VkPipeline, 5> particlePipelines{};   // indexed by ParticleBlend
+    std::array<VkPipeline, 5> particleSpritePipelines{};   // PT7: the same, with particle_sprite.vert
+    VkPipeline reactiveSpritePipeline = VK_NULL_HANDLE;
     // This frame's particles, gathered by drawParticles; capacity is kept between frames.
     std::vector<ParticleVertex> particleVertices;
+    std::vector<ParticleSprite> particleSpriteRecords;   // PT7
     std::vector<uint32_t> particleIndices;
     std::vector<ParticleBatchData> particleBatchData;
     std::vector<ParticleDraw> particleDraws;
@@ -1189,10 +1189,36 @@ struct VulkanRenderer::Impl {
     std::atomic<bool> particleDistortion{true};
     std::atomic<ParticleLighting> particleLighting{ParticleLighting::Scene};
     std::atomic<bool> particleFlipbookMotion{true};
+    std::atomic<ParticleShadows> particleShadows{ParticleShadows::All};   // PT1
+    std::atomic<ParticleDetail> particleDetail{ParticleDetail::Full};   // PT2
+    std::atomic<ParticleQuality> particleQuality{ParticleQuality::High};   // PT6, for the report
+    std::atomic<bool> particleGpuSprites{true};   // PT7, for the report (Effects makes the sprites)
+    // PT7b, particle_resolution half: low_res batches drawn into half-size targets, made the
+    // first frame that has one and freed when the setting is full (or no batch asks); two
+    // pairs of slots, as the particle background.
+    std::atomic<ParticleResolution> particleResolution{ParticleResolution::Full};
+    struct ParticleHalfTargets {
+        vk::Image color;   // RGBA16F, premultiplied, cleared to transparent each frame
+        vk::Image depth;   // the scene's depth, the farthest of each 2x2 block
+        int pair = -1;   // which particleHalfSlots
+    };
+    ParticleHalfTargets particleHalf;
+    vk::ImageState particleHalfColorState, particleHalfDepthState;
+    uint32_t particleHalfSlots[2][2] = {{0, 0}, {0, 0}};   // [pair][colour, depth]
+    bool particleHalfSlotBusy[2] = {false, false};
+    std::array<VkPipeline, 2> particleHalfPipelines{};   // triangles, sprites: Alpha into the half colour
+    VkPipeline particleHalfDepthPipeline = VK_NULL_HANDLE;   // particle_half_depth.frag
+    VkPipeline particleHalfCompositePipeline = VK_NULL_HANDLE;   // particle_half_composite.frag
+    bool particleHalfThisFrame = false;
+    void updateParticleHalf(bool want);
+    void destroyParticleHalf(ParticleHalfTargets& targets);
+    void recordParticlesHalf(VkCommandBuffer cmd);
+    void recordParticleHalfComposite(VkCommandBuffer cmd);
     // Decided by prepareParticles for this frame.
     bool particleSoftThisFrame = false;   // the main particle pass samples scene depth (read-only)
     bool particleDepthPassThisFrame = false;   // opaque depth-writing batches go first, in a pass of their own
     bool particleBackgroundThisFrame = false;   // distortion: the scene is copied before the particles
+    bool particleShadowsThisFrame = false;   // lit batches and particle_shadows on: the pass reads shadow atlases
     VkDeviceAddress particleFrameAddress = 0;
     // Scene depth in the bindless table, for soft particles and distortion; written with
     // the render targets (the GPU is idle then), read in the read-only depth layout.

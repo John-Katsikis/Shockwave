@@ -60,6 +60,12 @@ struct Project {
     // Kill cam (RP3, docs/Replays.md#kill-cam): seconds of recent match kept in memory on
     // every network peer; 0 turns kill cams off. 0 to 15.
     int killCamSeconds = 6;
+    // Effect bundles' light flashes (PT4, docs/EffectBundles.md): at most this many at once,
+    // 0 to 64; 0 turns them off (the rest of each bundle still plays).
+    int effectLights = 8;
+    // The particle pool (PT6, docs/Effects.md#budget): most particles alive at once across
+    // every effect, 1000 to 100000.
+    int maxParticles = 20000;
     // The game's own keys (docs/Projects.md#game-keys): lines named <game_module>_<name>, such
     // as arena_smart_bots, kept in file order for the game (GameContext::gameKey). Any other
     // unknown key is an error, so a mistyped engine key is still caught.
@@ -123,9 +129,12 @@ bool createProject(
 // Refuses nonempty destinations; reads all template files before writing anything.
 // gameModule must contain only lowercase ASCII letters, digits and underscores,
 // starting with a letter. templateFolder is the installed templates/Blank directory.
+// libraries: folders copied into the new project's Content, from the installed templates/Effects
+// (PT5, docs/EffectLibrary.md) and templates/Procedural (PG6, docs/Procedural.md).
 bool createGameProject(
     const std::filesystem::path& folder, const std::string& name, const std::string& gameModule,
-    const std::filesystem::path& templateFolder, Project& project, std::string& error);
+    const std::filesystem::path& templateFolder, Project& project, std::string& error,
+    const std::vector<std::filesystem::path>& libraries = {});
 // Stable default module id derived from the project name, prefixed with "project_".
 std::string projectModuleId(std::string_view name);
 }   // namespace shockwave

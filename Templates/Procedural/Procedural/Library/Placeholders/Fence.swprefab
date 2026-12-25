@@ -1,0 +1,50 @@
+# A placeholder for 2 m of fence: a post in the middle and rails along the way it faces, forward and back
+# (Fence.swpcg).
+# Made of built-in meshes: put your own model in its place, with its origin on the ground.
+shockwave_prefab 1
+
+entity "Fence"
+  Transform
+end
+
+entity "Post"
+  Parent
+    entity "Fence"
+  Transform
+    position 0 0.55 0
+    scale 0.12 1.1 0.12
+  MeshRenderer
+    mesh cube
+    texture white
+    tint 0.4 0.31 0.22 1
+    roughness 0.95
+  Collider
+    shape Box
+    half_extents 0.5 0.5 0.5
+end
+
+entity "Rail 1"
+  Parent
+    entity "Fence"
+  Transform
+    position 0 0.9 0
+    scale 0.05 0.1 2.05
+  MeshRenderer
+    mesh cube
+    texture white
+    tint 0.46 0.36 0.26 1
+    roughness 0.95
+end
+
+entity "Rail 2"
+  Parent
+    entity "Fence"
+  Transform
+    position 0 0.5 0
+    scale 0.05 0.1 2.05
+  MeshRenderer
+    mesh cube
+    texture white
+    tint 0.46 0.36 0.26 1
+    roughness 0.95
+end

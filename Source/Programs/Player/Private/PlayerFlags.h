@@ -20,6 +20,8 @@ struct ParseState {
     std::filesystem::path manifest;
     std::filesystem::path newProjectFolder;
     std::string newProjectName, newProjectModule;
+    bool noEffectLibrary = false;   // --no-effect-library: a new project without templates/Effects
+    bool noProceduralLibrary = false;   // --no-procedural-library: without templates/Procedural
     int frames = 0;
     float audioVolume = 1;
     Tool tool;
@@ -59,7 +61,8 @@ struct ParseState {
     std::filesystem::path netDump, netEncode;   // --net-dump, --net-encode
     std::filesystem::path imageStats, imageReference, imageCandidate;   // --image-stats, --image-diff
     std::filesystem::path materialInfo, textureInfo;   // --material-info, --texture-info
-    std::filesystem::path effectInfo;   // --effect-info
+    std::filesystem::path effectInfo;   // --effect-info (.efkefc or .swfx)
+    std::filesystem::path effectBundleSchema;   // --effect-bundle-schema (PT4)
     std::filesystem::path replayInfoFile;   // --replay-info (RP1)
     std::filesystem::path fractureModel;   // --fracture (DS3)
     std::vector<std::filesystem::path> diffScene,
