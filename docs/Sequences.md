@@ -204,6 +204,14 @@ a picture is saved, so two renders give the same pictures. Frame *i* shows tick 
 (tick rate / fps). Use it for trailers, or to check any moment of a sequence. It needs a
 GPU renderer.
 
+`--render-draft` draws only the frames it saves, which is several times faster (about seven on a
+machine without a graphics card). Every picture then stands alone: effects that build up over
+frames have nothing to build on, so TAA does nothing (use `--anti-aliasing fxaa`), reflections and
+fog are noisier, and auto exposure jumps instead of adapting. Leave it off for the real render.
+
+[Games/Trailer](../Games/Trailer/README.md) makes the engine's own trailer this way: eighteen
+sequences, and a script that renders and edits them.
+
 ## Playing
 
 A `SequencePlayer` component plays one sequence:

@@ -572,7 +572,16 @@ void Player::onRender(shockwave::Renderer& renderer, double alpha) {
         m_view = shockwave::RenderViewId::create();
         m_viewCamera = camera;
     }
-    if (shockwave::cameraMatrices(m_world, camera, renderer.aspectRatio(), view, projection)) {
+    // --render-draft draws only the frames it saves. In the others the camera looks at nothing,
+    // from far away and in a view of its own, so no picture has history to blend.
+    const bool skipped = m_tool.renderDraft && !m_renderPicture;
+    if (skipped && !m_skippedView.valid()) m_skippedView = shockwave::RenderViewId::create();
+    if (skipped) {
+        const glm::vec3 away(0, -1.0e5f, 0);
+        renderer.setCamera(
+            glm::lookAt(away, away - glm::vec3(0, 1, 0), glm::vec3(0, 0, -1)),
+            m_camera.projection(renderer.aspectRatio()), m_skippedView);
+    } else if (shockwave::cameraMatrices(m_world, camera, renderer.aspectRatio(), view, projection)) {
         renderer.setCamera(view, projection, m_view);
     } else {
         renderer.setCamera(m_camera.view(), m_camera.projection(renderer.aspectRatio()), m_view);

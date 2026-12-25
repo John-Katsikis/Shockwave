@@ -132,6 +132,7 @@ doctor-with-package: --doctor --package
 cache-trim-bad: --cache-trim lots
 cache-info-with-doctor: --cache-info --doctor
 out-alone: --out folder
+render-draft-alone: --render-draft
 missing--pieces: --pieces
 missing--clients: --clients
 missing--load: --load

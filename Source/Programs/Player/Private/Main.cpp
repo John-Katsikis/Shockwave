@@ -314,6 +314,8 @@ int main(int argc, char** argv) {
                 throw player::UsageError("--asset-loading levels needs level leases: drop --no-asset-residency");
             if (!tool.renderSequence.empty() && tool.renderOut.empty())
                 throw player::UsageError("--render-sequence needs --out <folder> for its frames");
+            if (tool.renderDraft && tool.renderSequence.empty())
+                throw player::UsageError("--render-draft goes with --render-sequence");
             if (!tool.renderOut.empty() && tool.renderSequence.empty() && state.mergeScene.empty())
                 throw player::UsageError("--out goes with --render-sequence or --merge-scene");
             if (!tool.perfRecord.empty() && !tool.perfRun) throw player::UsageError("--perf-record goes with --perf-run");
