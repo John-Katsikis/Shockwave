@@ -1,0 +1,71 @@
+swsequence 1
+# One view, three times of day.
+duration 7.5
+
+bind titles entity "Titles"
+bind cam entity "Cam hours"
+bind env entity "Environment"
+bind sun entity "Sun"
+bind dusk entity "Dusk"
+bind night entity "Night"
+
+track cam Transform.position
+  key 0 -30 17 82
+  key 7.5 -18 15 76
+
+track cam Transform.rotation
+  key 0 -5 -14 0
+  key 7.5 -4 -8 0
+
+track env Environment.environment_map
+  key 0 "Sky/day.hdr"
+  key 2.5 "Sky/dusk.hdr"
+  key 5 "Sky/night.hdr"
+
+track env Environment.environment_intensity
+  key 0 1 step
+  key 2.5 1 step
+  key 5 1.6 step
+
+track sun Transform.rotation
+  key 0 -32 180 0 step
+  key 2.5 -6.5 180 0 step
+  key 5 -28 180 0 step
+
+track sun Light.color
+  key 0 1 0.9 0.76 1 step
+  key 2.5 1 0.5 0.22 1 step
+  key 5 0.45 0.6 1 1 step
+
+track sun Light.intensity
+  key 0 3.4 step
+  key 2.5 3.6 step
+  key 5 0.35 step
+
+track dusk PostProcessVolume.weight
+  key 0 0 step
+  key 2.5 1 step
+  key 5 0 step
+
+track night PostProcessVolume.weight
+  key 0 0 step
+  key 2.5 0 step
+  key 5 1 step
+
+track titles TitleCard.style
+  key 0 1
+
+track titles TitleCard.heading
+  key 0 "Light every hour"
+
+track titles TitleCard.line
+  key 0 "Real-time sun, sky, fog and shadows"
+
+track titles TitleCard.opacity
+  key 0 0
+  key 0.6 0
+  key 1.1 1 smooth
+  key 6.5 1
+  key 7 0 smooth
+
+camera 0 cam

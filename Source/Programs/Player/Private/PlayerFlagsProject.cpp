@@ -337,6 +337,12 @@ void addProjectFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--render-draft"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.tool.renderDraft = true;
+
+        return {};
+    });
+
     add(flags, {"--out"}, 1, [](ParseState& s, FlagArgs& a) -> std::optional<int> {
         s.tool.renderOut = a.next();
 

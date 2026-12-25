@@ -188,6 +188,7 @@ void Player::renderSequenceFrame() {
     shockwave::SequenceWorld* sequences = session() ? session()->sequences() : nullptr;
     if (!sequences) return;
     ++m_renderFrame;
+    m_renderPicture = false;
     if (m_renderWaiting) {
         if (renderer.screenshotPending()) return;
         if (!renderer.screenshotResult().empty()) {
@@ -216,6 +217,7 @@ void Player::renderSequenceFrame() {
     m_renderLast = !sequences->playing(m_renderPlayer);
     session()->pause();
     m_renderWaiting = true;
+    m_renderPicture = true;
 }
 
 }   // namespace player

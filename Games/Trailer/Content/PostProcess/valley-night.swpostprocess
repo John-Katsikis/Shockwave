@@ -1,0 +1,9 @@
+swpostprocess 1
+exposure 1.6
+bloom_intensity 0.03
+fog_density 0.009
+fog_base_height 4
+fog_height_falloff 0.05
+fog_color 0.008 0.012 0.02
+fog_anisotropy 0.6
+fog_volumetric_distance 90

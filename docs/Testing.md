@@ -118,7 +118,7 @@ test there when CI must never lose it.
   release gate ([Release](Release.md#platforms)).
 
 `.github/workflows/nightly.yml` runs every night, on demand (Actions > Nightly > Run
-workflow), and on a pull request that changes it, the gate or the shipping tutorial:
+workflow), and on a pull request that changes it, the gate or a tutorial:
 
 - **asan-ubsan**: a RelWithDebInfo build with `-DSHOCKWAVE_SANITIZE=address,undefined` runs
   every test without a GPU, a stopwatch or a package (a sanitized program needs the
@@ -136,7 +136,9 @@ workflow), and on a pull request that changes it, the gate or the shipping tutor
   new folder outside the checkout, with only that game registered:
   `python3 Tests/FollowTutorial.py docs/ShippingTutorial.md /new/folder/TwoRooms`. Every
   file it writes and command it runs comes from the Markdown, and each expected output is
-  checked, ending with `--verify-install` of the release package.
+  checked, ending with `--verify-install` of the release package. Then it does the same with
+  the [feature tutorials](Tutorials/README.md), all pages in order in one new project:
+  `python3 Tests/FollowTutorial.py docs/Tutorials/README.md docs/Tutorials/0*.md /new/folder/Outpost`.
 
 Release candidates need more than CI can give: real GPUs on each supported hardware tier,
 real Steam, the platform records from real machines, and a [rehearsal](ReleaseRehearsal.md)

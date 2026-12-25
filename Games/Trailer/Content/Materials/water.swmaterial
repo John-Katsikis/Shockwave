@@ -1,0 +1,10 @@
+swmaterial 1
+family water
+water_shallow_color 0.06 0.12 0.12
+water_deep_color 0.008 0.02 0.03
+water_depth_fade 5
+water_clarity 3
+texture water_normal "textures/ripples.png"
+water_ripple_scale 7
+water_ripple_speed 0.25
+water_foam_distance 0.15

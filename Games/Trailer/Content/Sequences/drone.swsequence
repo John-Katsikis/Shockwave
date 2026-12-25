@@ -1,0 +1,57 @@
+swsequence 1
+# Over the pines towards the lake, in the morning.
+duration 5
+
+bind titles entity "Titles"
+bind cam entity "Cam drone"
+bind env entity "Environment"
+bind sun entity "Sun"
+bind dusk entity "Dusk"
+bind night entity "Night"
+
+track cam Transform.position
+  key 0 66 44 128
+  key 5 26 24 84
+
+track cam Transform.rotation
+  key 0 -13.243 25.56 0
+  key 5 -7.5441 19.3348 0
+
+track env Environment.environment_map
+  key 0 "Sky/day.hdr"
+
+track env Environment.environment_intensity
+  key 0 1 step
+
+track sun Transform.rotation
+  key 0 -32 180 0 step
+
+track sun Light.color
+  key 0 1 0.9 0.76 1 step
+
+track sun Light.intensity
+  key 0 3.4 step
+
+track dusk PostProcessVolume.weight
+  key 0 0 step
+
+track night PostProcessVolume.weight
+  key 0 0 step
+
+track titles TitleCard.style
+  key 0 1
+
+track titles TitleCard.heading
+  key 0 "Grow whole worlds"
+
+track titles TitleCard.line
+  key 0 "Terrain, forests and water, placed by rules"
+
+track titles TitleCard.opacity
+  key 0 0
+  key 0.8 0
+  key 1.3 1 smooth
+  key 4.1 1
+  key 4.6 0 smooth
+
+camera 0 cam

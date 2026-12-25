@@ -1,0 +1,85 @@
+swsequence 1
+# Cold open: the hall, the fan, one figure, the title.
+duration 10
+
+bind titles entity "Titles"
+bind hero entity "Hero"
+bind cam entity "Cam open"
+bind tube entity "Tube 4"
+bind lamp entity "Lamp 4"
+
+track cam Transform.position
+  key 0 1 1.15 18.6
+  key 10 0.25 1.3 12.2
+
+track cam Transform.rotation
+  key 0 2.7908 2.0953 0
+  key 10 3.7719 0.787 0
+
+track hero Transform.position
+  key 0 0.1 0 1.6
+
+track hero Transform.rotation
+  key 0 0 180 0
+
+track hero Animator.clip
+  key 0 "Idle_Loop"
+
+track tube MeshRenderer.emissive_intensity
+  key 0 14 step
+  key 2.1 14 step
+  key 2.15 2 step
+  key 2.25 12 step
+  key 2.32 0 step
+  key 2.6 0 step
+  key 2.65 15 step
+  key 2.9 14 step
+  key 4.6 14 step
+  key 4.65 1 step
+  key 4.72 13 step
+  key 7.4 14 step
+  key 7.44 0 step
+  key 7.6 0 step
+  key 7.64 14 step
+
+track lamp Light.intensity
+  key 0 84 step
+  key 2.1 84 step
+  key 2.15 12 step
+  key 2.25 72 step
+  key 2.32 0 step
+  key 2.6 0 step
+  key 2.65 90 step
+  key 2.9 84 step
+  key 4.6 84 step
+  key 4.65 6 step
+  key 4.72 78 step
+  key 7.4 84 step
+  key 7.44 0 step
+  key 7.6 0 step
+  key 7.64 84 step
+
+track titles TitleCard.style
+  key 0 0
+
+track titles TitleCard.heading
+  key 0 "SHOCKWAVE"
+
+track titles TitleCard.line
+  key 0 ""
+
+track titles TitleCard.opacity
+  key 0 0
+  key 5.6 0
+  key 6.7 1 smooth
+  key 8.3 1
+  key 9.4 0 smooth
+
+track titles TitleCard.curtain
+  key 0 1
+  key 0.4 1
+  key 3 0 smooth
+  key 9.5 0
+  key 10 1 smooth
+
+camera 0 cam

@@ -1,0 +1,6 @@
+swmaterial 1
+surface glass
+family transmission
+base_color 0.86 0.95 0.94 1
+roughness 0.04
+thickness 0.012

@@ -1,0 +1,16 @@
+# Per-user editor state, autosaves, screenshots and the rendered trailer
+Saved/
+*.pcgcache
+__pycache__/
+
+# Made by Tools/setup.py
+Content/Audio/Library/
+Content/Decals/Library/
+Content/Effects/Library/
+Content/Procedural/Library/
+Content/Foliage/*.instances
+Content/Sky/
+Content/textures/
+Content/models/*.glb
+Content/terrain/*.r16
+Content/terrain/*.png

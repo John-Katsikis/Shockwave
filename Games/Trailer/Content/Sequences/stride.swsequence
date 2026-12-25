@@ -1,0 +1,52 @@
+swsequence 1
+# The figure from the start, through the smoke.
+duration 2.5
+
+bind hero entity "Hero"
+bind herogun entity "HeroGun"
+bind walker entity "Walker"
+bind walkergun entity "WalkerGun"
+bind key entity "Key light"
+bind cam entity "Cam stride"
+
+track key Transform.position
+  key 0 -1.6 2.4 -6.2
+
+track key Transform.rotation
+  key 0 -15.3004 -24.2277 0
+
+track key Light.intensity
+  key 0 40
+
+track walker Transform.position
+  key 0 0.2 0 -13.2
+  key 2.5 0.2 0 -9.7
+
+track walker Transform.rotation
+  key 0 0 0 0
+
+track walker Animator.clip
+  key 0 "Walk_Loop"
+
+track cam Transform.position
+  key 0 0.5 0.7 -4.6
+  key 2.5 0.45 0.8 -5.2
+
+track cam Transform.rotation
+  key 0 5.35 2.6838 0
+  key 2.5 6.5279 2.9815 0
+
+track hero ModelRenderer.visible
+  key 0 0
+
+track herogun ModelRenderer.visible
+  key 0 0
+
+track walker ModelRenderer.visible
+  key 0 1
+
+track walkergun ModelRenderer.visible
+  key 0 1
+
+camera 0 cam
+event 0.02 blast.Spot4

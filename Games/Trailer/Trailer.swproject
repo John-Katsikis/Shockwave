@@ -1,0 +1,11 @@
+shockwave_project 1
+name "Shockwave Trailer"
+game_module "trailer"
+startup_scene "Scenes/hall.swscene"
+assets "Content"
+tick_rate 60
+window_size 1280 720
+vsync true
+cosmetic_bodies 512
+effect_lights 16
+mesh_lods 0

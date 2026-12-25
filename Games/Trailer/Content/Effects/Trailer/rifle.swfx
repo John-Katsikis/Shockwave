@@ -1,0 +1,5 @@
+swfx 1
+# The library's rifle flash, smaller: eight guns fire at once here.
+particles Effects/Library/muzzle_rifle.efkefc scale 0.55
+light color 1 0.72 0.42 intensity 16 range 5 time 0.035 fade 0.05
+sound Audio/Library/rifle.wav volume 1 pitch_random 0.06

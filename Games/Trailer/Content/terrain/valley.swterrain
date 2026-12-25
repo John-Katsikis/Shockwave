@@ -1,0 +1,9 @@
+swterrain 2
+samples 257
+spacing 1.5
+height_range 0 90
+heights "terrain/valley.r16"
+layer 0 "Materials/grass.swmaterial" 5
+layer 1 "Materials/earth.swmaterial" 4
+layer 2 "Materials/cliff.swmaterial" 9
+weights "terrain/valley.weights.png"

@@ -120,6 +120,7 @@ struct Tool {
     // --render-sequence <SequencePlayer name> --out <folder> [--fps N]: frame_000000.png on.
     std::string renderSequence;
     fs::path renderOut;
+    bool renderDraft = false;   // --render-draft: draw only the frames that are saved
     int renderFps = 30;
     int aiFrames = 300;   // --ai-report --frames N: fixed ticks to run
     std::string aiTree;   // --ai-tree: a .swbt inside Content, or a path to one
@@ -769,6 +770,7 @@ private:
     bool m_screenshotRequested = false;
     // --render-sequence (PlayerSequences.cpp).
     shockwave::Entity m_renderPlayer;
+    bool m_renderPicture = false;   // this frame is one it saves
     int m_renderFrame = 0, m_renderNext = 1, m_renderIndex = 0, m_renderTicks = 2;
     bool m_renderWaiting = false, m_renderLast = false;
     double m_benchmarkTime = 0;
@@ -794,7 +796,7 @@ private:
     shockwave::World m_world;
     shockwave::FlyCamera m_camera;
     shockwave::Entity m_toolCamera;   // --camera: the Camera entity to look through
-    shockwave::RenderViewId m_view;   // what the renderer keeps history for
+    shockwave::RenderViewId m_view, m_skippedView;   // what the renderer keeps history for
     shockwave::Entity m_viewCamera;   // the camera m_view looks through
     std::unique_ptr<shockwave::AssetFolder> m_assets;
     std::unique_ptr<shockwave::GameInstance> m_instance;

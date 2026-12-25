@@ -1,0 +1,5 @@
+swmaterial 1
+surface flesh
+base_color 0.16 0.035 0.02 1
+roughness 0.5
+metallic 0.2

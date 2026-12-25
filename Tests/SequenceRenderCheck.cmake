@@ -3,6 +3,7 @@
 # 1. Two renders of "Spin" give identical frames 0, 30 and 60 (deterministic pictures).
 # 2. The frame one tick after "Cut" cuts to Cam B matches Cam B's own first frame: nothing of
 #    Cam A's view smears into it (temporal history is reset at a cut).
+# 3. --render-draft gives the full render's pictures.
 foreach(var PLAYER PROJECT TEMP)
     if(NOT DEFINED ${var})
         message(FATAL_ERROR "SequenceRenderCheck.cmake needs -D${var}=...")
@@ -13,9 +14,9 @@ file(MAKE_DIRECTORY "${TEMP}")
 include(${CMAKE_CURRENT_LIST_DIR}/GraphicsHelpers.cmake)
 set(scene "${PROJECT}/Scenes/cut.swscene")
 
-function(render name sequence)
+function(render name sequence)   # and more flags
     execute_process(COMMAND "${PLAYER}" --project "${PROJECT}" --no-user-graphics --scene "${scene}" --size 320x180
-        --render-sequence ${sequence} --out "${TEMP}/${name}" --fps 30
+        --render-sequence ${sequence} --out "${TEMP}/${name}" --fps 30 ${ARGN}
         RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
     if(NOT result EQUAL 0 OR NOT out MATCHES "Wrote [0-9]+ frames")
         message(FATAL_ERROR "[exit ${result}] --render-sequence ${sequence} failed: ${out}\n${err}")
@@ -39,6 +40,19 @@ string(JSON rmse GET "${json}" rmse)
 if(rmse LESS 1)
     message(FATAL_ERROR "Spin didn't move the box between frames 0 and 60 (rmse ${rmse})")
 endif()
+
+# --render-draft skips frames, not time: with nothing that keeps history, its pictures are the
+# full render's.
+render(plain Spin --anti-aliasing none)
+render(draft Spin --anti-aliasing none --render-draft)
+foreach(frame 000000 000030 000060)
+    image_diff(plain/frame_${frame} draft/frame_${frame} json)
+    string(JSON rmse GET "${json}" rmse)
+    message(STATUS "draft, frame ${frame}: rmse ${rmse} from the full render")
+    if(NOT rmse LESS 1.0)
+        message(FATAL_ERROR "--render-draft's frame ${frame} isn't the full render's (rmse ${rmse})")
+    endif()
+endforeach()
 
 # Frames are 2 ticks apart, frame i at tick 1 + 2i: the cut at 0.5 s (tick 30) is first
 # shown by frame 15 (tick 31).

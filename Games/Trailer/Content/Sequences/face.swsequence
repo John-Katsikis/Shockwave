@@ -1,0 +1,53 @@
+swsequence 1
+# The head turns and finds the camera.
+duration 3.75
+
+bind hero entity "Hero"
+bind key entity "Key light"
+bind rim entity "Rim light"
+bind cam entity "Cam face"
+
+track key Transform.position
+  key 0 2.9 2.5 10
+
+track key Transform.rotation
+  key 0 -19.0024 43.5312 0
+
+track key Light.intensity
+  key 0 11
+
+track rim Transform.position
+  key 0 -0.9 2.6 6.2
+
+track rim Transform.rotation
+  key 0 -22.7965 -133.452 0
+
+track rim Light.intensity
+  key 0 110
+
+track hero Transform.position
+  key 0 1 0 8
+
+track hero Transform.rotation
+  key 0 0 0 0
+
+track hero Animator.clip
+  key 0 "Idle_Loop"
+
+track hero LookAt.weight
+  key 0 1
+
+track hero LookAt.target
+  key 0 -3.5 1 10
+  key 0.9 -3.5 1 10
+  key 2 1.75 1.62 9.6 smooth
+
+track cam Transform.position
+  key 0 1.9 1.6 9.35
+  key 3.75 1.72 1.62 9.2
+
+track cam Transform.rotation
+  key 0 -1.4492 34.6952 0
+  key 3.75 -2.1269 31.3287 0
+
+camera 0 cam
