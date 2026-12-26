@@ -7,3 +7,7 @@ fog_height_falloff 0.05
 fog_color 0.2 0.13 0.14
 fog_anisotropy 0.6
 fog_volumetric_distance 90
+vignette_intensity 0.25
+film_grain 0.015
+chromatic_aberration 0.1
+contrast 1.04

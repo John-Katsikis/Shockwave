@@ -252,8 +252,6 @@ def props():
     m.box(g, (0, 0.085, -0.10), (0.046, 0.062, 0.36), tile=0.5, bevel=0.007)   # upper receiver
     m.box(g, (0, 0.035, -0.09), (0.04, 0.05, 0.27), tile=0.5, bevel=0.006)   # lower
     m.box(p, (0, -0.045, 0.012), (0.032, 0.125, 0.05), pitch=-16, tile=0.5, bevel=0.01)   # grip
-    m.box(p, (0, -0.055, -0.125), (0.026, 0.15, 0.062), pitch=9, tile=0.5, bevel=0.005)   # magazine
-    m.box(p, (0, -0.135, -0.139), (0.032, 0.022, 0.07), pitch=9, tile=0.5, bevel=0.004)
     m.box(p, (0, 0.08, -0.37), (0.05, 0.056, 0.22), tile=0.5, bevel=0.012)   # handguard
     for k in range(5):
         for x in (-1, 1):
@@ -277,7 +275,16 @@ def props():
         m.box(g, (0, -0.002, z), (0.01, 0.036, 0.004), tile=0.5)
     m.box(g, (0, -0.02, -0.048), (0.01, 0.004, 0.056), tile=0.5)
     m.box(g, (0, 0.0, -0.044), (0.006, 0.026, 0.006), pitch=14, tile=0.5)
+    m.save('rifle-body', COLOURS)   # the hero's: the reload takes its magazine out
+
+    def magazine(model):   # where it sits in the gun
+        model.box(p, (0, -0.055, -0.125), (0.026, 0.15, 0.062), pitch=9, tile=0.5, bevel=0.005)
+        model.box(p, (0, -0.135, -0.139), (0.032, 0.022, 0.07), pitch=9, tile=0.5, bevel=0.004)
+    magazine(m)
     m.save('rifle', COLOURS)
+    m = Model()
+    magazine(m)
+    m.save('magazine', COLOURS)
 
     for name, material, size in (('pillar', 'concrete', (0.9, 4.2, 0.9)), ('pane', 'glass', (2.2, 2.6, 0.03)),
                                  ('crate', 'wood', (1, 1, 1))):

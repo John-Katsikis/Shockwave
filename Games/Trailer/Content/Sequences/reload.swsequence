@@ -32,9 +32,12 @@ track hero Transform.rotation
   key 0 0 0 0
 
 track hero Animator.clip
-  key 0 "Pistol_Idle_Loop"
-  key 0.7 "Pistol_Reload"
-  key 2.35 "Pistol_Aim_Neutral"
+  key 0 "Pistol_Aim_Neutral"
+
+track hero RifleHold.reload
+  key 0 0
+  key 0.45 0
+  key 2.95 1
 
 track cam Transform.position
   key 0 -0.35 1.5 9

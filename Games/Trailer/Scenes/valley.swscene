@@ -11,7 +11,10 @@ entity "Environment"
     environment_rotation 0
     show_environment 1
     exposure 0
-    tonemapper ACES
+    tonemapper Neutral
+    sky_mode Atmosphere
+    cloud_coverage 0.4
+    cloud_speed 30
     bloom_intensity 0.04
     shadow_distance 150
     shadow_cascades 4
@@ -77,6 +80,7 @@ entity "Sun"
     type Directional
     color 1 0.9 0.76 1
     intensity 3.4
+    source_size 1
     range 10
     spot_angle 30
     spot_softness 0.2

@@ -9,12 +9,22 @@ entity "Environment"
     shadow_distance 45
     ao_radius 0.5
     ao_intensity 1.3
+    tonemapper Neutral
 end
 
 entity "Look"
   PostProcessVolume
     profile "PostProcess/hall.swpostprocess"
     unbounded 1
+end
+
+entity "Bounced light"
+  Transform
+    position 0 4 0
+  GiVolume
+    half_extents 7.6 4.3 22.8
+    probe_spacing 1.4
+    voxel_size 0.2
 end
 
 entity "Titles"
@@ -908,6 +918,9 @@ entity "Hero"
     right_knee "calf_r"
     right_hip "thigh_r"
     pelvis "pelvis"
+  RifleHold
+    gun "HeroGun"
+    magazine "HeroMag"
 end
 
 entity "HeroChest"
@@ -920,13 +933,20 @@ end
 entity "HeroGun"
   Transform
   ModelRenderer
-    model models/rifle.glb
+    model models/rifle-body.glb
     visible 1
   HeldItem
     owner "Hero"
-    joint "hand_r"
-    offset -0.038 0.0769 0.041
-    rotation 79.36 -2.68 -1.25
+    joint "spine_03"
+    offset -0.09 0.085 0.425
+    rotation 0 180 0
+end
+
+entity "HeroMag"
+  Transform
+  ModelRenderer
+    model models/magazine.glb
+    visible 1
 end
 
 entity "Walker"
@@ -953,6 +973,8 @@ entity "Walker"
     right_knee "calf_r"
     right_hip "thigh_r"
     pelvis "pelvis"
+  RifleHold
+    gun "WalkerGun"
 end
 
 entity "WalkerChest"
@@ -969,9 +991,9 @@ entity "WalkerGun"
     visible 0
   HeldItem
     owner "Walker"
-    joint "hand_r"
-    offset -0.038 0.0769 0.041
-    rotation 79.36 -2.68 -1.25
+    joint "spine_03"
+    offset -0.09 0.085 0.425
+    rotation 0 180 0
 end
 
 entity "Blue1"
@@ -992,6 +1014,8 @@ entity "Blue1"
     target 0 1.6 0
     weight 0
     max_angle 75
+  RifleHold
+    gun "Blue1Gun"
 end
 
 entity "Blue1Chest"
@@ -1008,9 +1032,9 @@ entity "Blue1Gun"
     visible 0
   HeldItem
     owner "Blue1"
-    joint "hand_r"
-    offset -0.038 0.0769 0.041
-    rotation 79.36 -2.68 -1.25
+    joint "spine_03"
+    offset -0.09 0.085 0.425
+    rotation 0 180 0
   Gun
     target "Red1Chest"
     muzzle 0 0.082 -0.67
@@ -1035,6 +1059,8 @@ entity "Blue2"
     target 0 1.6 0
     weight 0
     max_angle 75
+  RifleHold
+    gun "Blue2Gun"
 end
 
 entity "Blue2Chest"
@@ -1051,9 +1077,9 @@ entity "Blue2Gun"
     visible 0
   HeldItem
     owner "Blue2"
-    joint "hand_r"
-    offset -0.038 0.0769 0.041
-    rotation 79.36 -2.68 -1.25
+    joint "spine_03"
+    offset -0.09 0.085 0.425
+    rotation 0 180 0
   Gun
     target "Red2Chest"
     muzzle 0 0.082 -0.67
@@ -1078,6 +1104,8 @@ entity "Blue3"
     target 0 1.6 0
     weight 0
     max_angle 75
+  RifleHold
+    gun "Blue3Gun"
 end
 
 entity "Blue3Chest"
@@ -1094,9 +1122,9 @@ entity "Blue3Gun"
     visible 0
   HeldItem
     owner "Blue3"
-    joint "hand_r"
-    offset -0.038 0.0769 0.041
-    rotation 79.36 -2.68 -1.25
+    joint "spine_03"
+    offset -0.09 0.085 0.425
+    rotation 0 180 0
   Gun
     target "Red3Chest"
     muzzle 0 0.082 -0.67
@@ -1121,6 +1149,8 @@ entity "Red1"
     target 0 1.6 0
     weight 0
     max_angle 75
+  RifleHold
+    gun "Red1Gun"
 end
 
 entity "Red1Chest"
@@ -1137,9 +1167,9 @@ entity "Red1Gun"
     visible 0
   HeldItem
     owner "Red1"
-    joint "hand_r"
-    offset -0.038 0.0769 0.041
-    rotation 79.36 -2.68 -1.25
+    joint "spine_03"
+    offset -0.09 0.085 0.425
+    rotation 0 180 0
   Gun
     target "Blue1Chest"
     muzzle 0 0.082 -0.67
@@ -1164,6 +1194,8 @@ entity "Red2"
     target 0 1.6 0
     weight 0
     max_angle 75
+  RifleHold
+    gun "Red2Gun"
 end
 
 entity "Red2Chest"
@@ -1180,9 +1212,9 @@ entity "Red2Gun"
     visible 0
   HeldItem
     owner "Red2"
-    joint "hand_r"
-    offset -0.038 0.0769 0.041
-    rotation 79.36 -2.68 -1.25
+    joint "spine_03"
+    offset -0.09 0.085 0.425
+    rotation 0 180 0
   Gun
     target "Blue2Chest"
     muzzle 0 0.082 -0.67
@@ -1207,6 +1239,8 @@ entity "Red3"
     target 0 1.6 0
     weight 0
     max_angle 75
+  RifleHold
+    gun "Red3Gun"
 end
 
 entity "Red3Chest"
@@ -1223,9 +1257,9 @@ entity "Red3Gun"
     visible 0
   HeldItem
     owner "Red3"
-    joint "hand_r"
-    offset -0.038 0.0769 0.041
-    rotation 79.36 -2.68 -1.25
+    joint "spine_03"
+    offset -0.09 0.085 0.425
+    rotation 0 180 0
   Gun
     target "Blue3Chest"
     muzzle 0 0.082 -0.67
