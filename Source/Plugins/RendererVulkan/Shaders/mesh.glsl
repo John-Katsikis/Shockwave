@@ -585,6 +585,7 @@ void main() {
         if (frame.parallaxSteps != 0u && !low) {
             vec4 h = vec4(0.0);
             float top = 0.0;
+            bool heights = false;   // a layer with height here: alpha below 1
             for (uint i = 0u; i < 4u; ++i) {
                 if (w[i] <= 0.0) continue;
                 TerrainLayerData l = tb.terrain.layer[i];
@@ -592,6 +593,7 @@ void main() {
                 if (l.normal != 0u)
                     height = texture(sampler2D(textures[nonuniformEXT(l.normal)], materialSamplers[nonuniformEXT(l.layerSampler)]),
                                      (xz - tb.terrain.corner) * l.inverseUvMetres).a;
+                heights = heights || height < 0.999;
                 h[i] = w[i] + height;
                 top = max(top, h[i]);
             }
@@ -599,7 +601,7 @@ void main() {
             vec4 blended = max(h - (top - kSharpness), vec4(0.0));
             for (uint i = 0u; i < 4u; ++i) if (w[i] <= 0.0) blended[i] = 0.0;
             float sum = blended.x + blended.y + blended.z + blended.w;
-            if (sum > 1e-5) w = blended / sum;
+            if (heights && sum > 1e-5) w = blended / sum;
         }
         terrainWeights = w;
         vec3 geometric = normalize(vNormal);
