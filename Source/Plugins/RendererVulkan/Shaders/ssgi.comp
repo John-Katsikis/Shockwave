@@ -1,0 +1,81 @@
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
+#extension GL_EXT_scalar_block_layout : require
+#extension GL_GOOGLE_include_directive : require
+
+// Screen-space global illumination (M2a, RendererScreenEffects.cpp, docs/GlobalIllumination.md),
+// at half resolution: a few rays from each texel over the hemisphere around its normal
+// (cosine-weighted, turned per pixel and per frame), stepped through the prepass's depth. A
+// hit takes that spot of last frame's scene, the same image screen-space reflections read:
+// light bouncing off nearby surfaces that the probes are too coarse for. Written as
+// (light found / rays, share of rays that hit); mesh.glsl keeps the probes' or the
+// environment's light for the rays that missed.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+#include "frame.glsl"
+#include "screen.glsl"
+
+layout(set = 0, binding = 0) uniform sampler2D depthTexture;
+layout(set = 0, binding = 1) uniform sampler2D normalTexture;   // octahedral, view space
+layout(set = 0, binding = 2) uniform sampler2D previousScene;   // last frame's, half resolution, linear
+layout(set = 0, binding = 4, rgba16f) uniform writeonly image2D target;
+
+#include "screen_effects.glsl"
+
+const uint kRays = 4u;
+const float kMaxColor = 4.0;   // fewer fireflies from a handful of rays
+
+vec4 gather(ivec2 halfTexel) {
+    ivec2 full = ivec2(pc.frame.renderSize);
+    ivec2 pixel = min(2 * halfTexel, full - 1);
+    vec2 centre = (vec2(pixel) + 0.5) / vec2(full);
+    vec3 position;
+    if (!viewPositionFromDepth(centre, texelFetch(depthTexture, pixel, 0).r, pc.frame.inverseProjection, position))
+        return vec4(0.0);
+    vec3 n = octDecode(texelFetch(normalTexture, pixel, 0).xy);
+    vec3 t = normalize(abs(n.y) < 0.99 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
+    vec3 b = cross(n, t);
+    float maxDistance = pc.params.x, thickness = pc.params.y;
+    float noise = interleavedGradientNoise(vec2(halfTexel) + float(pc.mode % 64u) * vec2(5.588, 3.1));
+    vec3 sum = vec3(0.0);
+    float hits = 0.0;
+    vec3 origin = position + n * 0.03;
+    for (uint r = 0u; r < kRays; ++r) {
+        // Cosine-weighted: a point on the unit disc lifted onto the hemisphere.
+        float u = fract((float(r) + noise) / float(kRays));
+        float phi = 6.2831853 * fract(float(r) * 0.618034 + noise * 7.0);
+        float radius = sqrt(u);
+        vec3 dir = normalize(t * (cos(phi) * radius) + b * (sin(phi) * radius) + n * sqrt(max(1.0 - u, 0.0)));
+        float stepLength = maxDistance / float(pc.steps) * (0.5 + noise);
+        float d = 0.0;
+        for (uint i = 0u; i < pc.steps; ++i) {
+            d += stepLength;
+            vec3 point = origin + dir * d;
+            vec2 uv;
+            if (!projectView(point, uv)) break;
+            vec3 surface;
+            if (!surfaceAt(uv, surface)) continue;
+            float gap = surface.z - point.z;
+            if (gap > 0.0 && gap < thickness) {
+                vec4 clip = pc.matrix * vec4(point, 1.0);
+                if (!(clip.w > 1e-6)) break;
+                vec2 previousUv = screenUvFromClip(clip);
+                if (any(lessThan(previousUv, vec2(0.0))) || any(greaterThan(previousUv, vec2(1.0)))) break;
+                vec3 color = min(textureLod(previousScene, previousUv, 0.0).rgb, vec3(kMaxColor));
+                if (any(isnan(color))) break;
+                float fade = 1.0 - smoothstep(0.6 * maxDistance, maxDistance, d);
+                sum += color * fade;
+                hits += fade;
+                break;
+            }
+        }
+    }
+    return vec4(sum, hits) / float(kRays);
+}
+
+void main() {
+    ivec2 halfTexel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(halfTexel, ivec2(pc.size)))) return;
+    imageStore(target, halfTexel, (pc.flags & 1u) != 0u ? gather(halfTexel) : vec4(0.0));
+}

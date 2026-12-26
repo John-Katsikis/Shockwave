@@ -4,6 +4,7 @@
 #include <Renderer/Clusters.h>
 #include <Renderer/Culling.h>
 #include <Renderer/Decals.h>
+#include <Renderer/Look.h>
 #include <Renderer/Particles.h>
 #include <Renderer/PostProcess.h>
 #include <Renderer/RenderTypes.h>
@@ -96,6 +97,18 @@ struct GraphicsSettings {
     ScreenReflections reflectionsQuality = ScreenReflections::Off;
     float motionBlur = 0;   // 0..1
     bool depthOfField = true;
+    // M1: the lens effects scenes ask for (vignette, film grain, chromatic aberration). The
+    // scene's look, like depth of field, so on in every preset; off draws them at 0, at no cost.
+    bool lensEffects = true;
+    // The modern look (M2-M5, Renderer/Look.h): bounced light from probes and from the
+    // screen, the physical sky's tables and clouds, contact-hardening soft shadows and
+    // parallax. Each off has no pass or memory.
+    GlobalIllumination globalIllumination = GlobalIllumination::Medium;
+    ScreenGi screenGi = ScreenGi::Off;
+    SkyQuality skyQuality = SkyQuality::High;
+    CloudQuality cloudQuality = CloudQuality::Medium;
+    SoftShadows softShadows = SoftShadows::On;
+    Parallax parallax = Parallax::High;
     // Drawing (G12, docs/Drawing.md): copies of a mesh in one call, and skipping what the
     // depth prepass proves hidden. The same picture either way: only the cost differs.
     bool instancing = true;

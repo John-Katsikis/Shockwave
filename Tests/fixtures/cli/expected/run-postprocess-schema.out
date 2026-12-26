@@ -36,5 +36,11 @@ A `.swpostprocess` file starts with `swpostprocess 1`, may name a `parent "other
 | `dof_focus_distance` | depth_of_field | 0.1 to 10000 | 10 | m | How far from the camera things are sharpest. |
 | `dof_focus_range` | depth_of_field | 0 to 10000 | 2 | m | How far in front of and behind the focus distance things stay sharp. |
 | `dof_blur` | depth_of_field | 0 to 24 | 0 | px | The largest blur, in pixels at 1080 lines (scaled with the resolution), reached a focus distance (at least 1 m) past the sharp range. 0: no depth of field. |
+| `contrast` | grade | 0 to 2 | 1 |  | Pushes tones away from mid grey (above 1) or toward it (below 1), after the tonemapper. 1: unchanged. |
+| `saturation` | grade | 0 to 2 | 1 |  | Colour strength after the tonemapper: 0 black and white, 1 unchanged, 2 twice as vivid. |
+| `vignette_intensity` | lens | 0 to 1 | 0 |  | How much the corners darken, like a real lens: 0 none, 1 black corners. Around 0.25 is subtle. |
+| `vignette_smoothness` | lens | 0.01 to 1 | 0.5 |  | How gradually the vignette fades in from the centre: small values give a hard ring, 1 a soft falloff. |
+| `film_grain` | lens | 0 to 1 | 0 |  | Fine moving noise, strongest in mid tones, like film or a camera sensor. Around 0.1 is subtle. 0: none. |
+| `chromatic_aberration` | lens | 0 to 1 | 0 |  | Red and blue fringes toward the screen's edges, like a cheap lens: 1 splits them by 0.5% of the width at the corners. 0: none. |
 
 White points are checked as a whole (x > 0, y > 0, x + y < 1, at most 4x in any cone response); so are auto exposure (min below max, percentiles in order) and fog (no negative density, anisotropy within 0.9).

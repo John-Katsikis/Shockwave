@@ -46,6 +46,7 @@ material draws as those values alone.
 | `metallic` | number | 0 | 0..1 | 0 plastic, wood, stone .. 1 bare metal; multiplies the metallic_roughness texture's blue |
 | `roughness` | number | 0.5 | 0..1 | Perceptual roughness (not smoothness): 0 mirror .. 1 matte; multiplies the texture's green. 0 is kept as written; the shader never goes below 0.03 |
 | `normal_scale` | number | 1 | 0..4 | How strongly the normal map tilts the surface |
+| `parallax_scale` | number | 0 | 0..0.2 | Parallax occlusion mapping (M5): how deep the normal map's alpha (height, 1 top .. 0 deepest) is carved, in UV units; 0 flat. Needs the player's parallax setting on |
 | `occlusion_strength` | number | 1 | 0..1 | 0 ignores the occlusion map .. 1 full |
 | `emissive` | r g b | 0 0 0 | 0..1000 | Light the surface gives off, linear RGB (above 1 for bright glows); multiplies the emissive texture |
 | `alpha_mode` | `opaque`, `mask`, `blend` | opaque | - | opaque ignores alpha; mask cuts out below alpha_cutoff (in every pass, shadows included); blend is see-through |

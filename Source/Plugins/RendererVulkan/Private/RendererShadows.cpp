@@ -109,6 +109,7 @@ void VulkanRenderer::Impl::planShadows(
     const std::vector<LightDesc>& descs, LightData* lightData, uint32_t lightCount, ShadowView* views,
     FrameData& header) {
     SW_PROFILE_SCOPE("Plan shadows");
+    softShadowsThisFrame = false;
     for (ShadowPass& pass : cascadePasses) pass.draws.clear();
     cascadePasses.clear();
     localPasses.clear();
@@ -222,6 +223,11 @@ void VulkanRenderer::Impl::planShadows(
         l.shadowStrength = std::clamp(descs[sun].shadowStrength, 0.0f, 1.0f);
         l.shadowSoftness = filterRadius(descs[sun].shadowSoftness);
         l.shadowBias = std::max(descs[sun].shadowBias, 0.0f) * (1.0f + l.shadowSoftness * 0.25f);
+        // M4: contact-hardening shadows from the sun's size, when soft_shadows is on.
+        l.sourceSize = lookSettings.softShadows == SoftShadows::On && std::isfinite(descs[sun].sourceSize)
+                           ? std::clamp(descs[sun].sourceSize, 0.0f, 0.35f)
+                           : 0.0f;
+        softShadowsThisFrame = l.sourceSize > 0.0f;
         shadowStats.cascades = count;
     }
 

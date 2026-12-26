@@ -446,6 +446,24 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
         settings.push_back(
             {"color_grading", onOff(asked.colorGrading), onOff(asked.colorGrading && grading), why,
              asked.colorGrading ? detail : "white balance and LUTs skipped"});
+        // M1: lens effects.
+        {
+            const bool lensAsked = postProcess.vignetteIntensity > 0.0f || postProcess.filmGrain > 0.0f ||
+                                   postProcess.chromaticAberration > 0.0f;
+            std::string lensWhy;
+            if (asked.lensEffects && !lit)
+                lensWhy = "off in debug views, which show raw values";
+            else if (asked.lensEffects && !lensAsked)
+                lensWhy = "no post-process volume asks for them";
+            char lens[160];
+            std::snprintf(
+                lens, sizeof(lens), "vignette %.2f, film grain %.2f, chromatic aberration %.2f",
+                static_cast<double>(postProcess.vignetteIntensity), static_cast<double>(postProcess.filmGrain),
+                static_cast<double>(postProcess.chromaticAberration));
+            settings.push_back(
+                {"lens_effects", onOff(asked.lensEffects), onOff(asked.lensEffects && lensAsked && lit), lensWhy,
+                 asked.lensEffects ? lens : "vignette, film grain and chromatic aberration skipped"});
+        }
         const bool metering = p.autoExposure > 0.0f;
         if (metering)
             std::snprintf(
@@ -536,6 +554,78 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
         const bool dofAsked = postProcessSettings.depthOfField;
         const bool dofDrawn = s.depthOfField || (dofAsked && !(postProcess.dofBlur > 0.0f));
         settings.push_back({"depth_of_field", onOff(dofAsked), onOff(dofDrawn), s.depthOfFieldReason, detail});
+    }
+
+    // The modern look (M2-M5): what last frame drew, and why not when it didn't.
+    {
+        const LookStats& s = lastLookStats;
+        auto mib = [](uint64_t bytes) { return static_cast<double>(bytes) / (1024.0 * 1024.0); };
+        char detail[256];
+        const GlobalIllumination gi = lookSettings.globalIllumination;
+        if (s.globalIllumination)
+            std::snprintf(
+                detail, sizeof(detail),
+                "%u probes (%ux%ux%u), %u rays each a frame; field %ux%ux%u, rebuilt every %u frames (%llu so "
+                "far); %.2f MiB",
+                s.giProbes, giTargets.grid.probes.x, giTargets.grid.probes.y, giTargets.grid.probes.z, s.giRays,
+                s.giVoxels.x, s.giVoxels.y, s.giVoxels.z, globalIlluminationFieldInterval(gi),
+                static_cast<unsigned long long>(s.giFieldBuilds), mib(s.giBytes));
+        else
+            std::snprintf(detail, sizeof(detail), "no passes, images or pipelines");
+        settings.push_back(
+            {"global_illumination", globalIlluminationName(gi),
+             globalIlluminationName(s.globalIllumination ? gi : GlobalIllumination::Off), s.giReason, detail});
+        const ScreenGi ssgi = lookSettings.screenGi;
+        if (s.screenGi)
+            std::snprintf(
+                detail, sizeof(detail), "4 rays a texel, %u steps, at %ux%u over last frame's scene; %.2f MiB",
+                screenGiSteps(ssgi), ssgiTargets.image.extent.width, ssgiTargets.image.extent.height,
+                mib(s.screenGiBytes));
+        else
+            std::snprintf(detail, sizeof(detail), "no pass or image");
+        const bool ssgiShown = s.screenGi || (ssgi != ScreenGi::Off && !*s.screenGiReason);
+        settings.push_back(
+            {"screen_gi", screenGiName(ssgi), screenGiName(ssgiShown ? ssgi : ScreenGi::Off), s.screenGiReason,
+             detail});
+        // The sky's quality has no off: the scene's Environment chooses the physical sky.
+        const SkyQuality sky = lookSettings.sky;
+        if (s.atmosphere)
+            std::snprintf(
+                detail, sizeof(detail), "physical sky: view table %ux%u, %s; %.2f MiB", skyTargets.view.extent.width,
+                skyTargets.view.extent.height, skyTablesThisFrame ? "air tables remade" : "air tables kept",
+                mib(s.atmosphereBytes));
+        else
+            std::snprintf(
+                detail, sizeof(detail), "%s",
+                lighting.atmosphere ? "no tables yet" : "the Environment's sky is classic");
+        settings.push_back({"sky_quality", skyQualityName(sky), skyQualityName(sky), s.atmosphereReason, detail});
+        const Parallax parallax = lookSettings.parallax;
+        std::snprintf(
+            detail, sizeof(detail), "%s",
+            parallax == Parallax::Off ? "flat normal maps; terrain layers cross-fade"
+                                      : "materials with parallax_scale carve their normal map's alpha; terrain "
+                                        "layers blend by height");
+        settings.push_back({"parallax", parallaxName(parallax), parallaxName(parallax), "", detail});
+        const SoftShadows soft = lookSettings.softShadows;
+        std::snprintf(
+            detail, sizeof(detail), "%s",
+            softShadowsThisFrame      ? "contact-hardening sun shadows from Light::source_size"
+            : soft == SoftShadows::On ? "no sun with a source_size casts shadows: fixed softness"
+                                      : "fixed softness");
+        settings.push_back({"soft_shadows", softShadowsName(soft), softShadowsName(soft), "", detail});
+        const CloudQuality clouds = lookSettings.clouds;
+        if (s.clouds)
+            std::snprintf(
+                detail, sizeof(detail), "panorama %ux%u, %u steps a ray; %.2f MiB", skyTargets.clouds.extent.width,
+                skyTargets.clouds.extent.height, cloudSteps(clouds), mib(s.cloudBytes));
+        else
+            std::snprintf(detail, sizeof(detail), "no pass or image");
+        // Only a sky with clouds asks for them; without, off isn't a fallback.
+        const bool cloudsAsked = lighting.atmosphere && lighting.cloudCoverage > 0.0f;
+        settings.push_back(
+            {"cloud_quality", cloudQualityName(clouds),
+             cloudQualityName(s.clouds || !cloudsAsked ? clouds : CloudQuality::Off), cloudsAsked ? s.cloudReason : "",
+             detail});
     }
 
     // Vsync and low latency come down to the present mode the surface allowed.

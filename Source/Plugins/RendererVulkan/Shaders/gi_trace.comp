@@ -1,0 +1,157 @@
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
+#extension GL_EXT_scalar_block_layout : require
+#extension GL_EXT_nonuniform_qualifier : require
+#extension GL_GOOGLE_include_directive : require
+
+// Global illumination's rays (M2b, RendererGlobalIllumination.cpp): every probe sends rays in
+// evenly spread directions, turned at random each frame, and sphere-traces them through the
+// distance field. Where one hits, the light leaving that surface toward the probe is its
+// colour times the light reaching it (each light, shadowed through the field, plus last
+// frame's probes there: light that bounced before) plus what it gives off; where one leaves
+// the volume, the sky's. gi_update.comp folds them into the probes.
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) uniform texture2D textures[];
+layout(set = 0, binding = 1) uniform sampler linearSampler;
+layout(set = 0, binding = 4) uniform textureCube specularCube;   // the surroundings, one roughness a level
+
+#include "frame.glsl"
+#include "gi.glsl"
+
+layout(set = 1, binding = 0, rgba8) uniform readonly image3D albedoVolume;
+layout(set = 1, binding = 1, rgba8) uniform readonly image3D normalVolume;
+layout(set = 1, binding = 2, rgba16f) uniform readonly image3D emissiveVolume;
+layout(set = 1, binding = 3, r32ui) uniform readonly uimage3D seeds[2];
+layout(set = 1, binding = 5) uniform sampler3D field;
+
+layout(buffer_reference, scalar) writeonly buffer RayBuffer {
+    uvec2 rays[];   // per probe, per ray: half radiance rgb, half hit distance (negative: a back face)
+};
+
+// Must match GiTracePushConstants in RendererGlobalIllumination.cpp.
+layout(push_constant, scalar) uniform PushConstants {
+    FrameBuffer frame;
+    uvec2 rayBuffer;
+    mat3 rotation;   // this frame's random turn of the ray pattern
+    uint rayCount;
+    vec3 fieldOrigin;
+    float voxelSize;
+    uvec3 voxels;
+    uint finalSeeds;
+    float skyIntensity;
+    float maxDistance;
+    uint bounce;   // 1: read last frame's probes at hits
+    float pad;
+} pc;
+
+const float kGolden = 0.61803398875;
+
+vec3 rayDirection(uint i, uint n) {
+    float cosTheta = 1.0 - (2.0 * float(i) + 1.0) / float(n);
+    float sinTheta = sqrt(max(1.0 - cosTheta * cosTheta, 0.0));
+    float phi = 6.2831853 * fract(float(i) * kGolden);
+    return pc.rotation * vec3(cos(phi) * sinTheta, cosTheta, sin(phi) * sinTheta);
+}
+
+vec3 fieldUvw(vec3 p) { return (p - pc.fieldOrigin) / (pc.voxelSize * vec3(pc.voxels)); }
+bool inField(vec3 uvw) { return all(greaterThanEqual(uvw, vec3(0.0))) && all(lessThanEqual(uvw, vec3(1.0))); }
+
+// Sphere-traces from p along d; true and the distance on a hit.
+bool march(vec3 p, vec3 d, float maxDistance, out float t) {
+    t = 0.0;
+    float hitDistance = 0.3 * pc.voxelSize;
+    for (int i = 0; i < 96; ++i) {
+        vec3 uvw = fieldUvw(p + d * t);
+        if (!inField(uvw) || t > maxDistance) return false;
+        float s = textureLod(field, uvw, 0.0).r;
+        if (s < hitDistance) return true;
+        t += max(s, 0.4 * pc.voxelSize);
+    }
+    return false;
+}
+
+float fieldShadow(vec3 p, vec3 toLight, float distance) {
+    float t;
+    return march(p, toLight, distance, t) ? 0.0 : 1.0;
+}
+
+float falloff(float distance, float range) {
+    float ratio = distance / range;
+    float window = clamp(1.0 - ratio * ratio * ratio * ratio, 0.0, 1.0);
+    return window * window / (distance * distance + 1.0);
+}
+
+void main() {
+    uint ray = gl_GlobalInvocationID.x;
+    uint probe = gl_WorkGroupID.y;
+    if (ray >= pc.rayCount) return;
+    FrameBuffer frame = pc.frame;
+    vec4 offset = GiProbeOffsets(frame.giOffsets).offsets[probe];
+    uvec3 coord = giProbeCoord(frame, probe);
+    vec3 origin = frame.giOrigin + vec3(coord) * frame.giSpacing + offset.xyz;
+    vec3 dir = rayDirection(ray, pc.rayCount);
+    vec3 radiance;
+    float t;
+    float distance;
+    if (!march(origin, dir, pc.maxDistance, t)) {
+        // Out of the volume (or too far): the sky's light that way, blurred a little.
+        radiance = textureLod(samplerCube(specularCube, linearSampler), dir, 2.0).rgb * pc.skyIntensity;
+        distance = 1e4;
+    } else {
+        vec3 p = origin + dir * t;
+        ivec3 cell = clamp(ivec3(floor((p - pc.fieldOrigin) / pc.voxelSize)), ivec3(0), ivec3(pc.voxels) - 1);
+        uint s = imageLoad(seeds[pc.finalSeeds], cell).r;
+        ivec3 surface = s == 0xFFFFFFFFu ? cell : ivec3(s & 1023u, (s >> 10u) & 1023u, (s >> 20u) & 1023u);
+        vec3 albedo = imageLoad(albedoVolume, surface).rgb;
+        vec3 modelled = imageLoad(normalVolume, surface).xyz * 2.0 - 1.0;
+        vec3 emissive = imageLoad(emissiveVolume, surface).rgb;
+        bool backface = dot(modelled, dir) > 0.2;
+        if (backface) {
+            // Inside something: no light, and a short negative distance, which counts against
+            // the probe and keeps its distances from leaking light through.
+            radiance = vec3(0.0);
+            distance = -t * 0.2;
+        } else {
+            vec3 n = dot(modelled, modelled) > 0.01 ? normalize(modelled) : -dir;
+            if (dot(n, dir) > 0.0) n = -n;
+            vec3 lift = p + n * (0.75 * pc.voxelSize);
+            vec3 direct = vec3(0.0);
+            uint lightCount = frame.lightCount;
+            for (uint i = 0u; i < lightCount; ++i) {
+                LightData l = frame.lights[i];
+                vec3 toLight;
+                float attenuation = 1.0, lightDistance;
+                if (l.type == 0u) {
+                    toLight = -l.direction;
+                    lightDistance = pc.maxDistance;
+                } else {
+                    vec3 v = l.position - p;
+                    lightDistance = length(v);
+                    if (lightDistance >= l.range) continue;
+                    toLight = v / max(lightDistance, 1e-4);
+                    attenuation = falloff(lightDistance, l.range);
+                    if (l.type == 2u) attenuation *= smoothstep(l.cosOuter, l.cosInner, dot(-toLight, l.direction));
+                }
+                float nDotL = dot(n, toLight);
+                if (nDotL <= 0.0 || attenuation <= 0.0) continue;
+                float lit = l.shadowView != 0xFFFFFFFFu ? fieldShadow(lift, toLight, lightDistance) : 1.0;
+                lit = mix(1.0, lit, l.shadowStrength);
+                direct += l.color * nDotL * attenuation * lit;
+            }
+            vec3 bounced = vec3(0.0);
+            if (pc.bounce != 0u) {
+                float w;
+                // Last frame's probes there (their own intensity left out: it's applied once,
+                // when surfaces read them).
+                bounced = giIrradiance(frame, p, n, -dir, w) / max(frame.giIntensity, 1e-4) * w;
+            }
+            radiance = emissive + albedo * (direct + bounced);
+            distance = t;
+        }
+    }
+    radiance = min(radiance, vec3(64.0));
+    uint index = probe * pc.rayCount + ray;
+    RayBuffer(pc.rayBuffer).rays[index] = uvec2(packHalf2x16(radiance.rg), packHalf2x16(vec2(radiance.b, distance)));
+}

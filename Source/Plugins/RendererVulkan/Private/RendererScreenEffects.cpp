@@ -175,8 +175,11 @@ void VulkanRenderer::Impl::createScreenEffects() {
     for (uint32_t i = 0; i < 2; ++i) {
         contactSlots[i] = bindlessSlots() - 26 - i;
         reflectionSlots[i] = bindlessSlots() - 28 - i;
+        ssgiSlots[i] = bindlessSlots() - 42 - i;
     }
-    static_assert(kInternalTextureSlots == 33, "then the half-resolution particles' four (PT7b) end the internal ones");
+    static_assert(
+        kInternalTextureSlots == 43,
+        "then the half-resolution particles' four (PT7b), then the modern look's eight (M2, M3)");
 
     VkFormatProperties props{};
     vkGetPhysicalDeviceFormatProperties(context->physicalDevice(), kContactFormat, &props);
@@ -226,7 +229,8 @@ void VulkanRenderer::Impl::destroyScreenEffects() {
     VkDevice device = context->device();
     destroyScreenEffectTargets();
     for (VkPipeline* p :
-         {&contactPipeline, &ssrPipeline, &motionBlurPipeline, &dofPipelines[0], &dofPipelines[1], &dofPipelines[2]}) {
+         {&contactPipeline, &ssrPipeline, &motionBlurPipeline, &dofPipelines[0], &dofPipelines[1], &dofPipelines[2],
+          &ssgiPipeline}) {
         if (*p) vkDestroyPipeline(device, *p, nullptr);
         *p = VK_NULL_HANDLE;
     }
@@ -266,6 +270,14 @@ bool VulkanRenderer::Impl::reflectionsWanted() const {
     return screenEffects.reflections != ScreenReflections::Off || debugView == DebugView::ScreenReflections;
 }
 
+bool VulkanRenderer::Impl::ssgiWanted() const { return lookSettings.screenGi != ScreenGi::Off; }
+
+void VulkanRenderer::Impl::destroySsgiTargets(SsgiTargets& targets) {
+    if (targets.pool) vkDestroyDescriptorPool(context->device(), targets.pool, nullptr);
+    destroyImage(targets.image);
+    targets = {};
+}
+
 bool VulkanRenderer::Impl::motionBlurWanted() const {
     return screenEffects.motionBlur > 0.0f && antiAliasing == AntiAliasing::Taa;
 }
@@ -303,6 +315,8 @@ void VulkanRenderer::Impl::destroyScreenEffectTargets() {
     destroyReflectionTargets(reflectionTargets);
     destroyMotionBlurTargets(motionBlurTargets);
     destroyDofTargets(dofTargets);
+    destroySsgiTargets(ssgiTargets);
+    ssgiSlotBusy[0] = ssgiSlotBusy[1] = false;
     contactSlotBusy[0] = contactSlotBusy[1] = reflectionSlotBusy[0] = reflectionSlotBusy[1] = false;
     reflectionHistory = reflectionLayoutsReady = false;
     motionBlurState = {};
@@ -424,6 +438,54 @@ void VulkanRenderer::Impl::updateScreenEffectTargets() {
         }
     }
 
+    // ---- Screen-space GI (M2a): over the reflections' history ----
+    {
+        const VkImage source = reflectionTargets.previous.image;
+        const bool want = ssgiWanted() && prepass && source != VK_NULL_HANDLE;
+        const bool have = ssgiTargets.image.image != VK_NULL_HANDLE;
+        if (have && (!want || ssgiTargets.source != source)) {
+            const int slot = ssgiTargets.slot == ssgiSlots[0] ? 0 : 1;
+            ssgiSlotBusy[slot] = true;
+            retire([this, old = ssgiTargets, slot]() mutable {
+                destroySsgiTargets(old);
+                ssgiSlotBusy[slot] = false;
+            });
+            ssgiTargets = {};
+        }
+        if (want && !ssgiTargets.image.image) {
+            const int free = freeSlot(ssgiSlots, ssgiSlotBusy, false, 0);
+            if (free >= 0) {
+                SsgiTargets targets;
+                targets.slot = ssgiSlots[free];
+                targets.source = source;
+                targets.image = createImage(
+                    half, kScreenColorFormat, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                    VK_IMAGE_ASPECT_COLOR_BIT, 1, true);
+                targets.pool = createPool(device, 1);
+                targets.set = allocateSet(
+                    device, targets.pool, screenSetLayout,
+                    {{0, sceneDepth.view, kRead},
+                     {1, aoTargets.normal.view, kRead},
+                     {2, reflectionTargets.previous.view, kGeneral},
+                     {4, targets.image.view, kGeneral}});
+                {
+                    std::lock_guard lock(descriptorMutex);
+                    VkDescriptorImageInfo imageInfo{VK_NULL_HANDLE, targets.image.view, kGeneral};
+                    VkWriteDescriptorSet write{};
+                    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+                    write.dstSet = bindlessSet;
+                    write.dstBinding = 0;
+                    write.dstArrayElement = targets.slot;
+                    write.descriptorCount = 1;
+                    write.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+                    write.pImageInfo = &imageInfo;
+                    vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+                }
+                ssgiTargets = targets;
+            }
+        }
+    }
+
     // ---- Motion blur ----
     {
         const bool want = motionBlurWanted() && temporalActive();
@@ -530,6 +592,29 @@ void VulkanRenderer::Impl::prepareScreenEffects(FrameData& header, const LightDa
     stats.reflectionBytes = screenBytes(context->allocator(), reflectionTargets.previous) +
                             screenBytes(context->allocator(), reflectionTargets.result);
 
+    // ---- Screen-space GI (M2a): last frame's scene, from the reflections' copy ----
+    ssgiThisFrame = false;
+    lastLookStats.screenGi = false;
+    lastLookStats.screenGiReason = "";
+    lastLookStats.screenGiBytes = screenBytes(context->allocator(), ssgiTargets.image);
+    header.ssgiTexture = 0;
+    if (ssgiWanted()) {
+        if (!reflectionsWanted())
+            lastLookStats.screenGiReason =
+                "it reads last frame's scene from screen-space reflections: needs reflections_quality on";
+        else if (!ssgiTargets.image.image || !prepassActive())
+            lastLookStats.screenGiReason = "pending: its image is made at the next frame";
+        else if (!lit || captureRequested)
+            lastLookStats.screenGiReason = "debug views and reflection captures are drawn without it";
+        else if (reflectionTraceThisFrame) {
+            ssgiThisFrame = true;
+            header.ssgiTexture = ssgiTargets.slot;
+            if (!ssgiPipeline) ssgiPipeline = createScreenPipeline(device, screenLayout, shaderPath("ssgi.comp"));
+        }
+        // No history this frame (first frame, a cut): skipped, not a fallback.
+    }
+    lastLookStats.screenGi = ssgiThisFrame;
+
     // ---- Motion blur: TAA's motion vectors, so only on frames TAA resolves ----
     if (screenEffects.motionBlur > 0.0f) {
         if (antiAliasing != AntiAliasing::Taa)
@@ -604,6 +689,28 @@ void VulkanRenderer::Impl::recordContactShadows(VkCommandBuffer cmd, Frame& f) {
         cmd, contactTargets.image, kGeneral, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
         VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
         VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+}
+
+void VulkanRenderer::Impl::recordScreenGi(VkCommandBuffer cmd, Frame& f) {
+    const vk::Image& image = ssgiTargets.image;
+    generalBarrier(
+        cmd, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_NONE,
+        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, ssgiPipeline);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, screenLayout, 0, 1, &ssgiTargets.set, 0, nullptr);
+    ScreenPushConstants push{};
+    push.matrix = reflectionPreviousViewProjection * glm::inverse(view);
+    push.frame = f.frameAddress;
+    push.size = {image.extent.width, image.extent.height};
+    push.params = glm::vec4(1.5f, 0.35f, 0.0f, 0.0f);   // metres a ray reaches, depth thickness
+    push.steps = screenGiSteps(lookSettings.screenGi);
+    push.flags = 1;
+    push.mode = ssgiFrame++;
+    vkCmdPushConstants(cmd, screenLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
+    vkCmdDispatch(cmd, (image.extent.width + 7) / 8, (image.extent.height + 7) / 8, 1);
+    generalBarrier(
+        cmd, image, kGeneral, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+        VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
 }
 
 void VulkanRenderer::Impl::recordReflections(VkCommandBuffer cmd, Frame& f) {

@@ -136,6 +136,10 @@ Context::Context(SDL_Window* window) {
     VkPhysicalDeviceFeatures multiDraw{};
     multiDraw.multiDrawIndirect = VK_TRUE;
     m_multiDrawIndirect = physical.enable_features_if_present(multiDraw);
+    // Optional (M2b): global illumination's voxelization writes 3D images from fragment shaders.
+    VkPhysicalDeviceFeatures fragmentStores{};
+    fragmentStores.fragmentStoresAndAtomics = VK_TRUE;
+    m_fragmentStores = physical.enable_features_if_present(fragmentStores);
     VkPhysicalDeviceFeatures firstInstance{};
     firstInstance.drawIndirectFirstInstance = VK_TRUE;
     m_drawIndirectFirstInstance = physical.enable_features_if_present(firstInstance);

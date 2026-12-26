@@ -147,6 +147,9 @@ struct Renderer::State {
     DrawSettings drawSettings;
     ShadingSettings shadingSettings;
     ScreenEffectsSettings screenEffectsSettings;
+    LookSettings lookSettings;
+    float windTime = 0.0f;
+    GlobalIlluminationDesc globalIllumination;
     bool pipelineWarmup = true;
     PipelineNeeds warmNeeds;   // what content has asked for so far
     bool lost = false;   // the device was lost (or that was injected): nothing is drawn again
@@ -418,6 +421,8 @@ struct Renderer::State {
         backend->setPostProcessSettings(postProcessSettings);
         backend->setShadingSettings(shadingSettings);
         backend->setScreenEffectsSettings(screenEffectsSettings);
+        backend->setLookSettings(lookSettings);
+        backend->setGlobalIllumination(globalIllumination);
         if (pipelineWarmup) warmedPipelines += backend->warmPipelines(warmNeeds);
         backend->setDrawSettings(drawSettings);
         backend->setPostProcess(postProcess);
@@ -918,7 +923,11 @@ void Renderer::drawMeshInstances(
     }
     m->backend->drawMeshInstances(mesh, transforms, texture, tint, material, first, lodLevel, parts);
 }
-void Renderer::setWindTime(float seconds) { m->backend->setWindTime(seconds); }
+void Renderer::setWindTime(float seconds) {
+    m->windTime = seconds;
+    m->backend->setWindTime(seconds);
+}
+float Renderer::windTime() const { return m->windTime; }
 void Renderer::addLight(const LightDesc& light) { m->backend->addLight(light); }
 void Renderer::drawParticles(const ParticleDrawList& particles) {
     if (particles.batches.empty()) return;
@@ -1146,6 +1155,18 @@ void Renderer::setScreenEffectsSettings(const ScreenEffectsSettings& settings) {
 }
 ScreenEffectsSettings Renderer::screenEffectsSettings() const { return m->screenEffectsSettings; }
 ScreenEffectsStats Renderer::screenEffectsStats() const { return m->backend->screenEffectsStats(); }
+void Renderer::setLookSettings(const LookSettings& settings) {
+    m->lookSettings = settings;
+    m->backend->setLookSettings(settings);
+}
+LookSettings Renderer::lookSettings() const { return m->lookSettings; }
+LookStats Renderer::lookStats() const { return m->backend->lookStats(); }
+void Renderer::setGlobalIllumination(const GlobalIlluminationDesc& desc) {
+    if (desc == m->globalIllumination) return;
+    m->globalIllumination = desc;
+    m->backend->setGlobalIllumination(desc);
+}
+const GlobalIlluminationDesc& Renderer::globalIllumination() const { return m->globalIllumination; }
 void Renderer::setDrawSettings(const DrawSettings& settings) {
     m->drawSettings = settings;
     m->backend->setDrawSettings(settings);

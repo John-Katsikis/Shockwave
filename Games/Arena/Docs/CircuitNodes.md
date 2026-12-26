@@ -5185,6 +5185,16 @@ Every field of the entity's Environment; found is false when it has none.
 - Out `ao_radius` Float
 - Out `ao_intensity` Float
 - Out `cluster_far` Float
+- Out `sky_mode` Int
+- Out `sky_intensity` Float
+- Out `atmosphere_density` Float
+- Out `atmosphere_haze` Float
+- Out `cloud_coverage` Float
+- Out `cloud_density` Float
+- Out `cloud_height` Float
+- Out `cloud_thickness` Float
+- Out `cloud_speed` Float
+- Out `cloud_direction` Float
 
 ### Component.Environment.Get.ambient_intensity
 
@@ -5210,6 +5220,22 @@ The entity's Environment ao_radius.
 - In `target` Entity, default self
 - Out `ao_radius` Float
 
+### Component.Environment.Get.atmosphere_density
+
+The entity's Environment atmosphere_density.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `atmosphere_density` Float
+
+### Component.Environment.Get.atmosphere_haze
+
+The entity's Environment atmosphere_haze.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `atmosphere_haze` Float
+
 ### Component.Environment.Get.bloom_intensity
 
 The entity's Environment bloom_intensity.
@@ -5217,6 +5243,54 @@ The entity's Environment bloom_intensity.
 - Changes: presentation
 - In `target` Entity, default self
 - Out `bloom_intensity` Float
+
+### Component.Environment.Get.cloud_coverage
+
+The entity's Environment cloud_coverage.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `cloud_coverage` Float
+
+### Component.Environment.Get.cloud_density
+
+The entity's Environment cloud_density.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `cloud_density` Float
+
+### Component.Environment.Get.cloud_direction
+
+The entity's Environment cloud_direction.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `cloud_direction` Float
+
+### Component.Environment.Get.cloud_height
+
+The entity's Environment cloud_height.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `cloud_height` Float
+
+### Component.Environment.Get.cloud_speed
+
+The entity's Environment cloud_speed.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `cloud_speed` Float
+
+### Component.Environment.Get.cloud_thickness
+
+The entity's Environment cloud_thickness.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `cloud_thickness` Float
 
 ### Component.Environment.Get.cluster_far
 
@@ -5298,6 +5372,22 @@ The entity's Environment sky_color.
 - In `target` Entity, default self
 - Out `sky_color` Color
 
+### Component.Environment.Get.sky_intensity
+
+The entity's Environment sky_intensity.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `sky_intensity` Float
+
+### Component.Environment.Get.sky_mode
+
+The entity's Environment sky_mode.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `sky_mode` Int
+
 ### Component.Environment.Get.tonemapper
 
 The entity's Environment tonemapper.
@@ -5339,13 +5429,23 @@ Sets the fields given (connected or written) of the entity's Environment; the re
 - In `environment_rotation` Float
 - In `show_environment` Bool
 - In `exposure` Float
-- In `tonemapper` Int, options 0=ACES; 1=AgX; 2=Reinhard; 3=None
+- In `tonemapper` Int, options 0=ACES; 1=AgX; 2=Reinhard; 3=None; 4=Neutral
 - In `bloom_intensity` Float
 - In `shadow_distance` Float
 - In `shadow_cascades` Int
 - In `ao_radius` Float
 - In `ao_intensity` Float
 - In `cluster_far` Float
+- In `sky_mode` Int, options 0=Classic; 1=Atmosphere
+- In `sky_intensity` Float
+- In `atmosphere_density` Float
+- In `atmosphere_haze` Float
+- In `cloud_coverage` Float
+- In `cloud_density` Float
+- In `cloud_height` Float
+- In `cloud_thickness` Float
+- In `cloud_speed` Float
+- In `cloud_direction` Float
 
 ### Component.Environment.Set.ambient_intensity
 
@@ -5377,6 +5477,26 @@ Sets the entity's Environment ao_radius.
 - In `target` Entity, default self
 - In `ao_radius` Float, required
 
+### Component.Environment.Set.atmosphere_density
+
+Sets the entity's Environment atmosphere_density.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `atmosphere_density` Float, required
+
+### Component.Environment.Set.atmosphere_haze
+
+Sets the entity's Environment atmosphere_haze.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `atmosphere_haze` Float, required
+
 ### Component.Environment.Set.bloom_intensity
 
 Sets the entity's Environment bloom_intensity.
@@ -5386,6 +5506,66 @@ Sets the entity's Environment bloom_intensity.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `bloom_intensity` Float, required
+
+### Component.Environment.Set.cloud_coverage
+
+Sets the entity's Environment cloud_coverage.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `cloud_coverage` Float, required
+
+### Component.Environment.Set.cloud_density
+
+Sets the entity's Environment cloud_density.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `cloud_density` Float, required
+
+### Component.Environment.Set.cloud_direction
+
+Sets the entity's Environment cloud_direction.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `cloud_direction` Float, required
+
+### Component.Environment.Set.cloud_height
+
+Sets the entity's Environment cloud_height.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `cloud_height` Float, required
+
+### Component.Environment.Set.cloud_speed
+
+Sets the entity's Environment cloud_speed.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `cloud_speed` Float, required
+
+### Component.Environment.Set.cloud_thickness
+
+Sets the entity's Environment cloud_thickness.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `cloud_thickness` Float, required
 
 ### Component.Environment.Set.cluster_far
 
@@ -5487,6 +5667,26 @@ Sets the entity's Environment sky_color.
 - In `target` Entity, default self
 - In `sky_color` Color, required
 
+### Component.Environment.Set.sky_intensity
+
+Sets the entity's Environment sky_intensity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `sky_intensity` Float, required
+
+### Component.Environment.Set.sky_mode
+
+Sets the entity's Environment sky_mode.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `sky_mode` Int, options 0=Classic; 1=Atmosphere, required
+
 ### Component.Environment.Set.tonemapper
 
 Sets the entity's Environment tonemapper.
@@ -5495,7 +5695,7 @@ Sets the entity's Environment tonemapper.
 - Exec in: `exec`
 - Exec out: `then`
 - In `target` Entity, default self
-- In `tonemapper` Int, options 0=ACES; 1=AgX; 2=Reinhard; 3=None, required
+- In `tonemapper` Int, options 0=ACES; 1=AgX; 2=Reinhard; 3=None; 4=Neutral, required
 
 ### Component.Foliage.Add
 
@@ -5862,6 +6062,189 @@ Sets the entity's FootIK smoothing.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `smoothing` Float, required
+
+### Component.GiVolume.Add
+
+Gives the entity a GiVolume with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.GiVolume.Get
+
+Every field of the entity's GiVolume; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `half_extents` Vec3
+- Out `probe_spacing` Float
+- Out `voxel_size` Float
+- Out `intensity` Float
+- Out `sky_intensity` Float
+- Out `hysteresis` Float
+- Out `enabled` Bool
+
+### Component.GiVolume.Get.enabled
+
+The entity's GiVolume enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.GiVolume.Get.half_extents
+
+The entity's GiVolume half_extents.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `half_extents` Vec3
+
+### Component.GiVolume.Get.hysteresis
+
+The entity's GiVolume hysteresis.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `hysteresis` Float
+
+### Component.GiVolume.Get.intensity
+
+The entity's GiVolume intensity.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `intensity` Float
+
+### Component.GiVolume.Get.probe_spacing
+
+The entity's GiVolume probe_spacing.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `probe_spacing` Float
+
+### Component.GiVolume.Get.sky_intensity
+
+The entity's GiVolume sky_intensity.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `sky_intensity` Float
+
+### Component.GiVolume.Get.voxel_size
+
+The entity's GiVolume voxel_size.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `voxel_size` Float
+
+### Component.GiVolume.Has
+
+The entity has a GiVolume.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.GiVolume.Remove
+
+Takes the GiVolume off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.GiVolume.Set
+
+Sets the fields given (connected or written) of the entity's GiVolume; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `half_extents` Vec3
+- In `probe_spacing` Float
+- In `voxel_size` Float
+- In `intensity` Float
+- In `sky_intensity` Float
+- In `hysteresis` Float
+- In `enabled` Bool
+
+### Component.GiVolume.Set.enabled
+
+Sets the entity's GiVolume enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.GiVolume.Set.half_extents
+
+Sets the entity's GiVolume half_extents.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `half_extents` Vec3, required
+
+### Component.GiVolume.Set.hysteresis
+
+Sets the entity's GiVolume hysteresis.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `hysteresis` Float, required
+
+### Component.GiVolume.Set.intensity
+
+Sets the entity's GiVolume intensity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `intensity` Float, required
+
+### Component.GiVolume.Set.probe_spacing
+
+Sets the entity's GiVolume probe_spacing.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `probe_spacing` Float, required
+
+### Component.GiVolume.Set.sky_intensity
+
+Sets the entity's GiVolume sky_intensity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `sky_intensity` Float, required
+
+### Component.GiVolume.Set.voxel_size
+
+Sets the entity's GiVolume voxel_size.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `voxel_size` Float, required
 
 ### Component.HandIK.Add
 
@@ -6259,6 +6642,7 @@ Every field of the entity's Light; found is false when it has none.
 - Out `shadow_strength` Float
 - Out `shadow_softness` Float
 - Out `shadow_bias` Float
+- Out `source_size` Float
 
 ### Component.Light.Get.cast_shadows
 
@@ -6324,6 +6708,14 @@ The entity's Light shadow_strength.
 - In `target` Entity, default self
 - Out `shadow_strength` Float
 
+### Component.Light.Get.source_size
+
+The entity's Light source_size.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `source_size` Float
+
 ### Component.Light.Get.spot_angle
 
 The entity's Light spot_angle.
@@ -6384,6 +6776,7 @@ Sets the fields given (connected or written) of the entity's Light; the rest sta
 - In `shadow_strength` Float
 - In `shadow_softness` Float
 - In `shadow_bias` Float
+- In `source_size` Float
 
 ### Component.Light.Set.cast_shadows
 
@@ -6464,6 +6857,16 @@ Sets the entity's Light shadow_strength.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `shadow_strength` Float, required
+
+### Component.Light.Set.source_size
+
+Sets the entity's Light source_size.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `source_size` Float, required
 
 ### Component.Light.Set.spot_angle
 

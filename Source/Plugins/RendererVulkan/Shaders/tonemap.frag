@@ -16,7 +16,7 @@ layout(push_constant, scalar) uniform PushConstants {
     vec2 outputSize;
     uint sceneTexture;
     float exposureScale;
-    uint tonemapper;   // 0 ACES, 1 AgX, 2 Reinhard, 3 none; 99: debug view, pass through
+    uint tonemapper;   // 0 ACES, 1 AgX, 2 Reinhard, 3 none, 4 neutral; 99: debug view, pass through
     uint bloomTexture;   // the bloom chain's top level (RendererBloom.cpp)
     float bloomIntensity;   // 0: none
     float autoExposure;   // 0 manual .. 1 metered, blended in stops
@@ -24,9 +24,12 @@ layout(push_constant, scalar) uniform PushConstants {
     uint lutTexture[2];   // LUT atlases (Renderer/PostProcess.h lutTexture); 0: none
     uint lutSize[2];   // entries a side; top bit: the table is on linear values, not sRGB-encoded
     float lutWeight[2];
-    uint pad0;
+    uint grainSeed;   // M1: changes every frame
     uvec2 exposure;   // ExposureState (exposure.glsl)
     float manualEv;   // stops
+    uint grade;   // M1, half2: contrast, saturation (1, 1: none)
+    uint vignette;   // half2: intensity (0: none), smoothness
+    uint lens;   // half2: film grain, chromatic aberration (0: none)
 } pc;
 
 layout(buffer_reference, scalar) readonly buffer ExposureState {
@@ -89,6 +92,32 @@ vec3 agx(vec3 color) {
     return pow(max(v, 0.0), vec3(2.2));   // the curve outputs display-encoded values
 }
 
+// Khronos PBR Neutral: colours stay as authored up to bright highlights, which then roll
+// off toward white without the hue shifts of a filmic curve.
+vec3 neutral(vec3 color) {
+    const float startCompression = 0.8 - 0.04;
+    const float desaturation = 0.15;
+    float x = min(color.r, min(color.g, color.b));
+    float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
+    color -= offset;
+    float peak = max(color.r, max(color.g, color.b));
+    if (peak < startCompression) return color;
+    const float d = 1.0 - startCompression;
+    float newPeak = 1.0 - d * d / (peak + d - startCompression);
+    color *= newPeak / peak;
+    float g = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
+    return mix(color, vec3(newPeak), g);
+}
+
+// M1: one well-spread random value a pixel and frame, -0.5..0.5 (a PCG hash).
+float grainNoise(uvec2 p, uint seed) {
+    uint v = p.x * 1973u + p.y * 9277u + seed * 26699u;
+    v = v * 747796405u + 2891336453u;
+    v = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u;
+    v = (v >> 22u) ^ v;
+    return float(v) / 4294967295.0 - 0.5;
+}
+
 vec3 reinhard(vec3 color) {
     float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
     return color / (1.0 + luminance);
@@ -99,6 +128,18 @@ void main() {
     // Stay half a texel inside the edges: the shared sampler repeats.
     vec2 uv = clamp(gl_FragCoord.xy / pc.outputSize, 0.5 / size, 1.0 - 0.5 / size);
     vec3 hdr = texture(sampler2D(textures[nonuniformEXT(pc.sceneTexture)], linearSampler), uv).rgb;
+    vec2 grade = unpackHalf2x16(pc.grade), vignette = unpackHalf2x16(pc.vignette), lens = unpackHalf2x16(pc.lens);
+    vec2 fromCentre = gl_FragCoord.xy / pc.outputSize - 0.5;
+    if (lens.y > 0.0) {
+        // M1: red and blue read a little outward and inward along the line from the centre;
+        // 1 splits them by 0.5% of the width at the corners.
+        vec2 shift = fromCentre * 2.0 * lens.y * 0.005 * vec2(1.0, pc.outputSize.x / pc.outputSize.y) *
+                     length(fromCentre * 2.0) / 1.41421356;
+        hdr.r = texture(sampler2D(textures[nonuniformEXT(pc.sceneTexture)], linearSampler),
+                        clamp(uv + shift, 0.5 / size, 1.0 - 0.5 / size)).r;
+        hdr.b = texture(sampler2D(textures[nonuniformEXT(pc.sceneTexture)], linearSampler),
+                        clamp(uv - shift, 0.5 / size, 1.0 - 0.5 / size)).b;
+    }
     if (pc.bloomIntensity > 0.0) {
         // A mix rather than an add: bloom moves light around instead of adding more of it.
         vec2 bloomSize = vec2(textureSize(sampler2D(textures[nonuniformEXT(pc.bloomTexture)], linearSampler), 0));
@@ -115,17 +156,43 @@ void main() {
         if (pc.autoExposure > 0.0 && pc.exposure != uvec2(0u))
             scale = exp2(mix(pc.manualEv, ExposureState(pc.exposure).ev, pc.autoExposure));
         hdr *= scale;
+        if (vignette.x > 0.0) {
+            // M1: light falls off toward the corners, as through a lens, before the curve.
+            float r = length(fromCentre * vec2(pc.outputSize.x / pc.outputSize.y, 1.0)) /
+                      length(vec2(0.5 * pc.outputSize.x / pc.outputSize.y, 0.5));
+            float falloff = smoothstep(1.0 - vignette.y, 1.0 + 0.25 * vignette.y, r);
+            hdr *= 1.0 - vignette.x * falloff;
+        }
         if (pc.tonemapper == 0u) color = aces(hdr);
         else if (pc.tonemapper == 1u) color = agx(hdr);
         else if (pc.tonemapper == 2u) color = reinhard(hdr);
+        else if (pc.tonemapper == 4u) color = neutral(hdr);
         else color = hdr;
         color = clamp(color, 0.0, 1.0);
+        if (grade != vec2(1.0)) {
+            // M1: contrast about mid grey in a perceptual (sRGB-like) space, then saturation
+            // about the pixel's luminance.
+            vec3 p = pow(color, vec3(1.0 / 2.2));
+            p = (p - 0.5) * grade.x + 0.5;
+            color = pow(clamp(p, 0.0, 1.0), vec3(2.2));
+            float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
+            color = clamp(mix(vec3(luminance), color, grade.y), 0.0, 1.0);
+        }
         // Creative LUTs on display-linear colour: each takes its share of the result.
         vec3 graded = color;
         for (int i = 0; i < 2; ++i)
             if (pc.lutTexture[i] != 0u && pc.lutWeight[i] > 0.0)
                 graded += (sampleLut(pc.lutTexture[i], pc.lutSize[i], color) - color) * pc.lutWeight[i];
         color = graded;
+        if (lens.x > 0.0) {
+            // M1: film grain, strongest in mid tones and faint in deep shadows and highlights,
+            // added in display space so it reads the same at any exposure.
+            float luminance = dot(clamp(color, 0.0, 1.0), vec3(0.2126, 0.7152, 0.0722));
+            float weight = 4.0 * sqrt(luminance) * (1.0 - sqrt(luminance)) + 0.15;
+            float n = grainNoise(uvec2(gl_FragCoord.xy), pc.grainSeed) * lens.x * 0.25 * weight;
+            vec3 p = pow(clamp(color, 0.0, 1.0), vec3(1.0 / 2.2)) + n;
+            color = pow(clamp(p, 0.0, 1.0), vec3(2.2));
+        }
     }
     outColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }

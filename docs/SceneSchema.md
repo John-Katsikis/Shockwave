@@ -385,6 +385,18 @@ No fields; the component's presence is what matters.
 
 ### Lighting
 
+#### GiVolume
+
+| Field | Value | Default |
+|---|---|---|
+| `half_extents` | x y z; range 0.5 to 10000 | `10 5 10` |
+| `probe_spacing` | number; range 0.25 to 100 | `1.5` |
+| `voxel_size` | number; range 0.05 to 10 | `0.25` |
+| `intensity` | number; range 0 to 10 | `1` |
+| `sky_intensity` | number; range 0 to 10 | `1` |
+| `hysteresis` | number; range 0.5 to 0.995 | `0.97` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
 #### BakeGeometry
 
 | Field | Value | Default |
@@ -656,13 +668,23 @@ No fields; the component's presence is what matters.
 | `environment_rotation` | number; range -360 to 360 | `0` |
 | `show_environment` | 1 or 0 (true/false also accepted) | `1` |
 | `exposure` | number; range -16 to 16 | `0` |
-| `tonemapper` | one of: ACES, AgX, Reinhard, None (or its number, counting from 0) | `ACES` |
+| `tonemapper` | one of: ACES, AgX, Reinhard, None, Neutral (or its number, counting from 0) | `ACES` |
 | `bloom_intensity` | number; range 0 to 1 | `0.04` |
 | `shadow_distance` | number; range 1 to 10000 | `80` |
 | `shadow_cascades` | whole number; range 1 to 4 | `4` |
 | `ao_radius` | number; range 0.01 to 10 | `0.3` |
 | `ao_intensity` | number; range 0 to 4 | `1` |
 | `cluster_far` | number; range 1 to 100000 | `250` |
+| `sky_mode` | one of: Classic, Atmosphere (or its number, counting from 0) | `Classic` |
+| `sky_intensity` | number; range 0 to 100 | `1` |
+| `atmosphere_density` | number; range 0 to 10 | `1` |
+| `atmosphere_haze` | number; range 0 to 20 | `1` |
+| `cloud_coverage` | number; range 0 to 1 | `0` |
+| `cloud_density` | number; range 0 to 10 | `1` |
+| `cloud_height` | number; range 100 to 10000 | `1500` |
+| `cloud_thickness` | number; range 100 to 5000 | `1200` |
+| `cloud_speed` | number; range 0 to 200 | `10` |
+| `cloud_direction` | number; range -360 to 360 | `0` |
 
 #### Light
 
@@ -679,6 +701,7 @@ No fields; the component's presence is what matters.
 | `shadow_strength` | number; range 0 to 1 | `1` |
 | `shadow_softness` | number; range 0 to 1 | `0.3` |
 | `shadow_bias` | number; range 0 to 10 | `1` |
+| `source_size` | number; range 0 to 20 | `0` |
 
 #### Decal
 

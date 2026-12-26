@@ -67,6 +67,15 @@ const std::vector<MaterialParamInfo> kParams = {
      {},
      "surface",
      "How strongly the normal map tilts the surface"},
+    {"parallax_scale",
+     MaterialValueType::Float,
+     SW_PARAM(parallaxScale),
+     0,
+     0.2f,
+     {},
+     "surface",
+     "Parallax occlusion mapping (M5): how deep the normal map's alpha (height, 1 top .. 0 deepest) is "
+     "carved, in UV units; 0 flat. Needs the player's parallax setting on"},
     {"occlusion_strength",
      MaterialValueType::Float,
      SW_PARAM(occlusionStrength),
@@ -1340,6 +1349,7 @@ void buildDrawMaterial(
     d.emissiveTexture = texture(MaterialSlot::Emissive);
     d.occlusionTexture = texture(MaterialSlot::Occlusion);
     d.normalScale = p.normalScale;
+    d.parallaxScale = p.parallaxScale;
     d.occlusionStrength = p.occlusionStrength;
     for (size_t slot = 0; slot < kMaterialSlots; ++slot) d.bindings[slot] = binding(MaterialSlot(slot));
 

@@ -220,13 +220,23 @@ void registerBuiltins() {
             field("environment_rotation", &Environment::environmentRotation, 0.5f, -360.0f, 360.0f),
             field("show_environment", &Environment::showEnvironment),
             field("exposure", &Environment::exposure, 0.05f, -16.0f, 16.0f),
-            enumField("tonemapper", &Environment::tonemapper, {"ACES", "AgX", "Reinhard", "None"}),
+            enumField("tonemapper", &Environment::tonemapper, {"ACES", "AgX", "Reinhard", "None", "Neutral"}),
             field("bloom_intensity", &Environment::bloomIntensity, 0.005f, 0.0f, 1.0f),
             field("shadow_distance", &Environment::shadowDistance, 1.0f, 1.0f, 10000.0f),
             field("shadow_cascades", &Environment::shadowCascades, 1.0f, 1.0f, 4.0f),
             field("ao_radius", &Environment::aoRadius, 0.01f, 0.01f, 10.0f),
             field("ao_intensity", &Environment::aoIntensity, 0.01f, 0.0f, 4.0f),
             field("cluster_far", &Environment::clusterFar, 1.0f, 1.0f, 100000.0f),
+            enumField("sky_mode", &Environment::skyMode, {"Classic", "Atmosphere"}),
+            field("sky_intensity", &Environment::skyIntensity, 0.01f, 0.0f, 100.0f),
+            field("atmosphere_density", &Environment::atmosphereDensity, 0.01f, 0.0f, 10.0f),
+            field("atmosphere_haze", &Environment::atmosphereHaze, 0.01f, 0.0f, 20.0f),
+            field("cloud_coverage", &Environment::cloudCoverage, 0.01f, 0.0f, 1.0f),
+            field("cloud_density", &Environment::cloudDensity, 0.01f, 0.0f, 10.0f),
+            field("cloud_height", &Environment::cloudHeight, 10.0f, 100.0f, 10000.0f),
+            field("cloud_thickness", &Environment::cloudThickness, 10.0f, 100.0f, 5000.0f),
+            field("cloud_speed", &Environment::cloudSpeed, 0.1f, 0.0f, 200.0f),
+            field("cloud_direction", &Environment::cloudDirection, 1.0f, -360.0f, 360.0f),
         },
         "Rendering");
     registerComponent<Light>(
@@ -243,8 +253,21 @@ void registerBuiltins() {
             field("shadow_strength", &Light::shadowStrength, 0.01f, 0.0f, 1.0f),
             field("shadow_softness", &Light::shadowSoftness, 0.01f, 0.0f, 1.0f),
             field("shadow_bias", &Light::shadowBias, 0.05f, 0.0f, 10.0f),
+            field("source_size", &Light::sourceSize, 0.01f, 0.0f, 20.0f),
         },
         "Rendering");
+    registerComponent<GiVolume>(
+        "GiVolume",
+        {
+            field("half_extents", &GiVolume::halfExtents, 0.1f, 0.5f, 10000.0f),
+            field("probe_spacing", &GiVolume::probeSpacing, 0.05f, 0.25f, 100.0f),
+            field("voxel_size", &GiVolume::voxelSize, 0.01f, 0.05f, 10.0f),
+            field("intensity", &GiVolume::intensity, 0.01f, 0.0f, 10.0f),
+            field("sky_intensity", &GiVolume::skyIntensity, 0.01f, 0.0f, 10.0f),
+            field("hysteresis", &GiVolume::hysteresis, 0.005f, 0.5f, 0.995f),
+            field("enabled", &GiVolume::enabled),
+        },
+        "Lighting");
     registerComponent<BakeGeometry>(
         "BakeGeometry",
         {

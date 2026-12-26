@@ -106,7 +106,38 @@ void renderWorld(
     lighting.aoIntensity = std::clamp(environment.aoIntensity, 0.0f, 4.0f);
     lighting.clusterFar = std::isfinite(environment.clusterFar) ? std::clamp(environment.clusterFar, 1.0f, 100000.0f)
                                                                 : kDefaultClusterFar;
+    lighting.atmosphere = environment.skyMode == Environment::SkyMode::Atmosphere;
+    lighting.skyIntensity = std::clamp(environment.skyIntensity, 0.0f, 100.0f);
+    lighting.atmosphereDensity = std::clamp(environment.atmosphereDensity, 0.0f, 10.0f);
+    lighting.atmosphereHaze = std::clamp(environment.atmosphereHaze, 0.0f, 20.0f);
+    lighting.cloudCoverage = std::clamp(environment.cloudCoverage, 0.0f, 1.0f);
+    lighting.cloudDensity = std::clamp(environment.cloudDensity, 0.0f, 10.0f);
+    lighting.cloudHeight = std::clamp(environment.cloudHeight, 100.0f, 10000.0f);
+    lighting.cloudThickness = std::clamp(environment.cloudThickness, 100.0f, 5000.0f);
+    {
+        const float a = glm::radians(environment.cloudDirection);
+        lighting.cloudWind = glm::vec2(std::cos(a), -std::sin(a)) * std::clamp(environment.cloudSpeed, 0.0f, 200.0f);
+    }
+    lighting.time = renderer.windTime();
     renderer.setLighting(lighting);
+    // M2b: the first enabled GiVolume, axis aligned around its entity's world position.
+    {
+        GlobalIlluminationDesc gi;
+        world.each<const Transform, const GiVolume>([&](Entity e, const Transform&, const GiVolume& volume) {
+            if (gi.enabled || !volume.enabled) return;
+            const glm::mat4 m = worldMatrix(world, e);
+            const glm::vec3 scale{glm::length(glm::vec3(m[0])), glm::length(glm::vec3(m[1])), glm::length(glm::vec3(m[2]))};
+            gi.enabled = true;
+            gi.center = glm::vec3(m[3]);
+            gi.halfExtents = glm::max(volume.halfExtents * scale, glm::vec3(0.25f));
+            gi.probeSpacing = volume.probeSpacing;
+            gi.voxelSize = volume.voxelSize;
+            gi.intensity = volume.intensity;
+            gi.skyIntensity = volume.skyIntensity;
+            gi.hysteresis = std::clamp(volume.hysteresis, 0.5f, 0.995f);
+        });
+        renderer.setGlobalIllumination(gi);
+    }
 
     const float a = static_cast<float>(alpha);
     const Pool<PreviousTransform>* previous = a < 1.0f ? world.pool<PreviousTransform>() : nullptr;
@@ -377,6 +408,9 @@ void renderWorld(
         desc.shadowStrength = light.shadowStrength;
         desc.shadowSoftness = light.shadowSoftness;
         desc.shadowBias = light.shadowBias;
+        desc.sourceSize = light.type == Light::Type::Directional
+                              ? glm::radians(std::clamp(light.sourceSize, 0.0f, 20.0f))
+                              : std::clamp(light.sourceSize, 0.0f, 20.0f);
         renderer.addLight(desc);
     });
 }

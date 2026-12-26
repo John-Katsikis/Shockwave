@@ -9,6 +9,9 @@ its own group of values; a value from another family's group does nothing, and `
 graphics settings ([Graphics.md](Graphics.md)), and every setting off has an exact,
 documented fallback with no pass and no memory.
 
+Bounced light (GiVolume), specular occlusion and parallax occlusion (`parallax_scale`)
+work for every family: see [ModernLook.md](ModernLook.md).
+
 The maths is in `Renderer/Shading.h` (checked by the `shading` test), and the design
 notes are in [Graphics/05-CharacterShading.md](Graphics/05-CharacterShading.md).
 

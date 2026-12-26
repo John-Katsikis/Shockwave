@@ -6,6 +6,9 @@ colour grade, bloom strength and fog — comes from **postprocess profiles** pla
 cave is two volumes with a blend distance between them. Scenes without volumes look
 exactly as they always have.
 
+The Neutral tonemapper, vignette, film grain, chromatic aberration, contrast and saturation
+are covered in [ModernLook.md](ModernLook.md); `lens_effects off` removes the lens effects.
+
 - The profile format: [PostProcessSchema.md](PostProcessSchema.md) (`player --postprocess-schema`).
 - Fog in detail: [Fog.md](Fog.md).
 - The settings that switch each part off: `color_grading`, `auto_exposure` and

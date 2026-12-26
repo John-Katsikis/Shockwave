@@ -33,8 +33,16 @@ struct EnvironmentSkyPushConstants {
     glm::vec2 rotation;   // cosine and sine of the map's turn about +Y
     float mapLevel;   // the map's mip level whose texels are about a cube texel wide
     uint32_t size;
+    // M3: the physical sky (skyView != 0), from its tables.
+    glm::vec3 sunDirection;
+    uint32_t skyView;
+    glm::vec3 sunIlluminance;
+    uint32_t clouds;
+    float altitude;
+    uint32_t transmittance;
+    float pad[2];
 };
-static_assert(sizeof(EnvironmentSkyPushConstants) == 48, "must match environment_sky.comp");
+static_assert(sizeof(EnvironmentSkyPushConstants) == 96, "must match environment_sky.comp");
 
 // Must match the push constants in shaders/environment_filter.comp.
 struct EnvironmentFilterPushConstants {
@@ -301,7 +309,18 @@ VkImage VulkanRenderer::Impl::environmentMapImage() const {
 bool VulkanRenderer::Impl::environmentChanged() {
     EnvironmentKey key;
     key.map = environmentMapImage();
-    if (key.map) {
+    if (skyThisFrame) {
+        key.map = VK_NULL_HANDLE;
+        key.atmosphere = true;
+        key.sun = skySun;
+        key.sunColor = skySunColor;
+        key.density = skyAir.density;
+        key.haze = skyAir.haze;
+        key.skyIntensity = lighting.skyIntensity;
+        key.coverage = cloudsThisFrame ? lighting.cloudCoverage : 0.0f;
+        key.cloudDensity = cloudsThisFrame ? lighting.cloudDensity : 0.0f;
+        key.ground = lighting.groundAmbient;
+    } else if (key.map) {
         key.intensity = lighting.environmentIntensity;
         key.rotation = lighting.environmentRotation;
     } else {
@@ -331,7 +350,15 @@ void VulkanRenderer::Impl::recordEnvironment(VkCommandBuffer cmd) {
     sky.intensity = environmentKey.intensity;
     sky.rotation = {std::cos(environmentKey.rotation), std::sin(environmentKey.rotation)};
     sky.size = environmentCube.size;
-    if (environmentKey.map) {
+    if (environmentKey.atmosphere) {
+        sky.sunDirection = skySun;
+        sky.sunIlluminance =
+            skySunColor * 3.14159265f * (std::isfinite(lighting.skyIntensity) ? lighting.skyIntensity : 1.0f);
+        sky.skyView = skySlots[2];
+        sky.transmittance = skySlots[0];
+        sky.clouds = cloudsThisFrame ? skySlots[3] : 0u;
+        sky.altitude = std::max(cameraPosition.y, 0.0f);
+    } else if (environmentKey.map) {
         sky.map = textureSlot(lighting.environmentMap.id);
         // The map's width spans four cube faces.
         const float width = static_cast<float>(textures[lighting.environmentMap.id].extent.width);
@@ -391,7 +418,7 @@ void VulkanRenderer::Impl::recordEnvironment(VkCommandBuffer cmd) {
     cubeBarrier(cmd, irradianceCube.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 }
 
-bool VulkanRenderer::Impl::showsSky() const { return lighting.showEnvironment && environmentKey.map; }
+bool VulkanRenderer::Impl::showsSky() const { return (lighting.showEnvironment && environmentKey.map) || skyThisFrame; }
 
 void VulkanRenderer::Impl::recordSky(VkCommandBuffer cmd, VkDeviceAddress frame) {
     SkyPushConstants push;

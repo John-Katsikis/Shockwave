@@ -242,6 +242,26 @@ int Player::check(const std::vector<std::string>& importProblems) {
                     "; it should be an equirectangular panorama, twice as wide as it is tall");
         });
 
+        // The modern look: global illumination uses the first enabled GiVolume, needs a
+        // Transform, and an environment's clouds need its physical sky.
+        int giVolumes = 0;
+        world.each<const shockwave::GiVolume>([&](shockwave::Entity e, const shockwave::GiVolume& volume) {
+            const std::string where = scene.string() + ": entity '" + entityName(e) + "': GiVolume ";
+            if (!world.get<shockwave::Transform>(e)) report(where + "needs a Transform to be placed");
+            if (volume.enabled && ++giVolumes == 2)
+                report(where + "is a second enabled GiVolume; only the first is used");
+            if (volume.voxelSize > volume.probeSpacing)
+                report(
+                    where + "voxel_size is larger than probe_spacing; probes would be moved by more than the field "
+                            "can tell apart");
+        });
+        world.each<const shockwave::Environment>([&](shockwave::Entity e, const shockwave::Environment& environment) {
+            if (environment.cloudCoverage > 0.0f && environment.skyMode != shockwave::Environment::SkyMode::Atmosphere)
+                report(
+                    scene.string() + ": entity '" + entityName(e) +
+                    "': cloud_coverage needs sky_mode Atmosphere; clouds are drawn over the physical sky only");
+        });
+
         checkUIDocuments(world, scene.string(), problems, checkedDocuments);
         checkParticleEffects(world, scene.string(), problems, checkedEffects);
         checkMaterialOverrides(world, scene.string(), problems);

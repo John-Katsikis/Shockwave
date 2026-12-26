@@ -66,6 +66,7 @@ public:
     void setMaterialQuality(MaterialQuality quality) override { m_material = quality; }
     void setAmbientOcclusion(AmbientOcclusion ao) override { m_ao = ao; }
     void setScreenEffectsSettings(const ScreenEffectsSettings& settings) override { m_screen = settings; }
+    void setLookSettings(const LookSettings& settings) override { m_look = settings; }
     void setRenderScale(float scale) override { m_scale = scale; }
     void setViewport(uint32_t width, uint32_t height) override {
         m_viewportWidth = width;
@@ -118,6 +119,14 @@ public:
             {"reflections_quality", screenReflectionsName(m_screen.reflections), "off",
              m_screen.reflections == ScreenReflections::Off ? "" : why, ""},
             {"motion_blur", std::to_string(m_screen.motionBlur), "0", m_screen.motionBlur > 0.0f ? why : "", ""},
+            {"global_illumination", globalIlluminationName(m_look.globalIllumination), "off",
+             m_look.globalIllumination == GlobalIllumination::Off ? "" : why, ""},
+            {"screen_gi", screenGiName(m_look.screenGi), "off", m_look.screenGi == ScreenGi::Off ? "" : why, ""},
+            {"cloud_quality", cloudQualityName(m_look.clouds), "off", m_look.clouds == CloudQuality::Off ? "" : why,
+             ""},
+            {"soft_shadows", softShadowsName(m_look.softShadows), "off",
+             m_look.softShadows == SoftShadows::Off ? "" : why, ""},
+            {"parallax", parallaxName(m_look.parallax), "off", m_look.parallax == Parallax::Off ? "" : why, ""},
         };
     }
 
@@ -174,6 +183,7 @@ private:
     MaterialQuality m_material = MaterialQuality::High;
     AmbientOcclusion m_ao = AmbientOcclusion::Off;
     ScreenEffectsSettings m_screen;
+    LookSettings m_look;
     BloomQuality m_bloom = BloomQuality::High;
     bool m_vsync = true, m_lowLatency = false;
     float m_scale = 1.0f;
