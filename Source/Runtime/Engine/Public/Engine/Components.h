@@ -99,7 +99,7 @@ struct Camera {
 // Without an environment map, the surroundings are skyColor above the horizon and
 // groundColor below it, times ambientIntensity. docs/Lighting.md explains both.
 struct Environment {
-    enum class Tonemapper : int { ACES, AgX, Reinhard, None };
+    enum class Tonemapper : int { ACES, AgX, Reinhard, None, Neutral };
     glm::vec4 skyColor{0.32f, 0.42f, 0.58f, 1.0f};
     glm::vec4 groundColor{0.18f, 0.16f, 0.14f, 1.0f};
     float ambientIntensity = 0.6f;
@@ -127,6 +127,21 @@ struct Environment {
     // clusters so each pixel tests only those near it. Beyond it every light is tested, so
     // nothing goes missing; keep it around the farthest local light worth seeing.
     float clusterFar = 250.0f;
+    // M3: the sky (docs/Sky.md). Classic is the colours or panorama above; Atmosphere works
+    // out the sky from the sun (the first directional light): blue by day, orange at sunset,
+    // dark at night, and lights the scene and its reflections with it.
+    enum class SkyMode : int { Classic, Atmosphere };
+    SkyMode skyMode = SkyMode::Classic;
+    float skyIntensity = 1.0f;   // multiplies the physical sky's light
+    float atmosphereDensity = 1.0f;   // air: more is a deeper blue and redder sunsets
+    float atmosphereHaze = 1.0f;   // dust and moisture: more is a whiter sky and a bigger glow round the sun
+    // Volumetric clouds over the physical sky, when the player's cloud_quality is on.
+    float cloudCoverage = 0.0f;   // 0 clear .. 1 overcast
+    float cloudDensity = 1.0f;   // how thick and dark they are
+    float cloudHeight = 1500.0f;   // metres to their base
+    float cloudThickness = 1200.0f;   // metres from base to top
+    float cloudSpeed = 10.0f;   // metres a second
+    float cloudDirection = 0.0f;   // degrees about the vertical axis the wind blows toward, from +X
 };
 
 // A light source, placed and aimed by the entity's Transform: directional and spot
@@ -148,6 +163,25 @@ struct Light {
     float shadowStrength = 1.0f;   // 0 no shadow .. 1 fully dark
     float shadowSoftness = 0.3f;   // 0 sharp .. 1 very soft edges
     float shadowBias = 1.0f;   // raise if lit surfaces show dark speckles; lower if shadows detach
+    // M4: how big the light is, for soft shadows that harden near contact (the player's
+    // soft_shadows): degrees across for a directional light (the sun is about 0.53), metres
+    // of radius for point and spot lights. 0: shadow_softness's fixed blur, as before.
+    float sourceSize = 0.0f;
+};
+
+// M2b: light bouncing between surfaces (docs/GlobalIllumination.md). A box, placed by the
+// entity's Transform (position and scale; it stays axis aligned), inside which probes trace
+// a distance field of the scene's surfaces each frame, so walls lit by the sun light the
+// rooms around them and move with the light. Surfaces without a lightmap inside it take its
+// light in place of the environment's. The first enabled one counts.
+struct GiVolume {
+    glm::vec3 halfExtents{10.0f, 5.0f, 10.0f};   // metres, before the Transform's scale
+    float probeSpacing = 1.5f;   // metres between probes (grows if the box needs more than 48 an axis)
+    float voxelSize = 0.25f;   // metres a cell of the distance field (grows past 192 an axis)
+    float intensity = 1.0f;   // multiplies the bounced light
+    float skyIntensity = 1.0f;   // multiplies the sky's light coming in through openings
+    float hysteresis = 0.97f;   // share of each probe's light kept from frame to frame
+    bool enabled = true;
 };
 
 // ---- Baked lighting (G05, G06; docs/Lighting.md) ----

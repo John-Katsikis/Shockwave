@@ -351,6 +351,8 @@ void VulkanRenderer::Impl::createPipelines() {
     createPostProcessPipelines();
     createShadingPipelines();
     createScreenEffects();
+    createGlobalIllumination();
+    createSky();
     createCullingPipelines();
 
     createUiPipeline();

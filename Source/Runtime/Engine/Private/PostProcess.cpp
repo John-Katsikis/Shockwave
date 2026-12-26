@@ -318,6 +318,61 @@ const std::vector<PostProcessParamInfo>& postProcessParams() {
          "px",
          "The largest blur, in pixels at 1080 lines (scaled with the resolution), reached a focus distance (at "
          "least 1 m) past the sharp range. 0: no depth of field."},
+        {"contrast",
+         T::Float,
+         offsetof(V, contrast),
+         0,
+         2,
+         {},
+         "grade",
+         "",
+         "Pushes tones away from mid grey (above 1) or toward it (below 1), after the tonemapper. 1: unchanged."},
+        {"saturation",
+         T::Float,
+         offsetof(V, saturation),
+         0,
+         2,
+         {},
+         "grade",
+         "",
+         "Colour strength after the tonemapper: 0 black and white, 1 unchanged, 2 twice as vivid."},
+        {"vignette_intensity",
+         T::Float,
+         offsetof(V, vignetteIntensity),
+         0,
+         1,
+         {},
+         "lens",
+         "",
+         "How much the corners darken, like a real lens: 0 none, 1 black corners. Around 0.25 is subtle."},
+        {"vignette_smoothness",
+         T::Float,
+         offsetof(V, vignetteSmoothness),
+         0.01f,
+         1,
+         {},
+         "lens",
+         "",
+         "How gradually the vignette fades in from the centre: small values give a hard ring, 1 a soft falloff."},
+        {"film_grain",
+         T::Float,
+         offsetof(V, filmGrain),
+         0,
+         1,
+         {},
+         "lens",
+         "",
+         "Fine moving noise, strongest in mid tones, like film or a camera sensor. Around 0.1 is subtle. 0: none."},
+        {"chromatic_aberration",
+         T::Float,
+         offsetof(V, chromaticAberration),
+         0,
+         1,
+         {},
+         "lens",
+         "",
+         "Red and blue fringes toward the screen's edges, like a cheap lens: 1 splits them by 0.5% of the width at "
+         "the corners. 0: none."},
     };
     return params;
 }
@@ -963,6 +1018,12 @@ PostProcessDesc postProcessDesc(const PostProcessResult& result, PostProcessLibr
     desc.dofFocusDistance = std::clamp(v.dofFocusDistance, 0.1f, 10000.0f);
     desc.dofFocusRange = std::clamp(v.dofFocusRange, 0.0f, 10000.0f);
     desc.dofBlur = std::clamp(v.dofBlur, 0.0f, 24.0f);
+    desc.contrast = std::clamp(v.contrast, 0.0f, 2.0f);
+    desc.saturation = std::clamp(v.saturation, 0.0f, 2.0f);
+    desc.vignetteIntensity = std::clamp(v.vignetteIntensity, 0.0f, 1.0f);
+    desc.vignetteSmoothness = std::clamp(v.vignetteSmoothness, 0.01f, 1.0f);
+    desc.filmGrain = std::clamp(v.filmGrain, 0.0f, 1.0f);
+    desc.chromaticAberration = std::clamp(v.chromaticAberration, 0.0f, 1.0f);
     float total = 0.0f, kept = 0.0f;
     for (const auto& layer : result.luts) {
         total += layer.weight;

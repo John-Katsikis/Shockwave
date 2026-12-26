@@ -1,0 +1,1545 @@
+shockwave_scene 3
+
+entity "Environment"
+  Environment
+    sky_color 0.45 0.55 0.7 1
+    ground_color 0.25 0.22 0.2 1
+    ambient_intensity 1
+    shadow_distance 45
+    ao_radius 0.5
+    ao_intensity 1.1
+    tonemapper ACES
+end
+
+entity "Look"
+  PostProcessVolume
+    profile "PostProcess/showcase-before.swpostprocess"
+    unbounded 1
+end
+
+entity "Hall"
+  Transform
+  ModelRenderer
+    model models/hall.glb
+    materials "floor" "Materials/floor.swmaterial" "concrete" "Materials/concrete.swmaterial" "steel" "Materials/steel.swmaterial" "paint" "Materials/paint.swmaterial"
+end
+
+entity "Floor collider"
+  Transform
+    position 0 -0.25 0
+    scale 16 0.5 46
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Wall collider left"
+  Transform
+    position -7.25 4 0
+    scale 0.5 8 46
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Wall collider right"
+  Transform
+    position 7.25 4 0
+    scale 0.5 8 46
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Wall collider far"
+  Transform
+    position 0 4 -22.25
+    scale 16 8 0.5
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Wall collider near"
+  Transform
+    position 0 4 22.25
+    scale 16 8 0.5
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Walkway collider"
+  Transform
+    position 6.2 3.3 -6
+    scale 1.7 0.08 30
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "metal"
+end
+
+entity "Column L1"
+  Transform
+    position -5.6 4 -18
+    scale 0.76 8 0.76
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Column R1"
+  Transform
+    position 5.6 4 -18
+    scale 0.76 8 0.76
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Column L2"
+  Transform
+    position -5.6 4 -12
+    scale 0.76 8 0.76
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Column R2"
+  Transform
+    position 5.6 4 -12
+    scale 0.76 8 0.76
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Column L3"
+  Transform
+    position -5.6 4 -6
+    scale 0.76 8 0.76
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Column R3"
+  Transform
+    position 5.6 4 -6
+    scale 0.76 8 0.76
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Column L4"
+  Transform
+    position -5.6 4 0
+    scale 0.76 8 0.76
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Column R4"
+  Transform
+    position 5.6 4 0
+    scale 0.76 8 0.76
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Column L5"
+  Transform
+    position -5.6 4 6
+    scale 0.76 8 0.76
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Column R5"
+  Transform
+    position 5.6 4 6
+    scale 0.76 8 0.76
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Column L6"
+  Transform
+    position -5.6 4 12
+    scale 0.76 8 0.76
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Column R6"
+  Transform
+    position 5.6 4 12
+    scale 0.76 8 0.76
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Column L7"
+  Transform
+    position -5.6 4 18
+    scale 0.76 8 0.76
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Column R7"
+  Transform
+    position 5.6 4 18
+    scale 0.76 8 0.76
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Fan"
+  Transform
+    position 0 4.35 -22.15
+  ModelRenderer
+    model models/fan.glb
+    materials "steel" "Materials/steel.swmaterial"
+  Spin
+    axis 0 0 1
+    speed 38
+end
+
+entity "Tube 1"
+  Transform
+    position 0 7.12 -15
+    scale 0.2 0.04 1.5
+  MeshRenderer
+    mesh cube
+    texture white
+    tint 0.02 0.02 0.02 1
+    emissive 1 0.62 0.3 1
+    emissive_intensity 0
+    cast_shadows 0
+end
+
+entity "Lamp 1"
+  Transform
+    position 0 7 -15
+    rotation -90 0 0
+  Light
+    type Spot
+    color 1 0.62 0.32
+    intensity 0
+    range 13
+    spot_angle 62
+    spot_softness 0.8
+end
+
+entity "Tube 2"
+  Transform
+    position 0 7.12 -9
+    scale 0.2 0.04 1.5
+  MeshRenderer
+    mesh cube
+    texture white
+    tint 0.02 0.02 0.02 1
+    emissive 1 0.62 0.3 1
+    emissive_intensity 14
+    cast_shadows 0
+end
+
+entity "Lamp 2"
+  Transform
+    position 0 7 -9
+    rotation -90 0 0
+  Light
+    type Spot
+    color 1 0.62 0.32
+    intensity 70
+    range 13
+    spot_angle 62
+    spot_softness 0.8
+end
+
+entity "Tube 3"
+  Transform
+    position 0 7.12 -3
+    scale 0.2 0.04 1.5
+  MeshRenderer
+    mesh cube
+    texture white
+    tint 0.02 0.02 0.02 1
+    emissive 1 0.62 0.3 1
+    emissive_intensity 0
+    cast_shadows 0
+end
+
+entity "Lamp 3"
+  Transform
+    position 0 7 -3
+    rotation -90 0 0
+  Light
+    type Spot
+    color 1 0.62 0.32
+    intensity 0
+    range 13
+    spot_angle 62
+    spot_softness 0.8
+end
+
+entity "Tube 4"
+  Transform
+    position 0 7.12 3
+    scale 0.2 0.04 1.5
+  MeshRenderer
+    mesh cube
+    texture white
+    tint 0.02 0.02 0.02 1
+    emissive 1 0.62 0.3 1
+    emissive_intensity 14
+    cast_shadows 0
+end
+
+entity "Lamp 4"
+  Transform
+    position 0 7 3
+    rotation -90 0 0
+  Light
+    type Spot
+    color 1 0.62 0.32
+    intensity 70
+    range 13
+    spot_angle 62
+    spot_softness 0.8
+end
+
+entity "Tube 5"
+  Transform
+    position 0 7.12 9
+    scale 0.2 0.04 1.5
+  MeshRenderer
+    mesh cube
+    texture white
+    tint 0.02 0.02 0.02 1
+    emissive 1 0.62 0.3 1
+    emissive_intensity 0
+    cast_shadows 0
+end
+
+entity "Lamp 5"
+  Transform
+    position 0 7 9
+    rotation -90 0 0
+  Light
+    type Spot
+    color 1 0.62 0.32
+    intensity 0
+    range 13
+    spot_angle 62
+    spot_softness 0.8
+end
+
+entity "Tube 6"
+  Transform
+    position 0 7.12 15
+    scale 0.2 0.04 1.5
+  MeshRenderer
+    mesh cube
+    texture white
+    tint 0.02 0.02 0.02 1
+    emissive 1 0.62 0.3 1
+    emissive_intensity 0
+    cast_shadows 0
+end
+
+entity "Lamp 6"
+  Transform
+    position 0 7 15
+    rotation -90 0 0
+  Light
+    type Spot
+    color 1 0.62 0.32
+    intensity 0
+    range 13
+    spot_angle 62
+    spot_softness 0.8
+end
+
+entity "Key light"
+  Transform
+    position 0 3 0
+  Light
+    type Spot
+    color 1 0.72 0.45
+    intensity 0
+    range 9
+    spot_angle 38
+    spot_softness 0.8
+end
+
+entity "Rim light"
+  Transform
+    position 0 3 0
+  Light
+    type Spot
+    color 0.5 0.75 1
+    intensity 0
+    range 9
+    spot_angle 38
+    spot_softness 0.8
+end
+
+entity "Red beacon"
+  Transform
+    position 6.4 4.9 -20
+  Light
+    type Point
+    color 1 0.1 0.04
+    intensity 10
+    range 9
+end
+
+entity "Barrier 1"
+  Transform
+    position -2.6 0 3.2
+    rotation 0 8 0
+  ModelRenderer
+    model models/barrier.glb
+    materials "concrete" "Materials/concrete.swmaterial" "paint" "Materials/paint.swmaterial"
+end
+
+entity "Barrier 1 collider"
+  Transform
+    position -2.6 0.5 3.2
+    rotation 0 8 0
+    scale 2.4 1 0.4
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Barrier 2"
+  Transform
+    position 2.4 0 4.4
+    rotation 0 -6 0
+  ModelRenderer
+    model models/barrier.glb
+    materials "concrete" "Materials/concrete.swmaterial" "paint" "Materials/paint.swmaterial"
+end
+
+entity "Barrier 2 collider"
+  Transform
+    position 2.4 0.5 4.4
+    rotation 0 -6 0
+    scale 2.4 1 0.4
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Barrier 3"
+  Transform
+    position 0.3 0 -0.5
+    rotation 0 3 0
+  ModelRenderer
+    model models/barrier.glb
+    materials "concrete" "Materials/concrete.swmaterial" "paint" "Materials/paint.swmaterial"
+end
+
+entity "Barrier 3 collider"
+  Transform
+    position 0.3 0.5 -0.5
+    rotation 0 3 0
+    scale 2.4 1 0.4
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Barrier 4"
+  Transform
+    position -2.8 0 -8.2
+    rotation 0 -10 0
+  ModelRenderer
+    model models/barrier.glb
+    materials "concrete" "Materials/concrete.swmaterial" "paint" "Materials/paint.swmaterial"
+end
+
+entity "Barrier 4 collider"
+  Transform
+    position -2.8 0.5 -8.2
+    rotation 0 -10 0
+    scale 2.4 1 0.4
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Barrier 5"
+  Transform
+    position 2.6 0 -7.4
+    rotation 0 12 0
+  ModelRenderer
+    model models/barrier.glb
+    materials "concrete" "Materials/concrete.swmaterial" "paint" "Materials/paint.swmaterial"
+end
+
+entity "Barrier 5 collider"
+  Transform
+    position 2.6 0.5 -7.4
+    rotation 0 12 0
+    scale 2.4 1 0.4
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Barrier 6"
+  Transform
+    position 3.9 0 -1.6
+    rotation 0 80 0
+  ModelRenderer
+    model models/barrier.glb
+    materials "concrete" "Materials/concrete.swmaterial" "paint" "Materials/paint.swmaterial"
+end
+
+entity "Barrier 6 collider"
+  Transform
+    position 3.9 0.5 -1.6
+    rotation 0 80 0
+    scale 2.4 1 0.4
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Crate1"
+  Transform
+    position -4.4 0.5 -3.2
+    rotation 0 10 0
+    scale 1 1 1
+  ModelRenderer
+    model models/crate.glb
+    materials "wood" "Materials/wood.swmaterial"
+  Collider
+    shape Box
+    half_extents 0.5 0.5 0.5
+  PhysicsSurface
+    surface "wood"
+  Destructible
+    health 60
+    pieces models/crate-pieces.glb
+    impulse 5
+    max_pieces 16
+    piece_lifetime 12
+  NavModifier
+    mode Ignore
+end
+
+entity "Crate2"
+  Transform
+    position -4.5 0.5 -4.4
+    rotation 0 -6 0
+    scale 1 1 1
+  ModelRenderer
+    model models/crate.glb
+    materials "wood" "Materials/wood.swmaterial"
+  Collider
+    shape Box
+    half_extents 0.5 0.5 0.5
+  PhysicsSurface
+    surface "wood"
+  Destructible
+    health 60
+    pieces models/crate-pieces.glb
+    impulse 5
+    max_pieces 16
+    piece_lifetime 12
+  NavModifier
+    mode Ignore
+end
+
+entity "Crate3"
+  Transform
+    position -4.4 1.5 -3.7
+    rotation 0 24 0
+    scale 1 1 1
+  ModelRenderer
+    model models/crate.glb
+    materials "wood" "Materials/wood.swmaterial"
+  Collider
+    shape Box
+    half_extents 0.5 0.5 0.5
+  PhysicsSurface
+    surface "wood"
+  Destructible
+    health 60
+    pieces models/crate-pieces.glb
+    impulse 5
+    max_pieces 16
+    piece_lifetime 12
+  NavModifier
+    mode Ignore
+end
+
+entity "Crate4"
+  Transform
+    position 4.3 0.5 -11.6
+    rotation 0 4 0
+    scale 1 1 1
+  ModelRenderer
+    model models/crate.glb
+    materials "wood" "Materials/wood.swmaterial"
+  Collider
+    shape Box
+    half_extents 0.5 0.5 0.5
+  PhysicsSurface
+    surface "wood"
+  Destructible
+    health 60
+    pieces models/crate-pieces.glb
+    impulse 5
+    max_pieces 16
+    piece_lifetime 12
+  NavModifier
+    mode Ignore
+end
+
+entity "Crate5"
+  Transform
+    position 3.2 0.5 -11.9
+    rotation 0 -14 0
+    scale 1 1 1
+  ModelRenderer
+    model models/crate.glb
+    materials "wood" "Materials/wood.swmaterial"
+  Collider
+    shape Box
+    half_extents 0.5 0.5 0.5
+  PhysicsSurface
+    surface "wood"
+  Destructible
+    health 60
+    pieces models/crate-pieces.glb
+    impulse 5
+    max_pieces 16
+    piece_lifetime 12
+  NavModifier
+    mode Ignore
+end
+
+entity "Crate6"
+  Transform
+    position 3.8 1.5 -11.7
+    rotation 0 9 0
+    scale 1 1 1
+  ModelRenderer
+    model models/crate.glb
+    materials "wood" "Materials/wood.swmaterial"
+  Collider
+    shape Box
+    half_extents 0.5 0.5 0.5
+  PhysicsSurface
+    surface "wood"
+  Destructible
+    health 60
+    pieces models/crate-pieces.glb
+    impulse 5
+    max_pieces 16
+    piece_lifetime 12
+  NavModifier
+    mode Ignore
+end
+
+entity "Crate7"
+  Transform
+    position -3.6 0.5 8.6
+    rotation 0 16 0
+    scale 1 1 1
+  ModelRenderer
+    model models/crate.glb
+    materials "wood" "Materials/wood.swmaterial"
+  Collider
+    shape Box
+    half_extents 0.5 0.5 0.5
+  PhysicsSurface
+    surface "wood"
+  Destructible
+    health 60
+    pieces models/crate-pieces.glb
+    impulse 5
+    max_pieces 16
+    piece_lifetime 12
+  NavModifier
+    mode Ignore
+end
+
+entity "Crate8"
+  Transform
+    position 4.4 0.5 9.6
+    rotation 0 -20 0
+    scale 1 1 1
+  ModelRenderer
+    model models/crate.glb
+    materials "wood" "Materials/wood.swmaterial"
+  Collider
+    shape Box
+    half_extents 0.5 0.5 0.5
+  PhysicsSurface
+    surface "wood"
+  Destructible
+    health 60
+    pieces models/crate-pieces.glb
+    impulse 5
+    max_pieces 16
+    piece_lifetime 12
+  NavModifier
+    mode Ignore
+end
+
+entity "Crate9"
+  Transform
+    position 4.2 1.5 9.5
+    rotation 0 8 0
+    scale 1 1 1
+  ModelRenderer
+    model models/crate.glb
+    materials "wood" "Materials/wood.swmaterial"
+  Collider
+    shape Box
+    half_extents 0.5 0.5 0.5
+  PhysicsSurface
+    surface "wood"
+  Destructible
+    health 60
+    pieces models/crate-pieces.glb
+    impulse 5
+    max_pieces 16
+    piece_lifetime 12
+  NavModifier
+    mode Ignore
+end
+
+entity "Pillar"
+  Transform
+    position -1.2 2.1 -5
+    rotation 0 6 0
+    scale 1 1 1
+  ModelRenderer
+    model models/pillar.glb
+    materials "concrete" "Materials/concrete.swmaterial"
+  Collider
+    shape Box
+    half_extents 0.45 2.1 0.45
+  PhysicsSurface
+    surface "concrete"
+  Destructible
+    health 300
+    pieces models/pillar-pieces.glb
+    impulse 3.4
+    max_pieces 34
+    piece_lifetime 20
+  NavModifier
+    mode Ignore
+end
+
+entity "Frame"
+  Transform
+    position 3 0 -4.4
+    rotation 0 14 0
+    scale 1 1 1
+  ModelRenderer
+    model models/frame.glb
+    materials "steel" "Materials/steel.swmaterial"
+end
+
+entity "Pane"
+  Transform
+    position 3 1.42 -4.4
+    rotation 0 14 0
+    scale 1 1 1
+  ModelRenderer
+    model models/pane.glb
+    materials "glass" "Materials/glass.swmaterial"
+  Collider
+    shape Box
+    half_extents 1.1 1.3 0.03
+  PhysicsSurface
+    surface "glass"
+  Destructible
+    health 20
+    pieces models/pane-pieces.glb
+    impulse 4.5
+    max_pieces 40
+    piece_lifetime 12
+  NavModifier
+    mode Ignore
+end
+
+entity "Hero"
+  Transform
+    position 0 0 -9
+    rotation 0 0 0
+  ModelRenderer
+    model models/Mannequin.glb
+    visible 1
+    materials "M_Main" "Materials/armour.swmaterial" "M_Joints" "Materials/joints.swmaterial"
+  Animator
+    clip "Idle_Loop"
+    time 0
+  Ragdoll
+    ragdoll "Characters/mannequin.swragdoll"
+  LookAt
+    head "Head"
+    target 0 1.6 0
+    weight 0
+    max_angle 75
+  FootIK
+    left_foot "foot_l"
+    left_knee "calf_l"
+    left_hip "thigh_l"
+    right_foot "foot_r"
+    right_knee "calf_r"
+    right_hip "thigh_r"
+    pelvis "pelvis"
+end
+
+entity "HeroChest"
+  Parent
+    entity "Hero"
+  Transform
+    position 0 1.25 0
+end
+
+entity "HeroGun"
+  Transform
+  ModelRenderer
+    model models/rifle.glb
+    visible 1
+  HeldItem
+    owner "Hero"
+    joint "hand_r"
+    offset -0.038 0.0769 0.041
+    rotation 79.36 -2.68 -1.25
+end
+
+entity "Walker"
+  Transform
+    position 0 0 -9
+    rotation 0 0 0
+  ModelRenderer
+    model models/MannequinWalk.glb
+    visible 0
+    materials "M_Main" "Materials/armour.swmaterial" "M_Joints" "Materials/joints.swmaterial"
+  Animator
+    clip "Walk_Loop"
+    time 0
+  LookAt
+    head "Head"
+    target 0 1.6 0
+    weight 0
+    max_angle 75
+  FootIK
+    left_foot "foot_l"
+    left_knee "calf_l"
+    left_hip "thigh_l"
+    right_foot "foot_r"
+    right_knee "calf_r"
+    right_hip "thigh_r"
+    pelvis "pelvis"
+end
+
+entity "WalkerChest"
+  Parent
+    entity "Walker"
+  Transform
+    position 0 1.25 0
+end
+
+entity "WalkerGun"
+  Transform
+  ModelRenderer
+    model models/rifle.glb
+    visible 0
+  HeldItem
+    owner "Walker"
+    joint "hand_r"
+    offset -0.038 0.0769 0.041
+    rotation 79.36 -2.68 -1.25
+end
+
+entity "Blue1"
+  Transform
+    position -2.6 0 4.3
+    rotation 0 180 0
+  ModelRenderer
+    model models/Mannequin.glb
+    visible 0
+    materials "M_Main" "Materials/armour-blue.swmaterial" "M_Joints" "Materials/joints-blue.swmaterial"
+  Animator
+    clip "Pistol_Idle_Loop"
+    time 0
+  Ragdoll
+    ragdoll "Characters/mannequin.swragdoll"
+  LookAt
+    head "Head"
+    target 0 1.6 0
+    weight 0
+    max_angle 75
+end
+
+entity "Blue1Chest"
+  Parent
+    entity "Blue1"
+  Transform
+    position 0 1.25 0
+end
+
+entity "Blue1Gun"
+  Transform
+  ModelRenderer
+    model models/rifle.glb
+    visible 0
+  HeldItem
+    owner "Blue1"
+    joint "hand_r"
+    offset -0.038 0.0769 0.041
+    rotation 79.36 -2.68 -1.25
+  Gun
+    target "Red1Chest"
+    muzzle 0 0.082 -0.67
+    scatter 0.03
+end
+
+entity "Blue2"
+  Transform
+    position 2.3 0 5.5
+    rotation 0 180 0
+  ModelRenderer
+    model models/Mannequin.glb
+    visible 0
+    materials "M_Main" "Materials/armour-blue.swmaterial" "M_Joints" "Materials/joints-blue.swmaterial"
+  Animator
+    clip "Pistol_Idle_Loop"
+    time 0
+  Ragdoll
+    ragdoll "Characters/mannequin.swragdoll"
+  LookAt
+    head "Head"
+    target 0 1.6 0
+    weight 0
+    max_angle 75
+end
+
+entity "Blue2Chest"
+  Parent
+    entity "Blue2"
+  Transform
+    position 0 1.25 0
+end
+
+entity "Blue2Gun"
+  Transform
+  ModelRenderer
+    model models/rifle.glb
+    visible 0
+  HeldItem
+    owner "Blue2"
+    joint "hand_r"
+    offset -0.038 0.0769 0.041
+    rotation 79.36 -2.68 -1.25
+  Gun
+    target "Red2Chest"
+    muzzle 0 0.082 -0.67
+    scatter 0.03
+end
+
+entity "Blue3"
+  Transform
+    position 0.2 0 8
+    rotation 0 180 0
+  ModelRenderer
+    model models/Mannequin.glb
+    visible 0
+    materials "M_Main" "Materials/armour-blue.swmaterial" "M_Joints" "Materials/joints-blue.swmaterial"
+  Animator
+    clip "Pistol_Idle_Loop"
+    time 0
+  Ragdoll
+    ragdoll "Characters/mannequin.swragdoll"
+  LookAt
+    head "Head"
+    target 0 1.6 0
+    weight 0
+    max_angle 75
+end
+
+entity "Blue3Chest"
+  Parent
+    entity "Blue3"
+  Transform
+    position 0 1.25 0
+end
+
+entity "Blue3Gun"
+  Transform
+  ModelRenderer
+    model models/rifle.glb
+    visible 0
+  HeldItem
+    owner "Blue3"
+    joint "hand_r"
+    offset -0.038 0.0769 0.041
+    rotation 79.36 -2.68 -1.25
+  Gun
+    target "Red3Chest"
+    muzzle 0 0.082 -0.67
+    scatter 0.03
+end
+
+entity "Red1"
+  Transform
+    position -2.7 0 -9.4
+    rotation 0 0 0
+  ModelRenderer
+    model models/Mannequin.glb
+    visible 0
+    materials "M_Main" "Materials/armour-red.swmaterial" "M_Joints" "Materials/joints-red.swmaterial"
+  Animator
+    clip "Pistol_Idle_Loop"
+    time 0
+  Ragdoll
+    ragdoll "Characters/mannequin.swragdoll"
+  LookAt
+    head "Head"
+    target 0 1.6 0
+    weight 0
+    max_angle 75
+end
+
+entity "Red1Chest"
+  Parent
+    entity "Red1"
+  Transform
+    position 0 1.25 0
+end
+
+entity "Red1Gun"
+  Transform
+  ModelRenderer
+    model models/rifle.glb
+    visible 0
+  HeldItem
+    owner "Red1"
+    joint "hand_r"
+    offset -0.038 0.0769 0.041
+    rotation 79.36 -2.68 -1.25
+  Gun
+    target "Blue1Chest"
+    muzzle 0 0.082 -0.67
+    scatter 0.03
+end
+
+entity "Red2"
+  Transform
+    position 2.7 0 -8.6
+    rotation 0 0 0
+  ModelRenderer
+    model models/Mannequin.glb
+    visible 0
+    materials "M_Main" "Materials/armour-red.swmaterial" "M_Joints" "Materials/joints-red.swmaterial"
+  Animator
+    clip "Pistol_Idle_Loop"
+    time 0
+  Ragdoll
+    ragdoll "Characters/mannequin.swragdoll"
+  LookAt
+    head "Head"
+    target 0 1.6 0
+    weight 0
+    max_angle 75
+end
+
+entity "Red2Chest"
+  Parent
+    entity "Red2"
+  Transform
+    position 0 1.25 0
+end
+
+entity "Red2Gun"
+  Transform
+  ModelRenderer
+    model models/rifle.glb
+    visible 0
+  HeldItem
+    owner "Red2"
+    joint "hand_r"
+    offset -0.038 0.0769 0.041
+    rotation 79.36 -2.68 -1.25
+  Gun
+    target "Blue2Chest"
+    muzzle 0 0.082 -0.67
+    scatter 0.03
+end
+
+entity "Red3"
+  Transform
+    position 0.4 0 -13
+    rotation 0 0 0
+  ModelRenderer
+    model models/Mannequin.glb
+    visible 0
+    materials "M_Main" "Materials/armour-red.swmaterial" "M_Joints" "Materials/joints-red.swmaterial"
+  Animator
+    clip "Pistol_Idle_Loop"
+    time 0
+  Ragdoll
+    ragdoll "Characters/mannequin.swragdoll"
+  LookAt
+    head "Head"
+    target 0 1.6 0
+    weight 0
+    max_angle 75
+end
+
+entity "Red3Chest"
+  Parent
+    entity "Red3"
+  Transform
+    position 0 1.25 0
+end
+
+entity "Red3Gun"
+  Transform
+  ModelRenderer
+    model models/rifle.glb
+    visible 0
+  HeldItem
+    owner "Red3"
+    joint "hand_r"
+    offset -0.038 0.0769 0.041
+    rotation 79.36 -2.68 -1.25
+  Gun
+    target "Blue3Chest"
+    muzzle 0 0.082 -0.67
+    scatter 0.03
+end
+
+entity "Dust"
+  Transform
+    position 0 2.4 6
+    scale 1 1 1
+  ParticleEffect
+    effect "Effects/Library/dust_motes.efkefc"
+    scale 1.6
+    playing 1
+end
+
+entity "Dust 2"
+  Transform
+    position 0 2.4 -6
+    scale 1 1 1
+  ParticleEffect
+    effect "Effects/Library/dust_motes.efkefc"
+    scale 1.6
+    playing 1
+end
+
+entity "Steam"
+  Transform
+    position -5.2 0.05 -13
+    scale 1 1 1
+  ParticleEffect
+    effect "Effects/Library/steam_vent.efkefc"
+    scale 1
+    playing 1
+end
+
+entity "Sparks"
+  Transform
+    position 4.6 6.6 2
+    scale 1 1 1
+  ParticleEffect
+    effect "Effects/Library/sparks_shower.efkefc"
+    scale 1
+    playing 0
+end
+
+entity "boom"
+  Cue
+    bundle "Effects/Library/grenade.swfx"
+    scale 1.3
+end
+
+entity "blast"
+  Cue
+    bundle "Effects/Library/explosion_large.swfx"
+    scale 0.8
+end
+
+entity "Spot1"
+  Transform
+    position 2.9 0.05 -10.2
+end
+
+entity "Spot2"
+  Transform
+    position -1 0.05 -6
+end
+
+entity "Spot3"
+  Transform
+    position -3.2 0.05 -7.5
+end
+
+entity "Spot4"
+  Transform
+    position 0.3 0.05 -14.5
+end
+
+entity "hit"
+  Cue
+    bundle "Effects/Library/impact_metal.swfx"
+    scale 1.8
+end
+
+entity "Off1Gun aim"
+  Transform
+    position -4.4 0.9 -3.8
+end
+
+entity "Off1Gun"
+  Transform
+    position 1.5 1.4 3
+  Gun
+    target "Off1Gun aim"
+    muzzle 0 0 0
+    scatter 0.09
+end
+
+entity "Off2Gun aim"
+  Transform
+    position 3 1.45 -4.4
+end
+
+entity "Off2Gun"
+  Transform
+    position 1 1.5 4
+  Gun
+    target "Off2Gun aim"
+    muzzle 0 0 0
+    scatter 0.05
+end
+
+entity "Off3Gun aim"
+  Transform
+    position -1.2 1.9 -5
+end
+
+entity "Off3Gun"
+  Transform
+    position 2.2 1.5 5
+  Gun
+    target "Off3Gun aim"
+    muzzle 0 0 0
+    scatter 0.05
+end
+
+entity "Off4Gun aim"
+  Transform
+    position -1.75 1.2 -9.3
+end
+
+entity "Off4Gun"
+  Transform
+    position -1.9 1.45 3.6
+  Gun
+    target "Off4Gun aim"
+    muzzle 0 0 0
+    scatter 0.012
+end
+
+entity "Slab 1"
+  Transform
+    position 0.86 0.05 13.9
+    rotation 0 12 0
+    scale 0.95 0.1 0.62
+  MeshRenderer
+    mesh cube
+    material "Materials/concrete.swmaterial"
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Slab 2"
+  Transform
+    position 1.15 0.085 14.7
+    rotation 0 -20 0
+    scale 0.95 0.17 0.62
+  MeshRenderer
+    mesh cube
+    material "Materials/concrete.swmaterial"
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Slab 3"
+  Transform
+    position 0.85 0.06 15.5
+    rotation 0 31 0
+    scale 0.95 0.12 0.62
+  MeshRenderer
+    mesh cube
+    material "Materials/concrete.swmaterial"
+  Collider
+    shape Box
+  PhysicsSurface
+    surface "concrete"
+end
+
+entity "Cam open"
+  Transform
+    position 1 1.15 18.6
+    rotation 2.7908 2.0953 0
+  Camera
+    fov 40
+    near_plane 0.03
+    primary 1
+  CameraShake
+    max_angle 1.2
+    max_offset 0.05
+    decay 1.6
+end
+
+entity "Cam walk"
+  Transform
+    position 0.35 0.75 12.3
+    rotation 3.4369 -4.4779 0
+  Camera
+    fov 36
+    near_plane 0.03
+    primary 0
+  CameraShake
+    max_angle 1.2
+    max_offset 0.05
+    decay 1.6
+end
+
+entity "Cam face"
+  Transform
+    position 1.9 1.6 9.35
+    rotation -1.4492 34.6952 0
+  Camera
+    fov 26
+    near_plane 0.03
+    primary 0
+  CameraShake
+    max_angle 1.2
+    max_offset 0.05
+    decay 1.6
+end
+
+entity "Cam reload"
+  Transform
+    position -0.35 1.5 9
+    rotation -4.993 -61.7557 0
+  Camera
+    fov 30
+    near_plane 0.03
+    primary 0
+  CameraShake
+    max_angle 1.2
+    max_offset 0.05
+    decay 1.6
+end
+
+entity "Cam feet"
+  Transform
+    position -0.4 0.22 16.3
+    rotation 1.7018 -31.3287 0
+  Camera
+    fov 38
+    near_plane 0.03
+    primary 0
+  CameraShake
+    max_angle 1.2
+    max_offset 0.05
+    decay 1.6
+end
+
+entity "Cam rush"
+  Transform
+    position 1.35 1.75 11.6
+    rotation -0.9737 4.3863 0
+  Camera
+    fov 46
+    near_plane 0.03
+    primary 0
+  CameraShake
+    max_angle 1.2
+    max_offset 0.05
+    decay 1.6
+end
+
+entity "Cam gunner"
+  Transform
+    position -1.45 1.5 2.35
+    rotation -2.4102 144.637 0
+  Camera
+    fov 34
+    near_plane 0.03
+    primary 0
+  CameraShake
+    max_angle 1.2
+    max_offset 0.05
+    decay 1.6
+end
+
+entity "Cam crates"
+  Transform
+    position -1.7 0.95 -1.6
+    rotation -1.615 49.5739 0
+  Camera
+    fov 48
+    near_plane 0.03
+    primary 0
+  CameraShake
+    max_angle 1.6
+    max_offset 0.05
+    decay 1.6
+end
+
+entity "Cam glass"
+  Transform
+    position 1.9 1.35 -1.5
+    rotation 0 -19.5367 0
+  Camera
+    fov 48
+    near_plane 0.03
+    primary 0
+  CameraShake
+    max_angle 1.2
+    max_offset 0.05
+    decay 1.6
+end
+
+entity "Cam pillar"
+  Transform
+    position 2.3 1.15 0.35
+    rotation 6.7476 32.4365 0
+  Camera
+    fov 52
+    near_plane 0.03
+    primary 0
+  CameraShake
+    max_angle 3
+    max_offset 0.05
+    decay 1.6
+end
+
+entity "Cam slow"
+  Transform
+    position 0.35 1.2 -5.7
+    rotation 0.7374 31.8491 0
+  Camera
+    fov 42
+    near_plane 0.03
+    primary 0
+  CameraShake
+    max_angle 1.2
+    max_offset 0.05
+    decay 1.6
+end
+
+entity "Cam stride"
+  Transform
+    position 0.5 0.7 -4.6
+    rotation 5.35 2.6838 0
+  Camera
+    fov 36
+    near_plane 0.03
+    primary 0
+  CameraShake
+    max_angle 2
+    max_offset 0.05
+    decay 1.6
+end
+
+entity "Cam replay"
+  Transform
+    position -1 1.75 6.9
+    rotation -1.9792 2.5208 0
+  Camera
+    fov 30
+    near_plane 0.03
+    primary 0
+  CameraShake
+    max_angle 1.2
+    max_offset 0.05
+    decay 1.6
+end
+
+entity "Cam end"
+  Transform
+    position 0 3.4 -10
+    rotation 4.5265 0 0
+  Camera
+    fov 40
+    near_plane 0.03
+    primary 0
+  CameraShake
+    max_angle 1.2
+    max_offset 0.05
+    decay 1.6
+end
+
+entity "Focus"
+  Transform
+    position 0 1.5 -9
+end
+
+entity "Sun"
+  Transform
+    rotation -26 62 0
+  Light
+    type Directional
+    color 1 0.94 0.84 1
+    intensity 10
+end

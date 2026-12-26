@@ -120,6 +120,9 @@ void VulkanRenderer::setScreenEffectsSettings(const ScreenEffectsSettings& setti
     m_impl->screenEffects = settings;
 }
 ScreenEffectsStats VulkanRenderer::screenEffectsStats() const { return m_impl->lastScreenEffectsStats; }
+void VulkanRenderer::setLookSettings(const LookSettings& settings) { m_impl->lookSettings = settings; }
+void VulkanRenderer::setGlobalIllumination(const GlobalIlluminationDesc& desc) { m_impl->giDesc = desc; }
+LookStats VulkanRenderer::lookStats() const { return m_impl->lastLookStats; }
 void VulkanRenderer::setBloom(BloomQuality quality, float scale) {
     m_impl->bloomQuality = quality;
     m_impl->bloomScale = scale;

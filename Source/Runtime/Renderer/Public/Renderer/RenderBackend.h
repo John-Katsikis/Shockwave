@@ -20,6 +20,7 @@
 // - The destructor waits for the GPU and frees everything. It runs before the library
 //   is unloaded.
 
+#include <Renderer/Look.h>
 #include <Renderer/GpuSelection.h>
 #include <Renderer/Mesh.h>
 #include <Renderer/Particles.h>
@@ -192,6 +193,10 @@ public:
     // V1, V3, V4: a backend without them draws the frame as with each off.
     virtual void setScreenEffectsSettings(const ScreenEffectsSettings&) {}
     virtual ScreenEffectsStats screenEffectsStats() const { return {}; }
+    // M2-M5: a backend without them draws the frame as with each off.
+    virtual void setLookSettings(const LookSettings&) {}
+    virtual void setGlobalIllumination(const GlobalIlluminationDesc&) {}
+    virtual LookStats lookStats() const { return {}; }
     // Pipeline warm-up (S10): build now what `needs` would otherwise build at its first
     // draw; returns how many pipelines that made. pipelinesCreated counts every pipeline
     // this backend has made since it started. Main thread, outside a frame.

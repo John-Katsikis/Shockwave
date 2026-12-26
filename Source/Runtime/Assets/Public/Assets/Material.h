@@ -61,6 +61,7 @@ struct MaterialParams {
     float roughness = 0.5f;   // perceptual; 0 is kept as written, the shader clamps it
     float normalScale = 1.0f;
     float occlusionStrength = 1.0f;
+    float parallaxScale = 0.0f;   // M5: metres-ish depth of the normal map's alpha; 0: flat
     glm::vec3 emissive{0.0f};
     int alphaMode = int(MaterialAlpha::Opaque);
     float alphaCutoff = 0.5f;

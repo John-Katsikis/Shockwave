@@ -1,0 +1,109 @@
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
+#extension GL_EXT_scalar_block_layout : require
+
+// Global illumination's distance field (M2b, RendererGlobalIllumination.cpp), from the cells
+// gi_voxel.frag marked solid, by jump flooding:
+//   0: every solid cell is its own nearest seed; empty cells have none.
+//   1: one jump-flood step: each cell takes the nearest seed among its own and its 26
+//      neighbours' a step away. Steps halve, from half the largest side down to 1.
+//   2: the field: metres from each cell to its nearest solid cell, less half a cell.
+//   3: each probe moved out of solid geometry along the field, or switched off.
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+
+layout(set = 1, binding = 0, rgba8) uniform readonly image3D albedoVolume;
+layout(set = 1, binding = 3, r32ui) uniform uimage3D seeds[2];
+layout(set = 1, binding = 4, r32f) uniform writeonly image3D fieldImage;
+layout(set = 1, binding = 5) uniform sampler3D field;
+
+layout(buffer_reference, scalar) buffer ProbeOffsets {
+    vec4 offsets[];
+};
+
+// Must match GiFieldPushConstants in RendererGlobalIllumination.cpp.
+layout(push_constant, scalar) uniform PushConstants {
+    uvec2 offsets;   // a ProbeOffsets (mode 3)
+    uint mode;
+    uint source;   // which seeds image is read; the other is written (mode 1)
+    uvec3 voxels;
+    int stepSize;   // mode 1
+    vec3 origin;   // the field's corner
+    float voxelSize;
+    uvec3 probes;   // mode 3
+    float pad0;
+    vec3 probeOrigin;
+    float pad1;
+    vec3 probeSpacing;
+    float pad2;
+} pc;
+
+const uint kNone = 0xFFFFFFFFu;
+uint pack(ivec3 c) { return uint(c.x) | (uint(c.y) << 10u) | (uint(c.z) << 20u); }
+ivec3 unpack(uint v) { return ivec3(v & 1023u, (v >> 10u) & 1023u, (v >> 20u) & 1023u); }
+
+float fieldAt(vec3 p) {
+    vec3 uvw = (p - pc.origin) / (pc.voxelSize * vec3(pc.voxels));
+    return textureLod(field, uvw, 0.0).r;
+}
+
+void main() {
+    if (pc.mode == 3u) {
+        uint index = gl_WorkGroupID.x * 64u + gl_LocalInvocationIndex;   // dispatched (probes / 64, 1, 1)
+        uint total = pc.probes.x * pc.probes.y * pc.probes.z;
+        if (index >= total) return;
+        uvec3 coord = uvec3(index % pc.probes.x, (index / pc.probes.x) % pc.probes.y, index / (pc.probes.x * pc.probes.y));
+        vec3 home = pc.probeOrigin + vec3(coord) * pc.probeSpacing;
+        float minSpacing = min(pc.probeSpacing.x, min(pc.probeSpacing.y, pc.probeSpacing.z));
+        float wanted = 0.3 * minSpacing;
+        vec3 p = home;
+        // A few steps up the field's slope, never more than 0.45 spacing from home.
+        for (int i = 0; i < 6; ++i) {
+            float d = fieldAt(p);
+            if (d >= wanted) break;
+            float e = pc.voxelSize;
+            vec3 g = vec3(fieldAt(p + vec3(e, 0, 0)) - fieldAt(p - vec3(e, 0, 0)),
+                          fieldAt(p + vec3(0, e, 0)) - fieldAt(p - vec3(0, e, 0)),
+                          fieldAt(p + vec3(0, 0, e)) - fieldAt(p - vec3(0, 0, e)));
+            if (dot(g, g) < 1e-10) break;
+            p += normalize(g) * max(wanted - d, 0.5 * pc.voxelSize);
+            vec3 offset = p - home;
+            float limit = 0.45 * minSpacing;
+            if (length(offset) > limit) p = home + normalize(offset) * limit;
+        }
+        float final = fieldAt(p);
+        ProbeOffsets(pc.offsets).offsets[index] = vec4(p - home, final > 0.25 * pc.voxelSize ? 1.0 : 0.0);
+        return;
+    }
+    ivec3 cell = ivec3(gl_GlobalInvocationID);
+    if (any(greaterThanEqual(cell, ivec3(pc.voxels)))) return;
+    if (pc.mode == 0u) {
+        bool solid = imageLoad(albedoVolume, cell).a > 0.5;
+        imageStore(seeds[0], cell, uvec4(solid ? pack(cell) : kNone));
+        return;
+    }
+    if (pc.mode == 1u) {
+        uint best = imageLoad(seeds[pc.source], cell).r;
+        float bestDistance = best == kNone ? 1e20 : dot(vec3(unpack(best) - cell), vec3(unpack(best) - cell));
+        for (int z = -1; z <= 1; ++z)
+            for (int y = -1; y <= 1; ++y)
+                for (int x = -1; x <= 1; ++x) {
+                    ivec3 q = cell + ivec3(x, y, z) * pc.stepSize;
+                    if (any(lessThan(q, ivec3(0))) || any(greaterThanEqual(q, ivec3(pc.voxels)))) continue;
+                    uint s = imageLoad(seeds[pc.source], q).r;
+                    if (s == kNone) continue;
+                    vec3 d = vec3(unpack(s) - cell);
+                    float dd = dot(d, d);
+                    if (dd < bestDistance) {
+                        bestDistance = dd;
+                        best = s;
+                    }
+                }
+        imageStore(seeds[1u - pc.source], cell, uvec4(best));
+        return;
+    }
+    // mode 2
+    uint s = imageLoad(seeds[pc.source], cell).r;
+    float distance = s == kNone ? 1e4 : max(length(vec3(unpack(s) - cell)) - 0.5, 0.0) * pc.voxelSize;
+    imageStore(fieldImage, cell, vec4(distance));
+}

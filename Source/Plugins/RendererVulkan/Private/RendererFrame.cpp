@@ -34,6 +34,10 @@ bool VulkanRenderer::Impl::prepareDraw(
     command.data.emissiveTexture = textureSlot(material.emissiveTexture.id);
     command.data.occlusionTexture = material.occlusionTexture.id ? textureSlot(material.occlusionTexture.id) : 0;
     command.data.normalScale = material.normalScale;
+    command.data.parallaxScale =
+        lookSettings.parallax != Parallax::Off && material.normalTexture.id && std::isfinite(material.parallaxScale)
+            ? std::clamp(material.parallaxScale, 0.0f, 0.2f)
+            : 0.0f;
     command.data.occlusionStrength = material.occlusionStrength;
     command.data.tint = tint;
     command.data.uvScale = material.uvScale;
@@ -161,7 +165,7 @@ bool VulkanRenderer::Impl::prepareDraw(
     command.data.wind = std::max(material.wind, 0.0f);
     command.data.windPhase = windTime.load(std::memory_order_relaxed) * kWindRate;
     command.data.previousWindPhase = previousWindTime.load(std::memory_order_relaxed) * kWindRate;
-    command.data.pad2[0] = command.data.pad2[1] = 0;
+    command.data.pad2 = 0;
     return true;
 }
 
@@ -400,6 +404,8 @@ bool VulkanRenderer::Impl::beginFrame() {
     updateDecalTargets();
     updateTemporalTargets();
     updateScreenEffectTargets();
+    updateGiTargets();
+    updateSkyTargets();
 
     SW_PROFILE_SCOPE("Acquire swapchain image");
     VkResult acquire =
@@ -869,6 +875,10 @@ void VulkanRenderer::Impl::writeFrameData(Frame& f) {
     header.inverseProjection = glm::inverse(projection);
     header.renderSize = glm::vec2(sceneColor.extent.width, sceneColor.extent.height);
     header.aoRadius = std::isfinite(lighting.aoRadius) ? std::clamp(lighting.aoRadius, 0.01f, 10.0f) : 0.3f;
+    // M5: parallax occlusion mapping's steps; draws with no parallax_scale skip it anyway.
+    header.parallaxSteps = parallaxSteps(lookSettings.parallax);
+    // M4: reflections occluded with the diffuse light whenever screen-space occlusion runs.
+    header.specularOcclusion = header.aoTexture != 0u ? 1.0f : 0.0f;
     header.aoIntensity = std::isfinite(lighting.aoIntensity) ? std::clamp(lighting.aoIntensity, 0.0f, 4.0f) : 1.0f;
     // A capture frame is always the lit view: a probe is never built from a debug view.
     if (captureRequested) header.debugView = static_cast<uint32_t>(DebugView::Lit);
@@ -922,9 +932,12 @@ void VulkanRenderer::Impl::writeFrameData(Frame& f) {
         d.cosInner = std::max(light.cosInner, light.cosOuter + 1e-4f);
         d.shadowView = kNoShadow;
     }
+    // M3: the air tints directional lights before anything reads them.
+    prepareSky(header, out, header.directionalCount, header.directionalCount ? used[0].sourceSize : 0.0f);
     planShadows(used, out, count, views, header);
     header.lightCount = count;
     prepareScreenEffects(header, out, header.directionalCount);
+    prepareGlobalIllumination(header);
     prepareClusters(f, header, count - header.directionalCount);
     preparePostProcess(f, header);
     header.shadowViews = f.frameAddress + kShadowViewsOffset;
@@ -949,6 +962,8 @@ void VulkanRenderer::Impl::buildGraph(VkCommandBuffer, Frame& f, VkImage swapcha
 
     // The lighting cubes keep their own layouts and barriers: only this pass writes them,
     // and only when the environment changed.
+    // M3: the sky's tables and clouds, before the environment cube bakes them in.
+    if (skyThisFrame) graph.addPass("sky", {}, [this](VkCommandBuffer cmd) { recordSkyTables(cmd); });
     if (environmentChanged())
         graph.addPass("environment lighting", {}, [this](VkCommandBuffer cmd) { recordEnvironment(cmd); });
     // Skinned vertices: written by compute, then pulled by the shadow and scene vertex shaders.
@@ -980,6 +995,13 @@ void VulkanRenderer::Impl::buildGraph(VkCommandBuffer, Frame& f, VkImage swapcha
             [this, &f](VkCommandBuffer cmd) { recordShadows(cmd, f, localPasses, localAtlas); }, vertexReads);
         sceneUses.push_back({atlas, ImageUse::Sampled});
         shadowAtlasReads.push_back({atlas, ImageUse::Sampled});
+    }
+    // M2b: global illumination's field (every few frames), then its probes; their images
+    // and buffers keep their own barriers, read by the scene through the bindless table.
+    if (giThisFrame) {
+        if (giFieldThisFrame)
+            graph.addPass("gi field", {}, [this, &f](VkCommandBuffer cmd) { recordGiField(cmd, f); }, vertexReads);
+        graph.addPass("gi probes", {}, [this, &f](VkCommandBuffer cmd) { recordGiProbes(cmd, f); });
     }
     if (prepassActive()) {
         // Surface prepass, then ambient occlusion from it; the scene tests its depth without writing.
@@ -1039,6 +1061,11 @@ void VulkanRenderer::Impl::buildGraph(VkCommandBuffer, Frame& f, VkImage swapcha
             graph.addPass(
                 "screen reflections", {{depth, ImageUse::ComputeSampled}, {normals, ImageUse::ComputeSampled}},
                 [this, &f](VkCommandBuffer cmd) { recordReflections(cmd, f); });
+        // M2a: reads the same history and writes its own image, read by the scene alone.
+        if (ssgiThisFrame)
+            graph.addPass(
+                "screen gi", {{depth, ImageUse::ComputeSampled}, {normals, ImageUse::ComputeSampled}},
+                [this, &f](VkCommandBuffer cmd) { recordScreenGi(cmd, f); });
         sceneUses[1] = {depth, ImageUse::DepthReadOnly};
     }
     std::vector<vk::RenderGraph::BufferAccess> sceneReads = vertexReads;

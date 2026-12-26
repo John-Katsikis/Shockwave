@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Renderer/GpuSelection.h>
+#include <Renderer/Look.h>
 #include <Renderer/Mesh.h>
 #include <Renderer/Particles.h>
 #include <Renderer/PostProcess.h>
@@ -250,6 +251,7 @@ public:
     // Seconds on the game's clock for DrawMaterial::wind, once a frame before its draws; the
     // previous frame's value moves motion vectors.
     void setWindTime(float seconds);
+    float windTime() const;   // the last value given (M3: the clouds drift with it)
     // Kept until changed. Same thread as setCamera.
     void setGrid(const GridSettings& grid);
     // Particle geometry for this frame (Renderer/Particles.h), drawn into the HDR scene
@@ -283,6 +285,16 @@ public:
     void setScreenEffectsSettings(const ScreenEffectsSettings& settings);
     ScreenEffectsSettings screenEffectsSettings() const;
     ScreenEffectsStats screenEffectsStats() const;   // the last frame's
+    // The player's global_illumination, screen_gi, sky_quality, cloud_quality, soft_shadows
+    // and parallax settings (M2-M5, Renderer/Look.h). Each off is the frame without it: no
+    // pass, no memory. Main thread.
+    void setLookSettings(const LookSettings& settings);
+    LookSettings lookSettings() const;
+    LookStats lookStats() const;   // the last frame's
+    // The scene's bounce-light volume (M2b, GiVolume); disabled: none. Kept until changed.
+    // Main thread, before the frame's draws.
+    void setGlobalIllumination(const GlobalIlluminationDesc& desc);
+    const GlobalIlluminationDesc& globalIllumination() const;
     // Pipeline warm-up (S10, docs/ReleaseTier.md): asset loading calls warmPipelines with
     // what a material needs, so its pipelines are built on the loading screen and not at
     // its first draw. Off (project key pipeline_warmup false, player --no-pipeline-warmup)

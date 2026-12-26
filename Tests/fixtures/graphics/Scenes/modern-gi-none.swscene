@@ -1,0 +1,102 @@
+# Global illumination (M2b): a closed room lit only by a sun through a slot in the roof,
+# red and green walls. Without GI the shade is flat environment light; with it, the walls
+# throw their colour onto the floor and the lit patch lights the room. Camera: "Main Camera".
+shockwave_scene 2
+
+entity "Environment"
+  Environment
+    sky_color 0.35 0.42 0.55 1
+    ground_color 0.2 0.18 0.15 1
+    ambient_intensity 0.15
+end
+
+entity "Sun"
+  Transform
+    rotation -60 30 0
+  Light
+    type Directional
+    color 1 0.95 0.88 1
+    intensity 4
+end
+
+entity "Floor"
+  Transform
+    position 0 -0.1 0
+    scale 8 0.2 8
+  MeshRenderer
+    mesh cube
+    tint 0.7 0.7 0.7 1
+end
+entity "Roof A"
+  Transform
+    position -2.25 4.1 0
+    scale 3.5 0.2 8
+  MeshRenderer
+    mesh cube
+    tint 0.7 0.7 0.7 1
+end
+entity "Roof B"
+  Transform
+    position 2.25 4.1 0
+    scale 3.5 0.2 8
+  MeshRenderer
+    mesh cube
+    tint 0.7 0.7 0.7 1
+end
+entity "Left wall"
+  Transform
+    position -4.1 2 0
+    scale 0.2 4.2 8
+  MeshRenderer
+    mesh cube
+    tint 0.75 0.12 0.1 1
+end
+entity "Right wall"
+  Transform
+    position 4.1 2 0
+    scale 0.2 4.2 8
+  MeshRenderer
+    mesh cube
+    tint 0.12 0.7 0.15 1
+end
+entity "Back wall"
+  Transform
+    position 0 2 -4.1
+    scale 8.4 4.2 0.2
+  MeshRenderer
+    mesh cube
+    tint 0.7 0.7 0.7 1
+end
+entity "Front wall"
+  Transform
+    position 0 2 4.1
+    scale 8.4 4.2 0.2
+  MeshRenderer
+    mesh cube
+    tint 0.7 0.7 0.7 1
+end
+entity "Block"
+  Transform
+    position 1.2 0.75 -1
+    scale 1.5 1.5 1.5
+  MeshRenderer
+    mesh cube
+    tint 0.7 0.7 0.7 1
+end
+entity "Pillar"
+  Transform
+    position -1.5 1.25 -2
+    scale 0.8 2.5 0.8
+  MeshRenderer
+    mesh cube
+    tint 0.7 0.7 0.7 1
+end
+entity "Main Camera"
+  Transform
+    position 0 2 3.6
+    rotation -15 0 0
+  Camera
+    fov 75
+    near_plane 0.05
+    primary 1
+end
