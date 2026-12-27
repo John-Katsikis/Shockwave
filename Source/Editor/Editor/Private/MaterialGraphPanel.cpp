@@ -1,7 +1,8 @@
 // The Material graph window (W4b, docs/MaterialGraph.md): a node editor for .swmatgraph
 // files, built on imgui-node-editor with the same patterns as the Circuits window
 // (CircuitEditorPanel.cpp): right-click or drop a wire on empty space to add a node, drag
-// wires between pins, Delete removes, Ctrl+Z / Ctrl+Y undo and redo.
+// wires between pins, Delete removes, Ctrl+Z / Ctrl+Y undo and redo, Ctrl+C / Ctrl+V / Ctrl+D
+// copy, paste and duplicate nodes (as .swmatgraph text on the clipboard).
 //
 // The graph is checked on every edit, and each problem shows on its node. Half a second
 // after the last edit the shader compiles on a background thread (glslangValidator, into
@@ -328,6 +329,20 @@ void startingValues(MaterialGraphEditorState& s, MaterialGraphNode& node) {
 }
 
 }   // namespace
+
+// Pastes copied nodes 40 units down and right of where they were, selected, as one undo step.
+static void pasteGraphNodes(MaterialGraphEditorState& s, const MaterialGraph& copy) {
+    if (copy.nodes.empty()) return;
+    remember(s);
+    const auto added = shockwave::pasteMaterialGraphNodes(s.doc, copy, {40.0f, 40.0f});
+    while (s.ids.size() < s.doc.nodes.size()) s.ids.push_back(s.nextId++);
+    s.placeNodes = true;
+    if (ed::GetCurrentEditor()) {   // the smoke test pastes outside the window
+        ed::ClearSelection();
+        for (size_t i = s.doc.nodes.size() - added.size(); i < s.doc.nodes.size(); ++i) ed::SelectNode(s.ids[i], true);
+    }
+    changed(s);
+}
 
 // Adds a node of this type at a canvas position and connects it to `from` if it can; its id.
 static std::string addGraphNode(MaterialGraphEditorState& s, const std::string& type, ImVec2 at, ed::PinId from) {
@@ -1073,6 +1088,38 @@ void Editor::drawMaterialGraphWindow() {
     }
     const ImVec2 out = ed::GetNodePosition(kOutputNode);
     s.outputAt = {out.x, out.y};
+
+    // Copy (Ctrl+C), paste (Ctrl+V) and duplicate (Ctrl+D) the selected nodes. The clipboard
+    // holds .swmatgraph text, so a copy can be pasted into another graph or a text editor.
+    const bool graphFocused = focused && !ImGui::GetIO().WantTextInput;
+    const bool copying = graphFocused && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_C);
+    const bool duplicating = graphFocused && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_D);
+    if (copying || duplicating) {
+        std::vector<ed::NodeId> selected(size_t(std::max(ed::GetSelectedObjectCount(), 0)));
+        selected.resize(size_t(ed::GetSelectedNodes(selected.data(), int(selected.size()))));
+        std::vector<std::string> ids;
+        for (const ed::NodeId id : selected) {
+            const int index = nodeIndex(s, uint32_t(id.Get()));
+            if (index >= 0) ids.push_back(s.doc.nodes[size_t(index)].id);
+        }
+        if (!ids.empty()) {
+            const MaterialGraph copy = shockwave::copyMaterialGraphNodes(s.doc, ids);
+            if (copying) ImGui::SetClipboardText(shockwave::writeMaterialGraph(copy).c_str());
+            if (duplicating) pasteGraphNodes(s, copy);
+        }
+    }
+    if (graphFocused && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_V)) {
+        const char* text = ImGui::GetClipboardText();
+        MaterialGraph copy;
+        std::string error;
+        if (text && std::string_view(text).starts_with("swmatgraph") &&
+            shockwave::parseMaterialGraph(text, copy, error)) {
+            copy.outputs.clear();   // a whole file pasted: its nodes, not its outputs
+            pasteGraphNodes(s, copy);
+        } else if (text && *text) {
+            s.status = "The clipboard isn't material graph nodes" + (error.empty() ? std::string() : ": " + error);
+        }
+    }
     ed::SetCurrentEditor(nullptr);
     ImGui::End();
 }
@@ -1148,17 +1195,55 @@ void Editor::runMaterialGraphTest() {
         });
         if (!wired) fail("the saved file doesn't send the new node to roughness");
         if (text.str() != shockwave::writeMaterialGraph(saved)) fail("the saved file isn't in canonical order");
+        // Duplicate (Ctrl+D) the new constant: a second one, checked, as one undo step.
+        const size_t undoBefore = s->undo.size();
+        pasteGraphNodes(*s, shockwave::copyMaterialGraphNodes(s->doc, {added}));
+        const int copyIndex = nodeIndex(*s, added + "2");
+        if (copyIndex < 0 || s->doc.nodes[size_t(copyIndex)].values != std::vector<float>{0.123f})
+            fail("duplicating " + added + " didn't make " + added + "2 with its value");
+        if (!s->nodeErrors.empty() || s->undo.size() != undoBefore + 1) fail("the duplicate isn't one clean undo step");
+        s->doc = s->undo.back();
+        s->undo.pop_back();
+        resetEditor(*s);
+        changed(*s);
         if (phase != 99) phase = 2, started = frame;
         return;
     }
     if (phase == 2) {   // the preview sphere draws with the graph's shader (the scene has no graphs)
         if (frame - started < 3) return;
         if (engine().renderer().shadingStats().graphDraws == 0) fail("the preview sphere didn't draw with the graph");
+        // The Material window: an edit saves the file as one step of the editor's undo
+        // journal, Ctrl+Z puts the old file back, Ctrl+Y the new one; its preview sphere draws.
+        const std::string material = "materials/stone.swmaterial";
+        const fs::path file = m_project.assetFolder / material;
+        auto read = [&] {
+            std::ifstream in(file, std::ios::binary);
+            std::ostringstream text;
+            text << in.rdbuf();
+            return text.str();
+        };
+        const std::string original = read();
+        openMaterial(material);
+        m_materialEdit.values.roughness = 0.25f;
+        m_materialEdit.setValue("roughness", true);
+        saveMaterialEdit();
+        if (read().find("roughness 0.25") == std::string::npos) fail("the Material window's edit wasn't saved");
+        undo();
+        if (read() != original) fail("Ctrl+Z didn't put the material file back");
+        redo();
+        if (read().find("roughness 0.25") == std::string::npos) fail("Ctrl+Y didn't redo the material edit");
+        phase = 3, started = frame;
+        return;
+    }
+    if (phase == 3) {
+        if (frame - started < 2) return;
+        if (!m_materialPreviewPlaced) fail("the Material window's preview sphere didn't draw");
         phase = 99;
     }
     for (const auto& p : problems) std::fprintf(stderr, "material graph editor: %s\n", p.c_str());
     std::printf(
-        "material graph editor: added %s, compiled in the background, problems on their node, saved, previewed; %s\n",
+        "material graph editor: added %s, compiled in the background, problems on their node, saved, previewed, "
+        "duplicated; material window undo and preview; %s\n",
         added.c_str(), problems.empty() ? "ok" : "FAILED");
     std::fflush(stdout);
     m_options.materialGraphTest = false;

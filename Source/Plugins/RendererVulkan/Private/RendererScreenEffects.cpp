@@ -619,6 +619,8 @@ void VulkanRenderer::Impl::prepareScreenEffects(FrameData& header, const LightDa
     if (screenEffects.motionBlur > 0.0f) {
         if (antiAliasing != AntiAliasing::Taa)
             stats.motionBlurReason = "motion blur needs anti_aliasing taa for its motion vectors";
+        else if (!screenEffects.playing)
+            stats.motionBlurReason = "paused: the editor isn't playing (it blurs in Play)";
         else if (!motionBlurTargets.image.image)
             stats.motionBlurReason = "pending: its image is made at the next frame";
         else if (!lastTemporalStats.taa)

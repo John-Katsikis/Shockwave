@@ -284,6 +284,10 @@ public:
     // Main thread.
     void setScreenEffectsSettings(const ScreenEffectsSettings& settings);
     ScreenEffectsSettings screenEffectsSettings() const;
+    // Whether the scene is playing (true by default). The editor sets false while editing,
+    // so motion blur draws only in Play; the graphics report says why it paused.
+    void setScenePlaying(bool playing);
+    bool scenePlaying() const;
     ScreenEffectsStats screenEffectsStats() const;   // the last frame's
     // The player's global_illumination, screen_gi, sky_quality, cloud_quality, soft_shadows
     // and parallax settings (M2-M5, Renderer/Look.h). Each off is the frame without it: no

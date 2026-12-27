@@ -68,6 +68,16 @@ bool parseMaterialGraph(std::string_view text, MaterialGraph& graph, std::string
 // Canonical text: nodes in file order, outputs, then the layout comments.
 std::string writeMaterialGraph(const MaterialGraph& graph);
 
+// Copy and paste (the Material graph window's Ctrl+C, Ctrl+V and Ctrl+D). The copy is a
+// graph of its own, written as .swmatgraph text: the named nodes, their links between each
+// other, and no outputs. A link to a node left out is dropped, so the copy checks on its own
+// except for the inputs that now need connecting.
+MaterialGraph copyMaterialGraphNodes(const MaterialGraph& graph, const std::vector<std::string>& ids);
+// Adds a copy's nodes to a graph, moved by offset. A node whose id is taken gets the next
+// free one ("noise" -> "noise2"), and so does a param whose name is taken; links inside the
+// copy follow. Returns the new nodes' ids, in order.
+std::vector<std::string> pasteMaterialGraphNodes(MaterialGraph& graph, const MaterialGraph& copy, glm::vec2 offset);
+
 // The node types (version 1) with their pins, for the compiler, the editor and the schema.
 struct GraphPinInfo {
     const char* name;

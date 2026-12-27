@@ -227,6 +227,8 @@ void Editor::onGui() {
     const float dt = ImGui::GetIO().DeltaTime;
 
     handleDialogResults();
+    // Motion blur draws only in Play: the editor camera stays sharp while editing.
+    engine().renderer().setScenePlaying(m_hasProject && playing());
     if (!m_hasProject) {
         engine().renderer().setViewport(0, 0);
         drawMenuBar();
@@ -432,6 +434,7 @@ void Editor::onRender(shockwave::Renderer& renderer, double alpha) {
     shockwave::updatePostProcess(m_world, renderer, *m_postProcess, float(m_frameDt));
     renderNavigation(renderer);
     renderMaterialGraphPreview(renderer);
+    renderMaterialPreview(renderer);
     m_effects->render(renderer);
     if (m_showGameUI) m_gameUI->render(renderer);   // the viewport shows the game's UI too
 }

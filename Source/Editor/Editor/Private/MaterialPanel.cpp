@@ -3,7 +3,9 @@
 // colour with an Inherit button that removes them; the rest show the parent's value, and
 // editing one makes it an override. Every edit is saved straight to the file (canonical
 // order, comments dropped), and the asset folder reloads it, so the viewport updates on
-// the next frame. Also: new materials, putting them on objects and model parts.
+// the next frame. Each save is a step on the editor's undo journal (Ctrl+Z, Edit > Undo).
+// A preview sphere with the material draws in the viewport, in the scene's own light, like
+// the Material graph window's. Also: new materials, putting them on objects and model parts.
 #include "Editor.h"
 
 #include <Assets/Material.h>
@@ -14,6 +16,7 @@
 #include <imgui_stdlib.h>
 
 #include <glm/gtc/constants.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
 #include <cstring>
@@ -194,6 +197,22 @@ void Editor::drawModelMaterials(shockwave::Entity e) {
     }
 }
 
+// The preview sphere, in the viewport, while the window shows a material that loaded.
+void Editor::renderMaterialPreview(shockwave::Renderer& renderer) {
+    if (!m_showMaterial || !m_materialPreview || !m_hasProject || m_materialPath.empty() || lookingThroughSceneCamera())
+        return;
+    const shockwave::AssetFolder::File* file = m_assetFolder->find(m_materialPath);
+    const auto asset = file ? engine().assets().material(file->material) : nullptr;
+    const shockwave::MeshHandle sphere = engine().assets().findMesh("sphere");
+    if (!asset || asset->fallback || !sphere.valid()) return;
+    if (!m_materialPreviewPlaced) {
+        m_materialPreviewAt = placementPoint();
+        m_materialPreviewPlaced = true;
+    }
+    renderer.drawMesh(sphere, glm::translate(glm::mat4(1.0f), m_materialPreviewAt), asset->baseColorTexture,
+                      asset->baseColor, asset->draw);
+}
+
 void Editor::drawMaterialWindow() {
     ImGui::SetNextWindowSize(ImVec2(560, 680), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin("Material", &m_showMaterial)) {
@@ -244,6 +263,13 @@ void Editor::drawMaterialWindow() {
             for (const auto& name : omitted) list += (list.empty() ? "" : ", ") + name;
             ImGui::TextDisabled("Material quality low leaves out: %s", list.c_str());
         }
+    }
+    ImGui::Checkbox("Preview sphere in the viewport", &m_materialPreview);
+    ImGui::SetItemTooltip("A sphere drawn with this material in the scene's light; it isn't part of the scene");
+    ImGui::SameLine();
+    if (gui::button("Move it in front of the camera")) {
+        m_materialPreviewAt = placementPoint();
+        m_materialPreviewPlaced = true;
     }
     const shockwave::MaterialParams defaults;
     const shockwave::MaterialParams& effective = asset && !asset->fallback ? asset->desc.params : defaults;
@@ -633,16 +659,61 @@ void Editor::drawMaterialWindow() {
         }
         ImGui::EndTable();
     }
-    ImGui::TextDisabled("Saved as you edit. The file is rewritten in a standard order, so comments in it aren't kept.");
+    ImGui::TextDisabled("Saved as you edit (Ctrl+Z undoes). The file is rewritten in a standard order, so comments in "
+                        "it aren't kept.");
 
-    if (commit) {
-        std::string problem;
-        if (shockwave::saveMaterialFile(m_project.assetFolder / m_materialPath, edit, problem))
-            logAssetChanges(m_assetFolder->refresh());
-        else
-            error("Couldn't save " + m_materialPath + ": " + problem);
-    }
+    if (commit) saveMaterialEdit();
     ImGui::End();
+}
+
+namespace {
+std::string readText(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return in ? std::string(std::istreambuf_iterator<char>(in), {}) : std::string();
+}
+}   // namespace
+
+// Saves the window's material as one step on the editor's undo journal: the file's text
+// before and after, so Ctrl+Z (anywhere in the editor) puts the old file back.
+void Editor::saveMaterialEdit() {
+    const fs::path file = m_project.assetFolder / m_materialPath;
+    const std::string before = readText(file);
+    std::string problem;
+    if (!shockwave::saveMaterialFile(file, m_materialEdit, problem)) {
+        error("Couldn't save " + m_materialPath + ": " + problem);
+        return;
+    }
+    const std::string after = readText(file);
+    if (after != before && !playing()) {
+        m_materialUndo.push_back({m_materialPath, before, after});
+        if (m_materialUndo.size() > 200) m_materialUndo.erase(m_materialUndo.begin());
+        m_undoOrder.push_back(UndoKind::Material);
+        m_materialRedo.clear();
+        m_redo.clear();
+        m_terrainRedo.clear();
+        m_foliageRedo.clear();
+        m_redoOrder.clear();
+    }
+    logAssetChanges(m_assetFolder->refresh());
+}
+
+void Editor::stepMaterialUndo(bool redo) {
+    auto& from = redo ? m_materialRedo : m_materialUndo;
+    auto& to = redo ? m_materialUndo : m_materialRedo;
+    if (from.empty()) return;
+    MaterialUndoStep step = std::move(from.back());
+    from.pop_back();
+    const fs::path file = m_project.assetFolder / step.path;
+    {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        const std::string& text = redo ? step.after : step.before;
+        out.write(text.data(), std::streamsize(text.size()));
+        if (!out) error("Couldn't write " + step.path);
+    }
+    log(std::string(redo ? "Redid" : "Undid") + " a change to " + step.path);
+    if (step.path == m_materialPath) openMaterial(step.path);   // the window shows the file again
+    logAssetChanges(m_assetFolder->refresh());
+    to.push_back(std::move(step));
 }
 
 }   // namespace editor

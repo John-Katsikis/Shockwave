@@ -469,6 +469,12 @@ private:
     bool applyMaterial(shockwave::Entity e, const std::string& material, const std::string& part);
     void drawModelMaterials(shockwave::Entity e);   // the Inspector's per-part overrides
     bool m_showMaterial = false;
+    // The Material window's preview sphere: drawn with the open material in the scene's
+    // light while the window is open; never part of the scene.
+    bool m_materialPreview = true;
+    bool m_materialPreviewPlaced = false;
+    glm::vec3 m_materialPreviewAt{0.0f};
+    void renderMaterialPreview(shockwave::Renderer& renderer);
     std::string m_materialPath;   // the one the window edits
     shockwave::MaterialFile m_materialEdit;
     std::string m_materialLoadError;
@@ -646,8 +652,17 @@ private:
         std::string status;
     } m_foliage;
     // FoliageWithScene: undone and redone with the step before it.
-    enum class UndoKind { World, Terrain, Foliage, FoliageWithScene };
+    enum class UndoKind { World, Terrain, Foliage, FoliageWithScene, Material };
     std::vector<UndoKind> m_undoOrder, m_redoOrder;
+    // Material window edits (MaterialPanel.cpp): the file's text before and after, so
+    // Ctrl+Z puts it back on disk and the asset folder reloads it.
+    struct MaterialUndoStep {
+        std::string path;   // inside Content
+        std::string before, after;
+    };
+    std::vector<MaterialUndoStep> m_materialUndo, m_materialRedo;
+    void saveMaterialEdit();   // writes m_materialEdit as one undo step
+    void stepMaterialUndo(bool redo);
     std::vector<shockwave::TerrainEdit> m_terrainUndo, m_terrainRedo;
     std::vector<shockwave::FoliageEdit> m_foliageUndo, m_foliageRedo;
     // EditorLighting.cpp: Window > Lighting, the scene's bake (G05, G06; docs/Lighting.md).

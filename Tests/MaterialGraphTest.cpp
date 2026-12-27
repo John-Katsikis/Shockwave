@@ -381,7 +381,40 @@ public:
 
 }   // namespace
 
+// Copy and paste: the copy keeps links inside it and drops the rest; pasting renames ids
+// and param names that are taken, the result still compiles, and the copy is plain text.
+void copyPasteChecks() {
+    MaterialGraph graph;
+    std::string error;
+    check(parseMaterialGraph(kLavaValid, graph, error), "parses for copy and paste: " + error);
+    const MaterialGraph copy = copyMaterialGraphNodes(graph, {"glow", "hot"});
+    check(copy.nodes.size() == 2 && copy.outputs.empty(), "the copy has the two nodes and no outputs");
+    const MaterialGraphNode* hot = copy.find("hot");
+    check(hot && hot->inputs.size() == 1 && hot->inputs[0].node == "glow", "hot keeps a=glow, drops b=mask.r");
+    MaterialGraph reread;
+    check(parseMaterialGraph(writeMaterialGraph(copy), reread, error) && reread.nodes.size() == 2,
+          "the copy reads back as .swmatgraph text: " + error);
+    const auto added = pasteMaterialGraphNodes(graph, copy, {40, 40});
+    check(added == std::vector<std::string>{"glow2", "hot2"}, "pasted ids are glow2 and hot2");
+    const MaterialGraphNode* glow2 = graph.find("glow2");
+    const MaterialGraphNode* hot2 = graph.find("hot2");
+    check(glow2 && glow2->text == "glow2", "the pasted param gets a free name");
+    check(hot2 && hot2->inputs.size() == 1 && hot2->inputs[0].node == "glow2", "the pasted link follows");
+    check(graph.find("hot")->inputs.size() == 2, "the original is untouched");
+    check(hot2 && hot2->placed && hot2->position == graph.find("hot")->position + glm::vec2(40, 40),
+          "moved by the offset");
+    // hot2's b input is unconnected: the only problem, on that node.
+    MaterialGraphCode code;
+    std::vector<MaterialGraphError> found;
+    compileMaterialGraph(graph, code, found);
+    check(found.size() == 1 && found[0].node == "hot2",
+          "only hot2 needs its b input: " + materialGraphErrorText(found));
+    pasteMaterialGraphNodes(graph, copy, {80, 80});
+    check(graph.find("glow3") && graph.find("hot3"), "pasting again counts on: glow3, hot3");
+}
+
 int main() {
+    copyPasteChecks();
     parserChecks();
     compileChecks();
     materialChecks();

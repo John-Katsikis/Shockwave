@@ -309,6 +309,55 @@ bool parseMaterialGraph(std::string_view text, MaterialGraph& graph, std::string
     return true;
 }
 
+MaterialGraph copyMaterialGraphNodes(const MaterialGraph& graph, const std::vector<std::string>& ids) {
+    const std::set<std::string> wanted(ids.begin(), ids.end());
+    MaterialGraph copy;
+    for (const auto& node : graph.nodes) {
+        if (!wanted.count(node.id)) continue;
+        MaterialGraphNode n = node;
+        std::erase_if(n.inputs, [&](const MaterialGraphLink& l) { return !l.literal && !wanted.count(l.node); });
+        n.line = 0;
+        copy.nodes.push_back(std::move(n));
+    }
+    return copy;
+}
+
+std::vector<std::string> pasteMaterialGraphNodes(MaterialGraph& graph, const MaterialGraph& copy, glm::vec2 offset) {
+    std::set<std::string> taken, params;
+    for (const auto& node : graph.nodes) {
+        taken.insert(node.id);
+        if (node.type == "param") params.insert(node.text);
+    }
+    auto fresh = [](const std::string& base, std::set<std::string>& used) {
+        std::string name = base;
+        if (used.count(name)) {
+            // "noise2" continues from 2 rather than becoming "noise22".
+            size_t digits = base.size();
+            while (digits > 0 && std::isdigit(static_cast<unsigned char>(base[digits - 1]))) --digits;
+            const std::string stem = digits > 0 ? base.substr(0, digits) : base;
+            for (int n = 2; used.count(name); ++n) name = stem + std::to_string(n);
+        }
+        used.insert(name);
+        return name;
+    };
+    std::map<std::string, std::string> renamed;
+    for (const auto& node : copy.nodes) renamed[node.id] = fresh(node.id, taken);
+    std::vector<std::string> added;
+    for (const auto& node : copy.nodes) {
+        MaterialGraphNode n = node;
+        n.id = renamed[node.id];
+        if (n.type == "param" && !n.text.empty()) n.text = fresh(n.text, params);
+        for (auto& link : n.inputs)
+            if (!link.literal && renamed.count(link.node)) link.node = renamed[link.node];
+        n.position += offset;
+        n.placed = true;
+        n.line = 0;
+        added.push_back(n.id);
+        graph.nodes.push_back(std::move(n));
+    }
+    return added;
+}
+
 std::string writeMaterialGraph(const MaterialGraph& graph) {
     std::string out = "swmatgraph 1\n";
     for (const auto& n : graph.nodes) {

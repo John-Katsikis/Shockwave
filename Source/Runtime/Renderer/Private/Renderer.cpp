@@ -147,6 +147,7 @@ struct Renderer::State {
     DrawSettings drawSettings;
     ShadingSettings shadingSettings;
     ScreenEffectsSettings screenEffectsSettings;
+    bool scenePlaying = true;
     LookSettings lookSettings;
     float windTime = 0.0f;
     GlobalIlluminationDesc globalIllumination;
@@ -1151,8 +1152,16 @@ ShadingSettings Renderer::shadingSettings() const { return m->shadingSettings; }
 ShadingStats Renderer::shadingStats() const { return m->backend->shadingStats(); }
 void Renderer::setScreenEffectsSettings(const ScreenEffectsSettings& settings) {
     m->screenEffectsSettings = settings;
-    m->backend->setScreenEffectsSettings(settings);
+    m->screenEffectsSettings.playing = m->scenePlaying;
+    m->backend->setScreenEffectsSettings(m->screenEffectsSettings);
 }
+void Renderer::setScenePlaying(bool playing) {
+    if (playing == m->scenePlaying) return;
+    m->scenePlaying = playing;
+    m->screenEffectsSettings.playing = playing;
+    m->backend->setScreenEffectsSettings(m->screenEffectsSettings);
+}
+bool Renderer::scenePlaying() const { return m->scenePlaying; }
 ScreenEffectsSettings Renderer::screenEffectsSettings() const { return m->screenEffectsSettings; }
 ScreenEffectsStats Renderer::screenEffectsStats() const { return m->backend->screenEffectsStats(); }
 void Renderer::setLookSettings(const LookSettings& settings) {
