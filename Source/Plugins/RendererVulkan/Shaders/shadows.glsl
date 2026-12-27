@@ -1,10 +1,23 @@
 // Shadow map look-ups, shared by mesh.glsl (every surface) and particle.frag (lit
 // particles, PT1). The including shader declares textures[] (binding 0) and
-// shadowSampler (binding 2), and includes frame.glsl first.
+// linearSampler (binding 1), and includes frame.glsl first.
 
 // Per-pixel noise, to rotate the filter disk so few samples look smooth rather than banded.
 float interleavedGradientNoise(vec2 p) {
     return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+}
+
+// One bilinear depth comparison, as a comparison sampler makes it (lit where the point's
+// depth is at least the map's: reverse-Z, GREATER_OR_EQUAL), gathered by hand. These
+// shaders read colour from textures[] too, and a comparison sampler on that array makes
+// MoltenVK declare the whole of it depth-only, so every colour read there came back grey.
+float shadowCompare(uint atlas, vec2 uv, vec2 atlasSize, float depth) {
+    vec2 st = uv * atlasSize - 0.5;
+    vec2 f = fract(st);
+    // The four texels around uv: x (0, 1), y (1, 1), z (1, 0), w (0, 0).
+    vec4 mapDepth = textureGather(sampler2D(textures[atlas], linearSampler), (floor(st) + 1.0) / atlasSize);
+    vec4 lit = step(mapDepth, vec4(depth));
+    return mix(mix(lit.w, lit.z, f.x), mix(lit.x, lit.y, f.x), f.y);
 }
 
 // How much of a light reaches this point through one shadow map: 1 lit .. 0 shadowed.
@@ -24,7 +37,8 @@ float filterShadow(
     vec3 ndc = clip.xyz / clip.w;
     if (any(greaterThan(abs(ndc.xy), vec2(1.0))) || ndc.z <= 0.0 || ndc.z > 1.0) return 1.0;
 
-    vec2 atlasTexel = 1.0 / vec2(textureSize(sampler2DShadow(textures[atlas], shadowSampler), 0));
+    vec2 atlasSize = vec2(textureSize(sampler2D(textures[atlas], linearSampler), 0));
+    vec2 atlasTexel = 1.0 / atlasSize;
     vec2 center = s.rect.xy + (ndc.xy * 0.5 + 0.5) * s.rect.zw;
     vec2 lo = s.rect.xy + atlasTexel * 0.5, hi = s.rect.xy + s.rect.zw - atlasTexel * 0.5;
     float angle = interleavedGradientNoise(gl_FragCoord.xy) * 6.2831853;
@@ -34,7 +48,7 @@ float filterShadow(
         float r = sqrt((float(i) + 0.5) / float(taps)) * radius;
         float theta = float(i) * 2.39996323 + angle;
         vec2 uv = clamp(center + vec2(cos(theta), sin(theta)) * r * atlasTexel, lo, hi);
-        lit += texture(sampler2DShadow(textures[atlas], shadowSampler), vec3(uv, ndc.z));
+        lit += shadowCompare(atlas, uv, atlasSize, ndc.z);
     }
     return lit / float(taps);
 }

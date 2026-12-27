@@ -3815,6 +3815,14 @@ Every field of the entity's Decal; found is false when it has none.
 - Out `roughness_metallic` Bool
 - Out `roughness` Float
 - Out `metallic` Float
+- Out `normal` Bool
+- Out `normal_texture` Texture
+- Out `normal_strength` Float
+- Out `emissive` Bool
+- Out `emissive_color` Color
+- Out `emissive_intensity` Float
+- Out `emissive_texture` Texture
+- Out `joint` String
 - Out `sort_order` Int
 - Out `receiver_mask` Int
 - Out `angle_fade` Float
@@ -3837,6 +3845,38 @@ The entity's Decal angle_fade.
 - In `target` Entity, default self
 - Out `angle_fade` Float
 
+### Component.Decal.Get.emissive
+
+The entity's Decal emissive.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `emissive` Bool
+
+### Component.Decal.Get.emissive_color
+
+The entity's Decal emissive_color.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `emissive_color` Color
+
+### Component.Decal.Get.emissive_intensity
+
+The entity's Decal emissive_intensity.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `emissive_intensity` Float
+
+### Component.Decal.Get.emissive_texture
+
+The entity's Decal emissive_texture.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `emissive_texture` Texture
+
 ### Component.Decal.Get.enabled
 
 The entity's Decal enabled.
@@ -3853,6 +3893,14 @@ The entity's Decal essential.
 - In `target` Entity, default self
 - Out `essential` Bool
 
+### Component.Decal.Get.joint
+
+The entity's Decal joint.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `joint` String
+
 ### Component.Decal.Get.material
 
 The entity's Decal material.
@@ -3868,6 +3916,30 @@ The entity's Decal metallic.
 - Changes: presentation
 - In `target` Entity, default self
 - Out `metallic` Float
+
+### Component.Decal.Get.normal
+
+The entity's Decal normal.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `normal` Bool
+
+### Component.Decal.Get.normal_strength
+
+The entity's Decal normal_strength.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `normal_strength` Float
+
+### Component.Decal.Get.normal_texture
+
+The entity's Decal normal_texture.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `normal_texture` Texture
 
 ### Component.Decal.Get.opacity
 
@@ -3967,6 +4039,14 @@ Sets the fields given (connected or written) of the entity's Decal; the rest sta
 - In `roughness_metallic` Bool
 - In `roughness` Float
 - In `metallic` Float
+- In `normal` Bool
+- In `normal_texture` Texture
+- In `normal_strength` Float
+- In `emissive` Bool
+- In `emissive_color` Color
+- In `emissive_intensity` Float
+- In `emissive_texture` Texture
+- In `joint` String
 - In `sort_order` Int
 - In `receiver_mask` Int
 - In `angle_fade` Float
@@ -3993,6 +4073,46 @@ Sets the entity's Decal angle_fade.
 - In `target` Entity, default self
 - In `angle_fade` Float, required
 
+### Component.Decal.Set.emissive
+
+Sets the entity's Decal emissive.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `emissive` Bool, required
+
+### Component.Decal.Set.emissive_color
+
+Sets the entity's Decal emissive_color.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `emissive_color` Color, required
+
+### Component.Decal.Set.emissive_intensity
+
+Sets the entity's Decal emissive_intensity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `emissive_intensity` Float, required
+
+### Component.Decal.Set.emissive_texture
+
+Sets the entity's Decal emissive_texture.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `emissive_texture` Texture, required
+
 ### Component.Decal.Set.enabled
 
 Sets the entity's Decal enabled.
@@ -4013,6 +4133,16 @@ Sets the entity's Decal essential.
 - In `target` Entity, default self
 - In `essential` Bool, required
 
+### Component.Decal.Set.joint
+
+Sets the entity's Decal joint.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `joint` String, required
+
 ### Component.Decal.Set.material
 
 Sets the entity's Decal material.
@@ -4032,6 +4162,36 @@ Sets the entity's Decal metallic.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `metallic` Float, required
+
+### Component.Decal.Set.normal
+
+Sets the entity's Decal normal.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `normal` Bool, required
+
+### Component.Decal.Set.normal_strength
+
+Sets the entity's Decal normal_strength.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `normal_strength` Float, required
+
+### Component.Decal.Set.normal_texture
+
+Sets the entity's Decal normal_texture.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `normal_texture` Texture, required
 
 ### Component.Decal.Set.opacity
 

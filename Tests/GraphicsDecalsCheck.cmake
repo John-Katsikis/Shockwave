@@ -90,4 +90,51 @@ execute_process(COMMAND "${PLAYER}" --project "${FIXTURE}/Graphics.swproject" --
 if(result EQUAL 0 OR NOT out MATCHES "Poster': Decal size must be above zero")
     message(FATAL_ERROR "--check let a zero-height decal through: ${out}\n${err}")
 endif()
+
+# Normal and emissive decals on decal-channels: a glowing orange panel (colour left alone)
+# and ridges pressed in by a normal map under a grazing sun. Both change only their own
+# boxes; with decals_quality off the scene matches the one without its decals; the
+# report counts both as drawn; --check rejects a normal decal with no map.
+set(CHANNEL_SCENE "${FIXTURE}/Scenes/decal-channels.swscene")
+file(READ "${CHANNEL_SCENE}" scene_text)
+string(REPLACE "\n  Decal\n" "\n  Decal\n    enabled 0\n" scene_text "${scene_text}")
+file(WRITE "${TEMP}/decal-channels-disabled.swscene" "${scene_text}")
+render_decals(channels-on "${CHANNEL_SCENE}")
+render_decals(channels-off "${CHANNEL_SCENE}" --graphics-set decals_quality=off)
+render_decals(channels-none "${TEMP}/decal-channels-disabled.swscene")
+expect_same(channels-none channels-off "decals_quality off still draws normal or emissive decals")
+region_rgb(channels-on 0.29,0.4,0.1,0.15 glow_r glow_g glow_b)
+region_rgb(channels-off 0.29,0.4,0.1,0.15 plain_r plain_g plain_b)
+math(EXPR glow_gain "${glow_r} - ${plain_r}")
+math(EXPR glow_warmth "${glow_r} - ${glow_b}")
+if(glow_gain LESS 25 OR glow_warmth LESS 15)
+    message(FATAL_ERROR "the emissive decal doesn't glow orange: ${glow_r} ${glow_g} ${glow_b} over ${plain_r} ${plain_g} ${plain_b}")
+endif()
+execute_process(COMMAND "${PLAYER}" --image-diff "${TEMP}/channels-on.png" "${TEMP}/channels-off.png" --tolerance 255
+    --region 0.6,0.4,0.12,0.2 --json "${TEMP}/diff.json" OUTPUT_QUIET)
+file(READ "${TEMP}/diff.json" json)
+string(JSON ridges GET "${json}" rmse)
+execute_process(COMMAND "${PLAYER}" --image-diff "${TEMP}/channels-on.png" "${TEMP}/channels-off.png" --tolerance 255
+    --region 0.45,0.75,0.1,0.1 --json "${TEMP}/diff.json" OUTPUT_QUIET)
+file(READ "${TEMP}/diff.json" json)
+string(JSON elsewhere GET "${json}" rmse)
+message(STATUS "normal decal: ${ridges} RMSE in its box, ${elsewhere} on the wall below")
+if(ridges LESS 8 OR elsewhere GREATER 1)
+    message(FATAL_ERROR "the normal decal doesn't press its ridges in (${ridges}) or reaches outside its box (${elsewhere})")
+endif()
+execute_process(COMMAND "${PLAYER}" --project "${FIXTURE}/Graphics.swproject" --no-user-graphics
+    --scene "${CHANNEL_SCENE}" --size 320x180 --graphics-report --json "${TEMP}/channels.json"
+    RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+file(READ "${TEMP}/channels.json" report)
+if(NOT result EQUAL 0 OR NOT report MATCHES "2 submitted, 2 visible, 2 drawn")
+    message(FATAL_ERROR "the report doesn't count both normal and emissive decals as drawn:\n${report}")
+endif()
+file(READ "${CHANNEL_SCENE}" scene_text)
+string(REPLACE "    normal_texture textures/ridges-normal.png\n" "" scene_text "${scene_text}")
+file(WRITE "${TEMP}/decal-channels-nomap.swscene" "${scene_text}")
+execute_process(COMMAND "${PLAYER}" --project "${FIXTURE}/Graphics.swproject" --check "${TEMP}/decal-channels-nomap.swscene"
+    RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(result EQUAL 0 OR NOT out MATCHES "Ridges': Decal normal is on, but there's no normal_texture")
+    message(FATAL_ERROR "--check let a normal decal without a map through: ${out}\n${err}")
+endif()
 file(REMOVE_RECURSE "${TEMP}")

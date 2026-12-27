@@ -491,6 +491,51 @@ pixels at 1280x720), as intended. With `decals_quality off`, decal-wall at 1280x
 the old committed reference exactly (RMSE 0). decal-wall's reference image and its
 baseline.json entries were then re-recorded from that capture; nothing else was.
 
+## Polish: normal and emissive decals, decals on skinned characters
+
+- **Contract.** `Renderer/Decals.h` adds `kDecalNormal` and `kDecalEmissive`, the decal's
+  tangent frame (`decalNormal`: the box's X made perpendicular to the surface, Y following
+  the box's +Y) and normal composition (`applyDecalNormal`), mirrored in `decal.glsl`.
+- **Renderer.** Normal and emissive decals don't go through the decal buffers: up to 64 a
+  frame sit in a table after the frame data, and opaque shading (`mesh.glsl`) tests each
+  against its own pixel, composes their normals and glow "over" in order and renormalizes
+  before lighting. `--view decals` shows them in blue. No new targets, passes or memory.
+- **Engine and tools.** Decal fields `normal`, `normal_texture`, `normal_strength`,
+  `emissive`, `emissive_color`, `emissive_intensity`, `emissive_texture` and `joint`; a
+  material's normal and emissive maps feed those channels. `decalJointMatrix` and
+  `decalWorldMatrix` place a joint decal from its parent's ModelPose; `spawnImpactDecal`
+  on a posed receiver rides the nearest joint. `--check` rejects a normal decal with no
+  map, out-of-range strength or intensity, and a joint the parent's model lacks.
+
+| Check | Result |
+|---|---|
+| `decals` (unit) | channels and their rules, the tangent frame against hand-worked normals (flat, +u, +v), composition at 0, 0.5 and 1 coverage, a joint decal following a pose that moves and turns, an unknown joint falling back to the parent, an impact on a posed character riding the nearest joint and moving with it |
+| `graphics_decals_render`, decal-channels | decals off matches no decals exactly (RMSE 0); the emissive panel is +25 or more red and warm over off; the normal decal changes its box (RMSE 62.7 on Apple M2 Max) and not the wall below (0.29); the report counts both as drawn; `--check` fails a copy whose normal decal has no map |
+
+A first version wrote normals and glow to two more decal targets; it read back wrong on
+MoltenVK (below). Applying them in opaque shading needs no extra targets or passes, so
+that design stayed after the real cause was found.
+
+### Colour reads on Apple GPUs (MoltenVK)
+
+`shadows.glsl` sampled the bindless `textures[]` array through a comparison sampler. SPIRV-Cross
+then declares the whole array `depth2d` in the Metal shader, so every colour read from it in
+`mesh.frag` and `particle.frag` returned the red channel in all three: material textures,
+decal buffers and particle sprites came out grey on Macs (decal-wall's blue poster rendered
+white). The shadow look-up now gathers the four depths with `textureGather` and blends the
+comparisons bilinearly itself, which is what the comparison sampler did; the sampler and
+`fog.comp`'s use of it are unchanged.
+
+On Apple M2 Max this fixed `graphics_decals_render`, `graphics_screen_effects_render` and
+`graphics_terrain_render`, which failed on master there. `graphics_occlusion_render`
+(ao_intensity 0 differs by RMSE 0.02), `graphics_modern_look_render` (probe GI on the ceiling)
+and `graphics_drawing_render` (occlusion culling with TAA, RMSE 0.1) fail on that Mac both
+before and after, and weren't looked into here. On llvmpipe the shadow result should be the
+same within filtering precision; the CI baselines will say.
+
+Not done: joint decals are rigid (they don't bend with the skin across a joint), and
+normal and emissive decals past 64 a frame draw colour only.
+
 ## G09 + G10: motion vectors and temporal anti-aliasing
 
 - **Contract.** `Renderer/Temporal.h` holds the CPU side of every rule: the centred
@@ -1203,9 +1248,9 @@ of nodes yet.
   file in canonical order and drops comments.
 - Circuits can't set or read materials yet.
 - Shading families other than standard (clearcoat, skin, hair) are refused until A07-A09.
-- Decals change base colour and roughness/metallic only: no normal or emissive decals, no
-  marks that follow skinned characters, and no dedicated decal asset type (a prefab with a
-  Decal is the reusable form). `decals_quality off` draws essential decals neither.
+- Decals have no dedicated asset type (a prefab with a Decal is the reusable form), and
+  decals on a skinned character ride one joint rigidly. `decals_quality off` draws
+  essential decals neither.
 - The first frame a scene has decals draws them a frame late: the decal buffers are made
   at the start of a frame from the previous frame's submissions.
 - Texture quality is whole-level only: no streaming by distance or visibility yet, and

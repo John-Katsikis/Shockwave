@@ -7,13 +7,14 @@
 #include "draw.glsl"
 layout(set = 0, binding = 1) uniform sampler linearSampler;
 // Depth comparison for shadow maps (reverse-Z: lit when the surface is at least as close).
-layout(set = 0, binding = 2) uniform samplerShadow shadowSampler;
+// Binding 2 is the shadow comparison sampler; shadows.glsl compares by hand instead.
 // Image-based lighting (RendererEnvironment.cpp): reflections, one roughness per mip
 // level, and the light a surface facing each way receives from the surroundings.
 layout(set = 0, binding = 4) uniform textureCube specularCube;
 layout(set = 0, binding = 5) uniform textureCube irradianceCube;
 
 #include "frame.glsl"
+#include "decal.glsl"
 #include "screen.glsl"
 #include "reflection.glsl"
 #include "clusters.glsl"
@@ -829,11 +830,46 @@ void main() {
         albedo.rgb = albedo.rgb * (1.0 - decalColor.a) + decalColor.rgb;
         roughnessMetallic = roughnessMetallic * (1.0 - decalMaterial.a) + decalMaterial.rg;
     }
+    // Normal and emissive decals (G08): tested here against this pixel, in order, composed
+    // "over" like the buffers: the world normal (renormalized) and the emission.
+    vec4 decalTilt = vec4(0.0), decalGlow = vec4(0.0);
+    uint receiverLayers = pc.drawBuffer.draws[vDraw].decalLayers;
+    if (frame.extraDecals != uvec2(0u) && receiverLayers != 0u) {
+        ExtraDecals extras = ExtraDecals(frame.extraDecals);
+        vec3 facingN = gl_FrontFacing ? n : -n;   // as the decal sees the surface
+        vec3 facingGeometric = gl_FrontFacing ? normalize(vNormal) : -normalize(vNormal);
+        for (uint i = 0u; i < extras.count; ++i) {
+            DecalData d = extras.decals[i];
+            vec3 local = (d.worldToBox * vec4(vWorldPosition, 1.0)).xyz;
+            if (any(greaterThan(abs(local), vec3(0.5))) || (receiverLayers & d.receiverMask) == 0u) continue;
+            float fade = decalAngleFade(d, facingGeometric);
+            if (fade <= 0.0) continue;
+            vec2 decalUv = vec2(local.x + 0.5, 0.5 - local.y);
+            float coverage = texture(sampler2D(textures[nonuniformEXT(d.texture)], linearSampler), decalUv).a;
+            float a = clamp(coverage * d.color.a * fade, 0.0, 1.0);
+            if ((d.channels & kDecalNormal) != 0u) {
+                vec3 texel = texture(sampler2D(textures[nonuniformEXT(d.normalTexture)], linearSampler), decalUv).xyz;
+                decalTilt = vec4(decalNormal(d, facingN, texel) * a, a) + decalTilt * (1.0 - a);
+            }
+            if ((d.channels & kDecalEmissive) != 0u) {
+                vec3 glow = texture(sampler2D(textures[nonuniformEXT(d.emissiveTexture)], linearSampler), decalUv).rgb;
+                decalGlow = vec4(glow * d.emissive * a, a) + decalGlow * (1.0 - a);
+            }
+        }
+        if (decalTilt.a > 0.0) {
+            vec3 composed = facingN * (1.0 - decalTilt.a) + decalTilt.rgb;
+            float composedLength = length(composed);
+            if (composedLength > 1e-6) n = (gl_FrontFacing ? composed : -composed) / composedLength;
+        }
+    }
     if (frame.debugView == 8u) {
-        // Decal coverage: red for colour, green for roughness and metallic, over the darkened surface.
+        // Decal coverage: red for colour, green for roughness and metallic, blue for normals
+        // and emission, over the darkened surface.
         if (!kReceivesAo && kAlphaTest && albedo.a < 0.5) discard;
-        outColor = vec4(albedo.rgb * 0.25 * (1.0 - max(decalColor.a, decalMaterial.a)) +
-                        vec3(decalColor.a, decalMaterial.a, 0.0), 1.0);
+        // Normal and emissive decals in blue.
+        float extra = max(decalTilt.a, decalGlow.a);
+        outColor = vec4(albedo.rgb * 0.25 * (1.0 - max(max(decalColor.a, decalMaterial.a), extra)) +
+                        vec3(decalColor.a, decalMaterial.a, extra), 1.0);
         return;
     }
     n = gl_FrontFacing ? n : -n;
@@ -897,6 +933,7 @@ void main() {
     vec3 emissive = vEmissive;
     if (vMaps.z != 0u) emissive *= sampleMap(vMaps.z, kEmissive).rgb;
     if (graphSurface) emissive = graphEmissive;
+    emissive = emissive * (1.0 - decalGlow.a) + decalGlow.rgb;   // G08: glowing decals
     if (frame.debugView == 1u) { outColor = vec4(albedo.rgb + emissive, albedo.a); return; }
     if (frame.debugView == 6u) { outColor = vec4(surroundingsIrradiance(n), 1.0); return; }
     if (frame.debugView == 2u) { outColor = vec4(n * 0.5 + 0.5, 1.0); return; }

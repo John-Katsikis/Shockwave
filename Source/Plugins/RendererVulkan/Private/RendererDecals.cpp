@@ -9,6 +9,10 @@
 // blends "over" in order. Opaque shading reads both buffers once, before lighting
 // (mesh.frag). Blended surfaces aren't in the prepass and never take decals.
 //
+// Normal and emissive decals (up to kMaxExtraDecals a frame) skip the buffers: opaque
+// shading tests each one against the pixel itself (mesh.frag), tilting its normal and
+// adding glow, so they need no more targets.
+//
 // Off, or with no decals, there's no layer target, no buffers and no decal pass; and the
 // prepass runs only if ambient occlusion wants it. The images follow the setting at a
 // frame boundary like ambient occlusion's, the old ones retired.
@@ -202,6 +206,7 @@ void VulkanRenderer::Impl::drawDecals(std::span<const DecalDesc> decals) {
 
 void VulkanRenderer::Impl::prepareDecals() {
     frameDecals.clear();
+    frameExtraDecals.clear();
     std::vector<DecalDesc> all;
     {
         std::lock_guard lock(decalMutex);
@@ -239,20 +244,39 @@ void VulkanRenderer::Impl::prepareDecals() {
             g.facing = decalFacing(d);
             g.fadeStartCos = std::cos(glm::radians(std::clamp(d.angleFadeDegrees, 0.0f, 89.0f)));
             g.texture = textureSlot(d.texture.id);
-            g.channels = d.channels & (kDecalAlbedo | kDecalRoughnessMetallic);
+            g.channels = d.channels & kDecalChannels;
             g.receiverMask = d.receiverMask & kDecalLayerMask;
             g.roughness = std::clamp(d.roughness, 0.0f, 1.0f);
             g.metallic = std::clamp(d.metallic, 0.0f, 1.0f);
-            if (g.channels && g.receiverMask) frameDecals.push_back(g);
+            g.normalTexture = d.normalTexture.id ? textureSlot(d.normalTexture.id) : 0u;
+            if (!g.normalTexture) g.channels &= ~kDecalNormal;
+            g.emissiveTexture = textureSlot(d.emissiveTexture.id);
+            g.normalStrength = std::clamp(d.normalStrength, 0.0f, 16.0f);
+            g.emissive = glm::clamp(d.emissive, glm::vec3(0.0f), glm::vec3(1000.0f));   // Assets' kMaxEmissive
+            if (!g.channels || !g.receiverMask) continue;
+            // Colour and material go through the decal pass and its buffers; normals and
+            // emission are applied by opaque shading itself, from their own table.
+            if ((g.channels & (kDecalNormal | kDecalEmissive)) && frameExtraDecals.size() < kMaxExtraDecals)
+                frameExtraDecals.push_back(g);
+            if (g.channels & (kDecalAlbedo | kDecalRoughnessMetallic)) frameDecals.push_back(g);
         }
     }
     stats.drawn = uint32_t(frameDecals.size());
+    for (const DecalData& g : frameExtraDecals)
+        if (!(g.channels & (kDecalAlbedo | kDecalRoughnessMetallic))) ++stats.drawn;   // not in frameDecals
     lastDecalStats = stats;
 }
 
 void VulkanRenderer::Impl::writeDecals(Frame& f) {
-    if (frameDecals.empty()) return;
-    std::memcpy(f.frameData + kDecalsOffset, frameDecals.data(), frameDecals.size() * sizeof(DecalData));
+    if (!frameDecals.empty())
+        std::memcpy(f.frameData + kDecalsOffset, frameDecals.data(), frameDecals.size() * sizeof(DecalData));
+    if (!frameExtraDecals.empty()) {
+        const uint32_t header[4] = {uint32_t(frameExtraDecals.size()), 0, 0, 0};
+        std::memcpy(f.frameData + kExtraDecalsOffset, header, sizeof(header));
+        std::memcpy(
+            f.frameData + kExtraDecalsOffset + sizeof(header), frameExtraDecals.data(),
+            frameExtraDecals.size() * sizeof(DecalData));
+    }
 }
 
 void VulkanRenderer::Impl::recordDecals(VkCommandBuffer cmd, Frame& f) {

@@ -123,6 +123,6 @@ layout(buffer_reference, scalar) readonly buffer FrameBuffer {
     // M4: contact-hardening soft shadows (1 on); M5: parallax steps (0 off).
     uint softShadows;
     uint parallaxSteps;
-    uint lookPad0, lookPad1;
+    uvec2 extraDecals;   // ExtraDecals (decal.glsl): normal and emissive decals; 0: none
     LightData lights[];
 };

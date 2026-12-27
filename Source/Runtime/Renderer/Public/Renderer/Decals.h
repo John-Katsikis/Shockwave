@@ -15,7 +15,8 @@
 //   C' = c a + C (1 - a),   A' = a + A (1 - a)
 // starting from C = 0, A = 0 at every pixel, and applied once to the surface:
 //   albedo = base (1 - A) + C
-// in linear colour. Roughness and metallic do the same in their own buffer.
+// in linear colour. Roughness and metallic do the same in their own buffer, and so do the
+// world-space normal (renormalized after: n = normalize(n (1 - A) + C)) and the emission.
 
 #include <Renderer/RenderTypes.h>
 
@@ -40,6 +41,9 @@ inline constexpr uint32_t kMaxSubmittedDecals = 8192;
 // What a decal changes.
 inline constexpr uint32_t kDecalAlbedo = 1u;   // base colour
 inline constexpr uint32_t kDecalRoughnessMetallic = 2u;   // roughness and metallic, together
+inline constexpr uint32_t kDecalNormal = 4u;   // tilts the surface by a tangent-space normal map
+inline constexpr uint32_t kDecalEmissive = 8u;   // makes it glow (a sign, embers, a hot scorch)
+inline constexpr uint32_t kDecalChannels = kDecalAlbedo | kDecalRoughnessMetallic | kDecalNormal | kDecalEmissive;
 // Receiver layers: a surface is on layer bits (DrawMaterial::decalLayers, 1 by default) and
 // a decal lands only where receiverMask shares a bit with them. Eight layers.
 inline constexpr uint32_t kDecalLayerMask = 0xFFu;
@@ -49,6 +53,14 @@ struct DecalDesc {
     TextureHandle texture;   // colour (sRGB textures decode to linear) and alpha; none: white
     glm::vec4 color{1.0f};   // linear rgb times the texture; a is the opacity, 0..1
     float roughness = 0.5f, metallic = 0.0f;   // with kDecalRoughnessMetallic
+    // With kDecalNormal: a tangent-space normal map (OpenGL convention, green up the
+    // texture), its u along the box's +X and its up along +Y; strength scales its slopes.
+    TextureHandle normalTexture;
+    float normalStrength = 1.0f;
+    // With kDecalEmissive: linear radiance times emissiveTexture (none: white), covered by
+    // the colour texture's alpha like the other channels.
+    glm::vec3 emissive{0.0f};
+    TextureHandle emissiveTexture;
     uint32_t channels = kDecalAlbedo;
     uint32_t receiverMask = kDecalLayerMask;
     // Surfaces turned further than this from facing the decal fade, reaching nothing at 90
@@ -81,6 +93,31 @@ inline bool decalLocal(const DecalDesc& decal, const glm::vec3& world, glm::vec3
            glm::all(glm::lessThanEqual(glm::abs(local), glm::vec3(0.5f)));
 }
 inline glm::vec2 decalUv(const glm::vec3& local) { return {local.x + 0.5f, 0.5f - local.y}; }
+// A normal map's texel (0..1 per channel) on a surface with this world normal, as the decal
+// pass does it: the box's +X is the map's tangent and +Y its bitangent, made perpendicular
+// to the surface, its slopes scaled by strength. Unit length.
+inline glm::vec3 decalNormal(const DecalDesc& decal, const glm::vec3& surface, const glm::vec3& texel, float strength) {
+    glm::vec3 t(decal.boxToWorld[0]);
+    t -= surface * glm::dot(surface, t);
+    const float tl = glm::length(t);
+    if (!(tl > 1e-6f)) return surface;
+    t /= tl;
+    glm::vec3 b = glm::cross(surface, t);
+    if (glm::dot(b, glm::vec3(decal.boxToWorld[1])) < 0.0f) b = -b;   // up the texture, along the box's +Y
+    glm::vec3 m = texel * 2.0f - 1.0f;
+    m.x *= strength;
+    m.y *= strength;
+    m.z = std::max(m.z, 1e-3f);
+    const glm::vec3 n = t * m.x + b * m.y + surface * m.z;
+    return glm::normalize(n);
+}
+// Composes a decal normal "over" the surface's, the way the normal buffer does: weighted
+// by coverage, renormalized.
+inline glm::vec3 applyDecalNormal(const glm::vec3& surface, const glm::vec3& premultiplied, float coverage) {
+    const glm::vec3 n = surface * (1.0f - std::clamp(coverage, 0.0f, 1.0f)) + premultiplied;
+    const float length = glm::length(n);
+    return length > 1e-6f ? n / length : surface;
+}
 // The world direction surfaces must face to take the decal in full: the box's +Z.
 inline glm::vec3 decalFacing(const DecalDesc& decal) {
     const glm::vec3 z(decal.boxToWorld[2]);

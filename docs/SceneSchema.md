@@ -716,6 +716,14 @@ No fields; the component's presence is what matters.
 | `roughness_metallic` | 1 or 0 (true/false also accepted) | `0` |
 | `roughness` | number; range 0 to 1 | `0.5` |
 | `metallic` | number; range 0 to 1 | `0` |
+| `normal` | 1 or 0 (true/false also accepted) | `0` |
+| `normal_texture` | texture name (white when unset) | `white` |
+| `normal_strength` | number; range 0 to 4 | `1` |
+| `emissive` | 1 or 0 (true/false also accepted) | `0` |
+| `emissive_color` | r g b [a], linear 0..1, alpha optional | `1 1 1 1` |
+| `emissive_intensity` | number; range 0 to 1000 | `1` |
+| `emissive_texture` | texture name (white when unset) | `white` |
+| `joint` | quoted text | `""` |
 | `sort_order` | whole number; range -1000 to 1000 | `0` |
 | `receiver_mask` | whole number; range 0 to 255 | `255` |
 | `angle_fade` | number; range 0 to 89 | `60` |

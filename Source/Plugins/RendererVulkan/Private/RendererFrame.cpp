@@ -888,6 +888,9 @@ void VulkanRenderer::Impl::writeFrameData(Frame& f) {
     const bool decals = decalsActive() && !frameDecals.empty();
     header.decalAlbedo = decals ? decalSlots[decalTargets.pair][0] : 0u;
     header.decalMaterial = decals ? decalSlots[decalTargets.pair][1] : 0u;
+    const VkDeviceAddress extras =
+        decalQuality != DecalQuality::Off && !frameExtraDecals.empty() ? f.frameAddress + kExtraDecalsOffset : 0;
+    header.extraDecals = glm::uvec2(uint32_t(extras), uint32_t(extras >> 32));
     header.jitter = jittered ? jitter : glm::vec2(0.0f);
     // A07b: what glass reads in its pass.
     header.transmissionBackground = transmissionThisFrame ? transmissionBackground.slot : 0u;

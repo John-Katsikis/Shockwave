@@ -256,9 +256,9 @@ uint32_t reflectionProbeSize(ReflectionProbe::Resolution resolution);   // 64, 1
 // v down -Y. Blended surfaces never take decals. Draws when the player's decals_quality
 // setting allows, nearest first.
 struct Decal {
-    // A .swmaterial: its base colour texture and colour (alpha is coverage), and with
-    // roughness_metallic its roughness and metallic. Without one, texture, tint and the
-    // values below do it. Normal and emissive maps aren't decal channels and are ignored.
+    // A .swmaterial: its base colour texture and colour (alpha is coverage), with
+    // roughness_metallic its roughness and metallic, with normal its normal map and scale,
+    // and with emissive its emission. Without one, texture, tint and the values below do it.
     MaterialHandle material{};
     TextureHandle texture{};
     glm::vec3 size{1.0f, 1.0f, 0.2f};   // metres: width, height, projection depth
@@ -267,6 +267,17 @@ struct Decal {
     bool albedo = true;   // changes base colour
     bool roughnessMetallic = false;   // changes roughness and metallic, together
     float roughness = 0.5f, metallic = 0.0f;   // without a material
+    bool normal = false;   // tilts the surface by a normal map: dents, cracks, a stamped emblem
+    TextureHandle normalTexture{};   // without a material (or to replace its normal map)
+    float normalStrength = 1.0f;   // scales the map's slopes (times the material's normal scale)
+    bool emissive = false;   // glows: a lit sign, embers, a fresh scorch
+    glm::vec4 emissiveColor{1.0f};   // linear, times the material's emissive colour when it has one
+    float emissiveIntensity = 1.0f;   // multiplies emissive_color
+    TextureHandle emissiveTexture{};   // without a material (or to replace its emissive map); none: white
+    // Rides a joint of the posed model it's parented to (a skinned character): the
+    // Transform is then relative to that joint, so the decal bends with the arm or turns
+    // with the head instead of sliding over the skin. Empty: relative to the parent itself.
+    std::string joint;
     int sortOrder = 0;   // higher draws over lower; ties go to the one made later
     int receiverMask = 0xFF;   // lands on surfaces whose DecalReceiver layers share a bit
     float angleFade = 60.0f;   // degrees turned away before it starts fading; gone side-on

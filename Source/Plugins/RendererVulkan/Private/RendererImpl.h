@@ -351,7 +351,7 @@ struct FrameData {
     // M4, M5.
     uint32_t softShadows;
     uint32_t parallaxSteps;
-    uint32_t lookPad0, lookPad1;
+    glm::uvec2 extraDecals;   // G08: the ExtraDecals table (normal and emissive decals), split; 0: none
 };
 static_assert(
     sizeof(FrameData) == 656 && offsetof(FrameData, giMode) == 496 && offsetof(FrameData, giOffsets) == 560 &&
@@ -394,14 +394,22 @@ struct DecalData {
     uint32_t receiverMask;
     float roughness;
     float metallic;
-    float pad[3];
+    uint32_t normalTexture;   // bindless slot; with kDecalNormal
+    uint32_t emissiveTexture;   // bindless slot (0: white); with kDecalEmissive
+    float normalStrength;
+    glm::vec3 emissive;   // linear radiance
+    float pad;
 };
-static_assert(sizeof(DecalData) == 192, "DecalData must match the shader's scalar layout");
+static_assert(sizeof(DecalData) == 208, "DecalData must match the shader's scalar layout");
+// Normal and emissive decals: opaque shading applies them itself (mesh.frag), from a table
+// of their own after a 16-byte header holding the count. Must match ExtraDecals in decal.glsl.
+constexpr uint32_t kMaxExtraDecals = 64;
 // The most decals a frame draws: decals_quality high's budget.
 constexpr uint32_t kMaxDrawnDecals = 1024;
 constexpr VkDeviceSize kDecalsOffset = kReflectionProbesOffset + sizeof(ReflectionProbeData) * kMaxReflectionProbes;
 constexpr VkDeviceSize kSkinProfilesOffset = kDecalsOffset + sizeof(DecalData) * kMaxDrawnDecals;
-constexpr VkDeviceSize kFrameDataSize = kSkinProfilesOffset + sizeof(SkinProfile) * (kMaxSkinReceivers + 1);
+constexpr VkDeviceSize kExtraDecalsOffset = kSkinProfilesOffset + sizeof(SkinProfile) * (kMaxSkinReceivers + 1);
+constexpr VkDeviceSize kFrameDataSize = kExtraDecalsOffset + 16 + sizeof(DecalData) * kMaxExtraDecals;
 
 // Must match the push constants in shaders/shadow.vert and shadow.frag.
 struct ShadowPushConstants {
@@ -1491,6 +1499,7 @@ struct VulkanRenderer::Impl {
     std::mutex decalMutex;
     std::vector<DecalDesc> submittedDecals;   // this frame's, from drawDecals
     std::vector<DecalData> frameDecals;   // what this frame draws, in order
+    std::vector<DecalData> frameExtraDecals;   // the normal and emissive ones, in order (mesh.frag)
     uint32_t lastSubmittedDecals = 0;   // last frame's, for whether the next needs targets
     uint32_t droppedDecals = 0;   // this frame's past kMaxSubmittedDecals
     VkImageView decalNormalView = VK_NULL_HANDLE;   // the prepass normals decalTargets.set reads

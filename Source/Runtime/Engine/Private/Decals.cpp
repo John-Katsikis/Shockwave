@@ -2,12 +2,14 @@
 
 #include <Assets/Assets.h>
 #include <Engine/Hierarchy.h>
+#include <Engine/Pose.h>
 
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 namespace shockwave {
@@ -27,13 +29,51 @@ decalDesc(const Decal& decal, const glm::mat4& worldMatrix, const MaterialAsset*
     desc.color = glm::vec4(glm::vec3(base) * glm::vec3(decal.tint), base.a * decal.tint.a * decal.opacity * fade);
     desc.roughness = material ? material->draw.roughness : decal.roughness;
     desc.metallic = material ? material->draw.metallic : decal.metallic;
-    desc.channels = (decal.albedo ? kDecalAlbedo : 0u) | (decal.roughnessMetallic ? kDecalRoughnessMetallic : 0u);
+    desc.channels = (decal.albedo ? kDecalAlbedo : 0u) | (decal.roughnessMetallic ? kDecalRoughnessMetallic : 0u) |
+                    (decal.normal ? kDecalNormal : 0u) | (decal.emissive ? kDecalEmissive : 0u);
+    // Normal and emissive: the decal's own texture first, then the material's map.
+    const auto slot = [&](MaterialSlot s) { return material ? material->textures[size_t(s)] : TextureHandle{}; };
+    desc.normalTexture = decal.normalTexture.id != 0 ? decal.normalTexture : slot(MaterialSlot::Normal);
+    desc.normalStrength = std::clamp(decal.normalStrength, 0.0f, 4.0f) * (material ? material->draw.normalScale : 1.0f);
+    if (desc.normalTexture.id == 0) desc.channels &= ~kDecalNormal;   // nothing to tilt by
+    desc.emissiveTexture = decal.emissiveTexture.id != 0 ? decal.emissiveTexture : slot(MaterialSlot::Emissive);
+    const glm::vec3 glow = glm::vec3(decal.emissiveColor) * std::clamp(decal.emissiveIntensity, 0.0f, kMaxEmissive);
+    desc.emissive = material && glm::any(glm::greaterThan(material->draw.emissive, glm::vec3(0.0f)))
+                        ? glow * material->draw.emissive
+                        : glow;
     desc.receiverMask = static_cast<uint32_t>(decal.receiverMask) & kDecalLayerMask;
     desc.angleFadeDegrees = decal.angleFade;
     desc.sortOrder = decal.sortOrder;
     desc.order = order;
     desc.essential = decal.essential;
     return desc;
+}
+
+bool decalJointMatrix(const World& world, Entity decal, std::string_view joint, const Assets* assets, glm::mat4& out) {
+    if (joint.empty()) return false;
+    const Entity parent = parentOf(world, decal);
+    const ModelRenderer* renderer = parent.valid() ? world.get<ModelRenderer>(parent) : nullptr;
+    if (!renderer) return false;
+    const ModelPose* pose = world.get<ModelPose>(parent);
+    std::shared_ptr<const ModelAsset> model = assets ? assets->model(renderer->model) : nullptr;
+    if (pose && pose->model && (!model || pose->model == model)) model = pose->model;
+    else pose = nullptr;
+    if (!model) return false;
+    const auto& nodes = model->data.nodes;
+    for (size_t i = 0; i < nodes.size(); ++i) {
+        if (nodes[i].name != joint) continue;
+        out = pose && i < pose->nodes.size() ? pose->nodes[i] : nodes[i].world;
+        return true;
+    }
+    return false;
+}
+
+glm::mat4 decalWorldMatrix(const World& world, Entity e, const Assets* assets) {
+    const Decal* decal = world.get<Decal>(e);
+    const Transform* t = world.get<Transform>(e);
+    glm::mat4 joint;
+    if (!decal || !t || !decalJointMatrix(world, e, decal->joint, assets, joint)) return worldMatrix(world, e);
+    return worldMatrix(world, parentOf(world, e)) * joint * t->matrix();
 }
 
 uint64_t decalOrder(Entity e, const DecalLifetime* lifetime) {
@@ -54,12 +94,21 @@ std::string decalProblem(const Decal& decal, const Assets* assets) {
         return "opacity must be between 0 and 1";
     if (!std::isfinite(decal.angleFade) || decal.angleFade < 0.0f || decal.angleFade > 89.0f)
         return "angle_fade must be between 0 and 89 degrees";
-    if (!decal.albedo && !decal.roughnessMetallic) return "changes nothing: albedo and roughness_metallic are both off";
+    if (!decal.albedo && !decal.roughnessMetallic && !decal.normal && !decal.emissive)
+        return "changes nothing: albedo, roughness_metallic, normal and emissive are all off";
+    if (!std::isfinite(decal.normalStrength) || decal.normalStrength < 0.0f || decal.normalStrength > 4.0f)
+        return "normal_strength must be between 0 and 4";
+    if (!std::isfinite(decal.emissiveIntensity) || decal.emissiveIntensity < 0.0f)
+        return "emissive_intensity must be 0 or more";
     if (decal.receiverMask < 0 || decal.receiverMask > 255) return "receiver_mask must be between 0 and 255";
     if (decal.material.valid() && assets) {
         const auto material = assets->material(decal.material);
         if (!material) return "its material isn't loaded";
         if (material->fallback) return "its material couldn't be resolved: " + material->error;
+        if (decal.normal && decal.normalTexture.id == 0 && material->textures[size_t(MaterialSlot::Normal)].id == 0)
+            return "normal is on, but there's no normal_texture and its material has no normal map";
+    } else if (decal.normal && decal.normalTexture.id == 0 && !decal.material.valid()) {
+        return "normal is on, but there's no normal_texture or material to take a normal map from";
     }
     return {};
 }
@@ -110,8 +159,32 @@ Entity spawnImpactDecal(World& world, const ImpactDecal& impact, uint32_t maxImp
     lifetime.fade = std::max(impact.fade, 0.0f);
     lifetime.spawn = next;
     if (world.alive(impact.receiver) && world.has<Transform>(impact.receiver)) {
-        // Stuck where it landed: its Transform becomes relative to the receiver.
-        if (setParent(world, e, impact.receiver, true)) lifetime.receiver = impact.receiver;
+        // On a posed model, the joint nearest the hit (among those that bend its skin):
+        // the mark rides it, its Transform relative to the joint.
+        const ModelPose* pose = world.get<ModelPose>(impact.receiver);
+        int nearest = -1;
+        glm::mat4 receiverWorld(1.0f);
+        if (pose && pose->model && world.has<ModelRenderer>(impact.receiver)) {
+            receiverWorld = worldMatrix(world, impact.receiver);
+            float best = std::numeric_limits<float>::max();
+            for (const ModelMesh& mesh : pose->model->data.meshes)
+                for (const ModelBone& bone : mesh.bones) {
+                    if (bone.node >= pose->nodes.size()) continue;
+                    const glm::vec3 at(receiverWorld * pose->nodes[bone.node][3]);
+                    const float d = glm::dot(at - impact.position, at - impact.position);
+                    if (d < best) best = d, nearest = int(bone.node);
+                }
+        }
+        if (nearest >= 0 && !pose->model->data.nodes[size_t(nearest)].name.empty()) {
+            const glm::mat4 jointWorld = receiverWorld * pose->nodes[size_t(nearest)];
+            const glm::mat4 local = glm::inverse(jointWorld) * world.get<Transform>(e)->matrix();
+            world.get<Transform>(e)->operator=(Transform::fromMatrix(local));
+            world.get<Decal>(e)->joint = pose->model->data.nodes[size_t(nearest)].name;
+            if (setParent(world, e, impact.receiver, false)) lifetime.receiver = impact.receiver;
+        } else if (setParent(world, e, impact.receiver, true)) {
+            // Stuck where it landed: its Transform becomes relative to the receiver.
+            lifetime.receiver = impact.receiver;
+        }
     }
     world.add<DecalLifetime>(e, lifetime);
     return e;
