@@ -266,6 +266,31 @@ vec3 terrainLayerNormal(vec3 n, TerrainLayerData l, vec2 uv, out float len) {
     return normalize(t * m.x + b * m.y + n * max(m.z, 1e-3));
 }
 
+// Triplanar terrain (the polish pass, kTerrainTriplanar): how much each world axis's
+// projection counts for a geometric normal. Ground up to about 20 degrees of slope is all
+// top-down (exactly as without it); steeper, the sides come in, and cliffs are all side.
+vec3 terrainTriplanarWeights(vec3 n) {
+    vec3 b = max(abs(n) - 0.35, vec3(0.0));
+    b = b * b * b;
+    return b / max(b.x + b.y + b.z, 1e-6);
+}
+
+// A layer's normal map read from one side (axis 0: x, 2: z) at uv, turned into the world by
+// the whiteout blend around the geometric normal n (mirrored on the negative side).
+vec3 terrainSideNormal(vec3 n, TerrainLayerData l, vec2 uv, uint axis) {
+    if (l.normal == 0u) return n;
+    vec3 m = texture(sampler2D(textures[nonuniformEXT(l.normal)], materialSamplers[nonuniformEXT(l.layerSampler)]), uv).xyz * 2.0 - 1.0;
+    m.xy *= l.normalScale;
+    if (axis == 0u) {
+        m.x *= sign(n.x);
+        vec3 t = vec3(m.xy + n.zy, abs(m.z) * n.x);
+        return normalize(t.zyx);
+    }
+    m.x *= -sign(n.z);
+    vec3 t = vec3(m.xy + n.xy, abs(m.z) * n.z);
+    return normalize(t);
+}
+
 // The surface normal, tilted by the normal map (tangent space, glTF's convention: green
 // points up the texture), not yet turned around for back faces. len as mappedNormal.
 vec3 surfaceNormal(out float len) {
@@ -605,6 +630,10 @@ void main() {
         }
         terrainWeights = w;
         vec3 geometric = normalize(vNormal);
+        // Triplanar (the polish pass): on slopes, the sides' projections blended in.
+        vec3 planes = vec3(0.0, 1.0, 0.0);
+        if ((tb.terrain.flags & kTerrainTriplanar) != 0u && !low) planes = terrainTriplanarWeights(geometric);
+        bool sides = planes.x > 0.0 || planes.z > 0.0;
         vec3 color = vec3(0.0), normalSum = vec3(0.0);
         vec2 rm = vec2(0.0);
         float lengthSum = 0.0;
@@ -619,6 +648,29 @@ void main() {
                   texture(sampler2D(textures[nonuniformEXT(l.metallicRoughness)], materialSamplers[nonuniformEXT(s)]), uv).gb;
             float len = 1.0;
             vec3 ln = low ? geometric : terrainLayerNormal(geometric, l, uv, len);
+            if (sides) {
+                // The top's share as above, then each side's colour, roughness and normal.
+                vec3 sideColor = vec3(0.0), sideNormal = vec3(0.0);
+                vec2 sideRm = vec2(0.0);
+                vec3 topColor = texture(sampler2D(textures[nonuniformEXT(l.baseColor)], materialSamplers[nonuniformEXT(s)]), uv).rgb;
+                vec2 topRm = texture(sampler2D(textures[nonuniformEXT(l.metallicRoughness)], materialSamplers[nonuniformEXT(s)]), uv).gb;
+                vec2 sideUv[2] = vec2[2](vec2(vWorldPosition.z - tb.terrain.corner.y, vWorldPosition.y) * l.inverseUvMetres,
+                                         vec2(vWorldPosition.x - tb.terrain.corner.x, vWorldPosition.y) * l.inverseUvMetres);
+                float sideShare[2] = float[2](planes.x, planes.z);
+                for (uint a = 0u; a < 2u; ++a) {
+                    if (sideShare[a] <= 0.0) continue;
+                    vec2 suv = sideUv[a];
+                    sideColor += sideShare[a] * texture(sampler2D(textures[nonuniformEXT(l.baseColor)], materialSamplers[nonuniformEXT(s)]), suv).rgb;
+                    sideRm += sideShare[a] * texture(sampler2D(textures[nonuniformEXT(l.metallicRoughness)], materialSamplers[nonuniformEXT(s)]), suv).gb;
+                    sideNormal += sideShare[a] * terrainSideNormal(geometric, l, suv, a * 2u);
+                }
+                // The top-only values added above become the blend.
+                color += w[i] * ((planes.y - 1.0) * topColor + sideColor) * l.baseColorFactor.rgb;
+                rm += w[i] * vec2(l.roughness, l.metallic) * ((planes.y - 1.0) * topRm + sideRm);
+                vec3 blended = planes.y * ln + sideNormal;
+                float blendedLength = length(blended);
+                ln = blendedLength > 1e-6 ? blended / blendedLength : geometric;
+            }
             normalSum += w[i] * ln;
             lengthSum += w[i] * len;
         }

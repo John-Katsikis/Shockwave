@@ -327,6 +327,7 @@ void renderWorld(
                 layered.corner = glm::vec2(placed[3].x, placed[3].z);
                 layered.spacing = asset->data->spacing;
                 layered.samples = asset->data->samples;
+                layered.triplanar = terrain.triplanar;
                 for (uint32_t i = 0; i < kTerrainLayerCount; ++i) {
                     const TerrainLayer& source = asset->data->layers[i];
                     TerrainLayerShading& l = layered.layer[i];

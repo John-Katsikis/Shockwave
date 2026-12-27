@@ -21,6 +21,9 @@ struct Terrain {
     std::string asset;   // .swterrain path inside Content
     bool visible = true;
     bool castShadows = true;
+    // The polish pass (triplanar setting): steep slopes and cliffs take their layers from the
+    // side instead of stretching the ground's projection down them.
+    bool triplanar = true;
 };
 // Registers Terrain (scenes, the Inspector, player --schema). Called with the engine's
 // built-in components.

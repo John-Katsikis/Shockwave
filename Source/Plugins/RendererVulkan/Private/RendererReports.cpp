@@ -408,6 +408,15 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
             detail, sizeof(detail), "last frame %u painted terrain draws sampling %u layers", st.terrainDraws,
             st.terrainLayers);
         settings.push_back({"terrain_quality", terrainQualityName(terrain), terrainQualityName(terrain), "", detail});
+        // The polish pass: triplanar slopes, on painted terrain at terrain_quality medium and up.
+        const bool triplanar = shadingTriplanar.load(std::memory_order_relaxed);
+        const bool triplanarHave = triplanar && terrain != TerrainQuality::Low;
+        std::snprintf(
+            detail, sizeof(detail), "last frame %u painted terrain draws with steep slopes projected from the side",
+            st.terrainTriplanarDraws);
+        settings.push_back(
+            {"triplanar", triplanar ? "true" : "false", triplanarHave ? "true" : "false",
+             triplanar && !triplanarHave ? "terrain_quality low keeps one projection" : "", detail});
         const WaterQuality water = shadingWater.load(std::memory_order_relaxed);
         std::snprintf(
             detail, sizeof(detail), "last frame %u water draws through the transmission pass, %u simplified",

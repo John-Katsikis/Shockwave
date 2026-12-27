@@ -169,6 +169,9 @@ void VulkanRenderer::Impl::fillTerrainShading(const TerrainShading& t, TerrainSh
     out.weightsSampler = samplerSlot(t.weightsSampler);
     out.layers = t.layers & ((1u << kTerrainLayerCount) - 1u);
     if (shadingTerrain.load(std::memory_order_relaxed) == TerrainQuality::Low) out.flags |= kTerrainLow;
+    // The polish pass: low keeps its one projection (and its cost).
+    else if (t.triplanar && shadingTriplanar.load(std::memory_order_relaxed))
+        out.flags |= kTerrainTriplanar;
     // One texel per point: point i's centre is at (i + 0.5) / samples.
     const float samples = static_cast<float>(std::max(t.samples, 2u));
     const float spacing = std::max(t.spacing, 1e-4f);
@@ -315,6 +318,7 @@ void VulkanRenderer::Impl::prepareShading(Frame& f) {
                 stats.terrainDraws += 1;
                 stats.terrainLayers += static_cast<uint32_t>(std::popcount(t.layers));
                 stats.terrainLowDraws += (t.flags & kTerrainLow) != 0;
+                stats.terrainTriplanarDraws += (t.flags & kTerrainTriplanar) != 0;
             }
         }
     }

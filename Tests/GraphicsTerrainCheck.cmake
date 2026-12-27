@@ -9,6 +9,8 @@
 #   - the four quadrants show four distinct colours, each its layer's;
 #   - terrain_quality low differs from high only in the disc where all four layers mix;
 #   - the report counts the painted draws and the layers they sample.
+# Triplanar slopes (the polish pass, Scenes/terrain-cliff.swscene): the cliff changes, the
+# flat ground doesn't, and triplanar 0 on the Terrain or terrain_quality low is the old path.
 cmake_policy(SET CMP0054 NEW)   # quoted strings in if() are never variables
 file(MAKE_DIRECTORY "${TEMP}")
 function(render scene name)
@@ -148,4 +150,42 @@ string(JSON sampled GET "${json}" terrain layers_sampled)
 if(NOT painted EQUAL 1 OR NOT sampled EQUAL 4)
     message(FATAL_ERROR "the report counts ${painted} painted draws sampling ${sampled} layers, not 1 and 4")
 endif()
-message(STATUS "terrain: deterministic, no cracks, ${chunks} chunks, levels of detail as set; four painted layers, low differs only where three or more mix")
+# ---- The polish pass: triplanar slopes (Scenes/terrain-cliff.swscene) ----
+# Off, the cliff shows the top-down projection's streaks; on, its own checks. The flat
+# ground shades the same either way, and a Terrain with triplanar 0 is the same as the
+# setting off; terrain_quality low keeps one projection.
+render(terrain-cliff cliff-on --size 640x360)
+render(terrain-cliff cliff-off --size 640x360 --graphics-set triplanar=false)
+render(terrain-cliff cliff-low --size 640x360 --graphics-set terrain_quality=low)
+render(terrain-cliff cliff-low-off --size 640x360 --graphics-set terrain_quality=low --graphics-set triplanar=false)
+file(READ "${FIXTURE}/Scenes/terrain-cliff.swscene" scene_text)
+string(REPLACE "    asset terrain/cliff.swterrain\n" "    asset terrain/cliff.swterrain\n    triplanar 0\n" scene_text "${scene_text}")
+file(WRITE "${FIXTURE}/Scenes/terrain-cliff-plain.generated.swscene" "${scene_text}")
+render(terrain-cliff-plain.generated cliff-plain --size 640x360)
+file(REMOVE "${FIXTURE}/Scenes/terrain-cliff-plain.generated.swscene")
+diff(cliff-on cliff-off "0,0,1,0.55" json)
+string(JSON rmse GET "${json}" rmse)
+if(rmse LESS 20)
+    message(FATAL_ERROR "triplanar barely changed the cliff (RMSE ${rmse})")
+endif()
+# The flat ground's own shading is the same; only screen-space light picked up from the
+# changed cliff may move a handful of its pixels.
+diff(cliff-on cliff-off "0,0.8,1,0.2" json)
+string(JSON changed GET "${json}" changed_percent)
+string(JSON rmse GET "${json}" rmse)
+if(changed GREATER 0.05 OR rmse GREATER 0.2)
+    message(FATAL_ERROR "triplanar changed the flat ground (${changed}% of pixels, RMSE ${rmse}); it must only touch slopes")
+endif()
+foreach(pair "cliff-plain;cliff-off;a Terrain with triplanar 0 differs from the setting off"
+             "cliff-low;cliff-low-off;terrain_quality low must keep one projection")
+    list(GET pair 0 a)
+    list(GET pair 1 b)
+    list(GET pair 2 what)
+    diff(${a} ${b} "0,0,1,1" json)
+    string(JSON rmse GET "${json}" rmse)
+    if(NOT rmse EQUAL 0)
+        message(FATAL_ERROR "${what} (RMSE ${rmse})")
+    endif()
+endforeach()
+
+message(STATUS "terrain: deterministic, no cracks, ${chunks} chunks, levels of detail as set; four painted layers, low differs only where three or more mix; triplanar only on slopes")

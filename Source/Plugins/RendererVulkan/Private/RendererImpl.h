@@ -203,6 +203,7 @@ static_assert(
 // A painted terrain draw's layers (W1b, Renderer/Shading.h TerrainShading), in a table of its
 // own, pointed at by ShadingData::terrain. Must match TerrainShadingData in shaders/draw.glsl.
 constexpr uint32_t kTerrainLow = 1u;   // terrain_quality low: two heaviest layers, no normal maps
+constexpr uint32_t kTerrainTriplanar = 2u;   // the triplanar setting: steep slopes projected from the side
 struct TerrainLayerData {
     uint32_t baseColor, normal, metallicRoughness;   // bindless slots; 0: white (normal: none)
     uint32_t sampler;
@@ -1721,6 +1722,7 @@ struct VulkanRenderer::Impl {
     std::atomic<SkinQuality> shadingSkin{SkinQuality::High};
     std::atomic<HairQuality> shadingHair{HairQuality::High};
     std::atomic<TerrainQuality> shadingTerrain{TerrainQuality::High};
+    std::atomic<bool> shadingTriplanar{true};   // LookSettings::triplanar (the polish pass)
     std::atomic<WaterQuality> shadingWater{WaterQuality::High};
     std::atomic<bool> shadingGraphs{true};
     // Material graphs' shaders (W4, RendererMaterialGraphs.cpp): each one's SPIR-V and its
