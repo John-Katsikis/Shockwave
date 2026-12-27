@@ -9,6 +9,11 @@
 // blends "over" in order. Opaque shading reads both buffers once, before lighting
 // (mesh.frag). Blended surfaces aren't in the prepass and never take decals.
 //
+// The polish pass (decal_detail): while a decal also bends normals or glows, the pass writes
+// two more RGBA16F buffers, premultiplied world normal and premultiplied emissive, each with
+// coverage, and mesh.frag applies them the same way. decal_detail off, or no such decal,
+// and those images don't exist.
+//
 // Off, or with no decals, there's no layer target, no buffers and no decal pass; and the
 // prepass runs only if ambient occlusion wants it. The images follow the setting at a
 // frame boundary like ambient occlusion's, the old ones retired.
@@ -22,6 +27,8 @@ namespace {
 
 constexpr VkFormat kDecalBufferFormat = VK_FORMAT_R8G8B8A8_UNORM;
 constexpr VkFormat kDecalLayerFormat = VK_FORMAT_R8_UINT;
+constexpr VkFormat kDecalDetailFormat = VK_FORMAT_R16G16B16A16_SFLOAT;   // signed normals, HDR light
+constexpr float kMaxDecalEmissive = 1000.0f;   // the engine's emissive bound (Assets/Material.h)
 
 // Must match the push constants in shaders/decal.vert and decal.frag.
 struct DecalPushConstants {
@@ -73,16 +80,29 @@ void VulkanRenderer::Impl::createDecalPipeline() {
     desc.cullMode = VK_CULL_MODE_FRONT_BIT;
     desc.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
     decalPipeline = vk::createGraphicsPipeline(device, desc);
+
+    // The same with the normal and emissive buffers (kDetail).
+    const VkBool32 detail = VK_TRUE;
+    const VkSpecializationMapEntry entry{0, 0, sizeof(VkBool32)};
+    const VkSpecializationInfo specialization{1, &entry, sizeof(detail), &detail};
+    desc.thirdColorFormat = kDecalDetailFormat;
+    desc.fourthColorFormat = kDecalDetailFormat;
+    desc.fragmentSpecialization = &specialization;
+    decalDetailPipeline = vk::createGraphicsPipeline(device, desc);
 }
 
 void VulkanRenderer::Impl::destroyDecalPipeline() {
     VkDevice device = context->device();
     vkDestroyPipeline(device, decalPipeline, nullptr);
+    vkDestroyPipeline(device, decalDetailPipeline, nullptr);
     vkDestroyPipelineLayout(device, decalLayout, nullptr);
     vkDestroyDescriptorSetLayout(device, decalSetLayout, nullptr);
 }
 
 bool VulkanRenderer::Impl::decalsWanted() const { return decalQuality != DecalQuality::Off && lastSubmittedDecals > 0; }
+bool VulkanRenderer::Impl::decalDetailWanted() const {
+    return decalsWanted() && lookSettings.decalDetail && lastSubmittedDetail > 0;
+}
 
 bool VulkanRenderer::Impl::createDecalTargets() {
     if (!prepassActive()) return false;   // the prepass's images come first (updateAoTargets)
@@ -99,6 +119,10 @@ bool VulkanRenderer::Impl::createDecalTargets() {
     targets.layers = createImage(full, kDecalLayerFormat, usage, VK_IMAGE_ASPECT_COLOR_BIT, 1, true);
     targets.albedo = createImage(full, kDecalBufferFormat, usage, VK_IMAGE_ASPECT_COLOR_BIT, 1, true);
     targets.material = createImage(full, kDecalBufferFormat, usage, VK_IMAGE_ASPECT_COLOR_BIT, 1, true);
+    if (decalDetailWanted()) {
+        targets.normal = createImage(full, kDecalDetailFormat, usage, VK_IMAGE_ASPECT_COLOR_BIT, 1, true);
+        targets.emissive = createImage(full, kDecalDetailFormat, usage, VK_IMAGE_ASPECT_COLOR_BIT, 1, true);
+    }
 
     const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3};
     VkDescriptorPoolCreateInfo poolInfo{};
@@ -148,6 +172,17 @@ bool VulkanRenderer::Impl::createDecalTargets() {
             slotWrites[i].pImageInfo = &buffers[i];
         }
         vkUpdateDescriptorSets(device, 2, slotWrites, 0, nullptr);
+        if (targets.normal.image) {
+            const VkDescriptorImageInfo detail[2] = {
+                {VK_NULL_HANDLE, targets.normal.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                {VK_NULL_HANDLE, targets.emissive.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+            };
+            for (int i = 0; i < 2; ++i) {
+                slotWrites[i].dstArrayElement = decalDetailSlots[free][i];
+                slotWrites[i].pImageInfo = &detail[i];
+            }
+            vkUpdateDescriptorSets(device, 2, slotWrites, 0, nullptr);
+        }
     }
     if (decalsActive()) {
         const int pair = decalTargets.pair;
@@ -158,7 +193,8 @@ bool VulkanRenderer::Impl::createDecalTargets() {
         });
     }
     decalTargets = targets;
-    decalLayerState = decalAlbedoState = decalMaterialState = {};   // new images start undefined
+    // New images start undefined.
+    decalLayerState = decalAlbedoState = decalMaterialState = decalDetailNormalState = decalEmissiveState = {};
     return true;
 }
 
@@ -168,6 +204,8 @@ void VulkanRenderer::Impl::destroyDecalTargets(DecalTargets& targets) {
     destroyImage(targets.layers);
     destroyImage(targets.albedo);
     destroyImage(targets.material);
+    destroyImage(targets.normal);
+    destroyImage(targets.emissive);
     targets = {};
 }
 
@@ -187,7 +225,8 @@ void VulkanRenderer::Impl::updateDecalTargets() {
         return;
     }
     if (decalsActive() && decalTargets.albedo.extent.width == sceneColor.extent.width &&
-        decalTargets.albedo.extent.height == sceneColor.extent.height && decalNormalView == aoTargets.normal.view)
+        decalTargets.albedo.extent.height == sceneColor.extent.height && decalNormalView == aoTargets.normal.view &&
+        decalDetailActive() == decalDetailWanted())
         return;
     if (createDecalTargets()) decalNormalView = aoTargets.normal.view;   // false: both pairs in flight; next frame
 }
@@ -211,6 +250,8 @@ void VulkanRenderer::Impl::prepareDecals() {
     stats.submitted = uint32_t(all.size()) + droppedDecals;
     droppedDecals = 0;
     lastSubmittedDecals = stats.submitted;
+    lastSubmittedDetail = 0;
+    for (const DecalDesc& d : all) lastSubmittedDetail += (d.channels & (kDecalNormal | kDecalEmissive)) != 0u;
     if (decalQuality == DecalQuality::Off || all.empty()) {
         lastDecalStats = stats;
         return;
@@ -239,7 +280,16 @@ void VulkanRenderer::Impl::prepareDecals() {
             g.facing = decalFacing(d);
             g.fadeStartCos = std::cos(glm::radians(std::clamp(d.angleFadeDegrees, 0.0f, 89.0f)));
             g.texture = textureSlot(d.texture.id);
-            g.channels = d.channels & (kDecalAlbedo | kDecalRoughnessMetallic);
+            const uint32_t detail = decalDetailActive() ? (kDecalNormal | kDecalEmissive) : 0u;
+            g.channels = d.channels & (kDecalAlbedo | kDecalRoughnessMetallic | detail);
+            g.normalTexture = (g.channels & kDecalNormal) ? textureSlot(d.normalTexture.id) : 0u;
+            g.normalScale = std::isfinite(d.normalScale) ? std::clamp(d.normalScale, 0.0f, 4.0f) : 1.0f;
+            if ((g.channels & kDecalNormal) && g.normalTexture == 0u) g.channels &= ~kDecalNormal;
+            g.emissiveTexture =
+                (g.channels & kDecalEmissive) && d.emissiveTexture.id ? textureSlot(d.emissiveTexture.id) : 0u;
+            g.emissive = std::isfinite(d.emissive.x) && std::isfinite(d.emissive.y) && std::isfinite(d.emissive.z)
+                             ? glm::clamp(d.emissive, glm::vec3(0.0f), glm::vec3(kMaxDecalEmissive))
+                             : glm::vec3(0.0f);
             g.receiverMask = d.receiverMask & kDecalLayerMask;
             g.roughness = std::clamp(d.roughness, 0.0f, 1.0f);
             g.metallic = std::clamp(d.metallic, 0.0f, 1.0f);
@@ -256,10 +306,14 @@ void VulkanRenderer::Impl::writeDecals(Frame& f) {
 }
 
 void VulkanRenderer::Impl::recordDecals(VkCommandBuffer cmd, Frame& f) {
-    VkRenderingAttachmentInfo attachments[2]{};
-    for (int i = 0; i < 2; ++i) {
+    const bool detail = decalDetailActive();
+    const uint32_t count = detail ? 4u : 2u;
+    const VkImageView views[4] = {
+        decalTargets.albedo.view, decalTargets.material.view, decalTargets.normal.view, decalTargets.emissive.view};
+    VkRenderingAttachmentInfo attachments[4]{};
+    for (uint32_t i = 0; i < count; ++i) {
         attachments[i].sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-        attachments[i].imageView = i == 0 ? decalTargets.albedo.view : decalTargets.material.view;
+        attachments[i].imageView = views[i];
         attachments[i].imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         attachments[i].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;   // zero coverage everywhere
         attachments[i].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -269,11 +323,11 @@ void VulkanRenderer::Impl::recordDecals(VkCommandBuffer cmd, Frame& f) {
     rendering.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
     rendering.renderArea = {{0, 0}, sceneColor.extent};
     rendering.layerCount = 1;
-    rendering.colorAttachmentCount = 2;
+    rendering.colorAttachmentCount = count;
     rendering.pColorAttachments = attachments;
     vkCmdBeginRendering(cmd, &rendering);
     setSceneViewport(cmd);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, decalPipeline);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, detail ? decalDetailPipeline : decalPipeline);
     const VkDescriptorSet sets[2] = {bindlessSet, decalTargets.set};
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, decalLayout, 0, 2, sets, 0, nullptr);
     const DecalPushConstants push{f.frameAddress, f.frameAddress + kDecalsOffset};

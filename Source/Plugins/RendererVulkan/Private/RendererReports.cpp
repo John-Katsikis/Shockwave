@@ -272,8 +272,9 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
                                       : "no decals in the scene: no decal pass or buffers";
         char detail[200] = "";
         const DecalStats& s = lastDecalStats;
-        const uint64_t bytes =
-            imageBytes(decalTargets.layers) + imageBytes(decalTargets.albedo) + imageBytes(decalTargets.material);
+        const uint64_t bytes = imageBytes(decalTargets.layers) + imageBytes(decalTargets.albedo) +
+                               imageBytes(decalTargets.material) + imageBytes(decalTargets.normal) +
+                               imageBytes(decalTargets.emissive);
         std::snprintf(
             detail, sizeof(detail),
             "budget %u; last frame %u submitted, %u visible, %u drawn, %u over budget; %.1f MiB",
@@ -282,6 +283,20 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
         settings.push_back(
             {"decals_quality", decalQualityName(decalQuality),
              decalQualityName(have ? decalQuality : DecalQuality::Off), why, detail});
+        // The polish pass: normal and emissive decals, in two more buffers.
+        const bool detailOn = lookSettings.decalDetail;
+        const bool detailHave = decalDetailActive();
+        std::string detailWhy;
+        if (detailOn && !detailHave)
+            detailWhy = !have                 ? "no decal pass this frame"
+                        : lastSubmittedDetail ? "pending: its images are made at the next frame"
+                                              : "no decal uses normal or emissive: no extra buffers";
+        std::snprintf(
+            detail, sizeof(detail), "%u decals with normal or emissive last frame; %.1f MiB", lastSubmittedDetail,
+            static_cast<double>(imageBytes(decalTargets.normal) + imageBytes(decalTargets.emissive)) /
+                (1024.0 * 1024.0));
+        settings.push_back(
+            {"decal_detail", detailOn ? "true" : "false", detailHave ? "true" : "false", detailWhy, detail});
     }
 
     // Clustered lighting (G11): whether last frame built lists, and what they came to.
@@ -700,7 +715,9 @@ RendererMemoryReport VulkanRenderer::Impl::memoryReport() const {
     add(GpuMemoryCategory::Bloom, bloom.image.allocation);
     add(GpuMemoryCategory::AntiAliasing, aaTarget.image.allocation);
     add(GpuMemoryCategory::SurfaceBuffers, aoTargets.normal.allocation);
-    for (const vk::Image* image : {&decalTargets.layers, &decalTargets.albedo, &decalTargets.material})
+    for (const vk::Image* image :
+         {&decalTargets.layers, &decalTargets.albedo, &decalTargets.material, &decalTargets.normal,
+          &decalTargets.emissive})
         add(GpuMemoryCategory::SurfaceBuffers, image->allocation);
     for (const vk::Image& image : aoTargets.ao) add(GpuMemoryCategory::AmbientOcclusion, image.allocation);
     // G09, G10: motion vectors, the reactive mask and both histories.

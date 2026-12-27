@@ -1,0 +1,60 @@
+# Normal and emissive decals (the polish pass, decal_detail): cracks that only bend a plain
+# wall's normal under a raking sun, and a sign that glows. GraphicsDecalsCheck.cmake checks
+# that decal_detail false is exactly the scene without them, and that each shows when on.
+# Camera: "Main Camera".
+shockwave_scene 2
+
+entity "Environment"
+  Environment
+    sky_color 0.08 0.09 0.12 1
+    ground_color 0.05 0.05 0.05 1
+    ambient_intensity 0.15
+end
+
+entity "Sun"
+  Transform
+    rotation -10 -75 0
+  Light
+    type Directional
+    color 1 0.95 0.88 1
+    intensity 4
+end
+
+entity "Wall"
+  Transform
+    position 0 1.5 -1
+    scale 6 3 0.2
+  MeshRenderer
+    mesh cube
+    tint 0.7 0.7 0.7 1
+end
+
+entity "Cracks"
+  Transform
+    position -1.2 1.5 -0.9
+  Decal
+    material "materials/decal-cracks.swmaterial"
+    size 1.6 1.6 0.4
+    albedo 0
+    normal 1
+    normal_strength 2
+end
+
+entity "Glow sign"
+  Transform
+    position 1.4 1.6 -0.9
+  Decal
+    size 1.2 0.5 0.4
+    tint 0.2 0.05 0.02 1
+    emissive 1
+    emissive_color 1.5 0.45 0.08
+end
+
+entity "Main Camera"
+  Transform
+    position 0 1.5 3
+  Camera
+    fov 60
+    near_plane 0.05
+    primary 1
+end

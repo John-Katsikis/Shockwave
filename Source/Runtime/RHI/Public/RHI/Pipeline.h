@@ -38,6 +38,9 @@ struct GraphicsPipelineDesc {
     // A third (location 2): the surface prepass's motion vectors (G09). With it, the second
     // may be VK_FORMAT_UNDEFINED, an attachment the pass leaves out.
     VkFormat thirdColorFormat = VK_FORMAT_UNDEFINED;
+    // A fourth (location 3): the decal pass's normal and emissive buffers take the third and
+    // fourth. Needs the third.
+    VkFormat fourthColorFormat = VK_FORMAT_UNDEFINED;
     VkFormat depthFormat = VK_FORMAT_UNDEFINED;
     VkPipelineLayout layout = VK_NULL_HANDLE;
     VkCullModeFlags cullMode = VK_CULL_MODE_BACK_BIT;

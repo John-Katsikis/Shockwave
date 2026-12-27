@@ -324,6 +324,11 @@ void registerBuiltins() {
             field("roughness_metallic", &Decal::roughnessMetallic),
             field("roughness", &Decal::roughness, 0.01f, 0.0f, 1.0f),
             field("metallic", &Decal::metallic, 0.01f, 0.0f, 1.0f),
+            field("normal", &Decal::normal),
+            field("normal_strength", &Decal::normalStrength, 0.01f, 0.0f, 2.0f),
+            field("emissive", &Decal::emissive),
+            field("emissive_color", &Decal::emissiveColor, 0.05f, 0.0f, 1000.0f),
+            field("emissive_strength", &Decal::emissiveStrength, 0.05f, 0.0f, 1000.0f),
             field("sort_order", &Decal::sortOrder, 1.0f, -1000.0f, 1000.0f),
             field("receiver_mask", &Decal::receiverMask, 1.0f, 0.0f, 255.0f),
             field("angle_fade", &Decal::angleFade, 0.5f, 0.0f, 89.0f),
@@ -347,8 +352,7 @@ void registerBuiltins() {
          field("width", &Spline::width, 0.05f, 0.0f, 1000.0f)},
         "World");
     registerComponent<LevelSpawn>(
-        "LevelSpawn", {field("id", &LevelSpawn::id), field("team", &LevelSpawn::team, 1.0f, -1.0f, 255.0f)},
-        "Levels");
+        "LevelSpawn", {field("id", &LevelSpawn::id), field("team", &LevelSpawn::team, 1.0f, -1.0f, 255.0f)}, "Levels");
     registerComponent<LevelExit>(
         "LevelExit",
         {

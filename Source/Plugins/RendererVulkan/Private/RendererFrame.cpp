@@ -888,6 +888,9 @@ void VulkanRenderer::Impl::writeFrameData(Frame& f) {
     const bool decals = decalsActive() && !frameDecals.empty();
     header.decalAlbedo = decals ? decalSlots[decalTargets.pair][0] : 0u;
     header.decalMaterial = decals ? decalSlots[decalTargets.pair][1] : 0u;
+    const bool detail = decals && decalDetailActive();
+    header.decalNormal = detail ? decalDetailSlots[decalTargets.pair][0] : 0u;
+    header.decalEmissive = detail ? decalDetailSlots[decalTargets.pair][1] : 0u;
     header.jitter = jittered ? jitter : glm::vec2(0.0f);
     // A07b: what glass reads in its pass.
     header.transmissionBackground = transmissionThisFrame ? transmissionBackground.slot : 0u;
@@ -1030,16 +1033,28 @@ void VulkanRenderer::Impl::buildGraph(VkCommandBuffer, Frame& f, VkImage swapcha
                 const auto material = graph.import(
                     "decal roughness and metallic", decalTargets.material.image, VK_IMAGE_ASPECT_COLOR_BIT,
                     decalMaterialState, true);
-                graph.addPass(
-                    "decals",
-                    {{depth, ImageUse::DepthSampled},
-                     {normals, ImageUse::Sampled},
-                     {layers, ImageUse::Sampled},
-                     {albedo, ImageUse::ColorAttachment},
-                     {material, ImageUse::ColorAttachment}},
-                    [this, &f](VkCommandBuffer cmd) { recordDecals(cmd, f); });
+                std::vector<vk::RenderGraph::Use> decalUses = {
+                    {depth, ImageUse::DepthSampled},
+                    {normals, ImageUse::Sampled},
+                    {layers, ImageUse::Sampled},
+                    {albedo, ImageUse::ColorAttachment},
+                    {material, ImageUse::ColorAttachment}};
                 sceneUses.push_back({albedo, ImageUse::Sampled});
                 sceneUses.push_back({material, ImageUse::Sampled});
+                if (decalDetailActive()) {
+                    // The polish pass: normal and emissive buffers too.
+                    const auto bent = graph.import(
+                        "decal normals", decalTargets.normal.image, VK_IMAGE_ASPECT_COLOR_BIT, decalDetailNormalState,
+                        true);
+                    const auto glow = graph.import(
+                        "decal emissive", decalTargets.emissive.image, VK_IMAGE_ASPECT_COLOR_BIT, decalEmissiveState,
+                        true);
+                    decalUses.push_back({bent, ImageUse::ColorAttachment});
+                    decalUses.push_back({glow, ImageUse::ColorAttachment});
+                    sceneUses.push_back({bent, ImageUse::Sampled});
+                    sceneUses.push_back({glow, ImageUse::Sampled});
+                }
+                graph.addPass("decals", decalUses, [this, &f](VkCommandBuffer cmd) { recordDecals(cmd, f); });
             }
         } else {
             graph.addPass(

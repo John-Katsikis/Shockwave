@@ -766,6 +766,17 @@ void main() {
         albedo.rgb = albedo.rgb * (1.0 - decalColor.a) + decalColor.rgb;
         roughnessMetallic = roughnessMetallic * (1.0 - decalMaterial.a) + decalMaterial.rg;
     }
+    // The polish pass (decal_detail): decals' bent normals replace the surface's by their
+    // coverage, and their glow is composed the same way onto the surface's own below.
+    vec4 decalGlow = vec4(0.0);
+    if (kReceivesAo && frame.decalNormal != 0u) {
+        ivec2 pixel = ivec2(gl_FragCoord.xy);
+        vec4 bent = texelFetch(sampler2D(textures[frame.decalNormal], linearSampler), pixel, 0);
+        vec3 mixed = n * (1.0 - bent.a) + bent.xyz;
+        float mixedLength = length(mixed);
+        if (bent.a > 0.0 && mixedLength > 1e-4) n = mixed / mixedLength;
+        decalGlow = texelFetch(sampler2D(textures[frame.decalEmissive], linearSampler), pixel, 0);
+    }
     if (frame.debugView == 8u) {
         // Decal coverage: red for colour, green for roughness and metallic, over the darkened surface.
         if (!kReceivesAo && kAlphaTest && albedo.a < 0.5) discard;
@@ -834,6 +845,7 @@ void main() {
     vec3 emissive = vEmissive;
     if (vMaps.z != 0u) emissive *= sampleMap(vMaps.z, kEmissive).rgb;
     if (graphSurface) emissive = graphEmissive;
+    emissive = emissive * (1.0 - decalGlow.a) + decalGlow.rgb;
     if (frame.debugView == 1u) { outColor = vec4(albedo.rgb + emissive, albedo.a); return; }
     if (frame.debugView == 6u) { outColor = vec4(surroundingsIrradiance(n), 1.0); return; }
     if (frame.debugView == 2u) { outColor = vec4(n * 0.5 + 0.5, 1.0); return; }

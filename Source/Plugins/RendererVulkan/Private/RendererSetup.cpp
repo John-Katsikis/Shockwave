@@ -49,6 +49,11 @@ VulkanRenderer::Impl::Impl(Window& w, JobSystem& j, bool vsync, const std::strin
     decalSlots[1][0] = bindlessSlots() - 13;
     decalSlots[1][1] = bindlessSlots() - 14;
     sceneDepthSlot = bindlessSlots() - 15;
+    // The polish pass: after SSGI's (-42, -43), the decal normal and emissive pairs.
+    decalDetailSlots[0][0] = bindlessSlots() - 44;
+    decalDetailSlots[0][1] = bindlessSlots() - 45;
+    decalDetailSlots[1][0] = bindlessSlots() - 46;
+    decalDetailSlots[1][1] = bindlessSlots() - 47;
     particleBackgroundSlots[0] = bindlessSlots() - 16;
     particleBackgroundSlots[1] = bindlessSlots() - 17;
     // PT7b: after the screen effects' (-26 to -29), the half-resolution particles'.

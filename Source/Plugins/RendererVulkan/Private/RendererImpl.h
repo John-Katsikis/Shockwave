@@ -41,7 +41,8 @@ constexpr uint32_t kMaxMeshes = 65536;
 // slot the old one isn't using, so it can be made while frames still read the old one.
 // Shadow atlases likewise have two pairs of slots, and ambient occlusion two slots.
 // A07-A09: two for the transmission pass's copy of the scene, six for the skin targets.
-constexpr uint32_t kInternalTextureSlots = 43;   // M2, M3: ten more (GI -34 to -37, sky -38 to -41, SSGI -42, -43)
+constexpr uint32_t kInternalTextureSlots =
+    47;   // the polish pass: decal normal and emissive pairs, -44 to -47   // M2, M3: ten more (GI -34 to -37, sky -38 to -41, SSGI -42, -43)
 // Spare bindless slots for textures being replaced (reloads, texture_quality): the new image
 // goes into a spare while frames in flight still read the old slot, which becomes a spare
 // once they finish. Below the internal slots.
@@ -350,7 +351,8 @@ struct FrameData {
     // M4, M5.
     uint32_t softShadows;
     uint32_t parallaxSteps;
-    uint32_t lookPad0, lookPad1;
+    // The polish pass: bindless slots of the decal normal and emissive buffers; 0: none.
+    uint32_t decalNormal, decalEmissive;
 };
 static_assert(
     sizeof(FrameData) == 656 && offsetof(FrameData, giMode) == 496 && offsetof(FrameData, giOffsets) == 560 &&
@@ -393,9 +395,13 @@ struct DecalData {
     uint32_t receiverMask;
     float roughness;
     float metallic;
-    float pad[3];
+    uint32_t normalTexture;   // bindless slot; with kDecalNormal
+    uint32_t emissiveTexture;   // bindless slot; with kDecalEmissive
+    float normalScale;
+    glm::vec3 emissive;   // linear HDR
+    float pad;
 };
-static_assert(sizeof(DecalData) == 192, "DecalData must match the shader's scalar layout");
+static_assert(sizeof(DecalData) == 208, "DecalData must match the shader's scalar layout");
 // The most decals a frame draws: decals_quality high's budget.
 constexpr uint32_t kMaxDrawnDecals = 1024;
 constexpr VkDeviceSize kDecalsOffset = kReflectionProbesOffset + sizeof(ReflectionProbeData) * kMaxReflectionProbes;
@@ -1480,22 +1486,30 @@ struct VulkanRenderer::Impl {
         VkDescriptorPool pool = VK_NULL_HANDLE;
         VkDescriptorSet set = VK_NULL_HANDLE;   // depth, normals, layers for decal.frag
         int pair = 0;   // which decalSlots pair holds albedo and material
+        // The polish pass (decal_detail): premultiplied world normal and emissive, each with
+        // coverage, while a decal uses them. No images otherwise.
+        vk::Image normal, emissive;
     };
     DecalTargets decalTargets;   // no images while there are none to draw
-    vk::ImageState decalLayerState, decalAlbedoState, decalMaterialState;
+    vk::ImageState decalLayerState, decalAlbedoState, decalMaterialState, decalDetailNormalState, decalEmissiveState;
     DecalQuality decalQuality = DecalQuality::High;
     std::mutex decalMutex;
     std::vector<DecalDesc> submittedDecals;   // this frame's, from drawDecals
     std::vector<DecalData> frameDecals;   // what this frame draws, in order
     uint32_t lastSubmittedDecals = 0;   // last frame's, for whether the next needs targets
+    uint32_t lastSubmittedDetail = 0;   // of those, with normal or emissive channels
     uint32_t droppedDecals = 0;   // this frame's past kMaxSubmittedDecals
     VkImageView decalNormalView = VK_NULL_HANDLE;   // the prepass normals decalTargets.set reads
     DecalStats lastDecalStats;
     uint32_t decalSlots[2][2] = {};   // [pair][albedo, material]
+    uint32_t decalDetailSlots[2][2] = {};   // [pair][normal, emissive]
     bool decalSlotBusy[2] = {false, false};
     VkDescriptorSetLayout decalSetLayout = VK_NULL_HANDLE;
     VkPipelineLayout decalLayout = VK_NULL_HANDLE;
     VkPipeline decalPipeline = VK_NULL_HANDLE;
+    VkPipeline decalDetailPipeline = VK_NULL_HANDLE;   // four buffers: also normal and emissive
+    bool decalDetailWanted() const;   // decal_detail on and some decal used it last frame
+    bool decalDetailActive() const { return decalTargets.normal.image != VK_NULL_HANDLE; }
 
     void createDecalPipeline();
     void destroyDecalPipeline();

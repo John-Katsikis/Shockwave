@@ -134,11 +134,14 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
     blend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
     const bool hasColor = desc.colorFormat != VK_FORMAT_UNDEFINED;
     const uint32_t colorCount = !hasColor                                       ? 0u
+                                : desc.fourthColorFormat != VK_FORMAT_UNDEFINED ? 4u
                                 : desc.thirdColorFormat != VK_FORMAT_UNDEFINED  ? 3u
                                 : desc.secondColorFormat != VK_FORMAT_UNDEFINED ? 2u
                                                                                 : 1u;
-    const VkPipelineColorBlendAttachmentState blendAttachments[3] = {blendAttachment, blendAttachment, blendAttachment};
-    const VkFormat colorFormats[3] = {desc.colorFormat, desc.secondColorFormat, desc.thirdColorFormat};
+    const VkPipelineColorBlendAttachmentState blendAttachments[4] = {
+        blendAttachment, blendAttachment, blendAttachment, blendAttachment};
+    const VkFormat colorFormats[4] = {
+        desc.colorFormat, desc.secondColorFormat, desc.thirdColorFormat, desc.fourthColorFormat};
     blend.attachmentCount = colorCount;
     blend.pAttachments = blendAttachments;
 

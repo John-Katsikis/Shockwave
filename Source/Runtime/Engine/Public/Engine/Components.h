@@ -256,9 +256,10 @@ uint32_t reflectionProbeSize(ReflectionProbe::Resolution resolution);   // 64, 1
 // v down -Y. Blended surfaces never take decals. Draws when the player's decals_quality
 // setting allows, nearest first.
 struct Decal {
-    // A .swmaterial: its base colour texture and colour (alpha is coverage), and with
-    // roughness_metallic its roughness and metallic. Without one, texture, tint and the
-    // values below do it. Normal and emissive maps aren't decal channels and are ignored.
+    // A .swmaterial: its base colour texture and colour (alpha is coverage), with
+    // roughness_metallic its roughness and metallic, with normal its normal map and with
+    // emissive its emissive colour and map. Without one, texture, tint and the values below
+    // do it (normal then needs the material's map, so it does nothing).
     MaterialHandle material{};
     TextureHandle texture{};
     glm::vec3 size{1.0f, 1.0f, 0.2f};   // metres: width, height, projection depth
@@ -267,6 +268,13 @@ struct Decal {
     bool albedo = true;   // changes base colour
     bool roughnessMetallic = false;   // changes roughness and metallic, together
     float roughness = 0.5f, metallic = 0.0f;   // without a material
+    // The polish pass (decal_detail setting): dents and cracks from the material's normal
+    // map, and glow from its emissive colour and map (or the emissive below without one).
+    bool normal = false;
+    float normalStrength = 1.0f;   // 0 flat .. 2 twice as deep
+    bool emissive = false;
+    glm::vec3 emissiveColor{0.0f};   // linear HDR, without a material
+    float emissiveStrength = 1.0f;   // multiplies either
     int sortOrder = 0;   // higher draws over lower; ties go to the one made later
     int receiverMask = 0xFF;   // lands on surfaces whose DecalReceiver layers share a bit
     float angleFade = 60.0f;   // degrees turned away before it starts fading; gone side-on
