@@ -406,7 +406,21 @@ static_assert(sizeof(DecalData) == 208, "DecalData must match the shader's scala
 constexpr uint32_t kMaxDrawnDecals = 1024;
 constexpr VkDeviceSize kDecalsOffset = kReflectionProbesOffset + sizeof(ReflectionProbeData) * kMaxReflectionProbes;
 constexpr VkDeviceSize kSkinProfilesOffset = kDecalsOffset + sizeof(DecalData) * kMaxDrawnDecals;
-constexpr VkDeviceSize kFrameDataSize = kSkinProfilesOffset + sizeof(SkinProfile) * (kMaxSkinReceivers + 1);
+// Local fog volumes (the polish pass, fog_volumes): Shaders/fog.comp's FogVolume, scalar layout.
+struct FogVolumeData {
+    glm::mat4 worldToLocal;   // to the unit box [-0.5, 0.5]^3
+    glm::vec3 center;   // a bounding sphere, for the cheap test first
+    float radius;
+    glm::vec3 albedo;
+    float density;
+    glm::vec3 emissive;   // per unit density
+    float edgeFade;
+    uint32_t shape;   // 0 box, 1 sphere
+    uint32_t pad[3];
+};
+static_assert(sizeof(FogVolumeData) == 128, "FogVolumeData must match the shader's scalar layout");
+constexpr VkDeviceSize kFogVolumesOffset = kSkinProfilesOffset + sizeof(SkinProfile) * (kMaxSkinReceivers + 1);
+constexpr VkDeviceSize kFrameDataSize = kFogVolumesOffset + sizeof(FogVolumeData) * kMaxFogVolumes;
 
 // Must match the push constants in shaders/shadow.vert and shadow.frag.
 struct ShadowPushConstants {
@@ -1495,6 +1509,9 @@ struct VulkanRenderer::Impl {
     DecalQuality decalQuality = DecalQuality::High;
     std::mutex decalMutex;
     std::vector<DecalDesc> submittedDecals;   // this frame's, from drawDecals
+    std::vector<FogVolumeDesc> submittedFogVolumes;   // this frame's, from drawFogVolumes (under decalMutex)
+    uint32_t frameFogVolumes = 0;   // written to the frame's table this frame
+    void drawFogVolumes(std::span<const FogVolumeDesc> volumes);
     std::vector<DecalData> frameDecals;   // what this frame draws, in order
     uint32_t lastSubmittedDecals = 0;   // last frame's, for whether the next needs targets
     uint32_t lastSubmittedDetail = 0;   // of those, with normal or emissive channels

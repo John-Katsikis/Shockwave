@@ -75,6 +75,7 @@ driver (llvmpipe), or set `SDL_VIDEO_DRIVER=offscreen`.
 | `graphics_occlusion_render` | yes | the surface prepass and ambient occlusion (below) |
 | `graphics_bake_render` | yes | baked lighting and reflection captures, in a copy of the fixtures (below) |
 | `graphics_decals_render` | yes | decals (below) |
+| `graphics_fog_volumes_render` | yes | local fog volumes: `fog_volumes false` and `fog_quality analytic` are exactly the scene without them; with them on, the mist box hides the wall, the haze ball glows orange and the wall between is untouched; `--graphics-report` says both were drawn, and why analytic fog draws none |
 | `graphics` | no | every settings key round-trips; `taa` is accepted, an unknown anti-aliasing and out-of-range `bloom_scale` are refused; presets set FXAA and bloom and keep bloom strength; only the Low preset sets `material_quality low`; hand-tuned settings read as Custom; `status()` |
 | `graphics_cli` | no | `--graphics-set`, `--anti-aliasing`, refused values with file and line, `--graphics-info --json` |
 | `graphics_materials_info` | no | `--material-info` on materials.glb: KHR_texture_transform values as authored, UV sets (including KHR's own `texCoord`), colour spaces, wrap and filter modes; a missing UV1 warns on import and fails `--check`; `--texture-info` sizes and bytes per quality; `--material-info` on `.swmaterial` files: the parent chain, inherited and overridden values, slots, features and what low quality drops; a missing parent, a loop and a typo each fail with the right kind of problem; `--material-schema` |

@@ -156,6 +156,26 @@ struct FogSegment {
     float transmittance = 1.0f;   // T
 };
 FogSegment fogSegment(float sigma, glm::vec3 source, float ds);
+
+// ---- Local fog volumes (the polish pass, fog_volumes; docs/Fog.md#fog-volumes) ----
+// A patch of fog in a box or a sphere: the unit box [-0.5, 0.5]^3 (or the sphere of radius
+// 0.5 in it) taken to the world by localToWorld. Its density adds to the scene's fog inside
+// it, fading to nothing over the last edgeFade of the way to its surface, and it scatters
+// light with its own albedo and adds its own glow. Drawn in the froxel volume only
+// (fog_quality low and up): analytic fog leaves them out.
+enum class FogVolumeShape : uint32_t { Box, Sphere };
+struct FogVolumeDesc {
+    glm::mat4 localToWorld{1.0f};
+    FogVolumeShape shape = FogVolumeShape::Box;
+    float density = 0.2f;   // 1/m at its heart
+    glm::vec3 albedo{1.0f};   // 0..1 a channel: the sun's and lamps' light it scatters
+    glm::vec3 emissive{0.0f};   // linear HDR light it gives off per unit density (glowing smoke)
+    float edgeFade = 0.3f;   // 0 hard-edged .. 1 fades all the way from the centre
+};
+inline constexpr uint32_t kMaxFogVolumes = 64;   // a frame's; more are dropped, nearest kept
+bool validFogVolume(const FogVolumeDesc& volume);   // finite, invertible, density >= 0, in range
+// The share of a volume's density at a world point: 1 deep inside, fading to 0 at its edge.
+float fogVolumeWeight(const FogVolumeDesc& volume, const glm::vec3& world);
 // Front to back: (S1 + T1 S2, T1 T2).
 FogSegment combineFog(const FogSegment& front, const FogSegment& back);
 // The analytic fog between the camera and a point distance metres along a unit ray, its
@@ -244,6 +264,10 @@ struct PostProcessStats {
     const char* fogReason = "";   // why it differs
     FroxelGrid froxels;
     uint64_t fogBytes = 0, exposureBytes = 0;
+    // Local fog volumes (fog_volumes): given this frame, and drawn (0 unless the fog is
+    // volumetric; past kMaxFogVolumes the farthest are dropped).
+    uint32_t fogVolumesSubmitted = 0, fogVolumes = 0;
+    const char* fogVolumesReason = "";   // why none were drawn, when some were given
 };
 
 }   // namespace shockwave

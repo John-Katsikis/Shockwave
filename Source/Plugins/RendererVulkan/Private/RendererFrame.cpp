@@ -370,6 +370,7 @@ bool VulkanRenderer::Impl::beginFrame() {
     {
         std::lock_guard lock(decalMutex);
         submittedDecals.clear();
+        submittedFogVolumes.clear();
     }
     if (window.isMinimized()) return false;
     if (needsResize) {

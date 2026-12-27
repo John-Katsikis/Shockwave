@@ -46,6 +46,7 @@ void VulkanRenderer::setLocalReflections(bool enabled) {
     m_impl->localReflections.store(enabled, std::memory_order_relaxed);
 }
 void VulkanRenderer::drawDecals(std::span<const DecalDesc> decals) { m_impl->drawDecals(decals); }
+void VulkanRenderer::drawFogVolumes(std::span<const FogVolumeDesc> volumes) { m_impl->drawFogVolumes(volumes); }
 void VulkanRenderer::setDecalQuality(DecalQuality quality) { m_impl->decalQuality = quality; }
 DecalStats VulkanRenderer::decalStats() const { return m_impl->lastDecalStats; }
 void VulkanRenderer::setLightCulling(LightCulling culling) { m_impl->lightCulling = culling; }

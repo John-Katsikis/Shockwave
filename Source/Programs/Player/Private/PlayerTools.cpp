@@ -11,6 +11,7 @@
 #include <Audio/Audio.h>
 #include <Engine/Decals.h>
 #include <Engine/Engine.h>
+#include <Engine/FogVolumes.h>
 #include <Engine/Prefab.h>
 #include <Engine/SceneFile.h>
 #include <Engine/Systems.h>
@@ -274,6 +275,13 @@ int Player::check(const std::vector<std::string>& importProblems) {
                 problems.push_back(where + problem);
             else if (decal.receiverMask == 0)
                 std::printf("warning %sreceiver_mask 0 lands on nothing\n", where.c_str());
+        });
+        // Local fog volumes (the polish pass): a box that can't be placed or values out of range.
+        world.each<const shockwave::FogVolume>([&](shockwave::Entity e, const shockwave::FogVolume& volume) {
+            const std::string where = shown + ": entity '" + entityName(e) + "': FogVolume ";
+            if (!world.has<shockwave::Transform>(e)) problems.push_back(where + "needs a Transform to be placed");
+            if (const std::string problem = shockwave::fogVolumeProblem(volume); !problem.empty())
+                problems.push_back(where + problem);
         });
         // Terrains (W1a): heights that don't load, a rotated or scaled terrain, a Terrain
         // collider without its Terrain, a material that isn't there.

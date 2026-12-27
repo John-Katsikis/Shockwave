@@ -160,6 +160,12 @@ public:
     // boundary without waiting for the GPU.
     void setDecalQuality(DecalQuality quality);
     DecalQuality decalQuality() const;
+
+    // ---- Local fog volumes (the polish pass, Renderer/PostProcess.h) ----
+    // This frame's fog volumes, added to any already given; same thread as setCamera, cleared
+    // after each frame. Invalid ones are skipped. Drawn while fog_volumes is on and the fog is
+    // volumetric.
+    void drawFogVolumes(std::span<const FogVolumeDesc> volumes);
     DecalStats decalStats() const;   // the last frame's
     // The light_culling setting (G11, Renderer/Clusters.h): how each pixel finds its point
     // and spot lights. Brute force has no cluster pass or buffers; the image is the same.

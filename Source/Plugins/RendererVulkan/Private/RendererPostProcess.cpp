@@ -4,6 +4,9 @@
 
 #include <glm/gtc/packing.hpp>
 
+#include <algorithm>
+#include <vector>
+
 namespace shockwave {
 
 // Colour, exposure and fog (A05, A06; Renderer/PostProcess.h, docs/PostProcess.md and
@@ -32,7 +35,11 @@ static_assert(sizeof(ExposurePushConstants) == 72, "must match shaders/exposure.
 struct FogPushConstants {
     VkDeviceAddress frame;
     VkDeviceAddress froxels;
+    VkDeviceAddress volumes;   // FogVolumeData[volumeCount] in the frame's buffer
+    uint32_t volumeCount;
+    uint32_t pad;
 };
+static_assert(sizeof(FogPushConstants) == 32, "must match shaders/fog.comp");
 constexpr uint32_t kFogNone = 0, kFogAnalytic = 1, kFogFroxels = 2;
 
 VkPipeline computePipeline(VkDevice device, VkPipelineLayout layout, const std::string& path) {
@@ -184,13 +191,31 @@ void VulkanRenderer::Impl::preparePostProcess(Frame& f, FrameData& header) {
     stats.lutsApproximated = stats.luts && postProcess.lutsApproximated;
 
     // ---- Fog ----
-    const FogDesc& fog = postProcess.fog;
+    std::vector<FogVolumeDesc> volumes;
+    {
+        std::lock_guard lock(decalMutex);
+        volumes.swap(submittedFogVolumes);
+    }
+    stats.fogVolumesSubmitted = uint32_t(volumes.size());
+    // Local fog volumes can bring the froxel pass to a scene with no fog of its own: then
+    // the scene's fog is there with no density, only for its colour and lighting.
+    const bool volumesWanted = lookSettings.fogVolumes && !volumes.empty();
+    FogDesc fog = postProcess.fog;
+    const bool sceneFog = fog.active() && validFog(fog);
+    if (!sceneFog && volumesWanted) {
+        const FogDesc plain;
+        fog = plain;
+        fog.density = 0.0f;
+        fog.volumetricDistance =
+            postProcess.fog.volumetricDistance > 0.0f ? postProcess.fog.volumetricDistance : plain.volumetricDistance;
+        if (!validFog(fog)) fog.volumetricDistance = plain.volumetricDistance;
+    }
     stats.fogRequested = settings.fog;
     FogQuality quality = settings.fog;
     const float nearPlane = projectionNearPlane(unjitteredProjection);
     if (quality == FogQuality::Off) {
         stats.fogReason = "fog_quality off";
-    } else if (!fog.active() || !validFog(fog)) {
+    } else if (!sceneFog && !(volumesWanted && quality >= FogQuality::Low && nearPlane > 0.0f)) {
         quality = FogQuality::Off;
         stats.fogReason = "the scene has no fog";
     } else if (captureRequested) {
@@ -215,6 +240,55 @@ void VulkanRenderer::Impl::preparePostProcess(Frame& f, FrameData& header) {
     header.fogVolumetricDistance = fog.volumetricDistance;
     header.froxels = 0;
     froxelsThisFrame = header.fogMode == kFogFroxels;
+    frameFogVolumes = 0;
+    if (!volumes.empty()) {
+        if (!lookSettings.fogVolumes)
+            stats.fogVolumesReason = "fog_volumes off";
+        else if (!froxelsThisFrame)
+            stats.fogVolumesReason = "drawn in the froxel volume only (fog_quality low and up, perspective)";
+        else {
+            // Nearest first, so a crowded frame keeps the ones in front of the camera.
+            const glm::vec3 eye = cameraPosition;
+            struct Ranked {
+                float distance;
+                const FogVolumeDesc* volume;
+                glm::vec3 center;
+                float radius;
+            };
+            std::vector<Ranked> ranked;
+            ranked.reserve(volumes.size());
+            for (const FogVolumeDesc& v : volumes) {
+                const glm::vec3 center = glm::vec3(v.localToWorld[3]);
+                // Half the box's diagonal in the world, which bounds the sphere shape too.
+                const float radius = 0.5f * glm::length(glm::vec3(v.localToWorld[0])) +
+                                     0.5f * glm::length(glm::vec3(v.localToWorld[1])) +
+                                     0.5f * glm::length(glm::vec3(v.localToWorld[2]));
+                if (v.density <= 0.0f && glm::all(glm::equal(v.emissive, glm::vec3(0.0f)))) continue;
+                const float distance = std::max(glm::length(center - eye) - radius, 0.0f);
+                if (distance > fog.volumetricDistance) continue;   // past the volume: nothing to draw
+                ranked.push_back({distance, &v, center, radius});
+            }
+            std::sort(
+                ranked.begin(), ranked.end(), [](const Ranked& a, const Ranked& b) { return a.distance < b.distance; });
+            auto* table = reinterpret_cast<FogVolumeData*>(f.frameData + kFogVolumesOffset);
+            for (const Ranked& r : ranked) {
+                if (frameFogVolumes == kMaxFogVolumes) break;
+                const FogVolumeDesc& v = *r.volume;
+                FogVolumeData d{};
+                d.worldToLocal = glm::inverse(v.localToWorld);
+                d.center = r.center;
+                d.radius = r.radius;
+                d.albedo = glm::clamp(v.albedo, glm::vec3(0.0f), glm::vec3(1.0f));
+                d.density = v.density;
+                d.emissive = v.emissive;
+                d.edgeFade = v.edgeFade;
+                d.shape = v.shape == FogVolumeShape::Sphere ? 1u : 0u;
+                table[frameFogVolumes++] = d;
+            }
+            if (frameFogVolumes == 0) stats.fogVolumesReason = "none within the froxel volume's reach";
+        }
+    }
+    stats.fogVolumes = frameFogVolumes;
     if (froxelsThisFrame) {
         stats.froxels =
             froxelGrid(sceneColor.extent.width, sceneColor.extent.height, quality, nearPlane, fog.volumetricDistance);
@@ -249,11 +323,19 @@ void VulkanRenderer::Impl::preparePostProcess(Frame& f, FrameData& header) {
     lastPostProcessStats = stats;
 }
 
+void VulkanRenderer::Impl::drawFogVolumes(std::span<const FogVolumeDesc> volumes) {
+    // Kept to a few times the table, nearest picked in preparePostProcess.
+    std::lock_guard lock(decalMutex);
+    const size_t room = 4 * kMaxFogVolumes - std::min<size_t>(submittedFogVolumes.size(), 4 * kMaxFogVolumes);
+    submittedFogVolumes.insert(
+        submittedFogVolumes.end(), volumes.begin(), volumes.begin() + std::min(room, volumes.size()));
+}
+
 void VulkanRenderer::Impl::recordFog(VkCommandBuffer cmd, Frame& f) {
     const FroxelGrid& grid = lastPostProcessStats.froxels;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, fogPipeline);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, fogLayout, 0, 1, &bindlessSet, 0, nullptr);
-    FogPushConstants push{f.frameAddress, froxelAddress};
+    FogPushConstants push{f.frameAddress, froxelAddress, f.frameAddress + kFogVolumesOffset, frameFogVolumes, 0};
     vkCmdPushConstants(cmd, fogLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
     vkCmdDispatch(cmd, (grid.tilesX + 7) / 8, (grid.tilesY + 7) / 8, 1);
 }

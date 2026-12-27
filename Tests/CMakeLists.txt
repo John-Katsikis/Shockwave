@@ -909,6 +909,15 @@ if(TARGET game_sample)
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsDecalsCheck.cmake)
     set_tests_properties(graphics_decals_render PROPERTIES
                          ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS gpu)
+    # Local fog volumes (the polish pass, Tests/GraphicsFogVolumesCheck.cmake): off is the scene
+    # without them, analytic fog leaves them out, and on shows the mist and the glow.
+    add_test(NAME graphics_fog_volumes_render COMMAND ${CMAKE_COMMAND}
+        -DPLAYER=$<TARGET_FILE:player>
+        -DFIXTURE=${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics
+        -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsFogVolumes
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsFogVolumesCheck.cmake)
+    set_tests_properties(graphics_fog_volumes_render PROPERTIES
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS gpu)
     # --render-sequence (CN3, Tests/SequenceRenderCheck.cmake): two renders give the same
     # frames, and the frame after a camera cut is the new camera's clean view.
     add_test(NAME sequence_render COMMAND ${CMAKE_COMMAND}

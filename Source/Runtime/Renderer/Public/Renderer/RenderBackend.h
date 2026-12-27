@@ -238,6 +238,8 @@ public:
     virtual void drawDecals(std::span<const DecalDesc>) {}
     virtual void setDecalQuality(DecalQuality) {}
     virtual DecalStats decalStats() const { return {}; }
+    // Local fog volumes (the polish pass): this frame's; a backend without them draws none.
+    virtual void drawFogVolumes(std::span<const FogVolumeDesc>) {}
 
     // ---- Clustered local lighting (G11, Renderer/Clusters.h) ----
     // A backend without clusters loops over every light (and reports brute_force).

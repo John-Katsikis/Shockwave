@@ -285,12 +285,11 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
              decalQualityName(have ? decalQuality : DecalQuality::Off), why, detail});
         // The polish pass: normal and emissive decals, in two more buffers.
         const bool detailOn = lookSettings.decalDetail;
-        const bool detailHave = decalDetailActive();
+        // On with nothing to draw counts as on: the buffers are made once a decal needs them.
+        const bool detailHave = decalDetailActive() || (detailOn && lastSubmittedDetail == 0);
         std::string detailWhy;
         if (detailOn && !detailHave)
-            detailWhy = !have                 ? "no decal pass this frame"
-                        : lastSubmittedDetail ? "pending: its images are made at the next frame"
-                                              : "no decal uses normal or emissive: no extra buffers";
+            detailWhy = !have ? "no decal pass this frame" : "pending: its images are made at the next frame";
         std::snprintf(
             detail, sizeof(detail), "%u decals with normal or emissive last frame; %.1f MiB", lastSubmittedDetail,
             static_cast<double>(imageBytes(decalTargets.normal) + imageBytes(decalTargets.emissive)) /
@@ -509,6 +508,15 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
         settings.push_back(
             {"fog_quality", fogQualityName(p.fogRequested), fogQualityName(p.fogQuality),
              p.fogQuality == p.fogRequested ? "" : p.fogReason, detail});
+        // The polish pass: local fog volumes, drawn in the froxel volume.
+        const bool volumesOn = lookSettings.fogVolumes;
+        const bool volumesHave = volumesOn && (p.fogVolumesSubmitted == 0 || p.fogVolumes > 0);
+        std::snprintf(
+            detail, sizeof(detail), "%u fog volumes given last frame, %u drawn (up to %u, nearest first)",
+            p.fogVolumesSubmitted, p.fogVolumes, kMaxFogVolumes);
+        settings.push_back(
+            {"fog_volumes", volumesOn ? "true" : "false", volumesHave ? "true" : "false",
+             volumesOn && !volumesHave ? p.fogVolumesReason : "", detail});
     }
 
     // Screen effects (V1-V4): what last frame drew, and why not when it didn't.

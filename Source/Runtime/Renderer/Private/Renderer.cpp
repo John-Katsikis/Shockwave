@@ -1200,6 +1200,13 @@ void Renderer::drawDecals(std::span<const DecalDesc> decals) {
         if (validDecal(d)) valid.push_back(d);
     if (!valid.empty()) m->backend->drawDecals(valid);
 }
+void Renderer::drawFogVolumes(std::span<const FogVolumeDesc> volumes) {
+    thread_local std::vector<FogVolumeDesc> valid;
+    valid.clear();
+    for (const FogVolumeDesc& v : volumes)
+        if (validFogVolume(v)) valid.push_back(v);
+    if (!valid.empty()) m->backend->drawFogVolumes(valid);
+}
 void Renderer::setDecalQuality(DecalQuality quality) {
     m->decalQuality = quality;
     m->backend->setDecalQuality(quality);

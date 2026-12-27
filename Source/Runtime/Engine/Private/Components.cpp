@@ -336,6 +336,19 @@ void registerBuiltins() {
             field("enabled", &Decal::enabled),
         },
         "Rendering");
+    registerComponent<FogVolume>(
+        "FogVolume",
+        {
+            enumField("shape", &FogVolume::shape, {"Box", "Sphere"}),
+            field("size", &FogVolume::size, 0.05f, 0.01f, 10000.0f),
+            field("density", &FogVolume::density, 0.005f, 0.0f, 100.0f),
+            field("albedo", &FogVolume::albedo, 0.01f, 0.0f, 1.0f),
+            field("emissive_color", &FogVolume::emissiveColor, 0.05f, 0.0f, 1000.0f),
+            field("emissive_strength", &FogVolume::emissiveStrength, 0.05f, 0.0f, 1000.0f),
+            field("edge_fade", &FogVolume::edgeFade, 0.01f, 0.0f, 1.0f),
+            field("enabled", &FogVolume::enabled),
+        },
+        "Rendering");
     registerComponent<DecalReceiver>(
         "DecalReceiver", {field("layers", &DecalReceiver::layers, 1.0f, 0.0f, 255.0f)}, "Rendering");
     registerComponent<DecalLifetime>(

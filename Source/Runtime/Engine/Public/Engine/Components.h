@@ -281,6 +281,24 @@ struct Decal {
     bool essential = false;   // a gameplay marker: kept first on low decal budgets
     bool enabled = true;
 };
+// A patch of local fog (the polish pass, fog_volumes setting; docs/Fog.md#fog-volumes):
+// mist over a pond, smoke in a doorway, a glowing haze round a reactor. A box or an
+// ellipsoid of size metres (before the Transform's scale, turned with it), thickest in the
+// middle and fading out over edge_fade of the way to its surface. It adds to the scene's own
+// fog, and works in scenes without any. Drawn with volumetric fog (fog_quality low and up),
+// within the fog's volumetric_distance of the camera.
+struct FogVolume {
+    enum class Shape : int { Box, Sphere };
+    Shape shape = Shape::Box;
+    glm::vec3 size{4.0f, 2.0f, 4.0f};   // metres: the box, or the sphere's diameters
+    float density = 0.3f;   // 1/m at its heart
+    glm::vec3 albedo{0.9f};   // 0..1: how much of the sun's and lamps' light it scatters
+    glm::vec3 emissiveColor{0.0f};   // linear: light it gives off itself
+    float emissiveStrength = 1.0f;   // multiplies emissive_color
+    float edgeFade = 0.3f;   // 0 hard-edged .. 1 fades all the way from the centre
+    bool enabled = true;
+};
+
 // Which decal layers a mesh or model is on (eight bits). Without one, layer 1; layers 0
 // takes no decals. A decal on a door can then land on the door alone.
 struct DecalReceiver {
