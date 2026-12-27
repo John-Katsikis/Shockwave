@@ -266,6 +266,56 @@ vec3 terrainLayerNormal(vec3 n, TerrainLayerData l, vec2 uv, out float len) {
     return normalize(t * m.x + b * m.y + n * max(m.z, 1e-3));
 }
 
+// A triplanar terrain layer (TerrainLayer::triplanar): the layer's maps projected along X, Y
+// and Z and blended by how much the ground faces each axis, so cliffs don't stretch. Normals
+// use the whiteout blend: each projection's tangent normal is added to the geometric normal
+// in that projection's plane. Projections under 2% aren't read, so flat ground reads once.
+void terrainTriplanar(TerrainLayerData l, vec3 p, vec3 n, bool normals, out vec3 color, out vec2 rm,
+                      out vec3 normal, out float len) {
+    vec3 blend = pow(abs(n), vec3(4.0));
+    blend /= max(blend.x + blend.y + blend.z, 1e-5);
+    blend = max(blend - 0.02, vec3(0.0));
+    blend /= max(blend.x + blend.y + blend.z, 1e-5);
+    vec3 s = sign(n);
+    s = mix(vec3(1.0), s, notEqual(s, vec3(0.0)));
+    // Side projections run v down the world (-Y) so the image's top is up; glTF's green
+    // points up the image, which is +Y on the sides and -Z from above (v follows +Z there).
+    vec2 uv[3] = vec2[3](vec2(p.z * s.x, -p.y), vec2(p.x, p.z), vec2(-p.x * s.z, -p.y));
+    color = vec3(0.0);
+    rm = vec2(0.0);
+    vec3 world = vec3(0.0);
+    len = 0.0;
+    for (int axis = 0; axis < 3; ++axis) {
+        float b = blend[axis];
+        if (b <= 0.0) continue;
+        vec2 t = uv[axis] * l.inverseUvMetres;
+        color += b * texture(sampler2D(textures[nonuniformEXT(l.baseColor)], materialSamplers[nonuniformEXT(l.layerSampler)]), t).rgb;
+        rm += b * texture(sampler2D(textures[nonuniformEXT(l.metallicRoughness)],
+                                    materialSamplers[nonuniformEXT(l.layerSampler)]), t).gb;
+        vec3 m = vec3(0.0, 0.0, 1.0);
+        float axisLen = 1.0;
+        if (normals && l.normal != 0u) {
+            m = texture(sampler2D(textures[nonuniformEXT(l.normal)], materialSamplers[nonuniformEXT(l.layerSampler)]), t).xyz * 2.0 - 1.0;
+            float filtered = textureQueryLod(
+                sampler2D(textures[nonuniformEXT(l.normal)], materialSamplers[nonuniformEXT(l.layerSampler)]), t).y;
+            axisLen = mix(1.0, min(length(m) / 0.996, 1.0), clamp(filtered, 0.0, 1.0));
+            m.xy *= l.normalScale;
+        }
+        // The tangent normal in world space for this projection (whiteout: add the
+        // geometric normal's components in the projection's plane).
+        vec3 w;
+        if (axis == 0) w = vec3(n.x, m.y + n.y, m.x * s.x + n.z);
+        else if (axis == 1) w = vec3(m.x + n.x, n.y, -m.y + n.z);
+        else w = vec3(-m.x * s.z + n.x, m.y + n.y, n.z);
+        world += b * w;
+        len += b * axisLen;
+    }
+    color *= l.baseColorFactor.rgb;
+    rm *= vec2(l.roughness, l.metallic);
+    float wl = length(world);
+    normal = wl > 1e-6 ? world / wl : n;
+}
+
 // The surface normal, tilted by the normal map (tangent space, glTF's convention: green
 // points up the texture), not yet turned around for back faces. len as mappedNormal.
 vec3 surfaceNormal(out float len) {
@@ -611,6 +661,19 @@ void main() {
         for (uint i = 0u; i < 4u; ++i) {
             if (w[i] <= 0.0) continue;
             TerrainLayerData l = tb.terrain.layer[i];
+            if ((tb.terrain.flags & (kTerrainTriplanar << i)) != 0u) {
+                vec3 c;
+                vec2 layerRm;
+                vec3 ln;
+                float len;
+                vec3 p = vec3(xz.x - tb.terrain.corner.x, vWorldPosition.y, xz.y - tb.terrain.corner.y);
+                terrainTriplanar(l, p, geometric, !low, c, layerRm, ln, len);
+                color += w[i] * c;
+                rm += w[i] * layerRm;
+                normalSum += w[i] * ln;
+                lengthSum += w[i] * len;
+                continue;
+            }
             vec2 uv = (xz - tb.terrain.corner) * l.inverseUvMetres;
             uint s = l.layerSampler;
             color += w[i] * texture(sampler2D(textures[nonuniformEXT(l.baseColor)], materialSamplers[nonuniformEXT(s)]), uv).rgb *

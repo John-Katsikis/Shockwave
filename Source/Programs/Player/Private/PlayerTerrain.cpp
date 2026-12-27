@@ -85,6 +85,7 @@ int terrainInfo(const fs::path& file, const fs::path& json) {
                 if (!l.used) continue;
                 out += std::string(first ? "" : ", ") + "{\"index\": " + std::to_string(i) +
                        ", \"material\": " + quote(l.material) + ", \"uv_metres\": " + number(l.uvMetres) +
+                       ", \"triplanar\": " + (l.triplanar ? "true" : "false") +
                        ", \"share\": " + number(share[i] / (255.0 * double(points))) + "}";
                 first = false;
                 if (!l.material.empty() && !fs::exists(content / l.material))
@@ -133,8 +134,9 @@ int terrainInfo(const fs::path& file, const fs::path& json) {
         double share = 0;
         for (size_t p = 0; p < points; ++p) share += terrain.weights[p * 4 + i];
         std::printf(
-            "  layer %u: %s, %g m per repeat, %.1f%% of the terrain\n", i,
+            "  layer %u: %s, %g m per repeat%s, %.1f%% of the terrain\n", i,
             l.material.empty() ? "(default)" : l.material.c_str(), double(l.uvMetres),
+            l.triplanar ? ", triplanar" : "",
             100.0 * share / (255.0 * double(points)));
     }
     return 0;

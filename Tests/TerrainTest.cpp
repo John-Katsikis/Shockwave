@@ -260,7 +260,7 @@ const char* kPainted = "swterrain 2\n"
                        "height_range 0 10\n"
                        "heights \"terrain/p.r16\"\n"
                        "layer 0 \"materials/grass.swmaterial\" 4\n"
-                       "layer 2 \"materials/rock.swmaterial\" 8\n"
+                       "layer 2 \"materials/rock.swmaterial\" 8 triplanar\n"
                        "weights \"terrain/p.weights.png\"\n";
 
 uint32_t sum(const TerrainData& t, size_t point) {
@@ -276,6 +276,8 @@ void layers() {
     check(parseTerrain(kPainted, t, error), "version 2 parses: " + error);
     check(t.version == 2 && t.painted() && t.layers[0].used && !t.layers[1].used && t.layers[2].used, "layers read");
     check(t.layers[2].material == "materials/rock.swmaterial" && t.layers[2].uvMetres == 8.0f, "layer values");
+    check(t.layers[2].triplanar && !t.layers[0].triplanar, "only layer 2 is triplanar");
+    check(terrainText(t).find("8 triplanar\n") != std::string::npos, "triplanar is written back");
     check(t.weightsFile == "terrain/p.weights.png" && terrainLayerCount(t) == 2, "weights and count");
     TerrainData again;
     check(parseTerrain(terrainText(t), again, error) && terrainText(again) == terrainText(t), "version 2 round-trips");
@@ -291,6 +293,7 @@ void layers() {
         {head + "layer 0 \"m.png\" 4\n", "line 6: a layer's material must be"},
         {head + "layer 0 \"m.swmaterial\" 0\n", "line 6: a layer's metres per repeat"},
         {head + "layer 0 \"m.swmaterial\"\n", "line 6: layer needs an index"},
+        {head + "layer 0 \"m.swmaterial\" 4 sideways\n", "line 6: layer needs an index"},
         {head + "layer 0 \"m.swmaterial\" 4\nweights \"w.r16\"\n", "line 7: weights must be a .png"},
         {head + "weights \"w.png\"\n", "swterrain 2 needs at least one layer line"},
         {head + "layer 0 \"m.swmaterial\" 4\n", "weights is missing"},

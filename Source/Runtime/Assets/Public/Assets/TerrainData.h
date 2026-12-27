@@ -49,6 +49,10 @@ struct TerrainLayer {
     bool used = false;
     std::string material;   // .swmaterial in Content; empty: the default surface
     float uvMetres = 4.0f;   // metres per repeat of its textures
+    // Projected from three sides, so steep slopes and cliffs don't stretch its textures
+    // ("triplanar" after the metres). Up to three times the texture reads where the ground
+    // is steep; flat ground reads once. terrain_quality low draws it from above only.
+    bool triplanar = false;
     bool operator==(const TerrainLayer&) const = default;
 };
 

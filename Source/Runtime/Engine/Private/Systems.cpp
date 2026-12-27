@@ -328,6 +328,7 @@ void renderWorld(
                     const TerrainLayer& source = asset->data->layers[i];
                     TerrainLayerShading& l = layered.layer[i];
                     l.uvMetres = source.uvMetres;
+                    l.triplanar = source.triplanar;
                     l.baseColor = glm::vec4(0.55f, 0.55f, 0.5f, 1.0f);   // the default surface
                     if (!source.used || source.material.empty()) continue;
                     if (const auto m = assets->material(assets->findMaterial(source.material))) {

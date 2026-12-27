@@ -339,6 +339,20 @@ void Editor::drawTerrainWindow() {
                 (layers[i].material.empty() ? std::string("default surface") : layers[i].material);
             if (ImGui::RadioButton(label.c_str(), m_terrain.paintLayer == int(i))) m_terrain.paintLayer = int(i);
             ImGui::SetItemTooltip("%g m per texture repeat", double(layers[i].uvMetres));
+            if (data.painted()) {
+                ImGui::SameLine();
+                ImGui::BeginDisabled(playing());
+                bool triplanar = layers[i].triplanar;
+                if (ImGui::Checkbox("Triplanar", &triplanar)) {
+                    auto next = std::make_shared<TerrainData>(data);
+                    next->layers[i].triplanar = triplanar;
+                    commitTerrainChange(component->asset, data, next, {1, 1, 0, 0}, shockwave::kTerrainWeightsChanged);
+                }
+                ImGui::EndDisabled();
+                ImGui::SetItemTooltip(
+                    "Projects the layer from three sides, so cliffs don't stretch it (up to three times the texture "
+                    "reads on steep ground; terrain_quality low draws it from above)");
+            }
             if (data.painted() && count > 1) {
                 ImGui::SameLine();
                 ImGui::BeginDisabled(playing());

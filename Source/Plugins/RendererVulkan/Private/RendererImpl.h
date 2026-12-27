@@ -202,6 +202,7 @@ static_assert(
 // A painted terrain draw's layers (W1b, Renderer/Shading.h TerrainShading), in a table of its
 // own, pointed at by ShadingData::terrain. Must match TerrainShadingData in shaders/draw.glsl.
 constexpr uint32_t kTerrainLow = 1u;   // terrain_quality low: two heaviest layers, no normal maps
+constexpr uint32_t kTerrainTriplanar = 2u;   // << layer: that layer is projected from three sides
 struct TerrainLayerData {
     uint32_t baseColor, normal, metallicRoughness;   // bindless slots; 0: white (normal: none)
     uint32_t sampler;

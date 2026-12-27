@@ -1,0 +1,36 @@
+# Triplanar terrain layers: low ground, a 36 m cliff and a plateau, one checker layer
+# (terrain/cliff-triplanar.swterrain), seen from the low ground facing the cliff. Camera: "Main Camera".
+shockwave_scene 2
+
+entity "Environment"
+  Environment
+    sky_color 0.35 0.42 0.55 1
+    ground_color 0.2 0.18 0.15 1
+    ambient_intensity 0.5
+end
+
+entity "Sun"
+  Transform
+    rotation -40 -60 0
+  Light
+    type Directional
+    color 1 1 1 1
+    intensity 1.5
+end
+
+entity "Cliff"
+  Transform
+    position -64 0 -64
+  Terrain
+    asset terrain/cliff-triplanar.swterrain
+end
+
+entity "Main Camera"
+  Transform
+    position -40 12 0
+    rotation -10 -90 0
+  Camera
+    fov 60
+    near_plane 0.1
+    primary 1
+end

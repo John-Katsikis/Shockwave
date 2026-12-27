@@ -220,15 +220,17 @@ bool parseTerrain(std::string_view text, TerrainData& terrain, std::string& erro
             if (terrain.version < 2) return fail("layer needs \"swterrain 2\"");
             uint32_t index = 0;
             float uv = 0;
-            if (count != 3 || !whole(w[1], index) || !number(w[3], uv))
-                return fail("layer needs an index, a quoted .swmaterial path and metres per repeat");
+            const bool triplanar = count == 4 && w[4] == "triplanar";
+            if ((count != 3 && !triplanar) || !whole(w[1], index) || !number(w[3], uv))
+                return fail("layer needs an index, a quoted .swmaterial path, metres per repeat and optionally "
+                            "\"triplanar\"");
             if (index >= kTerrainLayerCount) return fail("layer index must be 0 to 3");
             if (!once(seenLayer[index])) return fail("layer " + w[1] + " given twice");
             if (!w[2].empty() && fs::path(w[2]).extension() != ".swmaterial")
                 return fail("a layer's material must be a .swmaterial file");
             if (uv < kMinUvMetres || uv > kMaxUvMetres)
                 return fail("a layer's metres per repeat must be 0.01 to 10000");
-            terrain.layers[index] = {true, w[2], uv};
+            terrain.layers[index] = {true, w[2], uv, triplanar};
         } else if (w[0] == "weights") {
             if (terrain.version < 2) return fail("weights needs \"swterrain 2\"");
             if (!once(seenWeights)) return fail("weights given twice");
@@ -264,7 +266,7 @@ std::string terrainText(const TerrainData& t) {
         for (uint32_t i = 0; i < kTerrainLayerCount; ++i)
             if (t.layers[i].used)
                 out += "layer " + std::to_string(i) + " \"" + t.layers[i].material + "\" " +
-                       formatFloat(t.layers[i].uvMetres) + "\n";
+                       formatFloat(t.layers[i].uvMetres) + (t.layers[i].triplanar ? " triplanar" : "") + "\n";
         out += "weights \"" + t.weightsFile + "\"\n";
         return out;
     }

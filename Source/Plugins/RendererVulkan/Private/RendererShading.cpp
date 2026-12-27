@@ -188,6 +188,7 @@ void VulkanRenderer::Impl::fillTerrainShading(const TerrainShading& t, TerrainSh
         o.metallic = l.metallic;
         o.normalScale = l.normalScale;
         o.inverseUvMetres = 1.0f / std::max(l.uvMetres, 0.01f);
+        if (l.triplanar && !(out.flags & kTerrainLow)) out.flags |= kTerrainTriplanar << i;
     }
 }
 
@@ -315,6 +316,8 @@ void VulkanRenderer::Impl::prepareShading(Frame& f) {
                 stats.terrainDraws += 1;
                 stats.terrainLayers += static_cast<uint32_t>(std::popcount(t.layers));
                 stats.terrainLowDraws += (t.flags & kTerrainLow) != 0;
+                stats.terrainTriplanarLayers += static_cast<uint32_t>(
+                    std::popcount(t.layers & ((t.flags / kTerrainTriplanar) & ((1u << kTerrainLayerCount) - 1u))));
             }
         }
     }

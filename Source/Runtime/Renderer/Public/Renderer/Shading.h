@@ -73,6 +73,7 @@ struct TerrainLayerShading {
     glm::vec4 baseColor{1.0f};
     float roughness = 1.0f, metallic = 0.0f, normalScale = 1.0f;
     float uvMetres = 4.0f;
+    bool triplanar = false;   // projected from three sides (TerrainLayer::triplanar)
 };
 struct TerrainShading {
     TextureHandle weights;
@@ -187,6 +188,7 @@ struct ShadingStats {
     uint32_t terrainDraws = 0;   // painted terrain chunks (W1b)
     uint32_t terrainLayers = 0;   // the layers those draws sample, summed
     uint32_t terrainLowDraws = 0;   // of them, drawn with terrain_quality low
+    uint32_t terrainTriplanarLayers = 0;   // layers those draws project from three sides
     uint32_t waterDraws = 0;   // water through the transmission pass (W3)
     uint32_t simplifiedWaterDraws = 0;   // water without it: a blended stand-in
     uint32_t graphDraws = 0;   // draws with a material graph's shader (W4)

@@ -170,6 +170,7 @@ layout(buffer_reference, scalar) readonly buffer TerrainShadingBuffer {
 };
 // TerrainShadingData::flags
 const uint kTerrainLow = 1u;   // terrain_quality low: the two heaviest layers, no normal maps
+const uint kTerrainTriplanar = 2u;   // << layer: that layer is projected from three sides
 
 // One entry per draw in the frame's draw table. Must match DrawData in RendererImpl.h.
 struct DrawData {

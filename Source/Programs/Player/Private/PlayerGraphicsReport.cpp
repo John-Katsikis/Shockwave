@@ -324,6 +324,7 @@ void Player::graphicsReport() {
          << ", \"full_triangles\": " << lod.fullTriangles << ", \"painted_draws\": " << shadingStats.terrainDraws
          << ", \"layers_sampled\": " << shadingStats.terrainLayers
          << ", \"low_quality_draws\": " << shadingStats.terrainLowDraws
+         << ", \"triplanar_layers\": " << shadingStats.terrainTriplanarLayers
          << ", \"terrain_quality\": " << quoted(shockwave::terrainQualityName(renderer.shadingSettings().terrain))
          << "}" << ",\n  \"foliage\": {\"foliages\": " << foliage.foliages << ", \"cells\": " << foliage.cells
          << ", \"cells_drawn\": " << foliage.cellsDrawn << ", \"instances\": " << foliage.instances
