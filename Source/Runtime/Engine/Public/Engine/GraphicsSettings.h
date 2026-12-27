@@ -35,6 +35,9 @@ struct GraphicsSettings {
     BloomQuality bloomQuality = BloomQuality::High;
     float bloomScale = 1;   // the player's multiplier on the scene's authored bloom intensity
     TextureQuality textureQuality = TextureQuality::Ultra;   // material textures' largest resident level
+    // Material textures also drop levels no draw needs at its distance. Off unless a preset
+    // or the player turns it on, so tools and tests see whole textures.
+    bool textureStreaming = false;
     uint32_t anisotropy = 16;   // 1, 2, 4, 8 or 16: caps every sampler's anisotropic filtering
     MaterialQuality materialQuality = MaterialQuality::High;   // low: materials skip their detail layer (A02)
     // Off by default, like anti-aliasing: the presets turn it on (G04).

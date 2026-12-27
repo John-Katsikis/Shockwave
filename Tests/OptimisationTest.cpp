@@ -192,9 +192,22 @@ void importSettings() {
     check(loadImportSettings(importSettingsPath(asset), loaded, error) && loaded == custom, "Overrides load back");
     check(isImportSettingsFile(importSettingsPath(asset)) && !isImportSettingsFile(asset), ".swimport is recognised");
 
+    // Streaming by distance: written when off, and pointless (an error) on a ui texture.
+    ImportSettings pinned;
+    pinned.streaming = false;
+    check(saveImportSettings(asset, pinned, defaults, error) &&
+              readText(importSettingsPath(asset)).find("streaming false") != std::string::npos,
+          "streaming false is written");
+    check(loadImportSettings(importSettingsPath(asset), loaded, error) && !loaded.streaming, "streaming false loads");
+    std::ofstream(importSettingsPath(asset)) << "shockwave_import 1\ncategory ui\nstreaming false\n";
+    ImportSettings uiPinned;
+    check(!loadImportSettings(importSettingsPath(asset), uiPinned, error) &&
+              error.find(":3: streaming false does nothing on a ui texture") != std::string::npos,
+          "streaming false on a ui texture is reported on its line");
+
     for (const char* bad :
          {"shockwave_import 1\ncompression tiny\n", "shockwave_import 1\nlods 9\n", "shockwave_import 1\nsharpen 1\n",
-          "shockwave_import 2\n"}) {
+          "shockwave_import 2\n", "shockwave_import 1\nstreaming maybe\n"}) {
         std::ofstream(importSettingsPath(asset)) << bad;
         ImportSettings untouched;
         check(

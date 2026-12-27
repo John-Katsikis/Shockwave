@@ -134,6 +134,7 @@ compression off
 | `compression` | `high`, `small`, `off` | Textures, and a model's textures |
 | `lods` | `0` to `7` | Models |
 | `category` | `material`, `ui` | Textures, and a model's textures. `ui` keeps every level whatever the player's Textures quality; use it for menu art, icons and anything read as text |
+| `streaming` | `true`, `false` | Material textures. `false` keeps every level the Textures quality gives it however far away it's drawn ([Texture streaming](#texture-streaming-by-distance)). On a `ui` texture it's an error: those always keep every level |
 | `fbx_importer` | `auto`, `sdk`, `assimp` | `.fbx` models: which importer reads it (see [Models and textures](Assets.md#import-fbx-with-the-autodesk-fbx-sdk)) |
 
 - Saving the file re-imports its asset, in the editor and in a running game.
@@ -141,6 +142,32 @@ compression off
   import, with the file name and line number in the Console.
 - A `.swimport` file whose asset doesn't exist is reported as a problem too, so a
   renamed asset doesn't silently lose its settings.
+
+## Texture streaming by distance
+
+With the `texture_streaming` graphics setting on (every preset turns it on; Preferences >
+Graphics > Texture streaming, or `--graphics-set texture_streaming=true`), each material
+texture also drops the largest levels no draw needs at its distance. Each frame the
+renderer works out, for every mesh draw, how many texels of each of its textures land on
+one pixel: from the mesh's average UV density, the material's tiling, the draw's scale and
+its nearest point to the camera. A texture keeps the finest level any draw asked for, plus
+one more for grazing angles. Levels go once a texture has wanted fewer for 90 frames, and
+come back the first frame a draw gets closer. The levels dropped are ones the GPU wouldn't
+sample at that distance, so the picture doesn't change; the memory is freed.
+
+- Textures that only decals, particles, terrains or UI use keep their levels. Detail
+  layers always keep every level.
+- Turn it off for one texture with `streaming false` in its `.swimport`, or untick
+  *Streaming* for it in the Optimisation window: a hero texture, or one a single mesh
+  stretches over a huge area, where the mesh's average UV density misleads.
+- The Optimisation window and `player --graphics-report` show how many textures hold
+  fewer levels now (`texture_residency.streamed` in the JSON).
+
+Check it on a scene from the command line (150 frames gives the 90-frame wait time):
+
+```sh
+build/bin/player --scene <file> --frames 150 --graphics-set texture_streaming=true --graphics-report --json out.json
+```
 
 ## Pick a compression mode
 
@@ -185,6 +212,9 @@ Everything above is text, so scripts and AI tools can do it too:
 - Levels switch from one frame to the next, without blending. At the default of 1 pixel
   you can't see the switch.
 - Changing a mesh's levels or a texture's compression re-imports that asset.
+- Texture streaming judges distance from mesh draws only, and doesn't drop levels for
+  textures nothing draws any more (a texture keeps what its last draw needed). A texture
+  first seen far away loads whole, then drops its levels 90 frames later.
 - Delete `Saved/Cache/Textures/` whenever you like. It's rebuilt as needed.
   `player --cache-info` prints its size; `player --cache-trim <GiB>` removes the least
   recently used entries until it fits.

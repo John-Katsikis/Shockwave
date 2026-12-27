@@ -157,6 +157,12 @@ void Editor::drawOptimisationWindow() {
             }
             ImGui::SetItemTooltip("Material textures follow the Textures quality setting.\n"
                                   "UI textures (menus, icons, anything read as text) keep every level.");
+            if (!ui) {
+                gui::propertyLabel("Streaming");
+                if (ImGui::Checkbox("Drop levels by distance##asset_streaming", &settings.streaming)) changed = true;
+                ImGui::SetItemTooltip("With Texture streaming on, far draws keep only the levels they need.\n"
+                                      "Turn off for a hero texture, or one a single mesh stretches over a huge area.");
+            }
             if (file->kind == Kind::Model) {
                 gui::propertyLabel("Levels of detail");
                 // While dragging, the slider keeps its own value; it's saved when let go.
@@ -289,6 +295,13 @@ void Editor::drawOptimisationWindow() {
         "%s on the GPU (%s at ultra), %s of CPU copies", megabytes(residency.residentBytes).c_str(),
         megabytes(residency.fullBytes).c_str(), megabytes(residency.retainedBytes).c_str());
     ImGui::SetItemTooltip("Kept so a quality change rebuilds textures without reading files again.");
+    if (engine().renderer().textureStreaming()) {
+        ImGui::Text("Texture streaming: %u textures hold fewer levels for their distance", residency.streamed);
+        ImGui::SetItemTooltip("Preferences > Graphics > Texture streaming. Far textures drop the levels\n"
+                              "their distance doesn't need; they come back when something gets close.");
+    } else {
+        ImGui::TextDisabled("Texture streaming off");
+    }
     if (residency.pending)
         ImGui::TextColored(gui::accent(), "Changing %u textures to the new quality...", residency.pending);
 

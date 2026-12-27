@@ -4,7 +4,9 @@
 #include <Core/Jobs.h>
 #include <Core/Log.h>
 #include <Core/Plugin.h>
+#include <Platform/Window.h>
 #include <Renderer/RenderBackend.h>
+#include <Renderer/TextureStreaming.h>
 
 #include <algorithm>
 #include <cmath>
@@ -17,6 +19,7 @@
 #include <mutex>
 #include <shared_mutex>
 #include <stdexcept>
+#include <unordered_map>
 #include <utility>
 
 namespace shockwave {
@@ -189,6 +192,13 @@ struct Renderer::State {
     uint32_t meshGeneration(MeshHandle mesh) const {
         return mesh.id < kTrackedMeshes ? meshGenerations[mesh.id].load(std::memory_order_relaxed) : 0;
     }
+    // Texture streaming by distance: each mesh's bounding sphere and UV density, written by
+    // createMesh before the handle is handed out.
+    struct MeshStreamInfo {
+        glm::vec4 sphere{0.0f};
+        float uvDensity = 0.0f;
+    };
+    std::unique_ptr<MeshStreamInfo[]> meshStreamInfo = std::make_unique<MeshStreamInfo[]>(kTrackedMeshes);
 
     // CPU copies for replaying into a new backend (swappable only), ordered by id.
     mutable std::mutex journalMutex;
@@ -215,6 +225,10 @@ struct Renderer::State {
         uint32_t resident = 0;   // the source level the GPU's level 0 is
         uint64_t residentBytes = 0;
         bool alive = true;
+        // Streaming by distance (under residencyMutex): whether it may, the first level the
+        // draws want now, and for how many frames they've wanted fewer.
+        bool streams = true;
+        uint32_t streamFirst = 0, coarserFrames = 0;
         // Under residencyMutex:
         bool queued = false, busy = false;
         uint32_t failed = UINT32_MAX;   // a level that couldn't be made; not retried
@@ -223,6 +237,10 @@ struct Renderer::State {
     std::map<uint32_t, std::shared_ptr<TextureRecord>> records;
     std::deque<uint32_t> residencyQueue;
     std::atomic<uint32_t> textureQuality{uint32_t(TextureQuality::Ultra)};
+    std::atomic<bool> textureStreaming{false};
+    // What this frame's draws asked of each texture (streamingLodBias, the finest wins).
+    std::mutex streamWantMutex;
+    std::unordered_map<uint32_t, float> streamWants;
     JobCounter residencyJobs;
     // Changes started per frame, and the most at once: each holds a source-sized tail.
     static constexpr uint32_t kResidencyStartsPerFrame = 8, kResidencyInFlight = 16;
@@ -236,7 +254,84 @@ struct Renderer::State {
             (r.format == TextureFormat::RGBA16F && r.source->levels.size() == 1))
             return 0;
         const auto quality = static_cast<TextureQuality>(textureQuality.load(std::memory_order_relaxed));
-        return residentFirstMip(textureQualityFirstMip(quality), r.width, r.height, r.levels);
+        uint32_t first = textureQualityFirstMip(quality);
+        if (r.streams && textureStreaming.load(std::memory_order_relaxed)) first = std::max(first, r.streamFirst);
+        return residentFirstMip(first, r.width, r.height, r.levels);
+    }
+    // Notes what a draw of mesh with transform needs of its textures, from the camera.
+    void noteStreamingDraw(MeshHandle mesh, std::span<const glm::mat4> transforms, const DrawMaterial& material,
+                           TextureHandle texture) {
+        if (!textureStreaming.load(std::memory_order_relaxed) || mesh.id >= kTrackedMeshes || transforms.empty())
+            return;
+        const MeshStreamInfo& info = meshStreamInfo[mesh.id];
+        const glm::vec3 camera = glm::vec3(glm::inverse(view)[3]);
+        const bool orthographic = projection[3][3] == 1.0f;
+        // The image's height in pixels: the viewport's, or the window's drawable area.
+        const float height = float(viewportHeight ? int(viewportHeight) : std::max(window.pixelHeight(), 1));
+        float bias = 1000.0f;   // the nearest instance decides
+        for (const glm::mat4& t : transforms) {
+            const float scale =
+                std::max({glm::length(glm::vec3(t[0])), glm::length(glm::vec3(t[1])), glm::length(glm::vec3(t[2]))});
+            const glm::vec3 centre = glm::vec3(t * glm::vec4(glm::vec3(info.sphere), 1.0f));
+            const float distance = glm::length(centre - camera) - info.sphere.w * scale;
+            const float pixelsPerMetre = orthographic ? std::abs(projection[1][1]) * height * 0.5f
+                                                      : perspectivePixelsPerMetre(projection[1][1], height, distance);
+            const float uvScale = std::max(std::abs(material.uvScale.x), std::abs(material.uvScale.y));
+            bias = std::min(bias, streamingLodBias(info.uvDensity, uvScale, scale, pixelsPerMetre));
+        }
+        // Detail layers tile far finer than the material: they keep every level.
+        const TextureHandle used[] = {texture,
+                                      material.normalTexture,
+                                      material.metallicRoughnessTexture,
+                                      material.emissiveTexture,
+                                      material.occlusionTexture};
+        std::lock_guard lock(streamWantMutex);
+        auto note = [&](TextureHandle t, float b) {
+            if (t.id == 0) return;
+            auto [it, inserted] = streamWants.try_emplace(t.id, b);
+            if (!inserted) it->second = std::min(it->second, b);   // the finest wins
+        };
+        for (size_t slot = 0; slot < std::size(used); ++slot) {
+            const glm::vec2 s = material.bindings[slot].transform.scale;
+            note(used[slot], bias + std::log2(std::max({std::abs(s.x), std::abs(s.y), 1e-6f})));
+        }
+        if (material.layers) {
+            note(material.layers->detailColorTexture, -1000.0f);
+            note(material.layers->detailNormalTexture, -1000.0f);
+            note(material.layers->detailMaskTexture, -1000.0f);
+        }
+    }
+    // Main thread, each frame: turns what the draws asked into each texture's first level.
+    // Finer comes back at once; coarser only after kStreamingDropFrames frames of it.
+    void applyStreaming() {
+        std::unordered_map<uint32_t, float> wants;
+        {
+            std::lock_guard lock(streamWantMutex);
+            wants.swap(streamWants);
+        }
+        if (!textureStreaming.load(std::memory_order_relaxed)) return;
+        std::lock_guard lock(residencyMutex);
+        for (const auto& [id, bias] : wants) {
+            const auto it = records.find(id);
+            if (it == records.end()) continue;
+            TextureRecord& r = *it->second;
+            if (r.usage != TextureUsage::Material || !r.streams) continue;
+            const uint32_t want = streamingFirstMip(r.width, r.height, r.levels, bias);
+            if (want < r.streamFirst) {
+                r.streamFirst = want;
+                r.coarserFrames = 0;
+                r.failed = UINT32_MAX;
+                requeueLocked(id, r);
+            } else if (want > r.streamFirst) {
+                if (++r.coarserFrames >= kStreamingDropFrames) {
+                    r.streamFirst = want;
+                    r.coarserFrames = 0;
+                    requeueLocked(id, r);
+                }
+            } else {
+                r.coarserFrames = 0;
+            }
+        }
     }
     std::shared_ptr<TextureRecord> record(uint32_t id) const {
         std::lock_guard lock(residencyMutex);
@@ -471,6 +566,8 @@ MeshHandle Renderer::createMesh(std::span<const Vertex> vertices, std::span<cons
         m->release(m->freeMeshes, id);
         throw;
     }
+    if (id < State::kTrackedMeshes)
+        m->meshStreamInfo[id] = {meshBoundingSphere(vertices), meshUvDensity(vertices, indices)};
     if (m->swappable) {
         std::lock_guard lock(m->journalMutex);
         m->meshes[id] = MeshData{{vertices.begin(), vertices.end()}, {indices.begin(), indices.end()}};
@@ -820,6 +917,28 @@ void Renderer::setTextureQuality(TextureQuality quality) {
         m->requeueLocked(id, *r);
     }
 }
+void Renderer::setTextureStreaming(bool enabled) {
+    std::lock_guard lock(m->residencyMutex);
+    if (m->textureStreaming.exchange(enabled) == enabled) return;
+    for (auto& [id, r] : m->records) {
+        // Off brings every level back; on starts from them and drops what draws don't need.
+        r->streamFirst = 0;
+        r->coarserFrames = 0;
+        r->failed = UINT32_MAX;
+        m->requeueLocked(id, *r);
+    }
+}
+bool Renderer::textureStreaming() const { return m->textureStreaming.load(std::memory_order_relaxed); }
+void Renderer::setTextureStreams(TextureHandle texture, bool streams) {
+    const auto r = m->record(texture.id);
+    if (!r) return;
+    std::lock_guard lock(m->residencyMutex);
+    if (r->streams == streams) return;
+    r->streams = streams;
+    r->streamFirst = 0;
+    r->coarserFrames = 0;
+    m->requeueLocked(texture.id, *r);
+}
 TextureQuality Renderer::textureQuality() const {
     return static_cast<TextureQuality>(m->textureQuality.load(std::memory_order_relaxed));
 }
@@ -830,6 +949,8 @@ TextureResidencyStats Renderer::textureResidency() const {
         if (r->usage != TextureUsage::Material) continue;
         ++stats.textures;
         stats.reduced += r->resident > 0;
+        stats.streamed += r->streams && m->textureStreaming.load(std::memory_order_relaxed) && r->streamFirst > 0 &&
+                          r->resident > textureQualityFirstMip(textureQuality());
         stats.pending +=
             r->queued || r->busy || (m->wantedFirstMip(*r) != r->resident && m->wantedFirstMip(*r) != r->failed);
         stats.residentBytes += r->residentBytes;
@@ -884,6 +1005,7 @@ void Renderer::drawMesh(
     MeshHandle mesh, const glm::mat4& transform, TextureHandle texture, const glm::vec4& tint,
     const DrawMaterial& material, RenderInstanceKey key) {
     if (key.valid()) key.meshGeneration = m->meshGeneration(mesh);
+    m->noteStreamingDraw(mesh, std::span(&transform, 1), material, texture);
     if (material.indirect && !m->bakedLighting.load(std::memory_order_relaxed)) {
         DrawMaterial environment = material;
         environment.indirect = nullptr;
@@ -896,6 +1018,7 @@ void Renderer::drawSkinnedMesh(
     MeshHandle mesh, const glm::mat4& transform, std::span<const glm::mat4> joints, TextureHandle texture,
     const glm::vec4& tint, const DrawMaterial& material, RenderInstanceKey key) {
     if (key.valid()) key.meshGeneration = m->meshGeneration(mesh);
+    m->noteStreamingDraw(mesh, std::span(&transform, 1), material, texture);
     if (material.indirect && !m->bakedLighting.load(std::memory_order_relaxed)) {
         DrawMaterial environment = material;
         environment.indirect = nullptr;
@@ -916,6 +1039,7 @@ void Renderer::drawMeshInstances(
     const DrawMaterial& material, RenderInstanceKey first, int lodLevel, std::span<const uint32_t> parts) {
     if (transforms.empty() || (!parts.empty() && parts.size() != transforms.size())) return;
     if (first.valid()) first.meshGeneration = m->meshGeneration(mesh);
+    m->noteStreamingDraw(mesh, transforms, material, texture);
     if (material.indirect && !m->bakedLighting.load(std::memory_order_relaxed)) {
         DrawMaterial environment = material;
         environment.indirect = nullptr;
@@ -1206,6 +1330,7 @@ bool Renderer::beginFrame() {
         m->markLost("The GPU device was lost (injected for testing: --inject-device-lost)");
     }
     if (m->lost) return false;   // never submit through a failed device
+    m->applyStreaming();
     m->pumpResidency();
     try {
         if (m->warmPending) {

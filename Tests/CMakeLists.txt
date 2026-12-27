@@ -727,6 +727,17 @@ set_tests_properties(texture_quality PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${
 add_test(NAME texture_quality_vulkan COMMAND texture_quality_test vulkan)
 set_tests_properties(texture_quality_vulkan PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 60 LABELS gpu)
+# Texture streaming by distance: the arithmetic, then levels dropped and brought back
+# while frames run.
+add_executable(texture_streaming_test TextureStreamingTest.cpp)
+target_link_libraries(texture_streaming_test PRIVATE Shockwave::Engine)
+shockwave_warnings(texture_streaming_test)
+shockwave_link_plugins(texture_streaming_test)
+add_test(NAME texture_streaming COMMAND texture_streaming_test null)
+set_tests_properties(texture_streaming PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 30 LABELS unit)
+add_test(NAME texture_streaming_vulkan COMMAND texture_streaming_test vulkan)
+set_tests_properties(texture_streaming_vulkan PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
+                     TIMEOUT 60 LABELS gpu)
 # The screen-space coordinate contract (G03): screen UV, reconstruction from depth, and
 # octahedral normals.
 add_executable(screen_space_test ScreenSpaceTest.cpp)
@@ -908,6 +919,13 @@ if(TARGET game_sample)
         -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsDecals
         -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsDecalsCheck.cmake)
     set_tests_properties(graphics_decals_render PROPERTIES
+                         ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS gpu)
+    add_test(NAME graphics_streaming_render COMMAND ${CMAKE_COMMAND}
+        -DPLAYER=$<TARGET_FILE:player>
+        -DFIXTURE=${CMAKE_SOURCE_DIR}/Tests/fixtures/graphics
+        -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/GraphicsStreaming
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsStreamingCheck.cmake)
+    set_tests_properties(graphics_streaming_render PROPERTIES
                          ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy" TIMEOUT 300 LABELS gpu)
     # --render-sequence (CN3, Tests/SequenceRenderCheck.cmake): two renders give the same
     # frames, and the frame after a camera cut is the new camera's clean view.

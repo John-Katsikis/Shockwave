@@ -49,6 +49,10 @@ struct ImportSettings {
     uint32_t lods = 4;   // models: simpler levels of detail to make, 0..7
     TextureCategory category = TextureCategory::Material;   // textures, and a model's textures
     FbxImporter fbxImporter = FbxImporter::Auto;   // .fbx models
+    // Material textures: false keeps every level texture_quality gives it however far away
+    // it's drawn (texture_streaming). A hero texture, or one a single mesh stretches over a
+    // huge area, where the mesh's average UV density misleads.
+    bool streaming = true;
     bool operator==(const ImportSettings&) const = default;
 };
 

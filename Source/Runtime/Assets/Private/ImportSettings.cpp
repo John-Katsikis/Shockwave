@@ -83,6 +83,7 @@ bool loadImportSettings(const fs::path& file, ImportSettings& settings, std::str
     ImportSettings result = settings;
     std::set<std::string> seen;
     bool versionSeen = false;
+    int streamingLine = 0;
     std::string line;
     for (int number = 1; std::getline(in, line); ++number) {
         auto fail = [&](const std::string& message) {
@@ -116,14 +117,25 @@ bool loadImportSettings(const fs::path& file, ImportSettings& settings, std::str
             std::string value;
             row >> value;
             if (!parseFbxImporter(value, result.fbxImporter)) return fail("fbx_importer must be auto, sdk or assimp");
+        } else if (key == "streaming") {
+            std::string value;
+            row >> value;
+            if (value != "true" && value != "false") return fail("streaming must be true or false");
+            result.streaming = value == "true";
+            streamingLine = number;
         } else {
-            return fail("unknown key '" + key + "' (compression, lods, category, fbx_importer)");
+            return fail("unknown key '" + key + "' (compression, lods, category, fbx_importer, streaming)");
         }
         row >> std::ws;
         if (row.peek() != EOF && row.peek() != '#') return fail("unexpected text after the value");
     }
     if (!versionSeen) {
         error = file.filename().string() + ": expected shockwave_import 1";
+        return false;
+    }
+    if (!result.streaming && result.category == TextureCategory::Ui) {
+        error = file.filename().string() + ":" + std::to_string(streamingLine) +
+                ": streaming false does nothing on a ui texture, which always keeps every level";
         return false;
     }
     settings = result;
@@ -147,6 +159,7 @@ bool saveImportSettings(
         out << "compression " << textureCompressionName(settings.compression) << "\n";
     if (settings.lods != defaults.lods) out << "lods " << settings.lods << "\n";
     if (settings.category != defaults.category) out << "category " << textureCategoryName(settings.category) << "\n";
+    if (settings.streaming != defaults.streaming) out << "streaming " << (settings.streaming ? "true" : "false") << "\n";
     if (settings.fbxImporter != defaults.fbxImporter)
         out << "fbx_importer " << fbxImporterName(settings.fbxImporter) << "\n";
     // Through a hidden temporary file, so the asset folder never reads half of one.

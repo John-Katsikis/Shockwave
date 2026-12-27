@@ -195,6 +195,16 @@ public:
     // Nothing waits for the GPU. textureResidency says how far along it is.
     void setTextureQuality(TextureQuality quality);
     TextureQuality textureQuality() const;
+    // Streaming by distance (texture_streaming, docs/Optimisation.md): each material texture
+    // also drops the levels no draw this frame needs, judged from the camera, the mesh's UV
+    // density and the draw's distance, once they've gone unneeded for kStreamingDropFrames
+    // frames; a closer draw brings them back the next frame. Textures no mesh draws keep
+    // their levels. Main thread.
+    void setTextureStreaming(bool enabled);
+    bool textureStreaming() const;
+    // A texture that always keeps the levels texture_quality gives it (an import's
+    // "streaming false"). Main thread.
+    void setTextureStreams(TextureHandle texture, bool streams);
     TextureResidencyStats textureResidency() const;
     // A texture's levels as the GPU has them now: its full size, and the first level kept.
     // False for an unknown texture.

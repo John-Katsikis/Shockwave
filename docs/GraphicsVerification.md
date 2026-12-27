@@ -536,6 +536,29 @@ same within filtering precision; the CI baselines will say.
 Not done: joint decals are rigid (they don't bend with the skin across a joint), and
 normal and emissive decals past 64 a frame draw colour only.
 
+## Polish: texture streaming by distance
+
+- **Contract.** `Renderer/TextureStreaming.h`: a mesh's UV density (square root of UV area
+  over surface area) and bounding sphere, the per-draw level bias from tiling, scale and
+  pixels per metre at the draw's nearest point, and the first level a texture needs with one
+  safety level. `kStreamingDropFrames` (90) frames before levels go; they come back at once.
+- **Renderer.** Mesh draws note the finest level each texture needs this frame; at the next
+  frame's start each material texture's wanted first level is the larger of the quality's
+  and the distance's, and the existing residency queue rebuilds it on workers.
+- **Engine and tools.** Graphics setting `texture_streaming` (off by default, on in every
+  preset); import key `streaming` (`false` pins a texture; `--check` rejects it on a `ui`
+  texture); the Optimisation window's *Streaming* checkbox and streamed count;
+  `--graphics-report` and its JSON (`texture_residency.streaming`, `streamed`).
+
+| Check | Result |
+|---|---|
+| `texture_streaming` (null), `texture_streaming_vulkan` | UV density and bounding sphere of a unit cube; pixels per metre; levels for far, tiled, scaled, near, inside and UV-less draws by hand; then frames: the far texture keeps nothing until kStreamingDropFrames, then holds 32 pixels and up (level 4 of a 512), the near one level 1, a pinned one level 0; moving close brings levels back within 2 s; off restores all |
+| `optimisation` | `streaming false` is written and read back; on a `ui` texture it fails on its line; `streaming maybe` fails |
+| `graphics_streaming_render` (texture-streaming fixture) | after 150 frames, 1 texture streamed with it on and 0 off; less GPU memory (0.16 against 0.24 MiB on Apple M2 Max); the picture identical (RMSE 0) |
+
+Not done: visibility (a texture behind a wall still keeps what its distance needs) and
+dropping levels of textures nothing draws any more.
+
 ## G09 + G10: motion vectors and temporal anti-aliasing
 
 - **Contract.** `Renderer/Temporal.h` holds the CPU side of every rule: the centred
@@ -1253,9 +1276,9 @@ of nodes yet.
   essential decals neither.
 - The first frame a scene has decals draws them a frame late: the decal buffers are made
   at the start of a frame from the previous frame's submissions.
-- Texture quality is whole-level only: no streaming by distance or visibility yet, and
-  every material texture keeps a CPU copy while it's loaded (shown in the report and the
-  Optimisation window).
+- Texture streaming works by distance from mesh draws only (not visibility, and not
+  textures that only decals, particles or terrains use), and every material texture keeps
+  a CPU copy while it's loaded (shown in the report and the Optimisation window).
 - A MeshRenderer with a material ignores its own texture, roughness and metallic but still
   applies its tint and tiling.
 - The editor grid is drawn in the scene pass, so FXAA smooths it too.

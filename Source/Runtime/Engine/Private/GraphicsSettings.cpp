@@ -663,6 +663,16 @@ std::vector<GraphicsSettingInfo> makeInfo() {
              return false;
          }});
     info.push_back(
+        {"texture_streaming", "Texture streaming", "Quality",
+         "Material textures far from the camera keep only the levels their distance needs, freeing GPU memory; "
+         "they come back in full the frame something gets close. A texture's import can opt out with "
+         "\"streaming false\". On in every preset.",
+         "true, false", kBool, GraphicsApply::Uniform, true,
+         [](const S& s) { return std::string(s.textureStreaming ? "true" : "false"); },
+         [](S& s, const std::string& v, std::string& error) {
+             return boolean(v, s.textureStreaming, "texture_streaming", error);
+         }});
+    info.push_back(
         {"material_quality", "Material detail", "Quality",
          "High draws every material layer. Low skips detail layers (the close-up micro texture some materials "
          "add) to save texture reads; base materials and second layers are unchanged.",
@@ -769,6 +779,7 @@ GraphicsSettings graphicsPreset(GraphicsPreset preset, GraphicsSettings base) {
         base.lodErrorPixels = 2;
         base.bloomQuality = BloomQuality::Low;
         base.textureQuality = TextureQuality::Low;
+        base.textureStreaming = true;
         base.anisotropy = 4;
         base.materialQuality = MaterialQuality::Low;
         base.ambientOcclusion = AmbientOcclusion::Off;
@@ -804,6 +815,7 @@ GraphicsSettings graphicsPreset(GraphicsPreset preset, GraphicsSettings base) {
         base.lodErrorPixels = 1.5f;
         base.bloomQuality = BloomQuality::Medium;
         base.textureQuality = TextureQuality::Medium;
+        base.textureStreaming = true;
         base.anisotropy = 8;
         base.materialQuality = MaterialQuality::High;
         base.ambientOcclusion = AmbientOcclusion::Low;
@@ -839,6 +851,7 @@ GraphicsSettings graphicsPreset(GraphicsPreset preset, GraphicsSettings base) {
         base.lodErrorPixels = 1;
         base.bloomQuality = BloomQuality::High;
         base.textureQuality = TextureQuality::High;
+        base.textureStreaming = true;
         base.anisotropy = 16;
         base.materialQuality = MaterialQuality::High;
         base.ambientOcclusion = AmbientOcclusion::Medium;
@@ -874,6 +887,7 @@ GraphicsSettings graphicsPreset(GraphicsPreset preset, GraphicsSettings base) {
         base.lodErrorPixels = 0.5f;
         base.bloomQuality = BloomQuality::High;
         base.textureQuality = TextureQuality::Ultra;
+        base.textureStreaming = true;
         base.anisotropy = 16;
         base.materialQuality = MaterialQuality::High;
         base.ambientOcclusion = AmbientOcclusion::High;
@@ -1070,6 +1084,7 @@ GraphicsSettings Graphics::running() const {
     s.bloomQuality = r.bloomQuality();
     s.bloomScale = r.bloomScale();
     s.textureQuality = r.textureQuality();
+    s.textureStreaming = r.textureStreaming();
     s.anisotropy = r.anisotropy();
     s.materialQuality = r.materialQuality();
     s.ambientOcclusion = r.ambientOcclusion();
@@ -1177,6 +1192,7 @@ void Graphics::push(const GraphicsSettings& s, const GraphicsSettings& previous)
     if (s.bloomQuality != previous.bloomQuality || s.bloomScale != previous.bloomScale)
         r.setBloom(s.bloomQuality, s.bloomScale);
     if (s.textureQuality != previous.textureQuality) r.setTextureQuality(s.textureQuality);
+    if (s.textureStreaming != previous.textureStreaming) r.setTextureStreaming(s.textureStreaming);
     if (s.anisotropy != previous.anisotropy) r.setAnisotropy(s.anisotropy);
     if (s.materialQuality != previous.materialQuality) r.setMaterialQuality(s.materialQuality);
     if (s.ambientOcclusion != previous.ambientOcclusion) r.setAmbientOcclusion(s.ambientOcclusion);

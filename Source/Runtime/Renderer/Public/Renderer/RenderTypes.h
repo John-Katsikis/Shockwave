@@ -175,6 +175,7 @@ inline constexpr uint32_t kMinResidentSize = 32;
 struct TextureResidencyStats {
     uint32_t textures = 0;   // material textures the setting applies to
     uint32_t reduced = 0;   // of those, how many have levels dropped now
+    uint32_t streamed = 0;   // of those, how many have more dropped by distance than the quality drops
     uint32_t pending = 0;   // waiting for, or in the middle of, a change of levels
     uint64_t residentBytes = 0;   // what those textures take on the GPU now
     uint64_t fullBytes = 0;   // ...and what they would take at ultra

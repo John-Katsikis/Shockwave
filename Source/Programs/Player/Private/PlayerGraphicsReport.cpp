@@ -245,6 +245,9 @@ void Player::graphicsReport() {
         "ultra)\n",
         residency.reduced, residency.textures, residency.pending, mib(residency.residentBytes),
         mib(residency.fullBytes));
+    std::printf(
+        "texture streaming: %s; %u textures hold fewer levels for their distance\n",
+        renderer.textureStreaming() ? "on" : "off", residency.streamed);
 
     // Terrains (W1a): how many, the chunks they submit, and what levels of detail saved.
     uint32_t terrains = 0, terrainChunks = 0;
@@ -307,7 +310,8 @@ void Player::graphicsReport() {
          << ", \"reduced\": " << residency.reduced << ", \"pending\": " << residency.pending
          << ", \"resident_bytes\": " << residency.residentBytes << ", \"full_bytes\": " << residency.fullBytes
          << ", \"retained_cpu_bytes\": " << residency.retainedBytes
-         << "},\n  \"temporal\": " << temporalJson(renderer.temporalStats())
+         << ", \"streaming\": " << (renderer.textureStreaming() ? "true" : "false")
+         << ", \"streamed\": " << residency.streamed << "},\n  \"temporal\": " << temporalJson(renderer.temporalStats())
          << ",\n  \"clusters\": " << clustersJson(renderer.clusterStats())
          << ",\n  \"particles\": " << particlesJson(renderer.particleSettings(), renderer.particleStats())
          << ",\n  \"effects\": " << effectsJson(m_effects->stats())

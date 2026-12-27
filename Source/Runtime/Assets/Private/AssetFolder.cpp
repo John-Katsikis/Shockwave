@@ -438,6 +438,7 @@ void AssetFolder::resolveMaterials(std::vector<Change>& changes) {
                 m_renderer->updateTexture(variant->texture, job.texture, usage);
             else
                 variant->texture = m_renderer->createTexture(job.texture, usage);
+            m_renderer->setTextureStreams(variant->texture, f.settings.streaming);
         } catch (const std::exception& e) {
             f.warnings.push_back(std::string("Couldn't upload it for a material: ") + e.what());
             continue;
@@ -1044,6 +1045,7 @@ std::vector<AssetFolder::Change> AssetFolder::refresh(bool force) {
                                     : m_renderer->createTexture(
                                           texture.image.width, texture.image.height, texture.image.rgba, texture.srgb,
                                           usage);
+                            m_renderer->setTextureStreams(uploaded->textures[index], job.settings.streaming);
                         }
                     }
                     // What each material draws with: the same path authored materials take.
@@ -1085,6 +1087,7 @@ std::vector<AssetFolder::Change> AssetFolder::refresh(bool force) {
                     else
                         f.texture =
                             m_renderer->createTexture(job.image.width, job.image.height, job.image.rgba, true, usage);
+                    m_renderer->setTextureStreams(f.texture, job.settings.streaming);
                 } catch (const std::exception& e) {
                     job.error = e.what();
                 }
