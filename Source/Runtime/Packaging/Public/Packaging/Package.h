@@ -175,6 +175,9 @@ PackageResult packageProject(const Project& project, const PackageSettings& sett
 // In a packaged game, the project it ships with (from Binaries/shockwave-package.txt),
 // so the player runs that one wherever it's started from. Nothing in a normal build.
 std::optional<std::filesystem::path> packagedProject();
+// The installed game's own folder, for a packaged project's folder (its Game/): the package
+// folder on Windows and Linux, the <game>.app bundle on macOS. Player data never goes in it.
+std::filesystem::path installedGameRoot(const std::filesystem::path& projectRoot);
 
 // What Binaries/shockwave-package.txt says about a package (docs/Packaging.md): which
 // project it runs, its name, version, platform and build, and the program players start.

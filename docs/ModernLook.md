@@ -81,6 +81,33 @@ The `Neutral` tonemapper keeps hues true at high brightness. `vignette_intensity
 `vignette_smoothness`, `film_grain` and `chromatic_aberration` are lens effects that
 `lens_effects off` removes; `contrast` and `saturation` grade the image.
 
+## Polish
+
+A second pass of smaller features, each with its own switch (the Low preset turns off the
+first three; `texture_streaming` stays on everywhere because it saves memory):
+
+| Feature | Scene side | Graphics setting | Off means |
+|---|---|---|---|
+| Normal and emissive decals | Decal `normal`, `emissive` ([Decals.md](Decals.md)) | `decal_detail` | those decals paint colour and roughness only; no extra buffers |
+| Local fog volumes | `FogVolume` component ([Fog.md](Fog.md#fog-volumes)) | `fog_volumes` | the picture without them |
+| Triplanar terrain | Terrain `triplanar` ([Terrain.md](Terrain.md#drawing)) | `triplanar` | slopes take the top-down projection |
+| Distance-based texture streaming | none | `texture_streaming` | every texture at its `texture_quality` size |
+
+**Texture streaming** looks at how far each texture's nearest use was from the camera last
+frame. Past 16 m it drops the top mip level, and one more each time the distance doubles,
+at most 3 levels (1/64 of the memory); coming closer brings them back straight away, going
+away waits until 15% past the switch so a texture doesn't flicker between sizes. It stacks
+with `texture_quality`. The graphics report's texture residency counts the textures it
+shrank (`streamed`).
+
+In the editor, the **Material window** draws a sphere with the material it edits in the
+viewport, in the scene's light, like the Material graph window does (a checkbox turns it
+off; it's never part of the scene). The **Material graph window** has copy, cut, paste and
+duplicate ([MaterialGraph.md](MaterialGraph.md#the-editor)).
+
+Packaged games also got proper native builds for Windows, macOS (an `.app` bundle) and
+Linux, with the game's icon and a Linux app-menu entry: see [Packaging.md](Packaging.md).
+
 ## Showcase
 
 `Games/Trailer/Tools/make_showcase.py` writes a before/after pair of the trailer hall in

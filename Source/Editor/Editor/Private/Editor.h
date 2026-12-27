@@ -117,7 +117,7 @@ struct EditorOptions {
     // check a broken node's problem lands on it, undo, save and read the file back; exit 1 on failure.
     bool materialGraphTest = false;
     std::string materialOnStart;   // --material: open it in the Material window
-    // --material-preview-test (tests, docs/MaterialSchema.md#the-material-window): the
+    // --material-preview-test (tests, docs/ModernLook.md#polish): the
     // preview sphere of the material --material opened draws with its material, and
     // not once turned off; exit 1 on failure.
     bool materialPreviewTest = false;

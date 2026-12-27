@@ -103,7 +103,8 @@ set(package "${TEMP}/moved package")
 game(0 "slot one " --saves)
 
 # Never inside the game's own folder.
-game(1 "inside the installed game" --user-paths --user-dir "${package}/Saved")
+package_layout(MOVED "${package}")
+game(1 "inside the installed game" --user-paths --user-dir "${MOVED_DATA}/Saved")
 game(0 "\"source\": \"override\"" --user-paths --json - --user-dir "${TEMP}/override")
 
 # ---- Importing saves made before (development, or an old version) ----

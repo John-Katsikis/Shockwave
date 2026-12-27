@@ -119,7 +119,7 @@ releaseInputs(const shockwave::Project& project, const std::map<std::string, sho
     inputs.userPathsChecked = true;
     shockwave::UserPathsRequest request;
     request.applicationId = shockwave::projectApplicationId(project);
-    request.installRoot = packagedProjectFile().empty() ? project.root : project.root.parent_path();
+    request.installRoot = packagedProjectFile().empty() ? project.root : shockwave::installedGameRoot(project.root);
     shockwave::UserPaths paths;
     if (shockwave::UserPaths::resolve(request, paths, error)) {
         inputs.userPathsApplicationId = paths.applicationId();

@@ -279,14 +279,15 @@ bool embedWindowsIcon(const fs::path& program, const IconImage& icon, std::strin
     for (size_t i = 0; i < entries.size() && ok; ++i) {
         const WORD id = WORD(i + 1);
         ok = UpdateResourceW(
-                 update, RT_ICON, MAKEINTRESOURCEW(id), kLanguage, const_cast<uint8_t*>(entries[i].data.data()),
-                 DWORD(entries[i].data.size())) != 0;
+                 update, MAKEINTRESOURCEW(3) /* RT_ICON */, MAKEINTRESOURCEW(id), kLanguage,
+                 const_cast<uint8_t*>(entries[i].data.data()), DWORD(entries[i].data.size())) != 0;
         icoDirectoryEntry(group, entries[i]);
         put16(group, id);
     }
     // ID 1 is the group Explorer shows: the lowest-numbered icon group.
-    ok = ok &&
-         UpdateResourceW(update, RT_GROUP_ICON, MAKEINTRESOURCEW(1), kLanguage, group.data(), DWORD(group.size())) != 0;
+    ok = ok && UpdateResourceW(
+                   update, MAKEINTRESOURCEW(14) /* RT_GROUP_ICON */, MAKEINTRESOURCEW(1), kLanguage, group.data(),
+                   DWORD(group.size())) != 0;
     const DWORD failure = ok ? 0 : GetLastError();
     if (!EndUpdateResourceW(update, ok ? FALSE : TRUE) || !ok) {
         error = "can't add the icon to " + program.filename().string() + " (error " +

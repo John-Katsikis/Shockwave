@@ -21,11 +21,13 @@ endforeach()
 if(EXISTS "${TEMP}" AND NOT CMAKE_HOST_WIN32)
     execute_process(COMMAND chmod -R u+w "${TEMP}")
 endif()
-# Windows packages have no archive yet (docs/Packaging.md#limits).
-if(CMAKE_HOST_WIN32)
-    set(ARCHIVES OFF)
+# Every package has its archive (docs/Packaging.md): a .zip on Windows and macOS, a .tar.gz
+# on Linux.
+set(ARCHIVES ON)
+if(CMAKE_HOST_WIN32 OR CMAKE_HOST_APPLE)
+    set(ARCHIVE_SUFFIX ".zip")
 else()
-    set(ARCHIVES ON)
+    set(ARCHIVE_SUFFIX ".tar.gz")
 endif()
 file(REMOVE_RECURSE "${TEMP}")
 set(G "${TEMP}/Spaced Ünïcode/Reactor Run")
@@ -124,7 +126,7 @@ if(NOT ok OR NOT steps EQUAL 9 OR NOT proved_travel MATCHES "^menu -> " OR NOT f
 endif()
 # The archive's hash is the archive's.
 if(ARCHIVES)
-    file(SHA256 "${P}.tar.gz" archive_file)
+    file(SHA256 "${P}${ARCHIVE_SUFFIX}" archive_file)
     if(NOT archive STREQUAL archive_file)
         message(FATAL_ERROR "archive_sha256 ${archive} isn't the archive's (${archive_file})")
     endif()

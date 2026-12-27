@@ -716,10 +716,28 @@ No fields; the component's presence is what matters.
 | `roughness_metallic` | 1 or 0 (true/false also accepted) | `0` |
 | `roughness` | number; range 0 to 1 | `0.5` |
 | `metallic` | number; range 0 to 1 | `0` |
+| `normal` | 1 or 0 (true/false also accepted) | `0` |
+| `normal_strength` | number; range 0 to 2 | `1` |
+| `emissive` | 1 or 0 (true/false also accepted) | `0` |
+| `emissive_color` | x y z; range 0 to 1000 | `0 0 0` |
+| `emissive_strength` | number; range 0 to 1000 | `1` |
 | `sort_order` | whole number; range -1000 to 1000 | `0` |
 | `receiver_mask` | whole number; range 0 to 255 | `255` |
 | `angle_fade` | number; range 0 to 89 | `60` |
 | `essential` | 1 or 0 (true/false also accepted) | `0` |
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+
+#### FogVolume
+
+| Field | Value | Default |
+|---|---|---|
+| `shape` | one of: Box, Sphere (or its number, counting from 0) | `Box` |
+| `size` | x y z; range 0.01 to 10000 | `4 2 4` |
+| `density` | number; range 0 to 100 | `0.3` |
+| `albedo` | x y z; range 0 to 1 | `0.9 0.9 0.9` |
+| `emissive_color` | x y z; range 0 to 1000 | `0 0 0` |
+| `emissive_strength` | number; range 0 to 1000 | `1` |
+| `edge_fade` | number; range 0 to 1 | `0.3` |
 | `enabled` | 1 or 0 (true/false also accepted) | `1` |
 
 #### DecalReceiver
@@ -774,6 +792,7 @@ No fields; the component's presence is what matters.
 | `asset` | quoted text | `""` |
 | `visible` | 1 or 0 (true/false also accepted) | `1` |
 | `cast_shadows` | 1 or 0 (true/false also accepted) | `1` |
+| `triplanar` | 1 or 0 (true/false also accepted) | `1` |
 
 #### Foliage
 
@@ -876,6 +895,7 @@ Names a scene can use, built-in and from this project's asset folder.
 - `Effects/Texture/Particle01.png`
 - `Effects/Texture/Particle02.png`
 - `Effects/Texture/Smoke01.png`
+- `icon.png`
 - `textures/bricks.png`
 - `textures/wood.png`
 

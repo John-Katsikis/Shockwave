@@ -93,6 +93,12 @@ Edit graph button opens a material's graph). It's a node editor like the Circuit
 - Right-click the background, or drop a wire on empty space, to add a node (search by name
   or what it does). Drag between pins to wire them; a wire into the Surface node is an
   `output` line. Delete removes the selection; right-click a node to rename it.
+- Ctrl+C copies the selected nodes, Ctrl+X cuts them, Ctrl+V pastes under the mouse and
+  Ctrl+D duplicates; a node's menu has Copy and Duplicate, and the add-node menu has Paste
+  nodes. The clipboard holds ordinary `.swmatgraph` text, so nodes can go from one graph to
+  another (or through a text editor): wires between copied nodes are kept, wires from nodes
+  left behind are dropped, and pasted nodes are renamed (params too) where names clash. A
+  paste is one undo step.
 - An input with no wire takes a number typed on the node (`pin=number`); optional inputs
   show `default` until you set one. Constants and params pick float to vec4, with a colour
   picker for three and four numbers; texture nodes pick a file and whether it's data.
@@ -134,5 +140,7 @@ are mapped back to the node whose line they're on.
 - `material_graph_editor` (GPU, Tests/MaterialGraphEditorCheck.cmake): `editor
   --material-graph-test` adds a constant wired to roughness with the window's own code, waits
   for the background compile, checks a broken node's problem lands on it while the shader
-  stays, undoes, saves, and the saved file has the node, its output and its layout line; the
-  preview sphere draws with the graph (the graphics report's graph draws).
+  stays, undoes, copies the checker and the multiply it feeds and pastes them (new names, the
+  wire between them kept, the one from the node left behind dropped; plain text pastes
+  nothing; one undo takes both away), saves, and the saved file has the node, its output and
+  its layout line; the preview sphere draws with the graph (the graphics report's graph draws).

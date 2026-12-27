@@ -73,7 +73,7 @@ file(STRINGS "${P_DATA}/shockwave-package.txt" marker_release REGEX "^release tr
 if(NOT marker_id OR NOT marker_id STREQUAL cook_id OR NOT marker_release)
     message(FATAL_ERROR "the package's marker (${marker_id}, ${marker_release}) doesn't name its cook (${cook_id})")
 endif()
-run(0 "${TEMP}/elsewhere" "${P_BIN}/ReactorRun" --cook-info "${P_GAME}/Cook.swcook" --verify "${P}/Game")
+run(0 "${TEMP}/elsewhere" "${P_BIN}/ReactorRun" --cook-info "${P_GAME}/Cook.swcook" --verify "${P_GAME}")
 expect_text("ok every file matches the cook" "the packaged player's --verify")
 
 # ---- Moved and read-only: A -> B -> save -> quit -> resume, from another folder ----

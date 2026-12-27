@@ -1,4 +1,4 @@
-# The Material window's preview sphere (the polish pass, docs/MaterialSchema.md#the-material-window):
+# The Material window's preview sphere (the polish pass, docs/ModernLook.md#polish):
 # `editor --material ... --material-preview-test` opens stone-detail.swmaterial and checks the
 # viewport draws more with the preview sphere on than off. Works on a copy of the fixtures.
 #   -DEDITOR=editor -DFIXTURE=Tests/fixtures/graphics -DTEMP=dir

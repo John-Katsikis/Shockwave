@@ -1013,6 +1013,14 @@ high differs by at most 1 outside the centre (RMSE 0.05) and by up to 59 inside 
 four-layer disc (RMSE 11.6, 22% of its rectangle changed); the report counts one painted
 draw sampling four layers.
 
+**Triplanar slopes** (the polish pass, `Scenes/terrain-cliff.swscene`, `Tools/terrain.py`):
+a 20 m cliff between low and high ground, one checkered layer, seen from the low ground.
+Measured at 640x360 (`graphics_terrain_render`): with `triplanar` off the cliff shows the
+top-down projection's vertical streaks, on it's checkered; the cliff's rectangle differs by
+an RMSE above 20, while the flat ground in front shades the same (a handful of pixels move
+by up to 4 from screen-space light off the changed cliff, RMSE 0.04). `Terrain triplanar 0`
+matches the setting off exactly, and so does `terrain_quality low` with and without it.
+
 Frame times weren't measured on a real GPU.
 
 Not done: no triplanar mapping (steep slopes stretch their layers' textures), no blending
@@ -1171,7 +1179,8 @@ window's Edit graph button.
 
 | Check | Result |
 |---|---|
-| `material_graph_editor` (`editor --material-graph-test`) | adds a constant wired to roughness, the background compile makes a new shader, an unwired `add` shows its problem on that node and leaves the shader alone, undo removes it, the saved file is canonical with the node, its output and its layout line, `player --material-graph` accepts it, and the preview sphere draws with the graph (1 or more graph draws in a scene with none) |
+| `material_graph_editor` (`editor --material-graph-test`) | adds a constant wired to roughness, the background compile makes a new shader, an unwired `add` shows its problem on that node and leaves the shader alone, undo removes it, two wired nodes copied and pasted come back renamed with their wire (one undo removes both), the saved file is canonical with the node, its output and its layout line, `player --material-graph` accepts it, and the preview sphere draws with the graph (1 or more graph draws in a scene with none) |
+| `material_preview_editor` (`editor --material-preview-test`) | the Material window's preview sphere draws with the material `--material` opened, and not once it's turned off |
 | Screenshot (Xvfb, the lava graph) | the window lists the graph, "Read from the cache in 1 ms", the glow param and no problems; every node and wire of the lava graph is drawn |
 
 Switchable off: the window does nothing until opened; the preview sphere has its own checkbox and

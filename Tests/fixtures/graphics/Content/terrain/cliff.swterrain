@@ -4,5 +4,5 @@ samples 65
 spacing 1
 height_range 0 20
 heights "terrain/cliff.r16"
-layer 0 "materials/terrain/checker.swmaterial" 32
+layer 0 "materials/terrain-checker.swmaterial" 32
 weights "terrain/cliff.weights.png"

@@ -1,4 +1,5 @@
 # A checkered layer for the triplanar terrain fixture (the polish pass): terrain/cliff.swterrain.
+# Kept out of materials/terrain/, which PcgTerrainCheck copies without textures.
 swmaterial 1
 base_color 0.8 0.8 0.8 1
 roughness 0.8

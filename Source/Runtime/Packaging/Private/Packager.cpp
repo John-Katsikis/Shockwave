@@ -1382,6 +1382,14 @@ const char* steamRuntimeLibrary() {
 #endif
 }
 
+fs::path installedGameRoot(const fs::path& projectRoot) {
+    const fs::path game = projectRoot.lexically_normal();
+    const fs::path resources = game.parent_path(), contents = resources.parent_path(), app = contents.parent_path();
+    if (resources.filename() == "Resources" && contents.filename() == "Contents" && app.extension() == ".app")
+        return app;
+    return game.parent_path();
+}
+
 std::optional<fs::path> packagedProject() {
     static const std::optional<fs::path> found = []() -> std::optional<fs::path> {
         fs::path marker = executableDir() / kMarker;
