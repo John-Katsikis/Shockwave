@@ -143,6 +143,10 @@ int main(int argc, char** argv) {
                 options.materialGraphOnStart = value();
             else if (arg == "--material-graph-test")
                 options.materialGraphTest = true;
+            else if (arg == "--material")
+                options.materialOnStart = value();
+            else if (arg == "--material-preview-test")
+                options.materialPreviewTest = true;
             else if (arg == "--pcg-graph")
                 options.pcgGraphOnStart = value();
             else if (arg == "--pcg-graph-test")
@@ -159,6 +163,7 @@ int main(int argc, char** argv) {
                           "       [--theme file] [--uncapped] [--renderer name] [--gpu name|number] [--prefs file]\n"
                           "       [--play] [--select N] [--circuit path] [--level-cycles N] [--level-authoring]\n"
                           "       [--foliage-stroke] [--material-graph path] [--material-graph-test]\n"
+                          "       [--material path] [--material-preview-test]\n"
                           "       [--sequencer path] [--sequencer-test] [--outside-change-test]\n"
                           "       [--graphics-guide] [--graphics-guide-path] [--network] [--lighting] [--release]\n"
                           "       [--levels] [--residency] [--runtime-flow] [--diagnostics] [--no-crash-handler] "

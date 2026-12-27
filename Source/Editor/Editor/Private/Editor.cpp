@@ -141,6 +141,7 @@ void Editor::onStart() {
     if (m_hasProject && m_options.playOnStart) play();
     if (m_hasProject && !m_options.circuitOnStart.empty()) openCircuit(m_options.circuitOnStart);
     if (m_hasProject && !m_options.materialGraphOnStart.empty()) openMaterialGraph(m_options.materialGraphOnStart);
+    if (m_hasProject && !m_options.materialOnStart.empty()) openMaterial(m_options.materialOnStart);
     if (m_hasProject && !m_options.pcgGraphOnStart.empty()) openPcgGraph(m_options.pcgGraphOnStart);
     if (m_hasProject && !m_options.sequencerOnStart.empty()) openSequence(m_options.sequencerOnStart);
 }
@@ -375,6 +376,7 @@ void Editor::onFrame(double dt) {
     if (m_options.packageRelease) runPackageRelease();
     updateMaterialGraph();
     if (m_options.materialGraphTest) runMaterialGraphTest();
+    if (m_options.materialPreviewTest) runMaterialPreviewTest();
     updateProceduralTerrain();
     updatePcgPreview();
     if (m_options.pcgGraphTest) runPcgGraphTest();
@@ -432,6 +434,7 @@ void Editor::onRender(shockwave::Renderer& renderer, double alpha) {
     shockwave::updatePostProcess(m_world, renderer, *m_postProcess, float(m_frameDt));
     renderNavigation(renderer);
     renderMaterialGraphPreview(renderer);
+    renderMaterialPreview(renderer);
     m_effects->render(renderer);
     if (m_showGameUI) m_gameUI->render(renderer);   // the viewport shows the game's UI too
 }

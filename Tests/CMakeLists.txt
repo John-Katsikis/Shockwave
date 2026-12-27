@@ -1392,6 +1392,16 @@ add_test(NAME material_graph_editor COMMAND ${CMAKE_COMMAND}
 set_tests_properties(material_graph_editor PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
                      TIMEOUT 300 LABELS gpu)
 endif()
+# The Material window's preview sphere (the polish pass, Tests/MaterialPreviewCheck.cmake).
+if(TARGET editor)
+add_test(NAME material_preview_editor COMMAND ${CMAKE_COMMAND}
+    -DEDITOR=$<TARGET_FILE:editor>
+    -DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/graphics
+    -DTEMP=${CMAKE_CURRENT_BINARY_DIR}/MaterialPreview
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/MaterialPreviewCheck.cmake)
+set_tests_properties(material_preview_editor PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=${SHOCKWAVE_TEST_VIDEO_DRIVER};SDL_AUDIO_DRIVER=dummy"
+                     TIMEOUT 300 LABELS gpu)
+endif()
 # The Procedural graphs window (PG2, Tests/PcgEditorCheck.cmake): preview, look at nodes,
 # change, undo, save and generate on the Sample's rocks. Draws its interface: gpu.
 if(TARGET game_sample AND TARGET editor)

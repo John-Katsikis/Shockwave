@@ -14,6 +14,7 @@
 #include <imgui_stdlib.h>
 
 #include <glm/gtc/constants.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
 #include <cstring>
@@ -194,6 +195,55 @@ void Editor::drawModelMaterials(shockwave::Entity e) {
     }
 }
 
+// The preview sphere, in the viewport, while the window shows a material that resolves.
+void Editor::renderMaterialPreview(shockwave::Renderer& renderer) {
+    if (!m_showMaterial || !m_materialPreview || m_materialPath.empty() || !m_hasProject || lookingThroughSceneCamera())
+        return;
+    const shockwave::AssetFolder::File* file = m_assetFolder ? m_assetFolder->find(m_materialPath) : nullptr;
+    const auto asset = file ? engine().assets().material(file->material) : nullptr;
+    const shockwave::MeshHandle sphere = engine().assets().findMesh("sphere");
+    if (!asset || !sphere.valid()) return;
+    if (!m_materialPreviewPlaced) {
+        m_materialPreviewAt = placementPoint();
+        m_materialPreviewPlaced = true;
+    }
+    renderer.drawMesh(
+        sphere, glm::translate(glm::mat4(1.0f), m_materialPreviewAt), asset->baseColorTexture, asset->baseColor,
+        asset->draw);
+}
+
+// ---- --material-preview-test ------------------------------------------------------------------
+// The smoke test (Tests/MaterialPreviewCheck.cmake): with --material open, the viewport draws
+// more objects with the preview on than off (the sphere, in each pass it's in). Prints one line and exits 1 on a problem.
+void Editor::runMaterialPreviewTest() {
+    static int frame = 0;
+    static uint32_t withPreview = 0;
+    ++frame;
+    std::string problem;
+    if (frame == 2 && (!m_showMaterial || m_materialPath.empty()))
+        problem = "--material didn't open a material";
+    else if (frame == 6) {
+        withPreview = engine().renderer().drawStats().objects;
+        m_materialPreview = false;
+        return;
+    } else if (frame == 10) {
+        const uint32_t without = engine().renderer().drawStats().objects;
+        if (withPreview <= without)
+            problem = "the viewport drew " + std::to_string(withPreview) + " objects with the preview and " +
+                      std::to_string(without) + " without";
+    } else {
+        return;
+    }
+    if (!problem.empty()) std::fprintf(stderr, "material preview: %s\n", problem.c_str());
+    std::printf(
+        "material preview: a sphere with %s in the viewport; %s\n", m_materialPath.c_str(),
+        problem.empty() ? "ok" : "FAILED");
+    std::fflush(stdout);
+    m_options.materialPreviewTest = false;
+    m_exitCode = problem.empty() ? 0 : 1;
+    engine().quit();
+}
+
 void Editor::drawMaterialWindow() {
     ImGui::SetNextWindowSize(ImVec2(560, 680), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin("Material", &m_showMaterial)) {
@@ -244,6 +294,14 @@ void Editor::drawMaterialWindow() {
             for (const auto& name : omitted) list += (list.empty() ? "" : ", ") + name;
             ImGui::TextDisabled("Material quality low leaves out: %s", list.c_str());
         }
+    }
+    // The polish pass: a sphere with this material in the scene's light.
+    ImGui::Checkbox("Preview sphere in the viewport", &m_materialPreview);
+    ImGui::SetItemTooltip("A sphere drawn with this material in the scene's light; it isn't part of the scene");
+    ImGui::SameLine();
+    if (gui::button("Move in front of the camera")) {
+        m_materialPreviewAt = placementPoint();
+        m_materialPreviewPlaced = true;
     }
     const shockwave::MaterialParams defaults;
     const shockwave::MaterialParams& effective = asset && !asset->fallback ? asset->desc.params : defaults;
