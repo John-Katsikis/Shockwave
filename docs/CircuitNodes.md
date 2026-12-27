@@ -5391,6 +5391,169 @@ Sets the entity's Environment tonemapper.
 - In `target` Entity, default self
 - In `tonemapper` Int, options 0=ACES; 1=AgX; 2=Reinhard; 3=None; 4=Neutral, required
 
+### Component.FogVolume.Add
+
+Gives the entity a FogVolume with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.FogVolume.Get
+
+Every field of the entity's FogVolume; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `enabled` Bool
+- Out `half_extents` Vec3
+- Out `density` Float
+- Out `color` Color
+- Out `albedo` Float
+- Out `edge` Float
+
+### Component.FogVolume.Get.albedo
+
+The entity's FogVolume albedo.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `albedo` Float
+
+### Component.FogVolume.Get.color
+
+The entity's FogVolume color.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `color` Color
+
+### Component.FogVolume.Get.density
+
+The entity's FogVolume density.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `density` Float
+
+### Component.FogVolume.Get.edge
+
+The entity's FogVolume edge.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `edge` Float
+
+### Component.FogVolume.Get.enabled
+
+The entity's FogVolume enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.FogVolume.Get.half_extents
+
+The entity's FogVolume half_extents.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `half_extents` Vec3
+
+### Component.FogVolume.Has
+
+The entity has a FogVolume.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.FogVolume.Remove
+
+Takes the FogVolume off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.FogVolume.Set
+
+Sets the fields given (connected or written) of the entity's FogVolume; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool
+- In `half_extents` Vec3
+- In `density` Float
+- In `color` Color
+- In `albedo` Float
+- In `edge` Float
+
+### Component.FogVolume.Set.albedo
+
+Sets the entity's FogVolume albedo.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `albedo` Float, required
+
+### Component.FogVolume.Set.color
+
+Sets the entity's FogVolume color.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `color` Color, required
+
+### Component.FogVolume.Set.density
+
+Sets the entity's FogVolume density.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `density` Float, required
+
+### Component.FogVolume.Set.edge
+
+Sets the entity's FogVolume edge.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `edge` Float, required
+
+### Component.FogVolume.Set.enabled
+
+Sets the entity's FogVolume enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.FogVolume.Set.half_extents
+
+Sets the entity's FogVolume half_extents.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `half_extents` Vec3, required
+
 ### Component.Foliage.Add
 
 Gives the entity a Foliage with default values, if it has none.

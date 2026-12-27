@@ -139,6 +139,17 @@ struct FogDesc {
     bool active() const { return density > 0.0f && maxDensity > 0.0f; }
 };
 bool validFog(const FogDesc& fog, std::string* error = nullptr);
+// A local fog volume (FogVolume component, docs/Fog.md#fog-volumes): a box of fog of its own,
+// added to the scene's height fog inside it. Drawn by the froxel volume (fog_quality low
+// and up) only, to its volumetric distance.
+inline constexpr uint32_t kMaxFogVolumes = 32;
+struct FogVolumeDesc {
+    glm::mat4 worldToBox{1.0f};   // world to the box's unit cube, -1..1 on each axis
+    glm::vec3 inverseEdge{1.0f};   // per axis: 1 / the edge's share of the half extent (fade in)
+    float density = 0.1f;   // 1/m inside, past the edge
+    glm::vec3 color{0.5f, 0.6f, 0.7f};   // its own light, as FogDesc::color
+    float albedo = 0.8f;   // how much of the sun's and lamps' light it scatters
+};
 inline constexpr float kMaxFogAnisotropy = 0.9f;
 inline constexpr float kMaxOpticalDepth = 64.0f;   // exp(-64): nothing gets through
 // Henyey-Greenstein phase for mu = dot(incoming propagation, outgoing propagation toward the
@@ -208,6 +219,7 @@ struct PostProcessDesc {
     bool overrideBloom = false;
     float bloomIntensity = 0.04f;
     FogDesc fog;
+    std::vector<FogVolumeDesc> fogVolumes;   // the first kMaxFogVolumes are drawn
     float deltaTime = 1.0f / 60.0f;   // seconds since the last frame (adaptation, motion blur)
     // V2: depth of field (Renderer/DepthOfField.h). dofBlur 0: none.
     float dofFocusDistance = 10.0f;   // metres
@@ -242,6 +254,8 @@ struct PostProcessStats {
     FogQuality fogRequested = FogQuality::Off;
     FogQuality fogQuality = FogQuality::Off;   // as drawn
     const char* fogReason = "";   // why it differs
+    uint32_t fogVolumes = 0;   // local fog volumes the froxel volume drew
+    const char* fogVolumeReason = "";   // why the scene's volumes weren't drawn
     FroxelGrid froxels;
     uint64_t fogBytes = 0, exposureBytes = 0;
 };

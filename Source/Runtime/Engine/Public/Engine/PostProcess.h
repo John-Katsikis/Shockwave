@@ -44,8 +44,23 @@ struct PostProcessVolume {
     float blendDistance = 1.0f;   // metres inside the faces over which it fades in; 0: a hard edge
     float weight = 1.0f;   // 0..1
 };
-// Registers PostProcessVolume (scenes, the Inspector, player --schema). Called with the
-// engine's built-in components.
+// A box of fog of its own (docs/Fog.md#fog-volumes): mist in a valley, smoke in a room, a
+// steam vent, added to the scene's height fog inside it. Placed by its Transform (rotated
+// and scaled with it); fades in over edge metres inside its faces. Drawn by the froxel
+// volume only: fog_quality low and up, nearer than the fog's volumetric distance.
+struct FogVolume {
+    bool enabled = true;
+    glm::vec3 halfExtents{5.0f};   // metres, before the Transform's scale
+    float density = 0.1f;   // 1/m: about 3 / density metres hides things
+    glm::vec4 color{0.5f, 0.6f, 0.7f, 1.0f};   // its own light, what thick fog fades to
+    float albedo = 0.8f;   // 0..1: how much of the sun's and lamps' light it scatters
+    float edge = 1.0f;   // metres inside the faces over which it fades in; 0: a hard edge
+};
+// The scene's enabled fog volumes for the renderer, the first kMaxFogVolumes of them.
+std::vector<FogVolumeDesc> fogVolumeDescs(const World& world);
+
+// Registers PostProcessVolume and FogVolume (scenes, the Inspector, player --schema). Called
+// with the engine's built-in components.
 void registerPostProcessComponents();
 
 // ---- Profiles ----

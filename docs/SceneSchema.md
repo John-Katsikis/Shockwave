@@ -767,6 +767,17 @@ No fields; the component's presence is what matters.
 | `blend_distance` | number; range 0 to 1000 | `1` |
 | `weight` | number; range 0 to 1 | `1` |
 
+#### FogVolume
+
+| Field | Value | Default |
+|---|---|---|
+| `enabled` | 1 or 0 (true/false also accepted) | `1` |
+| `half_extents` | x y z; range 0.01 to 100000 | `5 5 5` |
+| `density` | number; range 0 to 10 | `0.1` |
+| `color` | r g b [a], linear 0..1, alpha optional | `0.5 0.6 0.7 1` |
+| `albedo` | number; range 0 to 1 | `0.8` |
+| `edge` | number; range 0 to 1000 | `1` |
+
 #### Terrain
 
 | Field | Value | Default |

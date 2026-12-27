@@ -5,6 +5,8 @@
 #include <Engine/Hierarchy.h>
 #include <Renderer/Renderer.h>
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -38,6 +40,42 @@ void registerPostProcessComponents() {
             field("weight", &PostProcessVolume::weight, 0.01f, 0.0f, 1.0f),
         },
         "Rendering");
+    registerComponent<FogVolume>(
+        "FogVolume",
+        {
+            field("enabled", &FogVolume::enabled),
+            field("half_extents", &FogVolume::halfExtents, 0.05f, 0.01f, 100000.0f),
+            field("density", &FogVolume::density, 0.005f, 0.0f, 10.0f),
+            field("color", &FogVolume::color),
+            field("albedo", &FogVolume::albedo, 0.01f, 0.0f, 1.0f),
+            field("edge", &FogVolume::edge, 0.05f, 0.0f, 1000.0f),
+        },
+        "Rendering");
+}
+
+std::vector<FogVolumeDesc> fogVolumeDescs(const World& world) {
+    std::vector<FogVolumeDesc> out;
+    const Pool<FogVolume>* volumes = world.pool<FogVolume>();
+    if (!volumes) return out;
+    for (size_t slot = 0; slot < volumes->size(); ++slot) {
+        const Entity e = volumes->entities()[slot];
+        const FogVolume& v = volumes->components()[slot];
+        if (!v.enabled || !(v.density > 0.0f) || !world.has<Transform>(e)) continue;
+        if (out.size() >= kMaxFogVolumes) break;
+        const glm::mat4 box = worldMatrix(world, e) * glm::scale(glm::mat4(1.0f), glm::max(v.halfExtents, 0.01f));
+        const glm::vec3 half{glm::length(glm::vec3(box[0])), glm::length(glm::vec3(box[1])),
+                             glm::length(glm::vec3(box[2]))};   // world metres along each axis
+        if (!(half.x > 1e-4f && half.y > 1e-4f && half.z > 1e-4f)) continue;
+        FogVolumeDesc d;
+        d.worldToBox = glm::inverse(box);
+        // The edge's share of each half extent; a hard edge (0) as a very steep one.
+        d.inverseEdge = half / glm::max(glm::vec3(std::max(v.edge, 0.0f)), half * 1e-3f);
+        d.density = std::min(v.density, 10.0f);
+        d.color = glm::max(glm::vec3(v.color), glm::vec3(0.0f));
+        d.albedo = std::clamp(v.albedo, 0.0f, 1.0f);
+        out.push_back(d);
+    }
+    return out;
 }
 
 // ---- The schema ----
@@ -1057,7 +1095,9 @@ void updatePostProcess(const World& world, Renderer& renderer, PostProcessLibrar
         if (!library.lut(layer.lut, &error) && reported.insert(error).second)
             SW_LOG(LogRender, Warning, "PostProcessVolume LUT {}", error);
     }
-    renderer.setPostProcess(postProcessDesc(result, library, dt));
+    PostProcessDesc desc = postProcessDesc(result, library, dt);
+    desc.fogVolumes = fogVolumeDescs(world);
+    renderer.setPostProcess(desc);
 }
 
 }   // namespace shockwave

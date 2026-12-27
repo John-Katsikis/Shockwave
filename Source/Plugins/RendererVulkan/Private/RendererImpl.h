@@ -676,6 +676,9 @@ struct VulkanRenderer::Impl {
         ShadingData* shadingData = nullptr;
         VkDeviceAddress shadingAddress = 0;
         uint32_t shadingCapacity = 0;
+        vk::Buffer fogVolumeBuffer;   // this frame's FogVolumeData, kMaxFogVolumes, persistently mapped
+        void* fogVolumeData = nullptr;
+        VkDeviceAddress fogVolumeAddress = 0;
         vk::Buffer terrainBuffer;   // this frame's TerrainShadingData (W1b), persistently mapped
         TerrainShadingData* terrainData = nullptr;
         VkDeviceAddress terrainAddress = 0;
@@ -1630,6 +1633,7 @@ struct VulkanRenderer::Impl {
     // grid and buffer, and whether this frame meters exposure.
     void preparePostProcess(Frame& f, FrameData& header);
     void recordFog(VkCommandBuffer cmd, Frame& f);
+    uint32_t fogVolumesThisFrame = 0;   // in f.fogVolumeBuffer
     void recordExposureHistogram(VkCommandBuffer cmd);
     void recordExposureAdapt(VkCommandBuffer cmd, Frame& f);
     // The tonemap pass's grading and exposure fields.

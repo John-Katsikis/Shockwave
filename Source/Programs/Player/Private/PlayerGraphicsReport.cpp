@@ -106,13 +106,15 @@ std::string postProcessJson(const shockwave::PostProcessSettings& s, const shock
         "\"luts_approximated\": %s, \"exposure\": %.4f, \"auto_share\": %.4f, \"metered_valid\": %s, "
         "\"metered_target\": %.4f, \"clamped_fraction\": %.4f, \"exposure_resets\": %u, "
         "\"fog_requested\": \"%s\", \"fog_quality\": \"%s\", \"fog_reason\": \"%s\", "
-        "\"froxels\": [%u, %u, %u], \"froxel_tile\": %u, \"fog_bytes\": %llu, \"exposure_bytes\": %llu}",
+        "\"froxels\": [%u, %u, %u], \"froxel_tile\": %u, \"fog_bytes\": %llu, \"exposure_bytes\": %llu, "
+        "\"fog_volumes\": %u, \"fog_volume_reason\": \"%s\"}",
         s.colorGrading ? "true" : "false", s.autoExposure ? "true" : "false", p.whiteBalance ? "true" : "false", p.luts,
         p.lutsApproximated ? "true" : "false", double(p.exposure), double(p.autoExposure),
         p.meteredValid ? "true" : "false", double(p.meteredTarget), double(p.clampedFraction), p.exposureResets,
         shockwave::fogQualityName(p.fogRequested), shockwave::fogQualityName(p.fogQuality), p.fogReason,
         p.froxels.tilesX, p.froxels.tilesY, p.froxels.slices, p.froxels.tileSize,
-        static_cast<unsigned long long>(p.fogBytes), static_cast<unsigned long long>(p.exposureBytes));
+        static_cast<unsigned long long>(p.fogBytes), static_cast<unsigned long long>(p.exposureBytes), p.fogVolumes,
+        p.fogVolumeReason);
     return text;
 }
 

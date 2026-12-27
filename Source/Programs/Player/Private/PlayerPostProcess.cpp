@@ -172,6 +172,20 @@ int lutExportNeutral(uint32_t size, const fs::path& output) {
 void Player::checkPostProcessVolumes(
     shockwave::World& world, const std::string& shown, std::vector<std::string>& problems,
     std::vector<std::string>& checkedProfiles) {
+    // Fog volumes (docs/Fog.md#fog-volumes): placed by their Transform, and only so many drawn.
+    size_t fogVolumes = 0;
+    world.each<const shockwave::FogVolume>([&](shockwave::Entity e, const shockwave::FogVolume& volume) {
+        const shockwave::Name* name = world.get<shockwave::Name>(e);
+        const std::string where = shown + ": entity '" + (name ? name->value : "?") + "': FogVolume ";
+        if (!world.has<shockwave::Transform>(e)) problems.push_back(where + "needs a Transform to be placed");
+        if (volume.enabled && !(volume.density > 0.0f))
+            std::printf("warning %sdensity 0 adds no fog\n", where.c_str());
+        if (volume.enabled) ++fogVolumes;
+    });
+    if (fogVolumes > shockwave::kMaxFogVolumes)
+        problems.push_back(
+            shown + ": " + std::to_string(fogVolumes) + " enabled FogVolumes; only " +
+            std::to_string(shockwave::kMaxFogVolumes) + " are drawn");
     world.each<const shockwave::PostProcessVolume>(
         [&](shockwave::Entity e, const shockwave::PostProcessVolume& volume) {
             const shockwave::Name* name = world.get<shockwave::Name>(e);

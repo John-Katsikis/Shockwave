@@ -32,7 +32,16 @@ static_assert(sizeof(ExposurePushConstants) == 72, "must match shaders/exposure.
 struct FogPushConstants {
     VkDeviceAddress frame;
     VkDeviceAddress froxels;
+    VkDeviceAddress volumes;   // FogVolumeData[volumeCount]
+    uint32_t volumeCount;
 };
+// A local fog volume (Renderer/PostProcess.h FogVolumeDesc). Must match fog.comp's.
+struct FogVolumeData {
+    glm::mat4 worldToBox;
+    glm::vec4 inverseEdgeAlbedo;   // xyz: 1 / edge share per axis; w: albedo
+    glm::vec4 colorDensity;   // rgb: its own light; a: density
+};
+static_assert(sizeof(FogVolumeData) == 96, "FogVolumeData must match fog.comp's scalar layout");
 constexpr uint32_t kFogNone = 0, kFogAnalytic = 1, kFogFroxels = 2;
 
 VkPipeline computePipeline(VkDevice device, VkPipelineLayout layout, const std::string& path) {
@@ -82,6 +91,11 @@ void VulkanRenderer::Impl::destroyPostProcess() {
     froxelBuffer = {};
     froxelCapacity = 0;
     for (Frame& f : frames) {
+        if (f.fogVolumeBuffer.buffer)
+            vmaDestroyBuffer(allocator, f.fogVolumeBuffer.buffer, f.fogVolumeBuffer.allocation);
+        f.fogVolumeBuffer = {};
+        f.fogVolumeData = nullptr;
+        f.fogVolumeAddress = 0;
         if (f.exposureReadback.buffer)
             vmaDestroyBuffer(allocator, f.exposureReadback.buffer, f.exposureReadback.allocation);
         f.exposureReadback = {};
@@ -184,15 +198,24 @@ void VulkanRenderer::Impl::preparePostProcess(Frame& f, FrameData& header) {
     stats.lutsApproximated = stats.luts && postProcess.lutsApproximated;
 
     // ---- Fog ----
-    const FogDesc& fog = postProcess.fog;
+    // Local fog volumes alone (no height fog) still need the froxel volume: then the height
+    // fog is a clear one, with the defaults' distances.
+    const bool volumes = !postProcess.fogVolumes.empty();
+    const bool heightFog = postProcess.fog.active() && validFog(postProcess.fog);
+    FogDesc clearFog;
+    clearFog.density = 0.0f;
+    const FogDesc& fog = heightFog ? postProcess.fog : clearFog;
     stats.fogRequested = settings.fog;
     FogQuality quality = settings.fog;
     const float nearPlane = projectionNearPlane(unjitteredProjection);
     if (quality == FogQuality::Off) {
         stats.fogReason = "fog_quality off";
-    } else if (!fog.active() || !validFog(fog)) {
+    } else if (!heightFog && !volumes) {
         quality = FogQuality::Off;
         stats.fogReason = "the scene has no fog";
+    } else if (!heightFog && quality == FogQuality::Analytic) {
+        quality = FogQuality::Off;
+        stats.fogReason = "fog volumes need fog_quality low or above, and the scene has no height fog";
     } else if (captureRequested) {
         quality = FogQuality::Off;
         stats.fogReason = "reflection captures are taken without fog";
@@ -241,6 +264,37 @@ void VulkanRenderer::Impl::preparePostProcess(Frame& f, FrameData& header) {
         froxelAddress = 0;
         froxelCapacity = 0;
     }
+    // The volumes, into this frame's buffer: only the froxel volume draws them.
+    fogVolumesThisFrame = 0;
+    if (volumes) {
+        if (!froxelsThisFrame)
+            stats.fogVolumeReason = quality == FogQuality::Off ? stats.fogReason
+                                    : quality == FogQuality::Analytic
+                                        ? "fog volumes need fog_quality low or above (froxels)"
+                                        : "";
+        else {
+            if (!f.fogVolumeBuffer.buffer) {
+                VmaAllocationInfo info{};
+                f.fogVolumeBuffer = createBuffer(
+                    kMaxFogVolumes * sizeof(FogVolumeData),
+                    VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+                    VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT, &info);
+                f.fogVolumeData = info.pMappedData;
+                f.fogVolumeAddress = bufferAddress(f.fogVolumeBuffer.buffer);
+            }
+            auto* out = static_cast<FogVolumeData*>(f.fogVolumeData);
+            for (const FogVolumeDesc& v : postProcess.fogVolumes) {
+                if (fogVolumesThisFrame == kMaxFogVolumes) break;
+                out[fogVolumesThisFrame++] = {
+                    v.worldToBox, glm::vec4(v.inverseEdge, v.albedo), glm::vec4(v.color, v.density)};
+            }
+            vk::check(
+                vmaFlushAllocation(allocator, f.fogVolumeBuffer.allocation, 0,
+                                   sizeof(FogVolumeData) * fogVolumesThisFrame),
+                "vmaFlushAllocation");
+        }
+    }
+    stats.fogVolumes = fogVolumesThisFrame;
     stats.fogQuality = quality;
     stats.fogBytes = froxelCapacity;
     stats.exposureBytes = exposureState.buffer ? kExposureStateBytes : 0;
@@ -253,7 +307,7 @@ void VulkanRenderer::Impl::recordFog(VkCommandBuffer cmd, Frame& f) {
     const FroxelGrid& grid = lastPostProcessStats.froxels;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, fogPipeline);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, fogLayout, 0, 1, &bindlessSet, 0, nullptr);
-    FogPushConstants push{f.frameAddress, froxelAddress};
+    FogPushConstants push{f.frameAddress, froxelAddress, f.fogVolumeAddress, fogVolumesThisFrame};
     vkCmdPushConstants(cmd, fogLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
     vkCmdDispatch(cmd, (grid.tilesX + 7) / 8, (grid.tilesY + 7) / 8, 1);
 }

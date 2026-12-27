@@ -483,9 +483,9 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
         settings.push_back({"auto_exposure", onOff(asked.autoExposure), onOff(metering), why, detail});
         if (p.fogQuality >= FogQuality::Low)
             std::snprintf(
-                detail, sizeof(detail), "%ux%ux%u froxels of %u px to %g m, analytic past it; %.2f MiB",
+                detail, sizeof(detail), "%ux%ux%u froxels of %u px to %g m, analytic past it; %u fog volume(s); %.2f MiB",
                 p.froxels.tilesX, p.froxels.tilesY, p.froxels.slices, p.froxels.tileSize,
-                static_cast<double>(postProcess.fog.volumetricDistance),
+                static_cast<double>(postProcess.fog.volumetricDistance), p.fogVolumes,
                 static_cast<double>(p.fogBytes) / (1024.0 * 1024.0));
         else if (p.fogQuality == FogQuality::Analytic)
             std::snprintf(detail, sizeof(detail), "closed form per pixel, sun unshadowed; no buffers");
@@ -729,7 +729,7 @@ RendererMemoryReport VulkanRenderer::Impl::memoryReport() const {
     for (const Frame& f : frames) {
         for (const vk::Buffer* b :
              {&f.drawBuffer, &f.layerBuffer, &f.probeBuffer, &f.shadingBuffer, &f.terrainBuffer, &f.graphBuffer,
-              &f.frameBuffer, &f.jointBuffer, &f.skinnedBuffer})
+              &f.frameBuffer, &f.jointBuffer, &f.skinnedBuffer, &f.fogVolumeBuffer})
             add(GpuMemoryCategory::FrameData, b->allocation);
         add(GpuMemoryCategory::GameUi, f.uiVertexBuffer.allocation);
         add(GpuMemoryCategory::GameUi, f.uiIndexBuffer.allocation);
