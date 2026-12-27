@@ -130,8 +130,9 @@ bytes at 320x180).
 
 In the editor, motion blur draws only while you Play: an editor viewport that isn't playing
 draws exactly the picture without it, so orbiting the camera while you work stays sharp,
-and the graphics report says it's *paused* because the editor isn't playing. `player --editing` renders the way an
-editor viewport does, to check it from the command line.
+and the graphics report says it's *paused* because the editor isn't playing.
+`player --editing` renders the way an editor viewport does, to check it from the command
+line.
 
 ## Debugging
 
