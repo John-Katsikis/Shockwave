@@ -70,7 +70,10 @@ class Renderer:
         # to a look (bloom, fog, exposure).
         looks = [read(look) for folder in ('Content/PostProcess', 'Arena')
                  for look in sorted(glob.glob(os.path.join(PROJECT, folder, '*.swpostprocess')))]
-        key = hashlib.sha256(b'\0'.join([read(path), read(scene_path), *looks,
+        # So is a change to the game code (how guns are held) or a model.
+        code = [read(f) for f in [os.path.join(PROJECT, 'Source', 'Trailer.cpp')] +
+                sorted(glob.glob(os.path.join(PROJECT, 'Content', 'models', '*.glb')))]
+        key = hashlib.sha256(b'\0'.join([read(path), read(scene_path), *looks, *code,
                                          repr((size, fps, self.preset, self.extra)).encode()])).hexdigest()
         out, seconds = os.path.join(self.out, shot), duration(path)
         stamp = os.path.join(out, 'done.txt')

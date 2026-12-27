@@ -7,3 +7,8 @@ fog_color 0.012 0.016 0.022
 fog_albedo 0.9
 fog_anisotropy 0.55
 fog_volumetric_distance 48
+vignette_intensity 0.3
+film_grain 0.02
+chromatic_aberration 0.12
+contrast 1.06
+saturation 1.04
