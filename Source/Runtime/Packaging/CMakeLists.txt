@@ -1,5 +1,5 @@
 # Packaging: turns a project into a game folder for players (docs/Packaging.md).
-shockwave_module(Packaging PUBLIC_DEPS Shockwave::Projects)
+shockwave_module(Packaging PUBLIC_DEPS Shockwave::Projects PRIVATE_DEPS Shockwave::Assets)
 # The build this engine came from: packaging rebuilds it first, and warns about shipping
 # a Debug build.
 target_compile_definitions(ShockwavePackaging PRIVATE

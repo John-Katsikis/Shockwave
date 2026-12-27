@@ -24,8 +24,13 @@ bool resolveUserPaths(
     if (packagedProjectFile().empty()) {
         request.developmentProject = project.root;   // run from source: the project's Saved/
     } else {
-        // An installed game: <package>/Game/<project>.swproject. Its folder is read-only.
+        // An installed game: <package>/Game/<project>.swproject. Its folder is read-only. On
+        // macOS the game is <name>.app/Contents/Resources/Game, and the whole .app is the game's.
         request.installRoot = project.root.parent_path();
+        const fs::path contents = request.installRoot.parent_path();
+        if (request.installRoot.filename() == "Resources" && contents.filename() == "Contents" &&
+            contents.parent_path().extension() == ".app")
+            request.installRoot = contents.parent_path();
     }
     return shockwave::UserPaths::resolve(request, out, error);
 }

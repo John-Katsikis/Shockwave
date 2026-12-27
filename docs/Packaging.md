@@ -2,14 +2,18 @@
 
 Packaging turns your project into a folder you can hand to players. They run one file
 and play, without the editor, the engine's source code or a build folder. Shockwave
-also makes a `.tar.gz` of that folder, ready to upload or send.
+also makes an archive of that folder, ready to upload or send: a `.zip` on Windows and
+macOS, a `.tar.gz` on Linux. Each platform gets what its players expect: an `.app` with the
+game's icon on macOS, a program with its icon on Windows, and an application menu entry on
+Linux (see [Platforms](#platforms)).
 
 Packages are made for the platform you package on. Linux is the platform packages are
 tested on: CI packages and plays one in every run, and
 [`player --verify-install`](Release.md#platforms) proves one on a given machine. The packager
 also has macOS code (the package ships MoltenVK, so players need nothing installed, and
-runs on the macOS version it was built on or newer) and Windows code (players start
-`Binaries/<game>.exe`; no archive yet). CI packages, installs, updates and reinstalls one
+runs on macOS 26 or newer) and Windows code (players start `Binaries/<game>.exe`). CI
+packages the Sample for players on all three on every push and keeps each build for a week
+(the `sample-linux`, `sample-macos` and `sample-windows` artifacts), and packages, installs, updates and reinstalls one
 on both on every push, on the null renderer ([Testing](Testing.md#ci)). That proves the
 install, not the graphics, so neither is a supported target until that platform has an
 install record from a real machine with a real GPU.
@@ -34,6 +38,8 @@ archive /path/to/Games/Sample/Saved/Packages/ShockwaveSample-1.0.0-linux-x86_64.
 run /path/to/Games/Sample/Saved/Packages/ShockwaveSample-1.0.0-linux-x86_64/ShockwaveSample
 ```
 
+On macOS an `app` line names the `.app` too, and the archive is a `.zip`.
+
 It exits with 1 when something stops it, and the lines starting with `error:` say why.
 
 Package from a Release build. A Debug build, or one configured without any
@@ -57,6 +63,8 @@ ShockwaveSample-1.0.0-linux-x86_64/
   Game/                your project: the .swproject, Content/, Scenes/, Config/
   Licenses/            the licenses of the engine and the libraries in it
 ```
+
+That's the Linux layout; [Platforms](#platforms) shows the macOS and Windows ones.
 
 Players run `ShockwaveSample`, by double-clicking it or typing `./ShockwaveSample` in a
 terminal. It's your project's player, renamed after your game, and it accepts the
@@ -87,6 +95,8 @@ without the file packages with the defaults below.
 shockwave_package 1
 name "Space Ace"
 version "1.2.0"
+icon "Config/icon.png"
+identifier "com.studio.spaceace"
 exclude "*.blend" "Content/Raw"
 ```
 
@@ -99,7 +109,12 @@ exclude "*.blend" "Content/Raw"
 | `exclude` | nothing | File patterns to leave out. Repeat the key or list several. |
 | `include` | nothing | Content files game code loads by name, which no level names, like `"Content/Audio/*.wav"`: the [cook](Cooking.md#files-no-level-names) keeps them. |
 | `build` | `true` | Build the player and your game code first, so the package is never out of date. |
-| `archive` | `true` | Also make a `.tar.gz` of the folder. |
+| `archive` | `true` | Also make an archive of the folder. |
+| `archive_format` | `auto` | `zip`, `tar.gz`, or `auto`: a `.zip` on Windows and macOS, a `.tar.gz` on Linux. A `.zip` on Linux needs the `zip` program. |
+| `icon` | none | The game's icon: a square PNG in the project, 256 to 4096 pixels (1024 is sharpest everywhere), like `Config/icon.png`. See [Icons](#icons). |
+| `identifier` | `shockwave.<executable>` | A reverse-DNS name for the game, like `com.studio.spaceace`: the macOS bundle ID, the Linux menu entry's name and the window's app ID. Pick yours once and keep it. |
+| `mac_app` | `true` | On macOS, put the game in `<name>.app`. `false` keeps the Linux-style folder. |
+| `menu_entry` | `true` | On Linux, the launcher can add the game to the application menu (`--install-menu-entry`). |
 | `strip` | `true` | Leave out symbol tables players don't need. Packages get about half as big. |
 | `keep_symbols` | `true` | Before stripping, keep each program and library's full copy in `<package>-symbols/<build ID>/`, beside the package and never in it or its archive, so `player --symbolize` can read players' crash reports ([Diagnostics](Diagnostics.md)). Keep that folder with the build. |
 | `cpp_runtime` | `true` | Ship your machine's C++ runtime for older systems (see below). |
@@ -122,7 +137,7 @@ From the command line, these options change one run without editing the file:
 |---|---|
 | `--output folder` | Put the package in this folder |
 | `--no-build` | Don't build first |
-| `--no-archive` | Don't make the `.tar.gz` |
+| `--no-archive` | Don't make the archive |
 | `--dev-package` | A development package: allows Steam AppID 480 (see [Steam](#steam)) |
 | `--release` | A release package: only what the cook says the game needs, checked against it ([Cooking](Cooking.md#release-packages)) |
 
@@ -145,7 +160,8 @@ package of the same version is left as it was.
    AArch64 in an x86-64 package) stops packaging, and so does one that looks for libraries
    in this machine's build folder. Then the packaged game runs its own
    `--check`, which proves it finds its project, code and plugins from inside the folder.
-5. **Archive.** Swaps the new folder in for the old one and makes the `.tar.gz`.
+5. **Archive.** Swaps the new folder in for the old one and makes the archive: `tar` for
+   a `.tar.gz`, `ditto` on macOS and Windows' own `tar` for a `.zip`.
 
 Building and checking run without a window or sound device, so packaging also works on
 a server, in CI or for an AI agent.
@@ -153,6 +169,72 @@ a server, in CI or for an AI agent.
 To prove a finished package on a machine, installed read-only at an awkward path with a
 clean environment and played there, run [`player --verify-install`](Release.md#platforms).
 Its record is the evidence a release needs for that platform.
+
+## Platforms
+
+Each platform's package is laid out the way its players expect. The game inside is the
+same: `Binaries/`, `Game/` and `Licenses/`, and the packaged player finds everything next to
+itself.
+
+**Linux** gets the folder shown above, in a `.tar.gz`. With `menu_entry` on, players can
+add the game to their desktop's application menu, with its icon:
+
+```sh
+./ShockwaveSample --install-menu-entry    # adds it, pointing at this folder
+./ShockwaveSample --remove-menu-entry     # takes it out again
+```
+
+That writes `<identifier>.desktop` to `~/.local/share/applications` and the icon to
+`~/.local/share/icons/hicolor/256x256/apps` (or under `$XDG_DATA_HOME`), so no root
+is needed. Move the folder, and run it again to update the entry. The window carries the
+identifier as its app ID, so the desktop groups it with its menu entry.
+
+**macOS** gets an `.app` named after the game, in a `.zip`:
+
+```
+ShockwaveSample-1.0.0-macos-arm64/
+  Shockwave Sample.app/      double-click to play, or drag to Applications
+    Contents/
+      Info.plist             name, identifier, version, icon, macOS 26 or newer
+      MacOS/ShockwaveSample  starts the player in Resources/Binaries
+      Resources/
+        ShockwaveSample.icns the icon, 16 to 1024 pixels
+        Binaries/  Game/  Licenses/
+  ShockwaveSample            the same game from a terminal
+  README.txt
+```
+
+The `.app` runs on its own once copied out of the folder. Packaging signs it ad hoc
+(`codesign --sign -`), which seals it so macOS on Apple silicon runs it. The first time a
+downloaded copy starts, macOS asks players to confirm (Control-click, then Open): stopping
+that needs your Apple developer ID and Apple's notarisation, which you do after packaging
+with your own account. The zip is made with `ditto`, which keeps the signature.
+
+Packages run on macOS 26 or newer: `CMAKE_OSX_DEPLOYMENT_TARGET` defaults to 26.0, as far
+back as Apple's C++ library reads decimal numbers the way the engine does (`std::from_chars`).
+A build folder configured before this default keeps its own setting (empty means the building
+Mac's version); set `-DCMAKE_OSX_DEPLOYMENT_TARGET=26.0` there to match.
+
+**Windows** gets the folder in a `.zip`, made with Windows' own `tar`. Players start
+`Binaries/<game>.exe`, which holds the icon as its program icon: Explorer, the taskbar
+and the window show it.
+
+### Icons
+
+Set `icon` to one square PNG, 1024 pixels if you can, and packaging makes every size each
+desktop wants from it:
+
+| Platform | What it makes |
+|---|---|
+| Linux | `Binaries/icon.png` (256 pixels), for the menu entry and the window |
+| macOS | `<executable>.icns` in the `.app` (16, 32, 64, 128, 256, 512 and 1024 pixels, up to your image's size), and `Binaries/icon.png` |
+| Windows | the icon inside `<game>.exe` (16, 24, 32, 48, 64, 128 and 256 pixels), and `Binaries/icon.png` |
+
+Shrinking averages every pixel it covers, weighted by transparency, so edges stay clean.
+The game's window shows the icon too, on every platform, and so does the player run from
+your project while you develop (`player --project ...`), straight from your settings. `player --check` reports an icon that's missing,
+not a PNG, not square, or smaller than 256 pixels, with the settings file's name. The
+Sample's icon is `Games/Sample/Config/icon.png`.
 
 ## Steam
 
@@ -202,8 +284,12 @@ do.
 - Packages are for the platform you package on. Only Linux packages are verified so far;
   macOS and Windows packages pass CI's install checks without a GPU (see the top of this
   page).
-- Windows packages have no archive: zip the folder by hand.
-- There's no icon or desktop menu entry yet.
+- The Windows icon and `.zip` code is built and run in CI, which keeps that step advisory
+  until it has passed three times in a row; it hasn't been tried on a Windows desktop yet.
+- macOS packages are signed ad hoc, not with a developer ID, and aren't notarised: players
+  confirm the first start. Notarise with your own Apple account to remove that.
+- Packages need macOS 26 or newer (see [Platforms](#platforms)).
+- Linux gets a menu entry on request, not an installer or a Flatpak, AppImage or Snap.
 - Packages use the modular build: the engine as shared libraries next to the program.
   A build with `SHOCKWAVE_MODULAR=OFF` packages too, as one program.
 
@@ -218,7 +304,8 @@ The new package is built in a `.partial` folder and only replaces the old one af
 passes Verify. The packager makes and marks that folder itself; a folder of that name it
 didn't make stops packaging and is left alone. Every tool it runs (`player --check`,
 `--cook`, `--optimise`, `cmake`, `strip`, `tar`) gets an argument vector, never a shell
-command, so no project or file name is ever run as a command; Cancel ends the tool and
+command, so no project or file name is ever run as a command (`ditto`, `codesign` and `zip`
+too); Cancel ends the tool and
 anything it started ([Diagnostics](Diagnostics.md#child-processes)). Files the cook names
 must stay inside the game and not differ only by case, and a link out of the project
 stops packaging ([Diagnostics](Diagnostics.md#paths-from-data-files)). The Verify step reads each program and library in the package to see

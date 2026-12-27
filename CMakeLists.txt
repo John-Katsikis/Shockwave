@@ -1,4 +1,9 @@
 cmake_minimum_required(VERSION 3.24)
+# The oldest macOS the engine and the games it packages run on (docs/Packaging.md). Without
+# it, everything built needs the building Mac's own macOS version. 26 is as far back as Apple's
+# C++ library has std::from_chars for decimals, which every text format here reads with.
+# Set before project().
+set(CMAKE_OSX_DEPLOYMENT_TARGET "26.0" CACHE STRING "Oldest macOS the engine and its games run on")
 project(Shockwave VERSION 0.1.0 LANGUAGES C CXX)
 # No configuration means no optimisation at all: games then run many times slower, and a
 # package made from such a build ships that. Release unless one is asked for.

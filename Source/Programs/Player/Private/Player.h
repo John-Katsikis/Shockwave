@@ -273,6 +273,9 @@ struct PackageCommand {
 int packageGame(const shockwave::Project& project, const PackageCommand& command);
 // In a packaged game, the project it ships with; empty otherwise.
 fs::path packagedProjectFile();
+// The window's icon and the desktop's name for the game: a packaged game's own, or while
+// developing, Config/Package.swpackage's icon and identifier (docs/Packaging.md#icons).
+void setPackageWindowIdentity(const shockwave::Project& project, shockwave::WindowDesc& window);
 // --check: problems in Config/Package.swpackage, when the project has one.
 void checkPackageSettings(const shockwave::Project& project, std::vector<std::string>& problems);
 // Per-user folders (PlayerUserPaths.cpp, docs/UserPaths.md). The application ID is the

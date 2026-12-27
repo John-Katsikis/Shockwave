@@ -155,7 +155,7 @@ It installs the package the hard way, then plays it. With `--update-from <older 
 same way (**install previous**, then the first scenario on it, so there's a save to carry),
 then installs this one over it:
 
-1. **install**: hashes every file in the package (and its `.tar.gz`, when there is one),
+1. **install**: hashes every file in the package (and its `.zip` or `.tar.gz`, when there is one),
    copies it into a read-only folder whose path has spaces and non-ASCII letters, and checks
    the copy is exact.
 2. **check**: starts the program the package's marker names (only that program, never

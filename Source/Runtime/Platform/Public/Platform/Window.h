@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -14,6 +15,13 @@ struct WindowDesc {
     bool vsync = false;   // off = render as fast as the GPU allows (mailbox, no tearing where supported)
     bool hidden = false;   // never shown; for command-line tools that need the renderer
     bool vulkan = true;   // off: no Vulkan driver needed (null renderer); ignored on macOS
+    // The window's (and on macOS the Dock's) icon: RGBA8 pixels, rows top to bottom. Empty
+    // keeps the system's default; a packaged game sets its package icon (docs/Packaging.md).
+    uint32_t iconWidth = 0, iconHeight = 0;
+    std::vector<uint8_t> iconRgba{};
+    // Names the game to the desktop (Wayland's app_id, X11's class), so it's grouped with its
+    // menu entry: the package identifier. Empty: SDL's default. Set before the video system starts.
+    std::string appId{};
 };
 
 // How the window covers the screen (S08, docs/Preferences.md#display).

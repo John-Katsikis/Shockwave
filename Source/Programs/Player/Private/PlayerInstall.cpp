@@ -635,8 +635,10 @@ int verifyInstall(const InstallCommand& command, const std::string& renderer, co
         r.packageSha256 = current.sha256;
         r.files = current.files;
         r.bytes = current.bytes;
-        if (const fs::path archive = pathOf(utf8(package) + ".tar.gz"); fs::is_regular_file(archive, ec))
-            r.archiveSha256 = fileSha256(archive);
+        for (const char* suffix : {".zip", ".tar.gz"})
+            if (const fs::path archive = pathOf(utf8(package) + suffix);
+                r.archiveSha256.empty() && fs::is_regular_file(archive, ec))
+                r.archiveSha256 = fileSha256(archive);
     }
     const std::string hardWay = "a read-only folder with spaces and non-ASCII letters in its path; started from "
                                 "another folder with a minimal environment";

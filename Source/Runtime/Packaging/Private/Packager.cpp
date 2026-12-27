@@ -1,6 +1,8 @@
 // packageProject: build, check, copy, verify and archive a game folder for players.
 #include "BinaryInfo.h"
+#include "PackageIcons.h"
 
+#include <Assets/Image.h>
 #include <Core/Diagnostics.h>
 #include <Core/Plugin.h>
 #include <Core/Process.h>
@@ -38,6 +40,7 @@ constexpr const char* kMarker = "shockwave-package.txt";   // in Binaries/, name
 constexpr double kToolTimeout = 3600;
 constexpr const char* kStagingMarker = "shockwave-staging.txt";   // in <package>.partial/ while it's made
 constexpr const char* kSymbolsMarker = "shockwave-symbols.txt";   // in <package>-symbols/
+constexpr const char* kIconFile = "icon.png";   // in Binaries/: the game's icon, for its window
 
 // Where everything goes inside a package, so other platforms can change it in one place.
 struct Layout {
@@ -286,8 +289,16 @@ private:
         m_final = output / folderName;
         m_staging = output / (folderName + ".partial");
         m_executable = m_settings.executableName(m_project) + kLayout.executableSuffix;
+        m_root = m_staging;
+#if defined(__APPLE__)
+        if (m_settings.macApp) {
+            m_app = appBundleName();
+            m_root = m_staging / m_app / "Contents" / "Resources";
+        }
+#endif
+        loadIcon();
         std::error_code ec;
-        if (fs::exists(m_final, ec) && !fs::exists(m_final / kLayout.binaries / kMarker, ec))
+        if (fs::exists(m_final, ec) && packageContentFolder(m_final).empty())
             fail(m_final.string() + " already exists and isn't a Shockwave package, so it won't be replaced");
         fs::create_directories(output, ec);
         if (ec) fail("Can't create " + output.string() + ": " + ec.message());
@@ -405,10 +416,10 @@ private:
     void copy() {
         progress(PackageStep::Copy, 0.0f);
         std::vector<CopyItem> items;
-        const fs::path binaries = m_staging / kLayout.binaries;
+        const fs::path binaries = m_root / kLayout.binaries;
         gatherEngine(items, binaries);
-        gatherGame(items, m_staging / kLayout.game);
-        if (m_settings.cppRuntime) gatherCppRuntime(items, m_staging / kLayout.cppRuntime);
+        gatherGame(items, m_root / kLayout.game);
+        if (m_settings.cppRuntime) gatherCppRuntime(items, m_root / kLayout.cppRuntime);
 
         checkNames(items);
         uintmax_t total = 0;
@@ -478,9 +489,11 @@ private:
             fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec | fs::perms::others_read |
                 fs::perms::others_exec,
             ec);
+        writeIcons(binaries);
         writeMarker();
         writeLauncher();
         writeReadme();
+        writeAppBundle();
         for (const auto& [path, text] : m_extraFiles) writeFile(path, text);
         m_result.files = items.size() + 3 + m_extraFiles.size();
         progress(PackageStep::Copy, 1.0f);
@@ -609,7 +622,7 @@ private:
         }
         // Third-party licenses go where players see them.
         if (fs::is_directory(m_engine / "licenses", ec))
-            addFolder(items, m_engine / "licenses", m_staging / "Licenses");
+            addFolder(items, m_engine / "licenses", m_root / "Licenses");
 #if defined(__APPLE__)
         gatherMoltenVK(items, to);
 #endif
@@ -637,7 +650,7 @@ private:
             if (!fs::is_regular_file(path, ec)) continue;
             add(items, fs::canonical(path, ec), to / "libMoltenVK.dylib");
             m_extraFiles.emplace_back(
-                m_staging / "Licenses" / "MoltenVK-LICENSE.txt",
+                m_root / "Licenses" / "MoltenVK-LICENSE.txt",
                 "MoltenVK (libMoltenVK.dylib) is licensed under the Apache License, Version 2.0:\n"
                 "https://www.apache.org/licenses/LICENSE-2.0\n"
                 "Source: https://github.com/KhronosGroup/MoltenVK\n");
@@ -831,7 +844,10 @@ private:
         if (!m_result.minimumGlibc.empty()) text << "minimum_glibc " << quoted(m_result.minimumGlibc) << "\n";
         if (!m_result.minimumCppRuntime.empty())
             text << "minimum_cpp_runtime " << quoted("GLIBCXX_" + m_result.minimumCppRuntime) << "\n";
-        writeFile(m_staging / kLayout.binaries / kMarker, text.str());
+        text << "identifier " << quoted(m_settings.identifierName(m_project)) << "\n";
+        if (m_icon.width) text << "icon " << quoted(kIconFile) << "\n";
+        if (!m_app.empty()) text << "app " << quoted(m_app) << "\n";
+        writeFile(m_root / kLayout.binaries / kMarker, text.str());
     }
 
     void writeLauncher() {
@@ -844,8 +860,9 @@ private:
         script << "#!/bin/sh\n"
                << "# Starts " << m_settings.displayName(m_project) << ". Options go to the game; try --help.\n"
 #if defined(__APPLE__)
+               << "# Double-click " << (m_app.empty() ? m_executable : m_app) << " instead to play from Finder.\n"
                << "here=$(cd \"$(dirname \"$0\")\" && pwd -P)\n"
-               << "exec \"$here/" << kLayout.binaries << "/" << m_executable << "\" \"$@\"\n";
+               << "exec \"$here/" << contentPrefix() << kLayout.binaries << "/" << m_executable << "\" \"$@\"\n";
 #else
                << "here=$(dirname \"$(readlink -f \"$0\")\")\n"
                << "bin=\"$here/" << kLayout.binaries << "\"\n"
@@ -865,6 +882,7 @@ private:
                << "${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\"\n"
                << "    fi\n"
                << "fi\n"
+               << menuEntryScript()
                << "exec \"$bin/" << m_executable << "\" \"$@\"\n";
 #endif
         m_launcherText = script.str();
@@ -875,6 +893,174 @@ private:
         m_result.launcher = m_final / m_executable;
 #endif
     }
+
+    // ---- Platform files -------------------------------------------------------------------
+    // macOS: <name>.app holds everything (Contents/Resources has Binaries/, Game/ and Licenses/),
+    // so players can drag it to Applications. Its name is what Finder shows.
+    std::string appBundleName() const {
+        std::string name;
+        for (const char c : m_settings.displayName(m_project))
+            if (c != '/' && c != ':' && c != '\\' && c != '$' && c != '`' && c != '\'') name += c;
+        while (!name.empty() && (name.front() == '.' || name.front() == ' ')) name.erase(0, 1);
+        return (name.empty() ? m_settings.executableName(m_project) : name) + ".app";
+    }
+    // Where Binaries/ is, seen from the top of the package: "" or "<name>.app/Contents/Resources/".
+    std::string contentPrefix() const { return m_app.empty() ? std::string() : m_app + "/Contents/Resources/"; }
+
+    void loadIcon() {
+        const fs::path path = m_settings.iconPath(m_project);
+        if (path.empty()) return;
+        std::string error;
+        if (!loadImage(path, m_icon, error)) fail("Can't read the icon " + path.string() + ": " + error);
+    }
+
+    // The window's icon (every platform), and Windows' icon inside the program itself.
+    void writeIcons(const fs::path& binaries) {
+        if (!m_icon.width) return;
+        const Image window = packaging::resizeIcon(m_icon, std::min<uint32_t>(m_icon.width, 256));
+        const std::vector<uint8_t> png = encodePngRgba8(window.width, window.height, window.rgba);
+        writeFile(binaries / kIconFile, std::string(png.begin(), png.end()));
+#if defined(_WIN32)
+        std::string error;
+        if (packaging::embedWindowsIcon(binaries / m_executable, m_icon, error))
+            log(LogLevel::Info, "Icon: in " + m_executable);
+        else
+            log(LogLevel::Warning, "Couldn't put the icon in " + m_executable + ": " + error);
+#endif
+    }
+
+    static std::string xml(const std::string& text) {
+        std::string out;
+        for (const char c : text) {
+            if (c == '&') out += "&amp;";
+            else if (c == '<') out += "&lt;";
+            else if (c == '>') out += "&gt;";
+            else out += c;
+        }
+        return out;
+    }
+
+    void writeAppBundle() {
+        if (m_app.empty()) return;
+#if defined(__APPLE__)
+        const fs::path contents = m_staging / m_app / "Contents";
+        std::error_code ec;
+        fs::create_directories(contents / "MacOS", ec);
+        if (ec) fail("Can't create " + (contents / "MacOS").string() + ": " + ec.message());
+        // The bundle's program starts the player in Resources/Binaries, where its libraries,
+        // plugins and game are. (A link can't be a signed bundle's program, and the player
+        // finds everything next to its real self.) exec keeps the process, so it stays the app.
+        const fs::path program = contents / "MacOS" / m_executable;
+        writeFile(
+            program, "#!/bin/sh\nexec \"$(dirname \"$0\")/../Resources/" + std::string(kLayout.binaries) + "/" +
+                         m_executable + "\" \"$@\"\n");
+        fs::permissions(
+            program, fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec, fs::perm_options::add,
+            ec);
+        const std::string iconName = m_settings.executableName(m_project) + ".icns";
+        if (m_icon.width) {
+            std::ifstream in(m_settings.iconPath(m_project), std::ios::binary);
+            const std::vector<uint8_t> source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+            const std::vector<uint8_t> icns = packaging::makeIcns(m_icon, source);
+            writeFile(contents / "Resources" / iconName, std::string(icns.begin(), icns.end()));
+        }
+        constexpr int macos = __MAC_OS_X_VERSION_MIN_REQUIRED;
+        std::ostringstream plist;
+        plist << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+              << "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
+                 "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+              << "<plist version=\"1.0\">\n<dict>\n";
+        auto entry = [&](const char* key, const std::string& value) {
+            plist << "    <key>" << key << "</key>\n    <string>" << xml(value) << "</string>\n";
+        };
+        entry("CFBundleDevelopmentRegion", "en");
+        entry("CFBundleDisplayName", m_settings.displayName(m_project));
+        entry("CFBundleName", m_settings.displayName(m_project));
+        entry("CFBundleExecutable", m_executable);
+        entry("CFBundleIdentifier", m_settings.identifierName(m_project));
+        entry("CFBundleInfoDictionaryVersion", "6.0");
+        entry("CFBundlePackageType", "APPL");
+        entry("CFBundleShortVersionString", m_settings.version);
+        entry("CFBundleVersion", m_settings.version);
+        if (m_icon.width) entry("CFBundleIconFile", iconName);
+        entry("LSApplicationCategoryType", "public.app-category.games");
+        entry(
+            "LSMinimumSystemVersion",
+            std::to_string(macos / 10000) + "." + std::to_string(macos / 100 % 100));
+        plist << "    <key>NSHighResolutionCapable</key>\n    <true/>\n"
+              << "    <key>NSSupportsAutomaticGraphicsSwitching</key>\n    <true/>\n"
+              << "</dict>\n</plist>\n";
+        writeFile(contents / "Info.plist", plist.str());
+        writeFile(contents / "PkgInfo", "APPL????");
+        log(LogLevel::Info, "App: " + m_app);
+#endif
+    }
+
+    // An ad-hoc signature seals the bundle, so macOS on Apple silicon runs it once the player
+    // confirms (an Apple developer ID, which this needs no account for, is the studio's own step).
+    void signAppBundle() {
+#if defined(__APPLE__)
+        if (m_app.empty()) return;
+        std::vector<std::string> lines;
+        const auto collect = [&](std::string_view line) { lines.emplace_back(line); };
+        const fs::path app = m_staging / m_app;
+        int code = run("codesign", {"--force", "--sign", "-", "--timestamp=none", arg(app)}, collect, kToolTimeout);
+        if (code == 0)
+            code = run("codesign", {"--verify", "--strict", arg(app)}, collect, kToolTimeout);
+        if (code != 0)
+            log(LogLevel::Warning,
+                "Couldn't sign " + m_app + " (is Xcode's command line tools installed?); macOS may say it's damaged" +
+                    (lines.empty() ? std::string() : ": " + lines.back()));
+#endif
+    }
+
+#if defined(__linux__)
+    // The launcher's --install-menu-entry and --remove-menu-entry: a .desktop file and the icon
+    // in the user's own folders (no root), pointing at wherever the game is now.
+    std::string menuEntryScript() const {
+        if (!m_settings.menuEntry) return {};
+        const std::string id = m_settings.identifierName(m_project);
+        std::string name;
+        for (const char c : m_settings.displayName(m_project))
+            if (c != '\n' && c != '\r') name += c;
+        std::ostringstream s;
+        s << "data=\"${XDG_DATA_HOME:-$HOME/.local/share}\"\n"
+          << "entry=\"$data/applications/" << id << ".desktop\"\n"
+          << "icon=\"$data/icons/hicolor/256x256/apps/" << id << ".png\"\n"
+          << "case \"$1\" in\n"
+          << "--install-menu-entry)\n"
+          << "    mkdir -p \"$data/applications\" || exit 1\n";
+        if (m_icon.width)
+            s << "    mkdir -p \"$(dirname \"$icon\")\" && cp \"$bin/" << kIconFile << "\" \"$icon\" || exit 1\n";
+        s << "    {\n"
+          << "        echo '[Desktop Entry]'\n"
+          << "        echo 'Type=Application'\n"
+          << "        printf 'Name=%s\\n' '" << shellQuoteBody(name) << "'\n"
+          << "        echo 'Categories=Game;'\n"
+          << "        printf 'Exec=\"%s\"\\n' \"$here/" << m_executable << "\"\n"
+          << "        printf 'Path=%s\\n' \"$here\"\n"
+          << (m_icon.width ? "        echo 'Icon=" + id + "'\n" : std::string())
+          << "        echo 'StartupWMClass=" << id << "'\n"
+          << "        echo 'Terminal=false'\n"
+          << "    } > \"$entry\" || exit 1\n"
+          << "    command -v update-desktop-database > /dev/null && update-desktop-database \"$data/applications\" "
+             "2> /dev/null\n"
+          << "    echo \"Added to the application menu: $entry\"\n"
+          << "    exit 0 ;;\n"
+          << "--remove-menu-entry)\n"
+          << "    rm -f \"$entry\" \"$icon\"\n"
+          << "    echo \"Removed from the application menu\"\n"
+          << "    exit 0 ;;\n"
+          << "esac\n";
+        return s.str();
+    }
+    // Text for inside '...' in a shell script.
+    static std::string shellQuoteBody(const std::string& text) {
+        std::string out;
+        for (const char c : text) out += c == '\'' ? std::string("'\\''") : std::string(1, c);
+        return out;
+    }
+#endif
 
     std::string requirements() const {
         std::ostringstream text;
@@ -897,9 +1083,25 @@ private:
 
     void writeReadme() {
         std::ostringstream text;
-        text << m_settings.displayName(m_project) << " " << m_settings.version << "\n\n"
-             << "To play, run " << m_executable << " in this folder: double-click it, or type\n"
-             << "./" << m_executable << " in a terminal opened here.\n\n"
+        text << m_settings.displayName(m_project) << " " << m_settings.version << "\n\n";
+#if defined(_WIN32)
+        text << "To play, double-click " << m_executable << " in the " << kLayout.binaries << " folder.\n\n";
+#elif defined(__APPLE__)
+        if (!m_app.empty())
+            text << "To play, double-click " << m_app << ". Drag it to Applications to install it.\n"
+                 << "The first time, macOS may ask you to confirm: Control-click it and choose Open.\n"
+                 << "From a terminal: ./" << m_executable << " in this folder.\n\n";
+        else
+            text << "To play, run " << m_executable << " in this folder: double-click it, or type\n"
+                 << "./" << m_executable << " in a terminal opened here.\n\n";
+#else
+        text << "To play, run " << m_executable << " in this folder: double-click it, or type\n"
+             << "./" << m_executable << " in a terminal opened here.\n\n";
+        if (m_settings.menuEntry)
+            text << "To add it to your desktop's application menu, run ./" << m_executable
+                 << " --install-menu-entry\n(and ./" << m_executable << " --remove-menu-entry to take it out).\n\n";
+#endif
+        text
              << "What it needs:\n"
              << "@REQUIREMENTS@\n"
              << "\n"
@@ -939,7 +1141,7 @@ private:
     // own player passes --check.
     void verify() {
         progress(PackageStep::Verify, 0.0f);
-        const fs::path binaries = m_staging / kLayout.binaries;
+        const fs::path binaries = m_root / kLayout.binaries;
         std::set<std::string> shipped;
         std::vector<fs::path> files;
         std::error_code ec;
@@ -947,7 +1149,7 @@ private:
             if (entry.is_regular_file(ec) || entry.is_symlink(ec)) shipped.insert(entry.path().filename().string());
             if (entry.is_regular_file(ec) && !entry.is_symlink(ec)) files.push_back(entry.path());
         }
-        const fs::path cppRuntime = m_staging / kLayout.cppRuntime;
+        const fs::path cppRuntime = m_root / kLayout.cppRuntime;
         std::set<std::string> missing;
         for (const fs::path& file : files) {
             const packaging::BinaryInfo info = packaging::readBinaryInfo(file);
@@ -1029,13 +1231,14 @@ private:
             fail("The packaged game didn't pass its own checks (exit code " + std::to_string(code) + ")");
         }
         checkCancel();
+        signAppBundle();
         progress(PackageStep::Verify, 1.0f);
     }
 
     // A release ships what its cook lists, byte for byte, and nothing else from the project
     // (besides the cook itself and the compressed textures made from those files).
     void verifyCook() {
-        const fs::path game = m_staging / kLayout.game;
+        const fs::path game = m_root / kLayout.game;
         const std::vector<std::string> problems = verifyCookedFiles(m_cook, game);
         for (const std::string& problem : problems) log(LogLevel::Error, problem);
         if (!problems.empty()) fail("The package doesn't match its cook (listed above)");
@@ -1072,29 +1275,69 @@ private:
         if (ec) fail("Can't move the package into place: " + ec.message());
         m_staging.clear();
         m_result.folder = m_final;
+        if (!m_app.empty()) m_result.app = m_final / m_app;
         finishSymbols();
         for (const auto& entry : fs::recursive_directory_iterator(m_final, ec))
             if (entry.is_regular_file(ec) && !entry.is_symlink(ec)) m_result.bytes += entry.file_size(ec);
 
-        const fs::path archive = m_final.string() + ".tar.gz";
-        if (!m_settings.archive) fs::remove(archive, ec);   // it would be an older build
+        const bool zip = packageArchiveFormat(m_settings.archiveFormat) == PackageArchiveFormat::Zip;
+        const fs::path archive = m_final.string() + (zip ? ".zip" : ".tar.gz");
+        // Either kind left from an earlier build would be stale.
+        for (const char* suffix : {".zip", ".tar.gz"})
+            if (!m_settings.archive || fs::path(m_final.string() + suffix) != archive)
+                fs::remove(m_final.string() + suffix, ec);
         if (m_settings.archive) {
-#if defined(_WIN32)
-            log(LogLevel::Warning, "Archives aren't made on Windows yet; zip the folder by hand");
-#else
-            const fs::path partial = archive.string() + ".partial";
+            const fs::path partial = m_final.string() + ".partial" + (zip ? ".zip" : ".tar.gz");
+            fs::remove(partial, ec);
             log(LogLevel::Info, "Archiving to " + archive.filename().string());
-            const int code =
-                run("tar", {"-czf", arg(partial), "-C", arg(m_final.parent_path()), arg(m_final.filename())},
-                    LogLevel::Warning, kToolTimeout);
+            const fs::path parent = m_final.parent_path();
+            const std::string folder = arg(m_final.filename());
+            int code = 0;
+            std::string tool;
+            if (!zip) {
+                tool = "tar";
+                code = run("tar", {"-czf", arg(partial), "-C", arg(parent), folder}, LogLevel::Warning, kToolTimeout);
+            } else {
+#if defined(_WIN32)
+                // Windows' own tar (bsdtar, in System32 since Windows 10) writes zips: -a picks the
+                // format from the name. Named in full: Git's GNU tar, often first on PATH, can't.
+                tool = "tar";
+                fs::path tar = "tar";
+                if (const char* system = std::getenv("SystemRoot"); system && *system) {
+                    std::error_code found;
+                    if (fs::is_regular_file(fs::path(system) / "System32" / "tar.exe", found))
+                        tar = fs::path(system) / "System32" / "tar.exe";
+                }
+                code = run(tar, {"-a", "-cf", arg(partial), "-C", arg(parent), folder}, LogLevel::Warning,
+                           kToolTimeout);
+#elif defined(__APPLE__)
+                // ditto keeps the .app's link and signature, as Finder's Compress does.
+                tool = "ditto";
+                code = run("ditto", {"-c", "-k", "--sequesterRsrc", "--keepParent", arg(m_final), arg(partial)},
+                           LogLevel::Warning, kToolTimeout);
+#else
+                tool = "zip";
+                ProcessOptions zipOptions;
+                zipOptions.executable = "zip";
+                zipOptions.arguments = {"-r", "-y", "-q", arg(partial), folder};
+                zipOptions.workingDirectory = parent;
+                zipOptions.timeoutSeconds = kToolTimeout;
+                zipOptions.cancel = m_options.cancel;
+                zipOptions.onLine = [&](std::string_view line) { log(LogLevel::Warning, line); };
+                const ProcessResult result = runProcess(zipOptions);
+                if (!result.started)
+                    fail("archive_format zip needs the zip program (install it, or use tar.gz); the folder is ready");
+                code = result.exitCode;
+#endif
+            }
             if (code != 0) {
                 fs::remove(partial, ec);
-                fail("Making the archive failed (tar exit code " + std::to_string(code) + "); the folder is ready");
+                fail("Making the archive failed (" + tool + " exit code " + std::to_string(code) +
+                     "); the folder is ready");
             }
             fs::rename(partial, archive, ec);
             if (ec) fail("Can't move the archive into place: " + ec.message());
             m_result.archive = archive;
-#endif
         }
         progress(PackageStep::Archive, 1.0f);
         std::ostringstream summary;
@@ -1109,6 +1352,9 @@ private:
     const PackageOptions& m_options;
     PackageResult m_result;
     fs::path m_engine, m_player, m_final, m_staging;
+    fs::path m_root;   // where Binaries/ and Game/ go in m_staging (inside the .app on macOS)
+    std::string m_app;   // macOS: "<name>.app", or "" for a plain folder
+    Image m_icon;   // the settings' icon, or empty
     fs::path m_symbolsStaging;   // keepSymbols(), until finishSymbols()
     std::string m_executable, m_launcherText, m_readmeText;
     std::vector<std::pair<fs::path, std::string>> m_extraFiles;   // written with the copy
@@ -1148,8 +1394,20 @@ std::optional<fs::path> packagedProject() {
     return found;
 }
 
+fs::path packageContentFolder(const fs::path& package) {
+    std::error_code ec;
+    if (fs::is_regular_file(package / kLayout.binaries / kMarker, ec)) return package;
+    for (const auto& entry : fs::directory_iterator(package, ec)) {
+        if (entry.path().extension() != ".app") continue;
+        const fs::path resources = entry.path() / "Contents" / "Resources";
+        if (fs::is_regular_file(resources / kLayout.binaries / kMarker, ec)) return resources;
+    }
+    return {};
+}
+
 bool readPackageInfo(const fs::path& package, PackageInfo& out, std::string& error) {
-    const fs::path marker = package / kLayout.binaries / kMarker;
+    const fs::path content = packageContentFolder(package);
+    const fs::path marker = (content.empty() ? package : content) / kLayout.binaries / kMarker;
     std::ifstream in(marker, std::ios::binary);
     if (!in) {
         error = "no " + std::string(kLayout.binaries) + "/" + kMarker + ": not a Shockwave package";
@@ -1210,6 +1468,12 @@ bool readPackageInfo(const fs::path& package, PackageInfo& out, std::string& err
             info.minimumGlibc = value;
         else if (key == "minimum_cpp_runtime")
             info.minimumCppRuntime = value;
+        else if (key == "identifier")
+            info.identifier = value;
+        else if (key == "icon")
+            info.icon = value;
+        else if (key == "app")
+            info.app = value;
     }
     if (!header || info.project.empty() || info.platform.empty()) {
         error = std::string(kMarker) + " doesn't name the package's project and platform";

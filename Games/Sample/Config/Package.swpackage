@@ -1,0 +1,6 @@
+# How this project becomes a game folder for players: `player --package`, or Build >
+# Package game in the editor. See docs/Packaging.md.
+shockwave_package 1
+version "1.0.0"
+icon "Config/icon.png"
+identifier "dev.shockwave.sample"

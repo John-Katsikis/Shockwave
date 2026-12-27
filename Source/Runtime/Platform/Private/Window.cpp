@@ -55,6 +55,16 @@ Window::Window(const WindowDesc& desc) {
     if (!m_window) {
         throw std::runtime_error(std::string("SDL_CreateWindow failed: ") + SDL_GetError());
     }
+    if (desc.iconWidth > 0 && desc.iconHeight > 0 &&
+        desc.iconRgba.size() == size_t(desc.iconWidth) * desc.iconHeight * 4) {
+        SDL_Surface* icon = SDL_CreateSurfaceFrom(
+            int(desc.iconWidth), int(desc.iconHeight), SDL_PIXELFORMAT_RGBA32,
+            const_cast<uint8_t*>(desc.iconRgba.data()), int(desc.iconWidth * 4));
+        if (icon) {
+            SDL_SetWindowIcon(m_window, icon);
+            SDL_DestroySurface(icon);
+        }
+    }
 }
 
 Window::~Window() {

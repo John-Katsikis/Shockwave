@@ -77,7 +77,7 @@ struct InstallRecord {
     std::string buildConfig;   // "Release", ...
     std::string buildId, contentId;   // a release's cook; "" for a development package
     std::string packageSha256;   // every file's path and bytes, in path order (installPackageDigest)
-    std::string archiveSha256;   // the .tar.gz beside it, "" when there was none
+    std::string archiveSha256;   // the .zip or .tar.gz beside it, "" when there was none
     uint64_t files = 0, bytes = 0;
     // An update (--update-from): the package installed first and played, then replaced by
     // this one. Empty without one (older records don't have these keys).

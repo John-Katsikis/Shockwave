@@ -58,6 +58,7 @@ void PackageWindow::load(const shockwave::Project& project) {
     m_edit = m_saved = settings;
     m_excludeText = joinPatterns(settings.exclude);
     m_outputText = settings.output.generic_string();
+    m_iconText = settings.icon.generic_string();
     std::error_code ec;
     m_settingsTime = fs::last_write_time(shockwave::packageSettingsPath(project), ec);
 }
@@ -236,6 +237,14 @@ void PackageWindow::drawSettings(const shockwave::Project& project) {
             },
             this, SDL_GetKeyboardFocus(), start.c_str(), false);
     }
+    gui::propertyLabel("Icon");
+    if (ImGui::InputTextWithHint("##icon", "Config/icon.png", &m_iconText)) m_edit.icon = m_iconText;
+    ImGui::SetItemTooltip("A square PNG in the project, 256 pixels or more (1024 is sharpest): the .app's icon\n"
+                          "on macOS, the program's on Windows, the menu entry's on Linux, and the window's (icon)");
+    gui::propertyLabel("Identifier");
+    ImGui::InputTextWithHint("##identifier", m_edit.identifierName(project).c_str(), &m_edit.identifier);
+    ImGui::SetItemTooltip("A reverse-DNS name for the game, like com.studio.game: the macOS bundle ID and the\n"
+                          "Linux menu entry's name (identifier)");
     gui::propertyLabel("Leave out");
     if (ImGui::InputTextWithHint("##exclude", "*.blend Content/Raw", &m_excludeText))
         m_edit.exclude = splitPatterns(m_excludeText);
@@ -246,7 +255,35 @@ void PackageWindow::drawSettings(const shockwave::Project& project) {
     ImGui::SetItemTooltip("Build the player and game code before packaging, so the package is never stale (build)");
     gui::propertyLabel("Make archive");
     ImGui::Checkbox("##archive", &m_edit.archive);
-    ImGui::SetItemTooltip("Also make a .tar.gz of the folder, ready to upload or send (archive)");
+    ImGui::SetItemTooltip("Also make an archive of the folder, ready to upload or send (archive)");
+    gui::propertyLabel("Archive format");
+    {
+        static const shockwave::PackageArchiveFormat kFormats[] = {
+            shockwave::PackageArchiveFormat::Auto, shockwave::PackageArchiveFormat::Zip,
+            shockwave::PackageArchiveFormat::TarGz};
+        ImGui::BeginDisabled(!m_edit.archive);
+        const std::string shown =
+            m_edit.archiveFormat == shockwave::PackageArchiveFormat::Auto
+                ? std::string("auto (") +
+                      shockwave::packageArchiveFormatName(shockwave::packageArchiveFormat(m_edit.archiveFormat)) + ")"
+                : shockwave::packageArchiveFormatName(m_edit.archiveFormat);
+        if (ImGui::BeginCombo("##archive_format", shown.c_str())) {
+            for (const auto format : kFormats)
+                if (ImGui::Selectable(shockwave::packageArchiveFormatName(format), m_edit.archiveFormat == format))
+                    m_edit.archiveFormat = format;
+            ImGui::EndCombo();
+        }
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("auto makes a .zip on Windows and macOS and a .tar.gz on Linux (archive_format)");
+    }
+    gui::propertyLabel("macOS app");
+    ImGui::Checkbox("##mac_app", &m_edit.macApp);
+    ImGui::SetItemTooltip("On macOS, put the game in <name>.app, which players double-click or drag to\n"
+                          "Applications (mac_app)");
+    gui::propertyLabel("Linux menu entry");
+    ImGui::Checkbox("##menu_entry", &m_edit.menuEntry);
+    ImGui::SetItemTooltip("On Linux, players can add the game to their application menu with\n"
+                          "./<program> --install-menu-entry (menu_entry)");
     gui::propertyLabel("Strip symbols");
     ImGui::Checkbox("##strip", &m_edit.strip);
     ImGui::SetItemTooltip("Leave out symbol tables players don't need; makes the package much smaller (strip)");

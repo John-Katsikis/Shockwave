@@ -7,6 +7,7 @@
 #   - development saves import by copy, never over a slot, and --preview changes nothing;
 #   - renaming the game doesn't change its application ID.
 #   -DPLAYER=player -DPROJECT=Games/Sample/Sample.swproject -DTEMP=dir
+include(${CMAKE_CURRENT_LIST_DIR}/PackageLayout.cmake)
 cmake_policy(SET CMP0054 NEW)
 file(REMOVE_RECURSE "${TEMP}")
 file(MAKE_DIRECTORY "${TEMP}")
@@ -17,6 +18,7 @@ if(NOT result EQUAL 0 OR NOT output MATCHES "\npackage ([^\n]+)\n")
     message(FATAL_ERROR "Packaging failed (${result}):\n${output}\n${errors}")
 endif()
 set(package "${CMAKE_MATCH_1}")
+package_content(content "${package}")
 set(home "${TEMP}/home ü")
 # The OS's per-user data folder (docs/UserPaths.md).
 if(CMAKE_HOST_APPLE)
@@ -29,7 +31,7 @@ file(MAKE_DIRECTORY "${TEMP}/elsewhere")
 # Runs the packaged game from an unrelated directory with HOME pointing at the test's home.
 function(game expected pattern)
     execute_process(COMMAND "${CMAKE_COMMAND}" -E env "HOME=${home}" --unset=XDG_DATA_HOME
-                        SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy "${package}/Binaries/ShockwaveSample" ${ARGN}
+                        SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy "${content}/Binaries/ShockwaveSample" ${ARGN}
                     WORKING_DIRECTORY "${TEMP}/elsewhere" RESULT_VARIABLE result OUTPUT_VARIABLE o ERROR_VARIABLE e)
     if(NOT result EQUAL ${expected} OR NOT "${o}${e}" MATCHES "${pattern}")
         message(FATAL_ERROR "game ${ARGN}: expected exit ${expected} and '${pattern}', got ${result}:\n${o}\n${e}")
@@ -65,7 +67,7 @@ if(EXISTS "${root}")
 endif()
 # No HOME: a clear failure, and nothing is written anywhere.
 execute_process(COMMAND "${CMAKE_COMMAND}" -E env --unset=HOME --unset=XDG_DATA_HOME
-                    "${package}/Binaries/ShockwaveSample" --user-paths
+                    "${content}/Binaries/ShockwaveSample" --user-paths
                 WORKING_DIRECTORY "${TEMP}/elsewhere" RESULT_VARIABLE result OUTPUT_VARIABLE o ERROR_VARIABLE e)
 if(NOT result EQUAL 1 OR NOT "${o}${e}" MATCHES "HOME isn't set")
     message(FATAL_ERROR "--user-paths without HOME should fail with the reason (${result}):\n${o}\n${e}")
@@ -97,10 +99,11 @@ game(2 "profile" --saves --profile "Bad Profile")
 # The package moved elsewhere still finds its player's saves (they're per user, not per folder).
 file(RENAME "${package}" "${TEMP}/moved package")
 set(package "${TEMP}/moved package")
+package_content(content "${package}")
 game(0 "slot one " --saves)
 
 # Never inside the game's own folder.
-game(1 "inside the installed game" --user-paths --user-dir "${package}/Saved")
+game(1 "inside the installed game" --user-paths --user-dir "${content}/Saved")
 game(0 "\"source\": \"override\"" --user-paths --json - --user-dir "${TEMP}/override")
 
 # ---- Importing saves made before (development, or an old version) ----

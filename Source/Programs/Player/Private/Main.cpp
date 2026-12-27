@@ -746,6 +746,7 @@ int main(int argc, char** argv) {
         }
         shockwave::EngineConfig config;
         config.window = {project.name, project.width, project.height, tool.graphics.vsync};
+        player::setPackageWindowIdentity(project, config.window);
         config.tickRate = project.tickRate;
         config.frameLimit = tool.graphics.frameLimit;
         config.lowLatency = tool.graphics.lowLatency;

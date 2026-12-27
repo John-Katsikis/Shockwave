@@ -65,12 +65,73 @@ int main() {
     settings.strip = false;
     settings.keepSymbols = false;
     settings.cppRuntime = false;
+    settings.icon = "Config/icon.png";
+    settings.identifier = "com.studio.space-ace";
+    settings.archiveFormat = PackageArchiveFormat::TarGz;
+    settings.macApp = false;
+    settings.menuEntry = false;
     check(savePackageSettings(project, settings, error), "settings save");
     PackageSettings loaded;
     check(loadPackageSettings(project, loaded, error), "settings load back");
     check(loaded == settings, "every setting survives a round trip");
     check(loaded.outputFolder(project) == (root / ".." / "Builds").lexically_normal(), "output is project relative");
+    check(loaded.identifierName(project) == "com.studio.space-ace", "the identifier is kept");
+    check(loaded.iconPath(project) == root / "Config" / "icon.png", "the icon is project relative");
+    loaded.icon.clear();
     check(validatePackageSettings(project, loaded).empty(), "an output folder outside the project is fine");
+    check(PackageSettings{}.identifierName(project) == "shockwave.mygame", "the identifier defaults from the program");
+    {
+        PackageArchiveFormat format = PackageArchiveFormat::Auto;
+        check(parsePackageArchiveFormat("zip", format) && format == PackageArchiveFormat::Zip, "zip parses");
+        check(!parsePackageArchiveFormat("rar", format), "unknown archive formats don't");
+#if defined(__linux__)
+        check(packageArchiveFormat(PackageArchiveFormat::Auto) == PackageArchiveFormat::TarGz, "auto is tar.gz here");
+#else
+        check(packageArchiveFormat(PackageArchiveFormat::Auto) == PackageArchiveFormat::Zip, "auto is zip here");
+#endif
+    }
+
+    // The icon: a square PNG, big enough, in the project.
+    {
+        auto png = [](uint32_t w, uint32_t h) {
+            std::string bytes = "\x89PNG\r\n\x1a\n";
+            bytes += std::string("\0\0\0\x0dIHDR", 8);
+            for (const uint32_t v : {w, h})
+                for (int shift = 24; shift >= 0; shift -= 8) bytes += char(uint8_t(v >> shift));
+            return bytes + std::string(5, '\0');
+        };
+        PackageSettings iconic;
+        auto problem = [&](const char* expected, const char* message) {
+            const auto found = validatePackageSettings(project, iconic);
+            check(found.size() == 1 && contains(found.front(), expected), message);
+            if (found.size() != 1 || !contains(found.front(), expected))
+                for (const auto& line : found) std::fprintf(stderr, "  got: %s\n", line.c_str());
+        };
+        iconic.icon = "Config/none.png";
+        problem("doesn't exist", "a missing icon is reported");
+        write(root / "Config" / "wide.png", png(512, 256));
+        iconic.icon = "Config/wide.png";
+        problem("must be square", "a wide icon is reported");
+        write(root / "Config" / "tiny.png", png(64, 64));
+        iconic.icon = "Config/tiny.png";
+        problem("use 256 to 4096", "a small icon is reported");
+        write(root / "Config" / "icon.jpg", png(512, 512));
+        iconic.icon = "Config/icon.jpg";
+        problem("must be a .png", "a JPEG name is reported");
+        write(root / "Config" / "fake.png", "not a picture");
+        iconic.icon = "Config/fake.png";
+        problem("isn't a PNG", "a file that isn't a PNG is reported");
+        iconic.icon = "../outside.png";
+        problem("outside the project", "an icon outside the project is reported");
+        write(root / "Config" / "good.png", png(1024, 1024));
+        iconic.icon = "Config/good.png";
+        check(validatePackageSettings(project, iconic).empty(), "a 1024 pixel square PNG is fine");
+        iconic.icon.clear();
+        iconic.identifier = "space ace";
+        problem("must be reverse-DNS", "an identifier with a space is reported");
+        iconic.identifier = "noDots";
+        problem("must be reverse-DNS", "an identifier without dots is reported");
+    }
 
     // Broken files say where, and leave the settings alone.
     const fs::path file = packageSettingsPath(project);
@@ -83,7 +144,9 @@ int main() {
     };
     fails("version \"1\"\n", "expected shockwave_package 1 first", "the header comes first");
     fails("shockwave_package 2\n", "unsupported", "unknown versions are refused");
-    fails("shockwave_package 1\nicon \"a.png\"\n", ":2: unknown key 'icon'", "unknown keys are errors");
+    fails("shockwave_package 1\nicno \"a.png\"\n", ":2: unknown key 'icno'", "unknown keys are errors");
+    fails("shockwave_package 1\narchive_format rar\n", "archive_format must be auto, tar.gz or zip", "archive formats");
+    fails("shockwave_package 1\nmac_app maybe\n", "mac_app must be true or false", "mac_app is a boolean");
     fails("shockwave_package 1\nversion \"1\"\nversion \"2\"\n", ":3: duplicate key", "duplicate keys are errors");
     fails("shockwave_package 1\nbuild yes\n", "build must be true or false", "booleans are true or false");
     write(file, "shockwave_package 1\nexclude \"*.psd\"\nexclude *.blend \"Raw Files\"  # comment\n");

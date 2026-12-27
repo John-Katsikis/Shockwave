@@ -33,6 +33,14 @@ namespace shockwave {
 
 SW_LOG_CATEGORY(LogPackage);
 
+// The archive packaging makes beside the folder. Auto: a .zip on Windows and macOS (what
+// players there expect, and on macOS it keeps the .app's links), a .tar.gz on Linux.
+enum class PackageArchiveFormat : uint8_t { Auto, TarGz, Zip };
+const char* packageArchiveFormatName(PackageArchiveFormat format);   // "auto", "tar.gz", "zip"
+bool parsePackageArchiveFormat(std::string_view name, PackageArchiveFormat& format);
+// What Auto means on the platform packages are made for.
+PackageArchiveFormat packageArchiveFormat(PackageArchiveFormat format);
+
 // Config/Package.swpackage. Every key is optional; a project without the file packages
 // with these defaults.
 struct PackageSettings {
@@ -45,7 +53,7 @@ struct PackageSettings {
     // the cook keeps them, so a release has them (docs/Cooking.md).
     std::vector<std::string> include;
     bool build = true;   // build the player and game module first, so the package is never stale
-    bool archive = true;   // also make a .tar.gz of the folder, ready to upload or send
+    bool archive = true;   // also make an archive of the folder (archive_format), ready to upload or send
     bool strip = true;   // drop symbol tables from the program and libraries (much smaller)
     // When stripping, first keep each binary's full copy beside the package (never in it),
     // in <package>-symbols/<GNU build ID>/<file>, so `player --symbolize` can name the frames
@@ -54,11 +62,27 @@ struct PackageSettings {
     // Ship this machine's C++ runtime too, used only on systems whose own is too old to
     // run the game. Lets a game built on a rolling distro run on older LTS ones.
     bool cppRuntime = true;
+    // The game's icon: a square PNG in the project, 256 pixels or more ("Config/icon.png").
+    // It becomes the .app's icon on macOS, the program's icon and an .ico on Windows, and
+    // the menu entry's icon on Linux. Empty: the system's default icon.
+    std::filesystem::path icon;
+    // A reverse-DNS name that identifies the game to the system ("com.studio.spaceace"): the
+    // macOS bundle identifier and the Linux menu entry's file name. Empty: shockwave.<executable>.
+    std::string identifier;
+    PackageArchiveFormat archiveFormat = PackageArchiveFormat::Auto;
+    // macOS: the game is <name>.app, which players double-click or drag to Applications,
+    // with a launcher beside it for terminals. False keeps the plain Binaries/ folder.
+    bool macApp = true;
+    // Linux: the launcher can add the game to the desktop's application menu, with its icon
+    // (./<executable> --install-menu-entry; --remove-menu-entry takes it out again).
+    bool menuEntry = true;
 
     // The values actually used, with the defaults filled in.
     std::string displayName(const Project& project) const;
     std::string executableName(const Project& project) const;
     std::filesystem::path outputFolder(const Project& project) const;
+    std::string identifierName(const Project& project) const;
+    std::filesystem::path iconPath(const Project& project) const;   // empty without an icon
     bool operator==(const PackageSettings&) const = default;
 };
 
@@ -138,8 +162,9 @@ struct PackageResult {
     std::string error;   // why it failed, when it did
     std::vector<std::string> warnings;   // worth reading even when it worked
     std::filesystem::path folder;   // the finished package
-    std::filesystem::path archive;   // its .tar.gz, when settings.archive is on
+    std::filesystem::path archive;   // its .zip or .tar.gz, when settings.archive is on
     std::filesystem::path launcher;   // the program players start
+    std::filesystem::path app;   // macOS: the .app inside the package (mac_app), else empty
     std::filesystem::path symbols;   // the kept symbols (keep_symbols), outside the package
     size_t files = 0;
     uintmax_t bytes = 0;   // the folder's size
@@ -177,8 +202,14 @@ struct PackageInfo {
     bool release = false;
     std::string contentId, buildId;   // a release's cook ("" otherwise)
     std::string minimumGlibc, minimumCppRuntime;
+    std::string identifier;   // the package's reverse-DNS name ("" from older packagers)
+    std::string icon;   // the icon PNG's file name in Binaries/ ("" without one)
+    std::string app;   // macOS: the bundle's folder name in the package ("Space Ace.app"), or ""
 };
-// Reads `package`/Binaries/shockwave-package.txt. False, with why, when it's missing or a
+// The folder of a package that holds Binaries/ and Game/: the package itself, or on macOS
+// its <name>.app/Contents/Resources. Empty when it isn't a Shockwave package.
+std::filesystem::path packageContentFolder(const std::filesystem::path& package);
+// Reads the package's Binaries/shockwave-package.txt (in its content folder). False, with why, when it's missing or a
 // line doesn't read; unknown keys are kept out of the way (a newer packager may add some).
 bool readPackageInfo(const std::filesystem::path& package, PackageInfo& out, std::string& error);
 // The file a player of this package starts: the launcher at the top of the folder on Linux

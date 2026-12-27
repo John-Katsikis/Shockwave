@@ -43,6 +43,7 @@ Engine::Engine(const EngineConfig& config) : m_config(config) {
     // Closing the main window is handled as a quit request below; SDL's own quit is left
     // for signals (Ctrl+C), so the request isn't made twice.
     SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
+    if (!m_config.window.appId.empty()) SDL_SetHint(SDL_HINT_APP_ID, m_config.window.appId.c_str());
     bool initialized = false;
     if (m_config.gui && m_config.guiViewports && preferX11ForGuiViewports()) {
         initialized = SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS);

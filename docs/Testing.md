@@ -102,9 +102,15 @@ test there when CI must never lose it.
   export every function, `WINDOWS_EXPORT_ALL_SYMBOLS`), every test that needs no GPU,
   `hot_reload` included. Windows' default stays off until this job has been green on master
   three times in a row.
-- **macos** also packages the Sample as a folder, starts it for five frames on the null
-  renderer, and fails if the player or any `.dylib` in it loads a library from the build
-  folder or Homebrew (`otool -L`). No `.app`, signing or notarisation yet.
+- **macos** also packages the Sample as an ad-hoc signed `.app` in a `.zip`, checks the
+  signature and `Info.plist`, starts it for five frames on the null renderer from the
+  launcher and from the `.app` copied on its own, and fails if the player or any `.dylib`
+  in it loads a library from the build folder or Homebrew (`otool -L`). No developer ID or
+  notarisation: those need an Apple account.
+- Every job packages the Sample for players and keeps the archive for a week:
+  `sample-linux` (a `.tar.gz`; **build** also adds and removes its menu entry),
+  `sample-macos` and `sample-windows` (a `.zip` with the icon in the program; advisory until
+  it has passed three times in a row) ([Packaging](Packaging.md#platforms)).
 - Linux, macOS and Windows each keep a CPU-only performance record of the shipping demo's
   tour on the null renderer (`perf-record-<os>`, machine `ci-<os>`). It is for reading
   trends by hand: never compared against a limit, and never GPU timings.

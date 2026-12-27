@@ -4132,6 +4132,7 @@ Every field of the entity's Decal; found is false when it has none.
 - Changes: presentation
 - In `target` Entity, default self
 - Out `found` Bool
+- Out `material` Material
 - Out `texture` Texture
 - Out `size` Vec3
 - Out `opacity` Float
@@ -4140,6 +4141,14 @@ Every field of the entity's Decal; found is false when it has none.
 - Out `roughness_metallic` Bool
 - Out `roughness` Float
 - Out `metallic` Float
+- Out `normal` Bool
+- Out `normal_texture` Texture
+- Out `normal_strength` Float
+- Out `emissive` Bool
+- Out `emissive_color` Color
+- Out `emissive_intensity` Float
+- Out `emissive_texture` Texture
+- Out `joint` String
 - Out `sort_order` Int
 - Out `receiver_mask` Int
 - Out `angle_fade` Float
@@ -4162,6 +4171,38 @@ The entity's Decal angle_fade.
 - In `target` Entity, default self
 - Out `angle_fade` Float
 
+### Component.Decal.Get.emissive
+
+The entity's Decal emissive.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `emissive` Bool
+
+### Component.Decal.Get.emissive_color
+
+The entity's Decal emissive_color.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `emissive_color` Color
+
+### Component.Decal.Get.emissive_intensity
+
+The entity's Decal emissive_intensity.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `emissive_intensity` Float
+
+### Component.Decal.Get.emissive_texture
+
+The entity's Decal emissive_texture.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `emissive_texture` Texture
+
 ### Component.Decal.Get.enabled
 
 The entity's Decal enabled.
@@ -4178,6 +4219,22 @@ The entity's Decal essential.
 - In `target` Entity, default self
 - Out `essential` Bool
 
+### Component.Decal.Get.joint
+
+The entity's Decal joint.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `joint` String
+
+### Component.Decal.Get.material
+
+The entity's Decal material.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `material` Material
+
 ### Component.Decal.Get.metallic
 
 The entity's Decal metallic.
@@ -4185,6 +4242,30 @@ The entity's Decal metallic.
 - Changes: presentation
 - In `target` Entity, default self
 - Out `metallic` Float
+
+### Component.Decal.Get.normal
+
+The entity's Decal normal.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `normal` Bool
+
+### Component.Decal.Get.normal_strength
+
+The entity's Decal normal_strength.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `normal_strength` Float
+
+### Component.Decal.Get.normal_texture
+
+The entity's Decal normal_texture.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `normal_texture` Texture
 
 ### Component.Decal.Get.opacity
 
@@ -4275,6 +4356,7 @@ Sets the fields given (connected or written) of the entity's Decal; the rest sta
 - Exec in: `exec`
 - Exec out: `then`
 - In `target` Entity, default self
+- In `material` Material
 - In `texture` Texture
 - In `size` Vec3
 - In `opacity` Float
@@ -4283,6 +4365,14 @@ Sets the fields given (connected or written) of the entity's Decal; the rest sta
 - In `roughness_metallic` Bool
 - In `roughness` Float
 - In `metallic` Float
+- In `normal` Bool
+- In `normal_texture` Texture
+- In `normal_strength` Float
+- In `emissive` Bool
+- In `emissive_color` Color
+- In `emissive_intensity` Float
+- In `emissive_texture` Texture
+- In `joint` String
 - In `sort_order` Int
 - In `receiver_mask` Int
 - In `angle_fade` Float
@@ -4309,6 +4399,46 @@ Sets the entity's Decal angle_fade.
 - In `target` Entity, default self
 - In `angle_fade` Float, required
 
+### Component.Decal.Set.emissive
+
+Sets the entity's Decal emissive.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `emissive` Bool, required
+
+### Component.Decal.Set.emissive_color
+
+Sets the entity's Decal emissive_color.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `emissive_color` Color, required
+
+### Component.Decal.Set.emissive_intensity
+
+Sets the entity's Decal emissive_intensity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `emissive_intensity` Float, required
+
+### Component.Decal.Set.emissive_texture
+
+Sets the entity's Decal emissive_texture.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `emissive_texture` Texture, required
+
 ### Component.Decal.Set.enabled
 
 Sets the entity's Decal enabled.
@@ -4329,6 +4459,26 @@ Sets the entity's Decal essential.
 - In `target` Entity, default self
 - In `essential` Bool, required
 
+### Component.Decal.Set.joint
+
+Sets the entity's Decal joint.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `joint` String, required
+
+### Component.Decal.Set.material
+
+Sets the entity's Decal material.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `material` Material, required
+
 ### Component.Decal.Set.metallic
 
 Sets the entity's Decal metallic.
@@ -4338,6 +4488,36 @@ Sets the entity's Decal metallic.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `metallic` Float, required
+
+### Component.Decal.Set.normal
+
+Sets the entity's Decal normal.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `normal` Bool, required
+
+### Component.Decal.Set.normal_strength
+
+Sets the entity's Decal normal_strength.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `normal_strength` Float, required
+
+### Component.Decal.Set.normal_texture
+
+Sets the entity's Decal normal_texture.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `normal_texture` Texture, required
 
 ### Component.Decal.Set.opacity
 
@@ -5696,6 +5876,169 @@ Sets the entity's Environment tonemapper.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `tonemapper` Int, options 0=ACES; 1=AgX; 2=Reinhard; 3=None; 4=Neutral, required
+
+### Component.FogVolume.Add
+
+Gives the entity a FogVolume with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.FogVolume.Get
+
+Every field of the entity's FogVolume; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `enabled` Bool
+- Out `half_extents` Vec3
+- Out `density` Float
+- Out `color` Color
+- Out `albedo` Float
+- Out `edge` Float
+
+### Component.FogVolume.Get.albedo
+
+The entity's FogVolume albedo.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `albedo` Float
+
+### Component.FogVolume.Get.color
+
+The entity's FogVolume color.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `color` Color
+
+### Component.FogVolume.Get.density
+
+The entity's FogVolume density.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `density` Float
+
+### Component.FogVolume.Get.edge
+
+The entity's FogVolume edge.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `edge` Float
+
+### Component.FogVolume.Get.enabled
+
+The entity's FogVolume enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.FogVolume.Get.half_extents
+
+The entity's FogVolume half_extents.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `half_extents` Vec3
+
+### Component.FogVolume.Has
+
+The entity has a FogVolume.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.FogVolume.Remove
+
+Takes the FogVolume off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.FogVolume.Set
+
+Sets the fields given (connected or written) of the entity's FogVolume; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool
+- In `half_extents` Vec3
+- In `density` Float
+- In `color` Color
+- In `albedo` Float
+- In `edge` Float
+
+### Component.FogVolume.Set.albedo
+
+Sets the entity's FogVolume albedo.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `albedo` Float, required
+
+### Component.FogVolume.Set.color
+
+Sets the entity's FogVolume color.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `color` Color, required
+
+### Component.FogVolume.Set.density
+
+Sets the entity's FogVolume density.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `density` Float, required
+
+### Component.FogVolume.Set.edge
+
+Sets the entity's FogVolume edge.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `edge` Float, required
+
+### Component.FogVolume.Set.enabled
+
+Sets the entity's FogVolume enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.FogVolume.Set.half_extents
+
+Sets the entity's FogVolume half_extents.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `half_extents` Vec3, required
 
 ### Component.Foliage.Add
 
@@ -7058,6 +7401,7 @@ Every field of the entity's MeshRenderer; found is false when it has none.
 - In `target` Entity, default self
 - Out `found` Bool
 - Out `mesh` Mesh
+- Out `material` Material
 - Out `texture` Texture
 - Out `tint` Color
 - Out `tiling` Vec2
@@ -7091,6 +7435,14 @@ The entity's MeshRenderer emissive_intensity.
 - Changes: presentation
 - In `target` Entity, default self
 - Out `emissive_intensity` Float
+
+### Component.MeshRenderer.Get.material
+
+The entity's MeshRenderer material.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `material` Material
 
 ### Component.MeshRenderer.Get.mesh
 
@@ -7174,6 +7526,7 @@ Sets the fields given (connected or written) of the entity's MeshRenderer; the r
 - Exec out: `then`
 - In `target` Entity, default self
 - In `mesh` Mesh
+- In `material` Material
 - In `texture` Texture
 - In `tint` Color
 - In `tiling` Vec2
@@ -7213,6 +7566,16 @@ Sets the entity's MeshRenderer emissive_intensity.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `emissive_intensity` Float, required
+
+### Component.MeshRenderer.Set.material
+
+Sets the entity's MeshRenderer material.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `material` Material, required
 
 ### Component.MeshRenderer.Set.mesh
 
@@ -11231,6 +11594,14 @@ Passes a value through, for organizing wires.
 - In `value` Int
 - Out `result` Int
 
+### Data.Reroute.Material
+
+Passes a value through, for organizing wires.
+
+- Changes: presentation
+- In `value` Material
+- Out `result` Material
+
 ### Data.Reroute.Mesh
 
 Passes a value through, for organizing wires.
@@ -11772,6 +12143,39 @@ a or b
 - In `a` Bool
 - In `b` Bool
 - Out `result` Bool
+
+## Material
+
+### Material.GetPart
+
+The material asset one part of the entity's model draws with; found is false when the part uses the model's own.
+
+- Changes: presentation
+- In `entity` Entity, default self
+- In `part` String, required
+- Out `material` Material
+- Out `found` Bool
+
+### Material.Name
+
+A material's path inside Content; empty for none.
+
+- Changes: presentation
+- In `material` Material
+- Out `name` String
+- Out `valid` Bool
+
+### Material.SetPart
+
+Draws one part of the target's model (its source material's name, as the model file has it) with a material asset; no material puts the model's own back. success: it has a ModelRenderer.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `part` String, required
+- In `material` Material
+- Out `success` Bool
 
 ## Math
 

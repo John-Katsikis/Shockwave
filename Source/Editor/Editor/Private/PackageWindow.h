@@ -59,7 +59,7 @@ private:
     std::filesystem::path m_cookProject;
     std::filesystem::file_time_type m_cookTime{};
     double m_nextCookCheck = 0.0;
-    std::string m_excludeText, m_outputText;
+    std::string m_excludeText, m_outputText, m_iconText;
     std::string m_settingsError;
     std::filesystem::file_time_type m_settingsTime{};
     double m_nextWatch = 0.0;
