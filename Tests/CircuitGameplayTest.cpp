@@ -218,6 +218,92 @@ node e Set.absent
     s.play.stop();
 }
 
+// Materials: a MeshRenderer's material by its reflected Set and Get nodes, a model part's by
+// Material.SetPart / GetPart, and Material.Name; an unknown path is no material.
+void materials(JobSystem& jobs, Assets& assets, const fs::path& content) {
+    const MaterialHandle stone = assets.addMaterial("materials/stone.swmaterial", std::make_shared<MaterialAsset>());
+    const MaterialHandle gold = assets.addMaterial("materials/gold.swmaterial", std::make_shared<MaterialAsset>());
+    write(content / "Circuits/paint.swcircuit", R"(shockwave_circuit 1
+var meshName String ""
+var partName String ""
+var partFound Bool false
+var setOk Bool false
+var otherOk Bool true
+var cleared Bool true
+node start Event.BeginPlay
+node paint Component.MeshRenderer.Set.material
+  exec start.then
+  in material = "materials/stone.swmaterial"
+node part Material.SetPart
+  exec paint.then
+  in target = "Statue"
+  in part = "body"
+  in material = "materials/gold.swmaterial"
+node keepOk Set.setOk
+  exec part.then
+  in value = part.success
+node nope Material.SetPart
+  exec keepOk.then
+  in target = "Nobody"
+  in part = "body"
+  in material = "materials/gold.swmaterial"
+node keepNope Set.otherOk
+  exec nope.then
+  in value = nope.success
+node each Event.Frame
+node mine Component.MeshRenderer.Get.material
+node mineName Material.Name
+  in material = mine.material
+node theirs Material.GetPart
+  in entity = "Statue"
+  in part = "body"
+node theirsName Material.Name
+  in material = theirs.material
+node a Set.meshName
+  exec each.then
+  in value = mineName.name
+node b Set.partName
+  exec a.then
+  in value = theirsName.name
+node c Set.partFound
+  exec b.then
+  in value = theirs.found
+node onClear Event.Message
+  in message = "clear"
+node clear Material.SetPart
+  exec onClear.then
+  in target = "Statue"
+  in part = "body"
+node d Set.cleared
+  exec clear.then
+  in value = clear.success
+)");
+    World world;
+    const Entity e = add(world, "Painter", {}, "Circuits/paint.swcircuit");
+    world.add<MeshRenderer>(e, {});
+    const Entity statue = add(world, "Statue", {1, 0, 0});
+    world.add<ModelRenderer>(statue, {});
+    Session s(world, jobs, assets);
+    s.play.start();
+    s.ticks(2);
+    const auto* mesh = world.get<MeshRenderer>(e);
+    check(mesh && mesh->material == stone, "Component.MeshRenderer.Set.material sets the material by its path");
+    const auto* model = world.get<ModelRenderer>(statue);
+    const MaterialOverride* o = model ? findMaterialOverride(model->materials, "body") : nullptr;
+    check(o && o->material == gold, "Material.SetPart puts gold on the statue's body");
+    check(s.var(e, "setOk").asBool() && !s.var(e, "otherOk").asBool(), "SetPart succeeds only with a ModelRenderer");
+    check(s.var(e, "meshName").text == "materials/stone.swmaterial", "Get.material and Material.Name read it back, not " +
+                                                                        s.var(e, "meshName").text);
+    check(s.var(e, "partName").text == "materials/gold.swmaterial" && s.var(e, "partFound").asBool(),
+          "Material.GetPart reads the part's material");
+    s.send(e, "clear");
+    s.ticks(1);
+    check(model && model->materials.empty(), "SetPart with no material puts the model's own back");
+    check(!s.var(e, "partFound").asBool() && s.var(e, "partName").text.empty(), "GetPart says when there's none");
+    s.clean("materials");
+    s.play.stop();
+}
+
 void damage(JobSystem& jobs, Assets& assets, const fs::path& content) {
     write(content / "Circuits/crate.swcircuit", R"(shockwave_circuit 1
 var broke Bool false
@@ -867,6 +953,7 @@ int main(int argc, char** argv) {
     assets.setContentRoot(content);
     prefabs().setup(content, &assets);
     animation(jobs, assets, source, content);
+    materials(jobs, assets, content);
     damage(jobs, assets, content);
     aiEvents(jobs, assets, content);
     aiValues(jobs, assets, content);
@@ -876,6 +963,6 @@ int main(int argc, char** argv) {
     assetGraph(root);
     std::error_code ec;
     fs::remove_all(root, ec);
-    if (failures == 0) std::puts("Circuits: animation, damage, surfaces, AI, effects and replay nodes passed");
+    if (failures == 0) std::puts("Circuits: animation, materials, damage, surfaces, AI, effects and replay nodes passed");
     return failures == 0 ? 0 : 1;
 }

@@ -16,7 +16,7 @@ namespace shockwave {
 
 namespace {
 constexpr const char* kPinTypes[] = {"Exec",     "Bool",   "Int",    "Float", "Vec2",    "Vec3", "Color",
-                                     "Rotation", "String", "Entity", "Mesh",  "Texture", "Model"};
+                                     "Rotation", "String", "Entity", "Mesh",  "Texture", "Model", "Material"};
 
 std::string_view trim(std::string_view s) {
     while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.remove_prefix(1);
@@ -141,7 +141,8 @@ Value defaultValue(PinType type) {
     case PinType::Color: return Value::color(glm::vec4(1.0f));
     case PinType::Entity: return Value::entityValue(kNullEntity);
     case PinType::Mesh:
-    case PinType::Model: {   // no mesh or model; texture 0 is white, which is right for it
+    case PinType::Model:
+    case PinType::Material: {   // no mesh, model or material; texture 0 is white, which is right for it
         Value v;
         v.type = type;
         v.i = -1;
@@ -215,6 +216,7 @@ bool parseValue(std::string_view text, PinType type, Value& value, std::string& 
     case PinType::Mesh:
     case PinType::Texture:
     case PinType::Model:
+    case PinType::Material:
         if (!parseQuoted(text, value.text)) return fail("an asset's quoted name");
         return true;
     }
@@ -242,7 +244,8 @@ std::string formatValue(const Value& value) {
         return value.text.empty() ? "none" : quote(value.text);
     case PinType::Mesh:
     case PinType::Texture:
-    case PinType::Model: return quote(value.text);
+    case PinType::Model:
+    case PinType::Material: return quote(value.text);
     }
     return "";
 }

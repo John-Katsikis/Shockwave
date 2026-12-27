@@ -3806,6 +3806,7 @@ Every field of the entity's Decal; found is false when it has none.
 - Changes: presentation
 - In `target` Entity, default self
 - Out `found` Bool
+- Out `material` Material
 - Out `texture` Texture
 - Out `size` Vec3
 - Out `opacity` Float
@@ -3851,6 +3852,14 @@ The entity's Decal essential.
 - Changes: presentation
 - In `target` Entity, default self
 - Out `essential` Bool
+
+### Component.Decal.Get.material
+
+The entity's Decal material.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `material` Material
 
 ### Component.Decal.Get.metallic
 
@@ -3949,6 +3958,7 @@ Sets the fields given (connected or written) of the entity's Decal; the rest sta
 - Exec in: `exec`
 - Exec out: `then`
 - In `target` Entity, default self
+- In `material` Material
 - In `texture` Texture
 - In `size` Vec3
 - In `opacity` Float
@@ -4002,6 +4012,16 @@ Sets the entity's Decal essential.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `essential` Bool, required
+
+### Component.Decal.Set.material
+
+Sets the entity's Decal material.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `material` Material, required
 
 ### Component.Decal.Set.metallic
 
@@ -6732,6 +6752,7 @@ Every field of the entity's MeshRenderer; found is false when it has none.
 - In `target` Entity, default self
 - Out `found` Bool
 - Out `mesh` Mesh
+- Out `material` Material
 - Out `texture` Texture
 - Out `tint` Color
 - Out `tiling` Vec2
@@ -6765,6 +6786,14 @@ The entity's MeshRenderer emissive_intensity.
 - Changes: presentation
 - In `target` Entity, default self
 - Out `emissive_intensity` Float
+
+### Component.MeshRenderer.Get.material
+
+The entity's MeshRenderer material.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `material` Material
 
 ### Component.MeshRenderer.Get.mesh
 
@@ -6848,6 +6877,7 @@ Sets the fields given (connected or written) of the entity's MeshRenderer; the r
 - Exec out: `then`
 - In `target` Entity, default self
 - In `mesh` Mesh
+- In `material` Material
 - In `texture` Texture
 - In `tint` Color
 - In `tiling` Vec2
@@ -6887,6 +6917,16 @@ Sets the entity's MeshRenderer emissive_intensity.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `emissive_intensity` Float, required
+
+### Component.MeshRenderer.Set.material
+
+Sets the entity's MeshRenderer material.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `material` Material, required
 
 ### Component.MeshRenderer.Set.mesh
 
@@ -11048,6 +11088,14 @@ Passes a value through, for organizing wires.
 - In `value` Int
 - Out `result` Int
 
+### Data.Reroute.Material
+
+Passes a value through, for organizing wires.
+
+- Changes: presentation
+- In `value` Material
+- Out `result` Material
+
 ### Data.Reroute.Mesh
 
 Passes a value through, for organizing wires.
@@ -11589,6 +11637,39 @@ a or b
 - In `a` Bool
 - In `b` Bool
 - Out `result` Bool
+
+## Material
+
+### Material.GetPart
+
+The material asset one part of the entity's model draws with; found is false when the part uses the model's own.
+
+- Changes: presentation
+- In `entity` Entity, default self
+- In `part` String, required
+- Out `material` Material
+- Out `found` Bool
+
+### Material.Name
+
+A material's path inside Content; empty for none.
+
+- Changes: presentation
+- In `material` Material
+- Out `name` String
+- Out `valid` Bool
+
+### Material.SetPart
+
+Draws one part of the target's model (its source material's name, as the model file has it) with a material asset; no material puts the model's own back. success: it has a ModelRenderer.
+
+- Changes: presentation
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `part` String, required
+- In `material` Material
+- Out `success` Bool
 
 ## Math
 
