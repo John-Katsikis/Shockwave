@@ -176,6 +176,7 @@ struct TextureResidencyStats {
     uint32_t textures = 0;   // material textures the setting applies to
     uint32_t reduced = 0;   // of those, how many have levels dropped now
     uint32_t pending = 0;   // waiting for, or in the middle of, a change of levels
+    uint32_t streamed = 0;   // of those reduced, how many by texture_streaming (only far things use them)
     uint64_t residentBytes = 0;   // what those textures take on the GPU now
     uint64_t fullBytes = 0;   // ...and what they would take at ultra
     uint64_t retainedBytes = 0;   // CPU copies kept so their levels can change without reloading

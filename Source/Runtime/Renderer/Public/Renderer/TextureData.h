@@ -69,6 +69,20 @@ inline float residentLod(float sourceLod, uint32_t firstMip) {
 // before. firstMip 0 returns the texture as it is. RGBA16F single levels aren't shrunk.
 TextureData textureTail(const TextureData& source, uint32_t firstMip);
 
+// ---- Distance-based texture streaming (the polish pass, texture_streaming) ----
+// A material texture that only far-away things use keeps fewer of its largest levels: full
+// size within kStreamingStart metres of the camera, one level fewer for each doubling of the
+// distance past it, at most kStreamingMaxDrop fewer, added to texture_quality's. "Distance"
+// is from the camera to the nearest point of the nearest thing drawn with it (its mesh's
+// bounding sphere).
+inline constexpr float kStreamingStart = 16.0f;
+inline constexpr uint32_t kStreamingMaxDrop = 3;
+uint32_t textureStreamingDrop(float distance);   // 0 within kStreamingStart; 0 for NaN
+// The next drop for a texture at `current`: it drops further only once the distance is 15%
+// past the boundary and comes back as soon as it's nearer, so a camera at a boundary doesn't
+// make it flicker between sizes.
+uint32_t textureStreamingStep(uint32_t current, float distance);
+
 // ---- Alpha-tested textures (A02) ----
 // The share of texels whose alpha is at least cutoff: what an alpha test keeps.
 float alphaCoverage(const uint8_t* rgba, uint32_t width, uint32_t height, float cutoff);

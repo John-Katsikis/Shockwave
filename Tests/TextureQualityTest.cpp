@@ -47,6 +47,13 @@ void mathChecks() {
     check(residentFirstMip(3, 16, 16, 5) == 0, "already small textures stay whole");
     check(residentFirstMip(3, 4096, 4096, 2) == 1, "never past the last level");
     check(residentFirstMip(0, 4096, 4096, 13) == 0, "ultra keeps everything");
+    // Texture streaming: full size within 16 m, one level fewer per doubling, at most 3;
+    // further only 15% past a boundary, nearer at once.
+    check(textureStreamingDrop(10.0f) == 0 && textureStreamingDrop(16.0f) == 0, "streaming: near is whole");
+    check(textureStreamingDrop(20.0f) == 1 && textureStreamingDrop(40.0f) == 2, "streaming: a level per doubling");
+    check(textureStreamingDrop(1e6f) == 3 && textureStreamingDrop(NAN) == 0, "streaming: at most 3; NaN whole");
+    check(textureStreamingStep(0, 17.0f) == 0 && textureStreamingStep(0, 19.0f) == 1, "streaming: hysteresis out");
+    check(textureStreamingStep(2, 33.0f) == 2 && textureStreamingStep(2, 31.0f) == 1, "streaming: back at once");
     check(residentLod(5.0f, 3) == 2.0f && residentLod(1.0f, 3) == 0.0f, "explicit LOD maps to resident levels");
     for (auto q : {TextureQuality::Low, TextureQuality::Medium, TextureQuality::High, TextureQuality::Ultra})
         check(textureQualityFirstMip(q) == 3u - uint32_t(q), std::string("floor for ") + textureQualityName(q));
@@ -99,6 +106,8 @@ public:
     TextureHandle fixed, doomed;
     MeshHandle mesh;
     int phase = 0;
+    int framesInPhase = 0;
+    float distance = 5.0f;   // how far away material[0] is drawn
     std::chrono::steady_clock::time_point phaseStart = std::chrono::steady_clock::now();
 
     bool settled() { return engine().renderer().textureResidency().pending == 0; }
@@ -139,11 +148,14 @@ public:
     void onRender(Renderer& r, double) override {
         // Draw with every texture so swaps happen while they're in use.
         for (size_t i = 0; i < material.size(); ++i)
-            r.drawMesh(mesh, glm::translate(glm::mat4(1.0f), glm::vec3(float(i), 0, -5)), material[i]);
+            r.drawMesh(
+                mesh, glm::translate(glm::mat4(1.0f), glm::vec3(float(i), 0, i == 0 ? -distance : -5.0f)), material[i]);
         r.drawMesh(mesh, glm::translate(glm::mat4(1.0f), glm::vec3(-1, 0, -5)), fixed);
     }
     void onFrame(double) override {
         Renderer& r = engine().renderer();
+        // Texture streaming follows last frame's draws at the next frame's start.
+        if (++framesInPhase < 3) return;
         if (!settled()) {
             // By the clock: the headless renderer runs thousands of frames a second.
             if (std::chrono::steady_clock::now() - phaseStart > std::chrono::seconds(20)) {
@@ -190,11 +202,35 @@ public:
                 "back to ultra restores every level (" + std::to_string(stats.reduced) + " reduced, " +
                     std::to_string(stats.residentBytes) + " of " + std::to_string(stats.fullBytes) + " bytes)");
             check(firstMip(material[0]) == 0, "ultra keeps the reloaded size");
+            // Texture streaming (the polish pass): drawn only far away, it keeps fewer levels.
+            distance = 200.0f;
+            break;
+        }
+        case 4: {
+            check(
+                firstMip(material[0]) == 3,
+                "a texture only drawn 200 m away drops 3 levels (" + std::to_string(firstMip(material[0])) + ")");
+            check(firstMip(material[1]) == 0, "one drawn nearby keeps every level");
+            check(r.textureResidency().streamed == 1, "one texture is smaller for streaming");
+            // Halfway back: 24 m is past 16 m, so one level; the hysteresis waits for 18.4 m.
+            distance = 24.0f;
+            break;
+        }
+        case 5: {
+            check(firstMip(material[0]) == 1, "nearer, it comes back to one level fewer");
+            LookSettings look = r.lookSettings();
+            look.textureStreaming = false;
+            r.setLookSettings(look);
+            distance = 200.0f;
+            break;
+        }
+        case 6:
+            check(firstMip(material[0]) == 0, "texture_streaming false keeps every texture at the quality's size");
             engine().quit();
             break;
         }
-        }
         ++phase;
+        framesInPhase = 0;
         phaseStart = std::chrono::steady_clock::now();
     }
 };
@@ -210,7 +246,7 @@ int main(int argc, char** argv) {
     Engine engine(config);
     QualityApp app;
     engine.run(app);
-    check(app.phase == 4, "every phase ran (stopped at " + std::to_string(app.phase) + ")");
+    check(app.phase == 7, "every phase ran (stopped at " + std::to_string(app.phase) + ")");
     if (failures) return 1;
     std::printf("texture quality: all checks passed on %s\n", config.renderer.c_str());
     return 0;
