@@ -51,7 +51,7 @@ height_range 0 200
 heights "terrain/hills.r16"
 layer 0 "materials/grass.swmaterial" 4     # index 0-3, material, metres per texture repeat
 layer 1 "materials/rock.swmaterial" 8
-layer 3 "materials/sand.swmaterial" 2
+layer 3 "materials/sand.swmaterial" 2 triplanar   # projected from three sides, for cliffs
 weights "terrain/hills.weights.png"
 ```
 
@@ -73,6 +73,12 @@ Drawing: painted chunks draw in the `terrain` shading family. Each pixel reads t
 base colour, roughness, metallic and normal by weight. Each layer's textures repeat every
 its metres over the world's X and Z from the terrain's corner. Each chunk records which
 layers have any share above 1% in it, so its pixels never sample the others.
+
+A layer marked `triplanar` is projected from all three sides and blended by the slope, so
+cliffs and steep banks don't stretch its textures. Flat ground reads it once from above,
+so only steep pixels pay for the extra reads (up to three). `terrain_quality low` draws
+triplanar layers from above only. The graphics report counts triplanar layers, and
+`player --terrain-info` shows which are.
 
 `terrain_quality` (docs/Graphics.md): `high` blends every layer at a pixel with their
 normal maps; `low` keeps the two heaviest and leaves out their normal maps. Where at most
@@ -137,7 +143,8 @@ date.
 - **Paint**: pick a layer, then the Paint brush. Painting raises that layer's share under
   the circle and lowers the others in proportion, so every point keeps summing to 255;
   enough strokes make it 255 and the others 0. **Add layer** (with a material and metres
-  per repeat) takes the first free slot, up to four; on a version 1 terrain it first makes
+  per repeat, and a **Triplanar** checkbox for layers on cliffs) takes the first free
+  slot, up to four; on a version 1 terrain it first makes
   the terrain version 2, with its material as layer 0 everywhere. **Remove** shares a
   layer's weight among the others in proportion; the last layer stays.
 - **Import heights** reads a 16-bit greyscale PNG (8-bit is widened) or a raw `.r16` of the
@@ -196,4 +203,4 @@ or on a body that isn't Static.
 ## Not yet
 
 Holes, terrain streaming beyond 2049 points, rotated or scaled terrains, layers beyond
-four, triplanar mapping for cliffs, and height-based blending between layers.
+four, and height-based blending between layers.

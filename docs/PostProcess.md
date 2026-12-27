@@ -128,6 +128,11 @@ camera cut skips it for a frame. It's a player choice, not a profile field: pres
 it to 0, which draws exactly the picture without it. It's *motion blur* memory (460,800
 bytes at 320x180).
 
+In the editor, motion blur draws only while you Play: an editor viewport that isn't playing
+draws exactly the picture without it, so orbiting the camera while you work stays sharp,
+and the graphics report says it's *paused* because the editor isn't playing. `player --editing` renders the way an
+editor viewport does, to check it from the command line.
+
 ## Debugging
 
 - `player --view fog` and the editor's *Fog transmittance* shading view show how much of

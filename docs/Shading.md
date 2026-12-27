@@ -160,6 +160,9 @@ settings.
 - The graphics report's `shading` block: draws per family, which passes ran, and their
   bytes.
 - The Material window shows the family's groups only, and what the material draws as.
+  **Preview sphere in the viewport** draws a sphere with the material in the scene's own
+  light, in front of the camera (never part of the scene). Every change the window saves
+  is a step on the editor's undo stack, so Ctrl+Z puts the file back.
 
 The glTF importer doesn't read `KHR_materials_clearcoat` or
 `KHR_materials_transmission` yet. It warns, and a `.swmaterial` with the model as its

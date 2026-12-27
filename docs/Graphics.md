@@ -167,7 +167,8 @@ that's off costs nothing: no pass in the frame graph, no CPU work, no GPU memory
 - `motion_blur` (0..1, 0 by default): how much fast movement smears, as a fraction of a
   1/120 s shutter. It reads TAA's motion vectors, so it needs `anti_aliasing taa`;
   without TAA it stays at 0 and the report says why. 0 draws exactly the picture without
-  it, with no pass and no memory. Presets set it to 0.
+  it, with no pass and no memory. Presets set it to 0. In the editor it draws only in
+  Play ([Post-processing](PostProcess.md#motion-blur)).
 - `instancing`: `true` (the default) or `false`. Neighbouring draws of the same mesh with
   the same pipeline go out as one instanced draw call (docs/Drawing.md). False issues one
   call per object. The picture is the same pixel for pixel either way. Presets leave it on.

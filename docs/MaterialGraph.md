@@ -103,6 +103,10 @@ Edit graph button opens a material's graph). It's a node editor like the Circuit
 - **Preview** draws a sphere with that shader in the viewport, in the scene's own light,
   placed in front of the camera (Move it in front of the camera puts it there again). It's
   never part of the scene, and it's not drawn while looking through the scene's camera.
+- Ctrl+C copies the selected nodes, Ctrl+V pastes them beside the originals and Ctrl+D
+  duplicates them. The copy is `.swmatgraph` text, so it also pastes into a text editor:
+  links between copied nodes come along, links to nodes left behind don't, and pasted
+  ids and parameter names that are taken get a number (`glow2`).
 - Save (Ctrl+S) writes the canonical file with `# layout` lines, and the materials that use
   the graph reload with it. Undo and redo cover every edit.
 

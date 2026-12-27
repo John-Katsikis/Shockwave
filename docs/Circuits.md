@@ -299,6 +299,10 @@ The main groups:
 - **Effect:** Play and Stop for one-shots, PlayOn and StopOn for an entity's
   ParticleEffect, PlayBundle for a `.swfx`. See [Effects](Effects.md) and
   [Effect bundles](EffectBundles.md).
+- **Material:** SetPart draws one part of the target's model with a material asset (no
+  material puts the model's own back), GetPart reads which one it uses, and Name gives a
+  material's path. A Material pin takes a quoted `.swmaterial` path or a material passed
+  along a wire, so `Component.MeshRenderer.Get.material` and `.Set.material` work too.
 - **Replay.AddMarker:** a mark in the replay being recorded. See [Replays](Replays.md).
 - **Level:** RequestTravel, RestartLevel, ReturnToMenu and UseExit ask to travel, with
   `accepted` and `refused` outputs, the ticket and its code. TravelStatus reads a ticket.

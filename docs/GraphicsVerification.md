@@ -996,8 +996,7 @@ five new scenes too, about 860 s alone, so its timeout is 1200 s.
 Result: `capture.py --compare` with the default settings found every baseline image
 identical (RMSE 0): every new setting defaults to off, and no baseline entry was re-recorded.
 
-Not done: motion blur isn't limited to Play in the editor viewport (the renderer has no
-"playing" flag), the memory budget has no step for motion blur (it's a number, not a
+Not done: the memory budget has no step for motion blur (it's a number, not a
 level), near-field depth of field doesn't spread over sharp things behind it, and
 reflections have no ray jitter. The GPU checks are one file,
 `Tests/GraphicsScreenEffectsCheck.cmake`, rather than additions to the temporal and
@@ -1082,9 +1081,9 @@ draw sampling four layers.
 
 Frame times weren't measured on a real GPU.
 
-Not done: no triplanar mapping (steep slopes stretch their layers' textures), no blending
-by height between layers, no per-layer detail maps, and at most four layers. The
-weights PNG is written without compression (exact and simple; about 1 MB for 513 points,
+Not done: no blending by height between layers, no per-layer detail maps, and at most four
+layers (triplanar layers came later, in
+[Polish: triplanar terrain layers](#polish-triplanar-terrain-layers)). The weights PNG is written without compression (exact and simple; about 1 MB for 513 points,
 16 MB for 2049). The layer textures read through each material's base colour sampler,
 for all three of its maps.
 
@@ -1245,8 +1244,56 @@ Switchable off: the window does nothing until opened; the preview sphere has its
 isn't drawn while looking through the scene camera; with `material_graphs false` it draws plain.
 
 Not done: the preview is a sphere in the viewport rather than its own picture (the renderer
-draws one view per frame; asked Yianni which they prefer), and the editor has no copy and paste
-of nodes yet.
+draws one view per frame; asked Yianni which they prefer). Copy and paste came later
+([Polish](#polish-motion-blur-in-play-material-copy-and-paste-material-window-undo-and-preview)).
+
+## Polish: motion blur in Play, material copy and paste, Material window undo and preview
+
+- **Motion blur in Play only.** `Renderer::setScenePlaying` is set by the editor from Play;
+  while it's false motion blur is skipped, the report says it's *paused*, and the
+  picture is exactly `motion_blur 0`. `player --editing` renders that way.
+- **Material graph copy and paste.** `copyMaterialGraphNodes` and `pasteMaterialGraphNodes`
+  (Assets) behind Ctrl+C, Ctrl+V and Ctrl+D in the graph window; the clipboard holds
+  `.swmatgraph` text.
+- **Material window.** Every save is a step on the editor's undo journal, and a preview sphere
+  draws the material in the viewport (a checkbox, and a button to bring it in front of the
+  camera).
+
+| Test | What it proves |
+|---|---|
+| `graphics_screen_effects_render`, motion blur | `--editing` with `motion_blur 1` matches `motion_blur 0` exactly, the report has no motion blur pass and says *paused* |
+| `material_graph` | a copy keeps its inner links and drops outer ones, reads back as text, pastes as `glow2`/`hot2` with links following and the original untouched, and the result compiles with one problem, on the node whose input was left behind |
+| `material_graph_editor` | the Material window's save is undone by the editor's undo and the preview sphere draws |
+
+## Polish: circuits read and set materials
+
+A `Material` pin type (a quoted `.swmaterial` path, or a material handle passed along) makes
+the reflected `Component.MeshRenderer.Get/Set.material` nodes available, and
+`Material.SetPart`, `Material.GetPart` and `Material.Name` set and read which material a
+model's part draws with. `circuit_gameplay` runs them in a Play session:
+`Set.material` sets a MeshRenderer's material by path and `Get.material` with
+`Material.Name` reads it back; `SetPart` puts gold on a statue's body, succeeds only with a
+ModelRenderer, `GetPart` reads it, and `SetPart` with no material puts the model's own back.
+
+## Polish: triplanar terrain layers
+
+`layer <i> "<material>" <metres> triplanar` in a `.swterrain`, and a checkbox in the
+Terrain panel. Flat ground reads once; steep pixels blend three projections by slope;
+`terrain_quality low` draws from above only. The graphics report counts triplanar layers.
+`terrain` (unit) reads the flag on one layer only, writes it back, and refuses another word there. `graphics_terrain_render` renders a 36 m checker
+cliff with and without it: the flat ground in front stays the same (RMSE 2 or less), at
+least 25% of the cliff face changes from streaks to squares, `terrain_quality low` draws the
+two identically, and the report counts 0 and 1 triplanar layers.
+
+## Polish: local fog volumes
+
+A `FogVolume` component adds density, light and albedo inside its Transform's box, faded
+over an edge, sampled by the froxel march (see [Fog](Fog.md#fog-volumes)). Analytic and off
+fog quality leave volumes out, with a reason in the report. `player --check` reports a
+volume without a Transform, too many volumes, and density 0. `graphics_post_process_render`
+renders a volume over the left pillars: RMSE 8 or more in its half, 1 or less in the other,
+`fog_quality off` and `analytic` identical to the scene without it, and the report shows one
+volume, or none with the reason under analytic.
 
 ## Known limits
 
@@ -1265,14 +1312,13 @@ of nodes yet.
   is used as stored (it warns).
 - Linear and coverage variants of a texture are decoded on the CPU from the source file
   the first time (then cached), which costs memory and import time for every extra use.
-- No `--material-bake`, no preview sphere in the Material window, and edits in the
-  Material window aren't on the editor's undo stack (each is saved straight to the file;
-  scene changes such as which material a part uses are undoable). Saving rewrites the
-  file in canonical order and drops comments.
-- Circuits can't set or read materials yet.
+- No `--material-bake`. Saving a material rewrites the file in canonical order and drops
+  comments.
 - Shading families other than standard (clearcoat, skin, hair) are refused until A07-A09.
 - Decals have no dedicated asset type (a prefab with a Decal is the reusable form), and
-  decals on a skinned character ride one joint rigidly. `decals_quality off` draws
+  decals on a skinned character ride one joint rigidly.
+- Fog volumes are boxes inside the froxel volume only (none past its far end), without
+  noise. `decals_quality off` draws
   essential decals neither.
 - The first frame a scene has decals draws them a frame late: the decal buffers are made
   at the start of a frame from the previous frame's submissions.
