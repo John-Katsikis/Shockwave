@@ -40,12 +40,17 @@ struct PackageSettings {
     std::string executable;   // the program's file name; empty means the name without spaces
     std::string version = "1.0.0";
     std::filesystem::path output;   // the folder packages go in; empty means <project>/Saved/Packages
+    // The game's icon, a project-relative PNG (512x512 looks best): the program's icon on
+    // Windows, the app's on macOS, the desktop menu's on Linux and the window's. Empty: none.
+    std::string icon;
     std::vector<std::string> exclude;   // extra file patterns to leave out ("*.blend", "Content/Raw")
     // Content files game code loads by name, which no level refers to ("Content/fx/*.efkefc"):
     // the cook keeps them, so a release has them (docs/Cooking.md).
     std::vector<std::string> include;
     bool build = true;   // build the player and game module first, so the package is never stale
-    bool archive = true;   // also make a .tar.gz of the folder, ready to upload or send
+    // Also make an archive of the folder, ready to upload or send: .zip on Windows and macOS,
+    // .tar.gz on Linux.
+    bool archive = true;
     bool strip = true;   // drop symbol tables from the program and libraries (much smaller)
     // When stripping, first keep each binary's full copy beside the package (never in it),
     // in <package>-symbols/<GNU build ID>/<file>, so `player --symbolize` can name the frames
@@ -94,6 +99,9 @@ const char* engineVersion();
 // Whether this engine was built with optimisation: Release, RelWithDebInfo or MinSizeRel.
 // Debug, or no configuration at all, runs many times slower.
 bool engineBuildOptimised();
+// What a package's archive ends with on this platform: ".zip" on Windows and macOS,
+// ".tar.gz" on Linux.
+const char* packageArchiveSuffix();
 // The package's folder name: "<executable>-<version>-<platform>".
 std::string packageFolderName(const Project& project, const PackageSettings& settings);
 

@@ -7,6 +7,7 @@
 # Moved and made read-only, it plays menu -> training -> factory, saves, quits and resumes
 # from yet another working directory. A missing module or library says so; a failed
 # release cook keeps the last good package; a release is never a development package.
+include("${CMAKE_CURRENT_LIST_DIR}/PackageLayout.cmake")
 cmake_policy(SET CMP0057 NEW)
 foreach(var PLAYER PROJECT TEMP LIBRARY_SUFFIX)
     if(NOT DEFINED ${var})
@@ -49,29 +50,30 @@ expect_text("From the cook: [0-9]+ files the game needs; [0-9]+ other project fi
 expect_text("ok every game file matches the cook" "the package's check against its cook")
 file(GLOB P "${TEMP}/out/ReactorRun-1.0.0-*")
 list(FILTER P EXCLUDE REGEX "-symbols$")   # the kept symbols, beside the package
+package_layout(P "${P}")
 string(REGEX REPLACE ".*ReactorRun-1\\.0\\.0-" "" platform "${P}")
-if(NOT IS_DIRECTORY "${P}" OR NOT EXISTS "${P}/Game/Cook.swcook")
+if(NOT IS_DIRECTORY "${P}" OR NOT EXISTS "${P_GAME}/Cook.swcook")
     message(FATAL_ERROR "no release package with its cook in ${TEMP}/out")
 endif()
 foreach(left_out Docs README.md CMakeLists.txt Tools Source Tests Content/PROVENANCE.md Config/Package.swpackage Saved/Cook)
-    if(EXISTS "${P}/Game/${left_out}")
+    if(EXISTS "${P_GAME}/${left_out}")
         message(FATAL_ERROR "the release package has Game/${left_out}, which the game never reads")
     endif()
 endforeach()
 foreach(kept ShippingDemo.swproject Config/Levels.swlevels Scenes/factory.swscene Content/UI/hud.rml
              Content/Audio/shot.wav Content/Shell/credits.txt Content/Localization/fr.swstrings)
-    if(NOT EXISTS "${P}/Game/${kept}")
+    if(NOT EXISTS "${P_GAME}/${kept}")
         message(FATAL_ERROR "the release package is missing Game/${kept}")
     endif()
 endforeach()
 # The folder says which build it is, and that is the cook's.
-file(STRINGS "${P}/Binaries/shockwave-package.txt" marker_id REGEX "^build_id ")
-file(STRINGS "${P}/Game/Cook.swcook" cook_id REGEX "^build_id ")
-file(STRINGS "${P}/Binaries/shockwave-package.txt" marker_release REGEX "^release true")
+file(STRINGS "${P_DATA}/shockwave-package.txt" marker_id REGEX "^build_id ")
+file(STRINGS "${P_GAME}/Cook.swcook" cook_id REGEX "^build_id ")
+file(STRINGS "${P_DATA}/shockwave-package.txt" marker_release REGEX "^release true")
 if(NOT marker_id OR NOT marker_id STREQUAL cook_id OR NOT marker_release)
     message(FATAL_ERROR "the package's marker (${marker_id}, ${marker_release}) doesn't name its cook (${cook_id})")
 endif()
-run(0 "${TEMP}/elsewhere" "${P}/Binaries/ReactorRun" --cook-info "${P}/Game/Cook.swcook" --verify "${P}/Game")
+run(0 "${TEMP}/elsewhere" "${P_BIN}/ReactorRun" --cook-info "${P_GAME}/Cook.swcook" --verify "${P}/Game")
 expect_text("ok every file matches the cook" "the packaged player's --verify")
 
 # ---- Moved and read-only: A -> B -> save -> quit -> resume, from another folder ----
@@ -95,7 +97,8 @@ execute_process(COMMAND chmod -R u+w "${M}")
 # The game module gone: players are told to install again, not to build.
 set(B "${TEMP}/broken")
 file(COPY "${M}/" DESTINATION "${B}")
-file(GLOB modules "${B}/Binaries/modules/*${LIBRARY_SUFFIX}")
+package_layout(B "${B}")
+file(GLOB modules "${B_BIN}/modules/*${LIBRARY_SUFFIX}")
 file(REMOVE ${modules})
 run(1 "${TEMP}/cwd" "${B}/ReactorRun" --check)
 expect_text("game module \"shippingdemo\" couldn't load: .*install it again" "a missing game module")
@@ -105,7 +108,7 @@ endif()
 # An engine library gone: the system's loader names it.
 file(REMOVE_RECURSE "${B}")
 file(COPY "${M}/" DESTINATION "${B}")
-file(REMOVE "${B}/Binaries/libShockwaveNavigation${LIBRARY_SUFFIX}")
+file(REMOVE "${B_BIN}/libShockwaveNavigation${LIBRARY_SUFFIX}")
 execute_process(COMMAND ${CMAKE_COMMAND} -E env ${headless} "${B}/ReactorRun" --check
     RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE err)
 if(code EQUAL 0 OR NOT "${out}${err}" MATCHES "libShockwaveNavigation")
@@ -114,7 +117,7 @@ endif()
 
 # A failed release cook: the package fails and the last good one stays as it was.
 file(RENAME "${M}" "${P}")
-file(READ "${P}/Game/Cook.swcook" good)
+file(READ "${P_GAME}/Cook.swcook" good)
 # An absolute path in shipped text passes the project's checks; only the release policy
 # refuses it.
 file(READ "${G}/Content/Localization/en.swstrings" catalog)
@@ -122,7 +125,7 @@ file(APPEND "${G}/Content/Localization/en.swstrings" "hud.dev_note \"see /home/d
 package_release(1)
 expect_text("The release cook failed" "an absolute path")
 expect_text("en.swstrings: names /home/dev/notes.txt, an absolute path" "an absolute path")
-file(READ "${P}/Game/Cook.swcook" still)
+file(READ "${P_GAME}/Cook.swcook" still)
 if(NOT still STREQUAL good OR EXISTS "${TEMP}/out/ReactorRun-1.0.0-${platform}.partial")
     message(FATAL_ERROR "a failed release replaced the last good package, or left a half-made one")
 endif()
@@ -131,7 +134,7 @@ file(WRITE "${G}/Content/Localization/en.swstrings" "${catalog}")
 file(RENAME "${G}/Content/UI/factory-badge.png" "${TEMP}/factory-badge.png")
 package_release(1)
 expect_text("factory-badge.png" "a missing texture")
-file(READ "${P}/Game/Cook.swcook" still)
+file(READ "${P_GAME}/Cook.swcook" still)
 if(NOT still STREQUAL good)
     message(FATAL_ERROR "a failed release replaced the last good package")
 endif()

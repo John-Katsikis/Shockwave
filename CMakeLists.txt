@@ -181,12 +181,19 @@ FetchContent_Declare(
     URL_HASH SHA256=594c2fe35d49488b4382dbfaec8f98366defca819d916ac95becf3e75f4200b3
     DOWNLOAD_NO_EXTRACT TRUE
 )
+# stb_image_write: encodes the PNG icons packages ship (docs/Packaging.md). One header.
+FetchContent_Declare(
+    stb_image_write
+    URL https://raw.githubusercontent.com/nothings/stb/2c980bb59875b0d32144a71867fbdebb2f77cd20/stb_image_write.h
+    URL_HASH SHA256=cbd5f0ad7a9cf4468affb36354a1d2338034f2c12473cf1a8e32053cb6914a05
+    DOWNLOAD_NO_EXTRACT TRUE
+)
 FetchContent_MakeAvailable(VulkanHeaders)
 # vk-bootstrap decides position independence itself; the Vulkan plugin is a shared library.
 set(VK_BOOTSTRAP_POSITION_INDEPENDENT_CODE ${SHOCKWAVE_MODULAR} CACHE BOOL "" FORCE)
 set(VOLK_PULL_IN_VULKAN OFF CACHE BOOL "" FORCE)
 set(GLM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-FetchContent_MakeAvailable(volk vk_bootstrap VulkanMemoryAllocator glm stb_image)
+FetchContent_MakeAvailable(volk vk_bootstrap VulkanMemoryAllocator glm stb_image stb_image_write)
 # volk must use the pinned fetched headers, not an accidental system Vulkan SDK.
 target_link_libraries(volk PUBLIC Vulkan::Headers)
 

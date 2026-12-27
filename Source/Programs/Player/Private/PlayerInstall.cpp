@@ -635,7 +635,8 @@ int verifyInstall(const InstallCommand& command, const std::string& renderer, co
         r.packageSha256 = current.sha256;
         r.files = current.files;
         r.bytes = current.bytes;
-        if (const fs::path archive = pathOf(utf8(package) + ".tar.gz"); fs::is_regular_file(archive, ec))
+        if (const fs::path archive = pathOf(utf8(package) + shockwave::packageArchiveSuffix());
+            fs::is_regular_file(archive, ec))
             r.archiveSha256 = fileSha256(archive);
     }
     const std::string hardWay = "a read-only folder with spaces and non-ASCII letters in its path; started from "
@@ -906,7 +907,8 @@ int verifyInstall(const InstallCommand& command, const std::string& renderer, co
         const bool cooked = !r.buildId.empty() && !r.contentId.empty() && r.readOnly && check &&
                             check->result == shockwave::InstallStepResult::Passed;
         r.proofs = scenarioProofs(runs, cooked);
-        for (const shockwave::InstallProof& p : r.proofs) std::printf("proves   %s: %s\n", p.gate.c_str(), p.detail.c_str());
+        for (const shockwave::InstallProof& p : r.proofs)
+            std::printf("proves   %s: %s\n", p.gate.c_str(), p.detail.c_str());
     }
 
     // ---- What it showed ----
@@ -938,7 +940,8 @@ int verifyInstall(const InstallCommand& command, const std::string& renderer, co
         }
         out += "\n  ],\n  \"proves\": {";
         for (size_t i = 0; i < r.proofs.size(); ++i)
-            out += std::string(i ? ",\n    " : "\n    ") + jsonQuote(r.proofs[i].gate) + ": " + jsonQuote(r.proofs[i].detail);
+            out += std::string(i ? ",\n    " : "\n    ") + jsonQuote(r.proofs[i].gate) + ": " +
+                   jsonQuote(r.proofs[i].detail);
         out += std::string(r.proofs.empty() ? "" : "\n  ") + "}\n}\n";
         std::ofstream file(json, std::ios::binary);
         file << out;

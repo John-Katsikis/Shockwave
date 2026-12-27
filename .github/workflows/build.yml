@@ -233,16 +233,20 @@ jobs:
           -DREQUIRE="installed_game_flow;package_release"
           -DREQUIRE_FILE=Tests/RequiredTests.txt -DPLATFORM=macos
           -P cmake/CTestGate.cmake
-      # A packaged macOS build starts (P3): the Sample packaged as a folder (no .app, signing
-      # or notarisation yet: those need an Apple developer account), launched on the null
+      # A packaged macOS build starts (P3): the Sample packaged as an app, signed ad hoc
+      # (notarising needs an Apple developer account) and zipped, launched on the null
       # renderer, and every library it loads is inside the package or the system's.
       - name: Package the Sample
         run: |
-          build/bin/player --package --project Games/Sample/Sample.swproject --no-build --no-archive \
+          build/bin/player --package --project Games/Sample/Sample.swproject --no-build \
             --output build/package-macos | tee build/package-macos.log
           package=$(sed -n 's/^package //p' build/package-macos.log | tail -1)
           test -d "$package" || { echo "no package folder in the output"; exit 1; }
           echo "PACKAGE=$package" >> "$GITHUB_ENV"
+          test -f "$package.zip" || { echo "no .zip beside the package"; exit 1; }
+          if grep -q "Couldn't sign the app" build/package-macos.log; then exit 1; fi
+          codesign --verify --deep --strict --verbose=2 "$package/ShockwaveSample.app"
+          plutil -lint "$package/ShockwaveSample.app/Contents/Info.plist"
       - name: Launch the packaged Sample
         env:
           SDL_VIDEO_DRIVER: offscreen
@@ -263,7 +267,7 @@ jobs:
               echo "$outside" | sed 's/^/    /'
               bad=1
             fi
-          done < <(find "$PACKAGE/Binaries" -type f \( -name '*.dylib' -o -perm -u+x \) -print0)
+          done < <(find "$PACKAGE" -type f \( -name '*.dylib' -o -perm -u+x \) -print0)
           test $bad -eq 0 || { echo "the package loads libraries from outside itself"; exit 1; }
       - name: Keep the install records (CI-only evidence)
         if: always()
@@ -351,6 +355,18 @@ jobs:
           -DREQUIRE="installed_game_flow"
           -DREQUIRE_FILE=Tests/RequiredTests.txt -DPLATFORM=windows
           -P cmake/CTestGate.cmake
+      # A Windows package (P3): the Sample with its icon in the program, zipped by Windows'
+      # own tar, and started from the zip's contents on the null renderer.
+      - name: Package the Sample
+        run: |
+          build/bin/player.exe --package --project Games/Sample/Sample.swproject --no-build \
+            --output build/package-windows | tee build/package-windows.log
+          package=$(sed -n 's/^package //p' build/package-windows.log | tail -1 | tr -d '\r')
+          test -f "$package.zip" || { echo "no .zip beside the package"; exit 1; }
+          if grep -q "keeps Windows' default icon" build/package-windows.log; then exit 1; fi
+          powershell -NoProfile -Command "Expand-Archive -LiteralPath '$package.zip' -DestinationPath build/unzipped"
+          SDL_VIDEO_DRIVER=offscreen build/unzipped/*/Binaries/ShockwaveSample.exe --frames 5 --renderer null \
+            --user-dir "$RUNNER_TEMP/sample-user"
       - name: Keep the install records (CI-only evidence)
         if: always()
         uses: actions/upload-artifact@v4

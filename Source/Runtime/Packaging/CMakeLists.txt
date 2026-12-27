@@ -1,5 +1,7 @@
 # Packaging: turns a project into a game folder for players (docs/Packaging.md).
 shockwave_module(Packaging PUBLIC_DEPS Shockwave::Projects)
+# Icons: the game's PNG becomes each platform's icon files (Icon.cpp).
+target_include_directories(ShockwavePackaging SYSTEM PRIVATE ${stb_image_SOURCE_DIR} ${stb_image_write_SOURCE_DIR})
 # The build this engine came from: packaging rebuilds it first, and warns about shipping
 # a Debug build.
 target_compile_definitions(ShockwavePackaging PRIVATE
