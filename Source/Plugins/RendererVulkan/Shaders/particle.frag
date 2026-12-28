@@ -16,7 +16,7 @@
 // distortion, blend textures and falloff.
 layout(set = 0, binding = 0) uniform texture2D textures[];
 layout(set = 0, binding = 1) uniform sampler linearSampler;
-layout(set = 0, binding = 2) uniform samplerShadow shadowSampler;
+// Binding 2 is the shadow comparison sampler; shadows.glsl compares by hand instead (Apple GPUs).
 
 #include "frame.glsl"
 #include "clusters.glsl"

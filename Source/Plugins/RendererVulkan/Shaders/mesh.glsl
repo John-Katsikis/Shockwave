@@ -6,8 +6,8 @@
 #define DRAW_SAMPLING
 #include "draw.glsl"
 layout(set = 0, binding = 1) uniform sampler linearSampler;
-// Depth comparison for shadow maps (reverse-Z: lit when the surface is at least as close).
-layout(set = 0, binding = 2) uniform samplerShadow shadowSampler;
+// Binding 2 is the shadow comparison sampler; shadows.glsl compares by hand instead, since
+// declaring it here made MoltenVK treat textures[] as depth-only (grey colours on Apple GPUs).
 // Image-based lighting (RendererEnvironment.cpp): reflections, one roughness per mip
 // level, and the light a surface facing each way receives from the surroundings.
 layout(set = 0, binding = 4) uniform textureCube specularCube;
