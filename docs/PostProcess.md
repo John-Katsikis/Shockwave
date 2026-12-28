@@ -128,6 +128,11 @@ camera cut skips it for a frame. It's a player choice, not a profile field: pres
 it to 0, which draws exactly the picture without it. It's *motion blur* memory (460,800
 bytes at 320x180).
 
+In the editor, motion blur draws only in Play (`Renderer::setScenePlaying`), so moving
+the editor camera stays sharp; the graphics report says "paused" while editing.
+`player --editing` renders that way, and `graphics_screen_effects_render` checks that it
+draws exactly `motion_blur 0`.
+
 ## Debugging
 
 - `player --view fog` and the editor's *Fog transmittance* shading view show how much of

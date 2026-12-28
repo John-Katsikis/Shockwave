@@ -273,6 +273,11 @@ int Player::check(const std::vector<std::string>& importProblems) {
             if (!world.has<shockwave::Transform>(e)) problems.push_back(where + "needs a Transform to be placed");
             if (const std::string problem = shockwave::decalProblem(decal, &engine().assets()); !problem.empty())
                 problems.push_back(where + problem);
+            else if (glm::mat4 joint; !decal.joint.empty() &&
+                                      !shockwave::decalJointMatrix(world, e, decal.joint, &engine().assets(), joint))
+                problems.push_back(
+                    where + "joint '" + decal.joint +
+                    "' isn't a node of its parent's model; parent the decal to a character with that joint");
             else if (decal.receiverMask == 0)
                 std::printf("warning %sreceiver_mask 0 lands on nothing\n", where.c_str());
         });

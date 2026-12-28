@@ -2,12 +2,14 @@
 
 #include <Assets/Assets.h>
 #include <Engine/Hierarchy.h>
+#include <Engine/Pose.h>
 
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 namespace shockwave {
@@ -56,6 +58,35 @@ float decalLifetimeFade(const DecalLifetime& lifetime) {
     const float left = lifetime.seconds - lifetime.age;
     if (left <= 0.0f) return 0.0f;
     return lifetime.fade > 0.0f ? std::clamp(left / lifetime.fade, 0.0f, 1.0f) : 1.0f;
+}
+
+bool decalJointMatrix(const World& world, Entity decal, std::string_view joint, const Assets* assets, glm::mat4& out) {
+    if (joint.empty()) return false;
+    const Entity parent = parentOf(world, decal);
+    const ModelRenderer* renderer = parent.valid() ? world.get<ModelRenderer>(parent) : nullptr;
+    if (!renderer) return false;
+    const ModelPose* pose = world.get<ModelPose>(parent);
+    std::shared_ptr<const ModelAsset> model = assets ? assets->model(renderer->model) : nullptr;
+    if (pose && pose->model && (!model || pose->model == model))
+        model = pose->model;
+    else
+        pose = nullptr;
+    if (!model) return false;
+    const auto& nodes = model->data.nodes;
+    for (size_t i = 0; i < nodes.size(); ++i) {
+        if (nodes[i].name != joint) continue;
+        out = pose && i < pose->nodes.size() ? pose->nodes[i] : nodes[i].world;
+        return true;
+    }
+    return false;
+}
+
+glm::mat4 decalWorldMatrix(const World& world, Entity e, const Assets* assets) {
+    const Decal* decal = world.get<Decal>(e);
+    const Transform* t = world.get<Transform>(e);
+    glm::mat4 joint;
+    if (!decal || !t || !decalJointMatrix(world, e, decal->joint, assets, joint)) return worldMatrix(world, e);
+    return worldMatrix(world, parentOf(world, e)) * joint * t->matrix();
 }
 
 std::string decalProblem(const Decal& decal, const Assets* assets) {
@@ -129,8 +160,32 @@ Entity spawnImpactDecal(World& world, const ImpactDecal& impact, uint32_t maxImp
     lifetime.fade = std::max(impact.fade, 0.0f);
     lifetime.spawn = next;
     if (world.alive(impact.receiver) && world.has<Transform>(impact.receiver)) {
-        // Stuck where it landed: its Transform becomes relative to the receiver.
-        if (setParent(world, e, impact.receiver, true)) lifetime.receiver = impact.receiver;
+        // On a posed model, the joint nearest the hit (among those that bend its skin):
+        // the mark rides it, its Transform relative to the joint.
+        const ModelPose* pose = world.get<ModelPose>(impact.receiver);
+        int nearest = -1;
+        glm::mat4 receiverWorld(1.0f);
+        if (pose && pose->model && world.has<ModelRenderer>(impact.receiver)) {
+            receiverWorld = worldMatrix(world, impact.receiver);
+            float best = std::numeric_limits<float>::max();
+            for (const ModelMesh& mesh : pose->model->data.meshes)
+                for (const ModelBone& bone : mesh.bones) {
+                    if (bone.node >= pose->nodes.size()) continue;
+                    const glm::vec3 at(receiverWorld * pose->nodes[bone.node][3]);
+                    const float d = glm::dot(at - impact.position, at - impact.position);
+                    if (d < best) best = d, nearest = int(bone.node);
+                }
+        }
+        if (nearest >= 0 && !pose->model->data.nodes[size_t(nearest)].name.empty()) {
+            const glm::mat4 jointWorld = receiverWorld * pose->nodes[size_t(nearest)];
+            const glm::mat4 local = glm::inverse(jointWorld) * world.get<Transform>(e)->matrix();
+            world.get<Transform>(e)->operator=(Transform::fromMatrix(local));
+            world.get<Decal>(e)->joint = pose->model->data.nodes[size_t(nearest)].name;
+            if (setParent(world, e, impact.receiver, false)) lifetime.receiver = impact.receiver;
+        } else if (setParent(world, e, impact.receiver, true)) {
+            // Stuck where it landed: its Transform becomes relative to the receiver.
+            lifetime.receiver = impact.receiver;
+        }
     }
     world.add<DecalLifetime>(e, lifetime);
     return e;

@@ -5,6 +5,8 @@
 
 #include <Circuits/CircuitNodes.h>
 
+#include <Assets/Assets.h>
+
 #include <string>
 #include <utility>
 #include <vector>
@@ -54,6 +56,18 @@ inline NodeDesc event(
     node.event = kind;
     node.execOutputs = {"then"};
     return node;
+}
+
+// A Material value made real: a quoted path looked up in the assets, or a handle a node
+// passed along. Invalid (no material) when it's neither.
+inline MaterialHandle materialOf(const CircuitHost& host, const Value& v) {
+    if (!v.text.empty()) return host.assets ? host.assets->findMaterial(v.text) : MaterialHandle{};
+    return v.i >= 0 ? MaterialHandle{static_cast<uint32_t>(v.i)} : MaterialHandle{};
+}
+inline Value materialValue(MaterialHandle handle) {
+    Value v = defaultValue(PinType::Material);
+    if (handle.valid()) v.i = static_cast<int32_t>(handle.id);
+    return v;
 }
 
 // Animation, destructibles, surfaces, AI, effects and replays (CircuitGameplayNodes.cpp).

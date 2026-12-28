@@ -59,6 +59,7 @@ void registerCircuitAssetProvider() {
             if (type == PinType::Mesh) r.named(name, AssetKind::Builtin, via, line);
             if (type == PinType::Texture) r.named(name, AssetKind::Texture, via, line);
             if (type == PinType::Model) r.named(name, AssetKind::Model, via, line);
+            if (type == PinType::Material) r.named(name, AssetKind::Material, via, line);
         };
         for (const CircuitDocument::Variable& v : document.variables)
             assetPin(v.type, v.value, "variable " + v.name, v.line);

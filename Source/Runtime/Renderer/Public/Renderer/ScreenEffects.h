@@ -22,6 +22,9 @@ struct ScreenEffectsSettings {
     ContactShadows contactShadows = ContactShadows::Off;
     ScreenReflections reflections = ScreenReflections::Off;
     float motionBlur = 0.0f;   // 0..1 of a 1/120 s shutter at 60 fps; 0 off
+    // False in an editor viewport that isn't playing: motion blur pauses there, so moving
+    // the editor camera stays sharp. Renderer::setScenePlaying sets it; games leave it true.
+    bool playing = true;
     bool operator==(const ScreenEffectsSettings&) const = default;
 };
 

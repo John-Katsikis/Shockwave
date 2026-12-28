@@ -110,7 +110,8 @@ ImVec4 pinColor(PinType type) {
     case PinType::Entity: return gui::semanticColor(t.circuitEntity);
     case PinType::Mesh:
     case PinType::Texture:
-    case PinType::Model: return gui::semanticColor(t.circuitAsset);
+    case PinType::Model:
+    case PinType::Material: return gui::semanticColor(t.circuitAsset);
     }
     return gui::semanticColor(t.text);
 }
@@ -1016,8 +1017,9 @@ void Editor::drawCircuitsWindow() {
                 if (ImGui::IsItemActivated()) remember(s);
             }
             if (pin.type == PinType::Entity || pin.type == PinType::Mesh || pin.type == PinType::Texture ||
-                pin.type == PinType::Model || pin.name == "clip" || pin.name == "prefab" || pin.name == "document" ||
-                pin.name == "action" || pin.name == "effect" || pin.name == "bundle") {
+                pin.type == PinType::Model || pin.type == PinType::Material || pin.name == "clip" ||
+                pin.name == "prefab" || pin.name == "document" || pin.name == "action" || pin.name == "effect" ||
+                pin.name == "bundle") {
                 ImGui::SameLine();
                 if (gui::button("Pick")) ImGui::OpenPopup("picker");
                 if (ImGui::BeginPopup("picker")) {
@@ -1050,6 +1052,8 @@ void Editor::drawCircuitsWindow() {
                         for (const auto& [name, handle] : engine().assets().textures()) choose(name);
                     } else if (pin.type == PinType::Model) {
                         for (const auto& [name, handle] : engine().assets().models()) choose(name);
+                    } else if (pin.type == PinType::Material) {
+                        for (const auto& [name, handle] : engine().assets().materials()) choose(name);
                     } else if (m_assetFolder) {
                         for (const auto& file : m_assetFolder->files()) {
                             const auto ext = lowerCase(file.path.extension().string());

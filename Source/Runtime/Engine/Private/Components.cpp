@@ -333,6 +333,7 @@ void registerBuiltins() {
             field("receiver_mask", &Decal::receiverMask, 1.0f, 0.0f, 255.0f),
             field("angle_fade", &Decal::angleFade, 0.5f, 0.0f, 89.0f),
             field("essential", &Decal::essential),
+            field("joint", &Decal::joint),
             field("enabled", &Decal::enabled),
         },
         "Rendering");

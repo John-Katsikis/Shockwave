@@ -8,6 +8,7 @@
 #include <Renderer/Decals.h>
 
 #include <string>
+#include <string_view>
 
 namespace shockwave {
 
@@ -22,6 +23,17 @@ DecalDesc decalDesc(
 // Equal sort orders draw in this order: authored decals by entity (scene order), and impact
 // decals after them, in the order they were made.
 uint64_t decalOrder(Entity e, const DecalLifetime* lifetime);
+
+// ---- Decals on skinned characters ----
+
+// For a Decal with a joint: the joint's matrix in its parent's model space, from the
+// parent's ModelPose (as animated this frame) or, without one, the model's rest pose.
+// The decal's world matrix is then worldMatrix(parent) * joint * its Transform. False when
+// there's no parent with a ModelRenderer, or its model has no node of that name; assets
+// may be null (then only a ModelPose resolves it).
+bool decalJointMatrix(const World& world, Entity decal, std::string_view joint, const Assets* assets, glm::mat4& out);
+// The decal's world matrix with its joint applied when it resolves (worldMatrix otherwise).
+glm::mat4 decalWorldMatrix(const World& world, Entity decal, const Assets* assets);
 // How much of a DecalLifetime's opacity is left: 1 until its fade starts, 0 once it's over.
 float decalLifetimeFade(const DecalLifetime& lifetime);
 
@@ -47,7 +59,8 @@ struct ImpactDecal {
 inline constexpr uint32_t kDefaultMaxImpactDecals = 256;
 
 // Makes the mark: an entity with a Transform (under the receiver when there is one), the
-// Decal and a DecalLifetime. Its +Z faces along the normal, its +Y up as far as the normal
+// Decal and a DecalLifetime. On a posed model (a skinned character with a ModelPose) it
+// rides the joint nearest the hit (Decal::joint), so it moves with the limb it landed on. Its +Z faces along the normal, its +Y up as far as the normal
 // allows (world +Y, or +Z on floors and ceilings), turned about the normal by the seed.
 // Past maxImpactDecals, the oldest one goes first. Changes the world's structure: call it
 // from an exclusive system or outside the schedule. Returns the entity, or null for a

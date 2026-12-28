@@ -38,6 +38,8 @@ void printHelp() {
         "       [--camera name] [--fixed-step]\n"
         "                                    look through a named Camera entity; advance exactly\n"
         "                                    one tick per frame so motion is reproducible\n"
+        "       [--editing]                  draw as an editor viewport that isn't playing\n"
+        "                                    (motion blur pauses, docs/PostProcess.md)\n"
         "player --image-stats file.png [--region x,y,w,h] [--json file]\n"
         "player --image-diff reference.png candidate.png [--tolerance rmse] [--region x,y,w,h] [--json "
         "file]\n"

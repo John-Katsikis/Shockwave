@@ -5,9 +5,11 @@
 // decals_quality setting. No GPU: these run anywhere. The expected values are worked out by
 // hand here, not by calling the helpers twice.
 
+#include <Assets/Model.h>
 #include <Engine/Decals.h>
 #include <Engine/GraphicsSettings.h>
 #include <Engine/Hierarchy.h>
+#include <Engine/Pose.h>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -172,6 +174,73 @@ void testValidation() {
     check(bent.channels == (kDecalAlbedo | kDecalNormal | kDecalEmissive), "the material's normal map bends");
     check(bent.normalTexture.id == 9 && near(bent.normalScale, 1.0f), "normal map and scale times strength");
     check(bent.emissiveTexture.id == 10 && near(bent.emissive, {0.0f, 3.0f, 0.0f}), "the material's emissive");
+}
+
+// A model with a root and one joint 1 m above it, posed by a ModelPose.
+std::shared_ptr<ModelAsset> twoJointModel() {
+    auto model = std::make_shared<ModelAsset>();
+    ModelNode root;
+    root.name = "root";
+    ModelNode arm;
+    arm.name = "arm";
+    arm.parent = 0;
+    arm.world = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    model->data.nodes = {root, arm};
+    ModelMesh skin;
+    skin.bones = {{0, glm::mat4(1.0f)}, {1, glm::mat4(1.0f)}};
+    model->data.meshes = {skin};
+    return model;
+}
+
+void testSkinnedDecals() {
+    World world;
+    const auto model = twoJointModel();
+    const Entity character = world.create();
+    world.add<Transform>(character, {{10.0f, 0.0f, 0.0f}, glm::quat(1, 0, 0, 0), glm::vec3(1.0f)});
+    world.add<ModelRenderer>(character, {});
+    ModelPose pose;
+    pose.model = model;
+    pose.nodes = {glm::mat4(1.0f), model->data.nodes[1].world};
+    world.add<ModelPose>(character, pose);
+
+    // A decal riding the arm: its Transform is relative to the joint.
+    const Entity tattoo = world.create();
+    world.add<Transform>(tattoo, {{0.0f, 0.0f, 0.1f}, glm::quat(1, 0, 0, 0), glm::vec3(1.0f)});
+    Decal decal;
+    decal.joint = "arm";
+    world.add<Decal>(tattoo, decal);
+    setParent(world, tattoo, character, false);
+    check(
+        near(glm::vec3(decalWorldMatrix(world, tattoo, nullptr)[3]), {10.0f, 1.0f, 0.1f}),
+        "a decal on a joint sits at the joint, offset by its Transform");
+    // The arm swings up to 2 m and turns: the decal goes with it.
+    world.get<ModelPose>(character)->nodes[1] =
+        glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 2.0f, 0.0f)) *
+        glm::rotate(glm::mat4(1.0f), glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    check(
+        near(glm::vec3(decalWorldMatrix(world, tattoo, nullptr)[3]), {10.1f, 2.0f, 0.0f}),
+        "the decal follows the joint as it's posed");
+    glm::mat4 joint;
+    check(!decalJointMatrix(world, tattoo, "leg", nullptr, joint), "a joint the model lacks doesn't resolve");
+    world.get<Decal>(tattoo)->joint = "leg";
+    check(
+        near(glm::vec3(decalWorldMatrix(world, tattoo, nullptr)[3]), {10.0f, 0.0f, 0.1f}),
+        "an unresolved joint falls back to the parent");
+
+    // An impact on the character rides the joint nearest the hit.
+    ImpactDecal impact;
+    impact.position = {10.0f, 2.1f, 0.0f};
+    impact.normal = {0.0f, 0.0f, 1.0f};
+    impact.receiver = character;
+    const Entity mark = spawnImpactDecal(world, impact);
+    check(
+        world.alive(mark) && world.get<Decal>(mark)->joint == "arm",
+        "an impact on a posed model rides its nearest joint");
+    check(near(glm::vec3(decalWorldMatrix(world, mark, nullptr)[3]), impact.position), "the mark starts where it hit");
+    world.get<ModelPose>(character)->nodes[1] = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 3.0f, 0.0f));
+    check(
+        near(glm::vec3(decalWorldMatrix(world, mark, nullptr)[3]), {10.0f, 3.1f, 0.0f}),
+        "and moves with the joint afterwards");
 }
 
 void testComponentTranslation() {
@@ -401,6 +470,7 @@ int main() {
     testComposition();
     testValidation();
     testComponentTranslation();
+    testSkinnedDecals();
     testSelection();
     testCulling();
     testImpactOrientation();

@@ -154,6 +154,7 @@ void Player::onStart() {
             m_project.startupScene = m_project.root / info.scene;
     }
     engine().renderer().setDebugView(m_tool.view);
+    engine().renderer().setScenePlaying(!m_tool.editing);
     std::string error;
     // Tool modes may force presentation off; preserve their effective pacing.
     auto graphics = m_tool.graphics;

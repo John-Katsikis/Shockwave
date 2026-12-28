@@ -522,6 +522,7 @@ void Editor::pushUndo(shockwave::World before) {
     m_terrainRedo.clear();
     m_foliageRedo.clear();
     m_redoOrder.clear();
+    m_materialRedo.clear();
     m_dirty = true;
     m_identityCheckDue = true;
     pcgSceneEdited();
@@ -564,8 +565,8 @@ void Editor::giveEveryEntityIdentity() {
         " an identity; links to them now save as @<id>");
 }
 
-// One journal orders world snapshots and terrain strokes (W1a), so Ctrl+Z undoes whichever
-// happened last.
+// One journal orders world snapshots, terrain strokes (W1a), foliage and Material window
+// edits, so Ctrl+Z undoes whichever happened last.
 void Editor::undo() {
     if (m_undoOrder.empty() || playing()) return;
     endSequencePreview();
@@ -573,6 +574,10 @@ void Editor::undo() {
     m_undoOrder.pop_back();
     if (kind == UndoKind::Terrain) {
         stepTerrainUndo(false);
+    } else if (kind == UndoKind::Material) {
+        stepMaterialUndo(false);
+        m_redoOrder.push_back(kind);
+        return;
     } else if (kind == UndoKind::Foliage || kind == UndoKind::FoliageWithScene) {
         stepFoliageUndo(false);
     } else {
@@ -594,6 +599,10 @@ void Editor::redo() {
     m_redoOrder.pop_back();
     if (kind == UndoKind::Terrain) {
         stepTerrainUndo(true);
+    } else if (kind == UndoKind::Material) {
+        stepMaterialUndo(true);
+        m_undoOrder.push_back(kind);
+        return;
     } else if (kind == UndoKind::Foliage || kind == UndoKind::FoliageWithScene) {
         stepFoliageUndo(true);
     } else {

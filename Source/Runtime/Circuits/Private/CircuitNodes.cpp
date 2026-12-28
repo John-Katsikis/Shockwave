@@ -687,7 +687,7 @@ void addBuiltins(std::map<std::string, std::shared_ptr<const NodeDesc>>& nodes) 
         "Network.Disconnected", CircuitEvent::Disconnected,
         "The session failed, or the host ended it. reason names why.", {pin("reason", S)}));
 
-    for (int t = int(PinType::Bool); t <= int(PinType::Model); ++t) {
+    for (int t = int(PinType::Bool); t <= int(PinType::Material); ++t) {
         const PinType type = PinType(t);
         list.push_back(pure(
             std::string("Data.Reroute.") + pinTypeName(type), "Passes a value through, for organizing wires.",
@@ -946,8 +946,8 @@ bool pinTypeForField(FieldType type, PinType& pin) {
     case FieldType::Texture: pin = PinType::Texture; return true;
     case FieldType::Model: pin = PinType::Model; return true;
     case FieldType::Entity: pin = PinType::Entity; return true;
-    case FieldType::Material:
-    case FieldType::MaterialOverrides: return false;   // no material pins yet: set them in the editor
+    case FieldType::Material: pin = PinType::Material; return true;
+    case FieldType::MaterialOverrides: return false;   // per part: Material.SetPart and Material.GetPart
     }
     return false;
 }
@@ -982,7 +982,12 @@ Value readField(const void* component, const Field& field) {
         v.i = static_cast<int32_t>(reinterpret_cast<const ModelHandle*>(p)->id);
         return v;
     }
-    case FieldType::Material:
+    case FieldType::Material: {
+        Value v = defaultValue(PinType::Material);
+        const MaterialHandle handle = *reinterpret_cast<const MaterialHandle*>(p);
+        v.i = handle.valid() ? static_cast<int32_t>(handle.id) : -1;
+        return v;
+    }
     case FieldType::MaterialOverrides: break;   // not exposed (pinTypeForField)
     }
     return {};
@@ -1037,7 +1042,7 @@ void writeField(void* component, const Field& field, const CircuitCall& call, si
         *reinterpret_cast<ModelHandle*>(p) = handle;
         break;
     }
-    case FieldType::Material:
+    case FieldType::Material: *reinterpret_cast<MaterialHandle*>(p) = materialOf(call.host, call.in(pinIndex)); break;
     case FieldType::MaterialOverrides: break;   // not exposed (pinTypeForField)
     }
 }

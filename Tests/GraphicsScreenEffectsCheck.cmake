@@ -167,6 +167,14 @@ report(motion-blur blur-report "motion blur" motion_blur --anti-aliasing taa --f
 if(NOT graph MATCHES "motion blur copy" OR bytes EQUAL 0 OR NOT effective STREQUAL "1")
     message(FATAL_ERROR "motion blur on: missing a pass or memory (${bytes} bytes, ${effective}):\n${graph}")
 endif()
+# An editor viewport that isn't playing (--editing): motion blur pauses, so it draws exactly
+# motion_blur 0 and the report says why.
+render(motion-blur blur-editing --anti-aliasing taa --frames 34 --graphics-set motion_blur=1 --editing)
+require_same(blur-zero blur-editing "motion blur while editing")
+report(motion-blur blur-report-editing "motion blur" motion_blur --anti-aliasing taa --frames 34 --graphics-set motion_blur=1 --editing)
+if(graph MATCHES "motion blur copy" OR NOT effective STREQUAL "0" OR NOT reason MATCHES "paused")
+    message(FATAL_ERROR "motion blur while editing: should pause with a reason (${effective}, ${reason}):\n${graph}")
+endif()
 # Without TAA there are no motion vectors: as 0, with the reason, and no memory.
 render(motion-blur blur-fxaa --anti-aliasing fxaa --frames 34)
 render(motion-blur blur-fxaa-one --anti-aliasing fxaa --frames 34 --graphics-set motion_blur=1)
