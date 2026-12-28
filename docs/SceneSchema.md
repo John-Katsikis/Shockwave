@@ -725,6 +725,7 @@ No fields; the component's presence is what matters.
 | `receiver_mask` | whole number; range 0 to 255 | `255` |
 | `angle_fade` | number; range 0 to 89 | `60` |
 | `essential` | 1 or 0 (true/false also accepted) | `0` |
+| `joint` | quoted text | `""` |
 | `enabled` | 1 or 0 (true/false also accepted) | `1` |
 
 #### FogVolume

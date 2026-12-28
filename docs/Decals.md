@@ -33,11 +33,12 @@ a tick towards the top of the texture.
 | `receiver_mask` | Eight layer bits; the decal lands only on surfaces sharing one (below). 255, the default, is every layer. |
 | `angle_fade` | Surfaces turned this many degrees away from facing the decal start to fade; side-on surfaces get nothing, so a wall decal doesn't smear down the floor. |
 | `essential` | A gameplay marker (an objective arrow): kept before decoration when the budget is short. Off still draws none, so don't rely on a decal alone for anything a player must see. |
+| `joint` | On a skinned character: the joint (model node) the decal rides. Parent the decal to the character; its Transform is then relative to that joint, and it moves with the pose. |
 | `enabled` | |
 
 `player --check` rejects a zero or negative size, opacity outside 0..1, a decal that
-changes nothing (every channel off), a mask past 255, a material that won't resolve, and
-`normal` on a material with no normal map.
+changes nothing (every channel off), a mask past 255, a material that won't resolve,
+`normal` on a material with no normal map, and a `joint` its parent's model doesn't have.
 
 Normal and emissive channels need two more screen buffers (RGBA16F), made only while some
 decal uses them; the `decal_detail` graphics setting switches them off, and then those
@@ -87,8 +88,18 @@ The mark is an ordinary entity: a Transform (under the receiver), the Decal and 
 its time is up, and when the entity it's stuck to is destroyed, so marks never move to a
 new entity that reuses the old one's slot. A world keeps at most 256 marks by default
 (`maxImpactDecals`); making another removes the oldest. It changes the world's structure,
-so call it from an exclusive system or outside the schedule. Marks on skinned characters
-need a different approach (they'd slide over the skin) and aren't supported.
+so call it from an exclusive system or outside the schedule. A mark on a skinned
+character (one with a ModelPose) rides the joint nearest the hit, so it moves with the
+arm or chest it landed on rather than sliding over the skin.
+
+## Decals on skinned characters
+
+Set `joint` to a node of the parent's model (`--check` says when the model has no such
+node). The box follows that joint's posed transform each frame (`decalJointMatrix`,
+`decalWorldMatrix` in Engine/Decals.h). It's rigid: a decal across a bending elbow stays
+straight rather than stretching with the skin, so keep joint decals small and away from
+the bends. The `decals` unit test covers a pose that moves and turns, an unknown joint
+falling back to the parent, and an impact riding the nearest joint.
 
 ## How it's drawn
 

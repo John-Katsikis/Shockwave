@@ -275,7 +275,53 @@ void addReplays(std::vector<NodeDesc>& list) {
 
 }   // namespace
 
+// ---- Materials (A02, docs/MaterialSchema.md): which .swmaterial a model's part draws with.
+// A MeshRenderer's own material is its Component.MeshRenderer.Set.material node.
+static void addMaterials(std::vector<NodeDesc>& list) {
+    const size_t first = list.size();
+    const PinType M = PinType::Material;
+    list.push_back(action(
+        "Material.SetPart",
+        "Draws one part of the target's model (its source material's name, as the model file has it) with a "
+        "material asset; no material puts the model's own back. success: it has a ModelRenderer.",
+        {self(), required("part", S), pin("material", M)}, {pin("success", B)}, [](CircuitCall& c) {
+            auto* model = c.world.get<ModelRenderer>(c.entity(0));
+            if (!model) {
+                c.out(0) = Value::boolean(false);
+                return 0;
+            }
+            const std::string& part = c.text(1);
+            const MaterialHandle material = materialOf(c.host, c.in(2));
+            std::erase_if(model->materials, [&](const MaterialOverride& o) { return o.part == part; });
+            if (material.valid()) model->materials.push_back({part, material});
+            c.out(0) = Value::boolean(true);
+            return 0;
+        }));
+    list.push_back(pure(
+        "Material.GetPart",
+        "The material asset one part of the entity's model draws with; found is false when the part uses the "
+        "model's own.",
+        {self("entity"), required("part", S)}, {pin("material", M), pin("found", B)}, [](CircuitCall& c) {
+            const auto* model = c.world.get<ModelRenderer>(c.entity(0));
+            const MaterialOverride* o = model ? findMaterialOverride(model->materials, c.text(1)) : nullptr;
+            c.out(0) = materialValue(o ? o->material : MaterialHandle{});
+            c.out(1) = Value::boolean(o != nullptr);
+            return 0;
+        }));
+    list.push_back(pure(
+        "Material.Name", "A material's path inside Content; empty for none.", {pin("material", M)},
+        {pin("name", S), pin("valid", B)}, [](CircuitCall& c) {
+            const MaterialHandle material = materialOf(c.host, c.in(0));
+            const bool valid = material.valid() && c.host.assets && c.host.assets->material(material);
+            c.out(0) = Value::string(valid ? c.host.assets->materialName(material) : std::string());
+            c.out(1) = Value::boolean(valid);
+            return 0;
+        }));
+    for (size_t i = first; i < list.size(); ++i) list[i].capability = NodeCapability::Presentation;
+}
+
 void addGameplayNodes(std::vector<NodeDesc>& list) {
+    addMaterials(list);
     addAnimation(list);
     addDamage(list);
     addAI(list);

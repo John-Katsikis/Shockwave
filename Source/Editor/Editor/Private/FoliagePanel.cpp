@@ -128,6 +128,7 @@ void Editor::endFoliageStroke() {
             m_terrainRedo.clear();
             m_redo.clear();
             m_redoOrder.clear();
+            m_materialRedo.clear();
             markUnsaved(m_foliage.unsaved, m_foliage.strokeAsset);
             m_dirty = true;
         }
@@ -144,6 +145,7 @@ void Editor::commitFoliageChange(const std::string& asset, const FoliageData& be
     m_terrainRedo.clear();
     m_redo.clear();
     m_redoOrder.clear();
+    m_materialRedo.clear();
     publishFoliage(asset, std::make_shared<const FoliageData>(std::move(after)));
     markUnsaved(m_foliage.unsaved, asset);
     m_dirty = true;
@@ -401,6 +403,7 @@ void Editor::drawFoliageWindow() {
                         m_foliageRedo.clear();
                         m_redo.clear();
                         m_redoOrder.clear();
+                        m_materialRedo.clear();
                         m_dirty = true;
                     }
                     editBefore.reset();

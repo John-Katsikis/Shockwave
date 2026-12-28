@@ -67,7 +67,8 @@ enum class PinType : uint8_t {
     Entity,
     Mesh,
     Texture,
-    Model
+    Model,
+    Material   // a .swmaterial in Content (A02), by its quoted path
 };
 const char* pinTypeName(PinType type);   // "Float", "Vec3", ...
 bool parsePinType(std::string_view name, PinType& type);
@@ -77,7 +78,7 @@ struct Value {
     PinType type = PinType::Bool;
     // Float: x. Vec2: xy. Vec3: xyz. Color: rgba. Rotation: a quaternion as x y z w.
     glm::vec4 v{0.0f};
-    int32_t i = 0;   // Bool (0 or 1), Int; Mesh, Texture and Model handle ids
+    int32_t i = 0;   // Bool (0 or 1), Int; Mesh, Texture, Model and Material handle ids
     // Entity: the entity, if it's known. Otherwise text says which one: "self", or the
     // Name of the entity to look up when it's used. Empty text and no entity is "none".
     Entity entity;

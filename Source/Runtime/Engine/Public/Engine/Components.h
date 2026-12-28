@@ -279,6 +279,10 @@ struct Decal {
     int receiverMask = 0xFF;   // lands on surfaces whose DecalReceiver layers share a bit
     float angleFade = 60.0f;   // degrees turned away before it starts fading; gone side-on
     bool essential = false;   // a gameplay marker: kept first on low decal budgets
+    // Rides a joint of the posed model it's parented to (a skinned character): the
+    // Transform is then relative to that joint, so the decal bends with the arm or turns
+    // with the head instead of sliding over the skin. Empty: relative to the parent itself.
+    std::string joint;
     bool enabled = true;
 };
 // A patch of local fog (the polish pass, fog_volumes setting; docs/Fog.md#fog-volumes):

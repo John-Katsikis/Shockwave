@@ -228,6 +228,8 @@ void Editor::onGui() {
     const float dt = ImGui::GetIO().DeltaTime;
 
     handleDialogResults();
+    // Motion blur draws only in Play: the editor camera stays sharp while editing.
+    engine().renderer().setScenePlaying(m_hasProject && playing());
     if (!m_hasProject) {
         engine().renderer().setViewport(0, 0);
         drawMenuBar();

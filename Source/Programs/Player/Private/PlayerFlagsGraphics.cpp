@@ -143,6 +143,12 @@ void addGraphicsFlags(std::vector<Flag>& flags) {
         return {};
     });
 
+    add(flags, {"--editing"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
+        s.tool.editing = true;
+
+        return {};
+    });
+
     add(flags, {"--fixed-step"}, 0, [](ParseState& s, FlagArgs&) -> std::optional<int> {
         s.tool.fixedStep = true;
 

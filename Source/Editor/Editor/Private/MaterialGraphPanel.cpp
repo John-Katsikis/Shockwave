@@ -1336,12 +1336,32 @@ void Editor::runMaterialGraphTest() {
     if (phase == 2) {   // the preview sphere draws with the graph's shader (the scene has no graphs)
         if (frame - started < 3) return;
         if (engine().renderer().shadingStats().graphDraws == 0) fail("the preview sphere didn't draw with the graph");
+        // The Material window (the polish pass): an edit saves the file as one step of the
+        // editor's undo journal; Ctrl+Z puts the old file back, Ctrl+Y the new one.
+        const std::string material = "materials/stone.swmaterial";
+        const fs::path file = m_project.assetFolder / material;
+        auto read = [&] {
+            std::ifstream in(file, std::ios::binary);
+            std::ostringstream text;
+            text << in.rdbuf();
+            return text.str();
+        };
+        const std::string original = read();
+        openMaterial(material);
+        m_materialEdit.values.roughness = 0.25f;
+        m_materialEdit.setValue("roughness", true);
+        saveMaterialEdit();
+        if (read().find("roughness 0.25") == std::string::npos) fail("the Material window's edit wasn't saved");
+        undo();
+        if (read() != original) fail("Ctrl+Z didn't put the material file back");
+        redo();
+        if (read().find("roughness 0.25") == std::string::npos) fail("Ctrl+Y didn't redo the material edit");
         phase = 99;
     }
     for (const auto& p : problems) std::fprintf(stderr, "material graph editor: %s\n", p.c_str());
     std::printf(
         "material graph editor: added %s, compiled in the background, problems on their node, copied and pasted, "
-        "saved, previewed; %s\n",
+        "saved, previewed, Material window undo; %s\n",
         added.c_str(), problems.empty() ? "ok" : "FAILED");
     std::fflush(stdout);
     m_options.materialGraphTest = false;

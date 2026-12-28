@@ -70,6 +70,7 @@ void Editor::commitTerrainChange(
     m_terrainRedo.clear();
     m_redo.clear();
     m_redoOrder.clear();
+    m_materialRedo.clear();
     m_terrainEdited = true;
     m_terrain.working[asset] = std::make_shared<TerrainData>(*after);
     publishTerrain(asset, std::move(after), (changed & shockwave::kTerrainHeightsChanged) ? rect : all, changed);
@@ -161,6 +162,7 @@ bool Editor::updateTerrainBrush(const ImVec2& pos, const ImVec2& size, bool hove
                 m_terrainRedo.clear();
                 m_redo.clear();
                 m_redoOrder.clear();
+                m_materialRedo.clear();
                 m_terrainEdited = true;
                 if (std::find(m_terrain.unsaved.begin(), m_terrain.unsaved.end(), m_terrain.strokeAsset) ==
                     m_terrain.unsaved.end())
@@ -197,7 +199,9 @@ void Editor::stepTerrainUndo(bool redo) {
 
 void Editor::clearTerrainUndo() {
     m_undoOrder.clear();
+    m_materialUndo.clear();
     m_redoOrder.clear();
+    m_materialRedo.clear();
     m_terrainUndo.clear();
     m_terrainRedo.clear();
     m_terrain.working.clear();

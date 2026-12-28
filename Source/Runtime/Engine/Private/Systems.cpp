@@ -388,6 +388,11 @@ void renderWorld(
                     parent = parentOf(world, parent);
                 }
             }
+            // On a skinned character: between its parent and its own Transform, the joint it
+            // rides, as posed this frame.
+            glm::mat4 joint;
+            if (!decal.joint.empty() && decalJointMatrix(world, e, decal.joint, assets, joint))
+                model = model * glm::inverse(local(e, t)) * joint * local(e, t);
             const std::shared_ptr<const MaterialAsset> material =
                 decal.material.valid() && assets ? assets->material(decal.material) : nullptr;
             decals.push_back(decalDesc(decal, model, material.get(), decalOrder(e, lifetime), fade));
