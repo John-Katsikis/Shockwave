@@ -75,6 +75,7 @@ driver (llvmpipe), or set `SDL_VIDEO_DRIVER=offscreen`.
 | `graphics_occlusion_render` | yes | the surface prepass and ambient occlusion (below) |
 | `graphics_bake_render` | yes | baked lighting and reflection captures, in a copy of the fixtures (below) |
 | `graphics_decals_render` | yes | decals (below) |
+| `graphics_fog_volumes_render` | yes | local fog volumes: `fog_volumes false` and `fog_quality analytic` are exactly the scene without them; with them on, the mist box hides the wall, the haze ball glows orange and the wall between is untouched; `--graphics-report` says both were drawn, and why analytic fog draws none |
 | `graphics` | no | every settings key round-trips; `taa` is accepted, an unknown anti-aliasing and out-of-range `bloom_scale` are refused; presets set FXAA and bloom and keep bloom strength; only the Low preset sets `material_quality low`; hand-tuned settings read as Custom; `status()` |
 | `graphics_cli` | no | `--graphics-set`, `--anti-aliasing`, refused values with file and line, `--graphics-info --json` |
 | `graphics_materials_info` | no | `--material-info` on materials.glb: KHR_texture_transform values as authored, UV sets (including KHR's own `texCoord`), colour spaces, wrap and filter modes; a missing UV1 warns on import and fails `--check`; `--texture-info` sizes and bytes per quality; `--material-info` on `.swmaterial` files: the parent chain, inherited and overridden values, slots, features and what low quality drops; a missing parent, a loop and a typo each fail with the right kind of problem; `--material-schema` |
@@ -1012,6 +1013,14 @@ high differs by at most 1 outside the centre (RMSE 0.05) and by up to 59 inside 
 four-layer disc (RMSE 11.6, 22% of its rectangle changed); the report counts one painted
 draw sampling four layers.
 
+**Triplanar slopes** (the polish pass, `Scenes/terrain-cliff.swscene`, `Tools/terrain.py`):
+a 20 m cliff between low and high ground, one checkered layer, seen from the low ground.
+Measured at 640x360 (`graphics_terrain_render`): with `triplanar` off the cliff shows the
+top-down projection's vertical streaks, on it's checkered; the cliff's rectangle differs by
+an RMSE above 20, while the flat ground in front shades the same (a handful of pixels move
+by up to 4 from screen-space light off the changed cliff, RMSE 0.04). `Terrain triplanar 0`
+matches the setting off exactly, and so does `terrain_quality low` with and without it.
+
 Frame times weren't measured on a real GPU.
 
 Not done: no triplanar mapping (steep slopes stretch their layers' textures), no blending
@@ -1170,7 +1179,8 @@ window's Edit graph button.
 
 | Check | Result |
 |---|---|
-| `material_graph_editor` (`editor --material-graph-test`) | adds a constant wired to roughness, the background compile makes a new shader, an unwired `add` shows its problem on that node and leaves the shader alone, undo removes it, the saved file is canonical with the node, its output and its layout line, `player --material-graph` accepts it, and the preview sphere draws with the graph (1 or more graph draws in a scene with none) |
+| `material_graph_editor` (`editor --material-graph-test`) | adds a constant wired to roughness, the background compile makes a new shader, an unwired `add` shows its problem on that node and leaves the shader alone, undo removes it, two wired nodes copied and pasted come back renamed with their wire (one undo removes both), the saved file is canonical with the node, its output and its layout line, `player --material-graph` accepts it, and the preview sphere draws with the graph (1 or more graph draws in a scene with none) |
+| `material_preview_editor` (`editor --material-preview-test`) | the Material window's preview sphere draws with the material `--material` opened, and not once it's turned off |
 | Screenshot (Xvfb, the lava graph) | the window lists the graph, "Read from the cache in 1 ms", the glow param and no problems; every node and wire of the lava graph is drawn |
 
 Switchable off: the window does nothing until opened; the preview sphere has its own checkbox and

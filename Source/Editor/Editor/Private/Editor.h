@@ -116,6 +116,11 @@ struct EditorOptions {
     // code, add a node to the graph --material-graph opened, wait for the background compile,
     // check a broken node's problem lands on it, undo, save and read the file back; exit 1 on failure.
     bool materialGraphTest = false;
+    std::string materialOnStart;   // --material: open it in the Material window
+    // --material-preview-test (tests, docs/ModernLook.md#polish): the
+    // preview sphere of the material --material opened draws with its material, and
+    // not once turned off; exit 1 on failure.
+    bool materialPreviewTest = false;
     std::string pcgGraphOnStart;   // --pcg-graph: open it in the Procedural graphs window
     // --pcg-graph-test (tests, docs/Procedural.md#the-graph-window): with the window's own
     // code, preview the graph --pcg-graph opened, look at each node's points, change it, undo,
@@ -472,6 +477,13 @@ private:
     std::string m_materialPath;   // the one the window edits
     shockwave::MaterialFile m_materialEdit;
     std::string m_materialLoadError;
+    // The polish pass: a sphere with the material in the viewport, in the scene's light,
+    // while the window shows one. Not part of the scene: never saved, picked or undone.
+    void renderMaterialPreview(shockwave::Renderer& renderer);
+    void runMaterialPreviewTest();   // --material-preview-test
+    bool m_materialPreview = true;
+    bool m_materialPreviewPlaced = false;
+    glm::vec3 m_materialPreviewAt{0.0f};
     bool m_showCircuits = false;
     // MaterialGraphPanel.cpp: the Material graph node editor (W4b, docs/MaterialGraph.md).
     void drawMaterialGraphWindow();

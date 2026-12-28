@@ -7,16 +7,20 @@ struct DecalData {
     vec3 facing;   // world direction surfaces face to take it in full (the box's +Z)
     float fadeStartCos;   // cos(angle_fade): full strength up to here, nothing side-on
     uint texture;   // bindless slot
-    uint channels;   // 1: colour, 2: roughness and metallic
+    uint channels;   // 1: colour, 2: roughness and metallic, 4: normal, 8: emissive
     uint receiverMask;
     float roughness;
     float metallic;
-    float pad0, pad1, pad2;
+    uint normalTexture;   // bindless slot; with kDecalNormal
+    uint emissiveTexture;   // bindless slot; with kDecalEmissive
+    float normalScale;
+    vec3 emissive;   // linear HDR
+    float pad;
 };
 layout(buffer_reference, scalar) readonly buffer DecalBuffer {
     DecalData decals[];
 };
-const uint kDecalAlbedo = 1u, kDecalRoughnessMetallic = 2u;
+const uint kDecalAlbedo = 1u, kDecalRoughnessMetallic = 2u, kDecalNormal = 4u, kDecalEmissive = 8u;
 
 float decalAngleFade(DecalData d, vec3 normal) {
     float c = dot(normal, d.facing);

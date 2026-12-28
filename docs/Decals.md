@@ -19,12 +19,16 @@ a tick towards the top of the texture.
 
 | Field | Meaning |
 |---|---|
-| `material` | A `.swmaterial`: its base colour texture and colour (alpha is coverage), and its roughness and metallic. Its normal, emissive and other maps aren't decal channels and are ignored. |
+| `material` | A `.swmaterial`: its base colour texture and colour (alpha is coverage), its roughness and metallic, and with `normal` and `emissive` on its normal map and its emissive colour and map. Its other maps are ignored. |
 | `texture`, `tint` | Without a material: the colour texture (alpha is coverage), times tint. With one, tint multiplies the material's colour. |
 | `size` | Metres, along X, Y and Z. Keep Z small: just enough to cover the surface's bumps. |
 | `opacity` | 0..1. |
 | `albedo` | Changes base colour (on by default). |
 | `roughness_metallic` | Changes roughness and metallic, together, to the material's (or `roughness` and `metallic` without one). A wet patch, a polished scuff. |
+| `normal` | Bends the surface's normal with the material's normal map: cracks, dents, rivets, footprints in mud (the polish pass, `decal_detail` setting). Needs a material with a normal map. |
+| `normal_strength` | 0 flat .. 2 twice as deep. |
+| `emissive` | Adds glow: the material's emissive colour and map, or `emissive_color` without one. A lit sign, hot embers, a glowing rune. |
+| `emissive_color`, `emissive_strength` | Linear HDR colour without a material, and a multiplier for either. |
 | `sort_order` | Where decals overlap, higher draws over lower. Equal ones draw in the scene's order, and impact marks after authored decals, oldest first. |
 | `receiver_mask` | Eight layer bits; the decal lands only on surfaces sharing one (below). 255, the default, is every layer. |
 | `angle_fade` | Surfaces turned this many degrees away from facing the decal start to fade; side-on surfaces get nothing, so a wall decal doesn't smear down the floor. |
@@ -32,7 +36,12 @@ a tick towards the top of the texture.
 | `enabled` | |
 
 `player --check` rejects a zero or negative size, opacity outside 0..1, a decal that
-changes nothing (both channels off), a mask past 255 and a material that won't resolve.
+changes nothing (every channel off), a mask past 255, a material that won't resolve, and
+`normal` on a material with no normal map.
+
+Normal and emissive channels need two more screen buffers (RGBA16F), made only while some
+decal uses them; the `decal_detail` graphics setting switches them off, and then those
+decals draw exactly as if the two channels were off.
 
 ### Placing decals in the editor
 

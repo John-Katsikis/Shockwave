@@ -34,6 +34,7 @@ public:
     void setReflectionProbes(std::span<const ReflectionProbeDesc> probes) override;
     void setLocalReflections(bool enabled) override;
     void drawDecals(std::span<const DecalDesc> decals) override;
+    void drawFogVolumes(std::span<const FogVolumeDesc> volumes) override;
     void setDecalQuality(DecalQuality quality) override;
     DecalStats decalStats() const override;
     void setLightCulling(LightCulling culling) override;

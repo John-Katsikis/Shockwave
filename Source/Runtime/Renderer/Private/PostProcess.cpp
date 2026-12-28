@@ -391,6 +391,28 @@ float henyeyGreenstein(float g, float mu) {
     return (1.0f - g * g) / (4.0f * kPi * denom * std::sqrt(denom));
 }
 
+bool validFogVolume(const FogVolumeDesc& v) {
+    for (int c = 0; c < 4; ++c)
+        for (int r = 0; r < 4; ++r)
+            if (!std::isfinite(v.localToWorld[c][r])) return false;
+    const float det = glm::determinant(glm::mat3(v.localToWorld));
+    auto finite3 = [](const glm::vec3& x) { return std::isfinite(x.x) && std::isfinite(x.y) && std::isfinite(x.z); };
+    return std::abs(det) > 1e-12f && std::isfinite(v.density) && v.density >= 0.0f && v.density <= 100.0f &&
+           finite3(v.albedo) && finite3(v.emissive) && glm::all(glm::greaterThanEqual(v.albedo, glm::vec3(0.0f))) &&
+           glm::all(glm::greaterThanEqual(v.emissive, glm::vec3(0.0f))) && std::isfinite(v.edgeFade) &&
+           v.edgeFade >= 0.0f && v.edgeFade <= 1.0f;
+}
+
+float fogVolumeWeight(const FogVolumeDesc& v, const glm::vec3& world) {
+    const glm::vec3 local = glm::vec3(glm::inverse(v.localToWorld) * glm::vec4(world, 1.0f));
+    // How far inside, as a share of the half size: 0 at the surface, 1 at the centre.
+    const float inside = v.shape == FogVolumeShape::Sphere
+                             ? 1.0f - 2.0f * glm::length(local)
+                             : 1.0f - 2.0f * std::max({std::abs(local.x), std::abs(local.y), std::abs(local.z)});
+    if (!(inside > 0.0f)) return 0.0f;
+    return v.edgeFade > 0.0f ? std::min(inside / v.edgeFade, 1.0f) : 1.0f;
+}
+
 float fogDensityAt(const FogDesc& fog, float y) {
     if (!fog.active()) return 0.0f;
     const float e = std::clamp(-fog.heightFalloff * (y - fog.baseHeight), -30.0f, 30.0f);

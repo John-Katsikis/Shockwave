@@ -46,6 +46,33 @@ interpolated across tiles and slices, and add the closed form for the rest of th
 Low through high fall back to analytic for orthographic views. Reflection captures are
 taken without fog. Presets: Low uses analytic, Medium low, High medium, Ultra high.
 
+## Fog volumes
+
+A **FogVolume** component (Add Component > Rendering) adds a patch of fog: mist over a
+pond, smoke in a doorway, a glowing haze round a reactor. It's a box, or an ellipsoid with
+`shape Sphere`, of `size` metres (before the Transform's scale, turned with it). It's
+thickest in the middle and fades out over the last `edge_fade` of the way to its surface
+(0 is hard-edged, 1 fades all the way from the centre). Its density adds to the scene's own
+fog, and it works in scenes with no fog at all.
+
+| Field | Meaning |
+|---|---|
+| `shape` | `Box` or `Sphere` |
+| `size` | metres: the box, or the sphere's diameters |
+| `density` | 1/m at its heart (0..100) |
+| `albedo` | 0..1 a channel: how much of the sun's and lamps' light it scatters. It also takes the scene fog's `color` as its ambient light. |
+| `emissive_color`, `emissive_strength` | light it gives off itself, per unit density |
+| `edge_fade` | 0..1 |
+| `enabled` | |
+
+Volumes are drawn in the froxel volume, so they need `fog_quality` low or higher and a
+perspective view; analytic fog leaves them out, and so does anything past
+`fog_volumetric_distance`. Up to 64 a frame are drawn, nearest first. The `fog_volumes`
+graphics setting switches them off, and then the picture is exactly as without them.
+`player --check` reports a volume without a Transform, values out of range, and density 0
+(it would draw nothing). The graphics report's `fog_volumes` row counts the volumes given
+and drawn, and says why none were drawn when that happens.
+
 ## Seeing it
 
 `player --view fog` and the editor's *Fog transmittance* view show T, white for clear
@@ -54,6 +81,6 @@ air. `player --graphics-report` gives the quality drawn, why it differs from the
 
 ## Limits
 
-No local density volumes or noise, no history between frames (TAA smooths the volume),
+No noise inside fog or fog volumes, no history between frames (TAA smooths the volume),
 lamps light it unshadowed, and the closed form past the volume is lit by the sun
 unshadowed.

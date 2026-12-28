@@ -81,6 +81,7 @@ struct TerrainShading {
     float spacing = 1.0f;   // metres between points
     uint32_t samples = 129;   // points along a side (the weights texture's size)
     uint32_t layers = 0;   // bit i: layer i has weight somewhere in this draw; the rest aren't sampled
+    bool triplanar = true;   // steep slopes projected from the side (with the triplanar setting)
     std::array<TerrainLayerShading, kTerrainLayerCount> layer{};
 };
 
@@ -187,6 +188,7 @@ struct ShadingStats {
     uint32_t terrainDraws = 0;   // painted terrain chunks (W1b)
     uint32_t terrainLayers = 0;   // the layers those draws sample, summed
     uint32_t terrainLowDraws = 0;   // of them, drawn with terrain_quality low
+    uint32_t terrainTriplanarDraws = 0;   // of them, with steep slopes projected from the side
     uint32_t waterDraws = 0;   // water through the transmission pass (W3)
     uint32_t simplifiedWaterDraws = 0;   // water without it: a blended stand-in
     uint32_t graphDraws = 0;   // draws with a material graph's shader (W4)

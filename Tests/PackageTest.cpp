@@ -4,6 +4,7 @@
 // PackageReleaseCheck.cmake.
 #include <Core/SafePath.h>
 #include <Packaging/Cook.h>
+#include <Packaging/Icon.h>
 #include <Packaging/Package.h>
 #include <Projects/Project.h>
 
@@ -65,12 +66,16 @@ int main() {
     settings.strip = false;
     settings.keepSymbols = false;
     settings.cppRuntime = false;
+    settings.icon = "Content/icon.png";
     check(savePackageSettings(project, settings, error), "settings save");
     PackageSettings loaded;
     check(loadPackageSettings(project, loaded, error), "settings load back");
     check(loaded == settings, "every setting survives a round trip");
     check(loaded.outputFolder(project) == (root / ".." / "Builds").lexically_normal(), "output is project relative");
+    // (The icon is checked below, once it exists.)
+    loaded.icon.clear();
     check(validatePackageSettings(project, loaded).empty(), "an output folder outside the project is fine");
+    loaded.icon = settings.icon;
 
     // Broken files say where, and leave the settings alone.
     const fs::path file = packageSettingsPath(project);
@@ -83,7 +88,7 @@ int main() {
     };
     fails("version \"1\"\n", "expected shockwave_package 1 first", "the header comes first");
     fails("shockwave_package 2\n", "unsupported", "unknown versions are refused");
-    fails("shockwave_package 1\nicon \"a.png\"\n", ":2: unknown key 'icon'", "unknown keys are errors");
+    fails("shockwave_package 1\nicons \"a.png\"\n", ":2: unknown key 'icons'", "unknown keys are errors");
     fails("shockwave_package 1\nversion \"1\"\nversion \"2\"\n", ":3: duplicate key", "duplicate keys are errors");
     fails("shockwave_package 1\nbuild yes\n", "build must be true or false", "booleans are true or false");
     write(file, "shockwave_package 1\nexclude \"*.psd\"\nexclude *.blend \"Raw Files\"  # comment\n");
@@ -99,6 +104,58 @@ int main() {
     bad = {};
     bad.output = "Saved/Elsewhere";
     check(validatePackageSettings(project, bad).empty(), "any folder in Saved/ is fine");
+
+    // Icons: a PNG in the project, made into each platform's files.
+    {
+        packaging::IconImage source;
+        source.size = 40;
+        source.rgba.assign(size_t(40) * 40 * 4, 0);
+        for (int y = 8; y < 32; ++y)
+            for (int x = 8; x < 32; ++x) {
+                uint8_t* p = &source.rgba[(size_t(y) * 40 + x) * 4];
+                p[0] = 255, p[1] = 64, p[2] = 0, p[3] = 255;
+            }
+        const std::vector<uint8_t> png = packaging::iconPng(source, 40);
+        fs::create_directories(root / "Content");
+        std::ofstream(root / "Content" / "icon.png", std::ios::binary)
+            .write(reinterpret_cast<const char*>(png.data()), std::streamsize(png.size()));
+        packaging::IconImage icon;
+        check(packaging::loadIcon(root / "Content" / "icon.png", icon, error) && icon.size == 40, "an icon loads");
+        const packaging::IconImage big = packaging::resizeIcon(icon, 256), small = packaging::resizeIcon(icon, 20);
+        const uint8_t* centre = &big.rgba[(size_t(128) * 256 + 128) * 4];
+        const uint8_t* corner = &small.rgba[0];
+        check(big.size == 256 && centre[0] == 255 && centre[1] == 64 && centre[3] == 255, "scaled up, colours stay");
+        check(small.size == 20 && corner[3] == 0, "scaled down, transparency stays");
+        const std::vector<uint8_t> ico = packaging::iconIco(icon);
+        check(ico.size() > 6 && ico[0] == 0 && ico[2] == 1 && ico[4] == 7, "a .ico holds 7 sizes");
+        const std::vector<uint8_t> icns = packaging::iconIcns(icon);
+        const uint32_t icnsSize = uint32_t(icns[4]) << 24 | uint32_t(icns[5]) << 16 | uint32_t(icns[6]) << 8 | icns[7];
+        check(
+            icns.size() > 8 && std::string(icns.begin(), icns.begin() + 4) == "icns" && icnsSize == icns.size(),
+            "a .icns says its own size");
+        const std::vector<uint8_t> bmp = packaging::iconBmp(icon, 64);
+        check(bmp.size() == 54 + 64 * 64 * 4 && bmp[0] == 'B' && bmp[28] == 32, "the window's icon is a 32-bit BMP");
+        check(validatePackageSettings(project, loaded).empty(), "an icon in the project is fine");
+        PackageSettings iconic;
+        iconic.icon = "Content/missing.png";
+        check(
+            contains(validatePackageSettings(project, iconic).front(), "doesn't exist"), "a missing icon is reported");
+        iconic.icon = "../icon.png";
+        check(!validatePackageSettings(project, iconic).empty(), "an icon outside the project is reported");
+        write(root / "Content" / "not.png", "text");
+        iconic.icon = "Content/not.png";
+        check(contains(validatePackageSettings(project, iconic).front(), "isn't a PNG"), "a broken icon is reported");
+        iconic.icon = "Scenes/main.swscene";
+        check(contains(validatePackageSettings(project, iconic).front(), ".png"), "an icon is a PNG");
+    }
+    check(
+        std::string(packageArchiveSuffix()) ==
+#if defined(_WIN32) || defined(__APPLE__)
+            ".zip",
+#else
+            ".tar.gz",
+#endif
+        "archives are each platform's usual kind");
 
     // Not a packaged game: nothing marks this test's folder as one.
     check(!packagedProject(), "a normal build has no packaged project");

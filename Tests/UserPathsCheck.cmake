@@ -7,6 +7,7 @@
 #   - development saves import by copy, never over a slot, and --preview changes nothing;
 #   - renaming the game doesn't change its application ID.
 #   -DPLAYER=player -DPROJECT=Games/Sample/Sample.swproject -DTEMP=dir
+include("${CMAKE_CURRENT_LIST_DIR}/PackageLayout.cmake")
 cmake_policy(SET CMP0054 NEW)
 file(REMOVE_RECURSE "${TEMP}")
 file(MAKE_DIRECTORY "${TEMP}")
@@ -28,8 +29,9 @@ file(MAKE_DIRECTORY "${TEMP}/elsewhere")
 
 # Runs the packaged game from an unrelated directory with HOME pointing at the test's home.
 function(game expected pattern)
+    package_layout(INSTALLED "${package}")
     execute_process(COMMAND "${CMAKE_COMMAND}" -E env "HOME=${home}" --unset=XDG_DATA_HOME
-                        SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy "${package}/Binaries/ShockwaveSample" ${ARGN}
+                        SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy "${INSTALLED_BIN}/ShockwaveSample" ${ARGN}
                     WORKING_DIRECTORY "${TEMP}/elsewhere" RESULT_VARIABLE result OUTPUT_VARIABLE o ERROR_VARIABLE e)
     if(NOT result EQUAL ${expected} OR NOT "${o}${e}" MATCHES "${pattern}")
         message(FATAL_ERROR "game ${ARGN}: expected exit ${expected} and '${pattern}', got ${result}:\n${o}\n${e}")
@@ -64,8 +66,9 @@ if(EXISTS "${root}")
     message(FATAL_ERROR "--user-paths created ${root}; resolving should create nothing")
 endif()
 # No HOME: a clear failure, and nothing is written anywhere.
+package_layout(INSTALLED "${package}")
 execute_process(COMMAND "${CMAKE_COMMAND}" -E env --unset=HOME --unset=XDG_DATA_HOME
-                    "${package}/Binaries/ShockwaveSample" --user-paths
+                    "${INSTALLED_BIN}/ShockwaveSample" --user-paths
                 WORKING_DIRECTORY "${TEMP}/elsewhere" RESULT_VARIABLE result OUTPUT_VARIABLE o ERROR_VARIABLE e)
 if(NOT result EQUAL 1 OR NOT "${o}${e}" MATCHES "HOME isn't set")
     message(FATAL_ERROR "--user-paths without HOME should fail with the reason (${result}):\n${o}\n${e}")
@@ -100,7 +103,8 @@ set(package "${TEMP}/moved package")
 game(0 "slot one " --saves)
 
 # Never inside the game's own folder.
-game(1 "inside the installed game" --user-paths --user-dir "${package}/Saved")
+package_layout(MOVED "${package}")
+game(1 "inside the installed game" --user-paths --user-dir "${MOVED_DATA}/Saved")
 game(0 "\"source\": \"override\"" --user-paths --json - --user-dir "${TEMP}/override")
 
 # ---- Importing saves made before (development, or an old version) ----

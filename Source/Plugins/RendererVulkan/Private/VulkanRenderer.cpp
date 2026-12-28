@@ -46,6 +46,7 @@ void VulkanRenderer::setLocalReflections(bool enabled) {
     m_impl->localReflections.store(enabled, std::memory_order_relaxed);
 }
 void VulkanRenderer::drawDecals(std::span<const DecalDesc> decals) { m_impl->drawDecals(decals); }
+void VulkanRenderer::drawFogVolumes(std::span<const FogVolumeDesc> volumes) { m_impl->drawFogVolumes(volumes); }
 void VulkanRenderer::setDecalQuality(DecalQuality quality) { m_impl->decalQuality = quality; }
 DecalStats VulkanRenderer::decalStats() const { return m_impl->lastDecalStats; }
 void VulkanRenderer::setLightCulling(LightCulling culling) { m_impl->lightCulling = culling; }
@@ -120,7 +121,11 @@ void VulkanRenderer::setScreenEffectsSettings(const ScreenEffectsSettings& setti
     m_impl->screenEffects = settings;
 }
 ScreenEffectsStats VulkanRenderer::screenEffectsStats() const { return m_impl->lastScreenEffectsStats; }
-void VulkanRenderer::setLookSettings(const LookSettings& settings) { m_impl->lookSettings = settings; }
+void VulkanRenderer::setLookSettings(const LookSettings& settings) {
+    m_impl->lookSettings = settings;
+    // Read while draws are prepared, on any thread.
+    m_impl->shadingTriplanar.store(settings.triplanar, std::memory_order_relaxed);
+}
 void VulkanRenderer::setGlobalIllumination(const GlobalIlluminationDesc& desc) { m_impl->giDesc = desc; }
 LookStats VulkanRenderer::lookStats() const { return m_impl->lastLookStats; }
 void VulkanRenderer::setBloom(BloomQuality quality, float scale) {

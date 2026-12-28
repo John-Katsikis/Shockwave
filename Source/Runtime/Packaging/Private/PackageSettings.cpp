@@ -1,6 +1,9 @@
 // Config/Package.swpackage: reading, writing and validating package settings.
 #include <Packaging/Package.h>
 
+#include <Core/SafePath.h>
+#include <Packaging/Icon.h>
+
 #include <Core/Diagnostics.h>
 
 #include <cctype>
@@ -87,7 +90,7 @@ bool loadPackageSettings(const Project& project, PackageSettings& settings, std:
             continue;
         }
         if (!versionSeen) return fail("expected shockwave_package 1 first");
-        if (key == "name" || key == "executable" || key == "version" || key == "output") {
+        if (key == "name" || key == "executable" || key == "version" || key == "output" || key == "icon") {
             std::string value;
             if (!(row >> std::quoted(value)) || value.empty()) return fail("empty or invalid " + key);
             if (key == "name")
@@ -96,6 +99,8 @@ bool loadPackageSettings(const Project& project, PackageSettings& settings, std:
                 result.executable = value;
             else if (key == "version")
                 result.version = value;
+            else if (key == "icon")
+                result.icon = value;
             else
                 result.output = value;
         } else if (key == "exclude" || key == "include") {
@@ -136,6 +141,7 @@ bool savePackageSettings(const Project& project, const PackageSettings& settings
     if (!settings.name.empty()) out << "name " << std::quoted(settings.name) << "\n";
     if (!settings.executable.empty()) out << "executable " << std::quoted(settings.executable) << "\n";
     out << "version " << std::quoted(settings.version) << "\n";
+    if (!settings.icon.empty()) out << "icon " << std::quoted(settings.icon) << "\n";
     if (!settings.output.empty()) out << "output " << std::quoted(settings.output.generic_string()) << "\n";
     if (!settings.exclude.empty()) {
         out << "exclude";
@@ -193,6 +199,18 @@ std::vector<std::string> validatePackageSettings(const Project& project, const P
         problems.push_back(
             file + ": output " + project.relative(output) +
             " is inside the project; use a folder in Saved/ or outside the project");
+    if (!settings.icon.empty()) {
+        std::string why;
+        packaging::IconImage icon;
+        if (!checkRelativePath(settings.icon, why))
+            problems.push_back(file + ": icon \"" + settings.icon + "\" " + why);
+        else if (fs::path(settings.icon).extension() != ".png")
+            problems.push_back(file + ": icon \"" + settings.icon + "\" must be a .png file");
+        else if (std::error_code ec; !fs::is_regular_file(project.root / settings.icon, ec))
+            problems.push_back(file + ": icon \"" + settings.icon + "\" doesn't exist in the project");
+        else if (!packaging::loadIcon(project.root / settings.icon, icon, why))
+            problems.push_back(file + ": icon " + why);
+    }
     for (const fs::path& folder : {project.assetFolder, project.sceneFolder}) {
         if (!inside(folder, project.root))
             problems.push_back(

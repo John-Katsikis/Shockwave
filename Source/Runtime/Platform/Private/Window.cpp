@@ -55,6 +55,20 @@ Window::Window(const WindowDesc& desc) {
     if (!m_window) {
         throw std::runtime_error(std::string("SDL_CreateWindow failed: ") + SDL_GetError());
     }
+#if !defined(__APPLE__)
+    // A packaged game's icon (Package.swpackage's icon), beside the program. macOS shows the
+    // app's own .icns instead.
+    if (const char* base = SDL_GetBasePath()) {
+        const std::string icon = std::string(base) + "icon.bmp";
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(icon, ec)) {
+            if (SDL_Surface* surface = SDL_LoadBMP(icon.c_str())) {
+                SDL_SetWindowIcon(m_window, surface);
+                SDL_DestroySurface(surface);
+            }
+        }
+    }
+#endif
 }
 
 Window::~Window() {

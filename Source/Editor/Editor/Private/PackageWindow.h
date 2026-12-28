@@ -65,6 +65,7 @@ private:
     double m_nextWatch = 0.0;
     std::mutex m_browseMutex;
     std::optional<std::string> m_browsed;   // a folder picked in the dialog, from its thread
+    std::optional<std::string> m_browsedIcon;   // a PNG picked for the icon, from its thread
 
     // The running package, written by its thread and read here under m_mutex.
     std::thread m_thread;

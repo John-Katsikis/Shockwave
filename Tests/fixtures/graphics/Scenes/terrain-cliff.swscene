@@ -1,0 +1,38 @@
+# Triplanar terrain (the polish pass, triplanar): a 20 m cliff between low and high ground,
+# one checkered layer, seen from the low ground. Without triplanar the top-down projection
+# stretches the checks into streaks down the cliff; with it the cliff is checkered too and
+# the flat ground is exactly the same. Camera: "Main Camera".
+shockwave_scene 2
+
+entity "Environment"
+  Environment
+    sky_color 0.35 0.42 0.55 1
+    ground_color 0.2 0.18 0.15 1
+    ambient_intensity 0.4
+end
+
+entity "Sun"
+  Transform
+    rotation -40 -120 0
+  Light
+    type Directional
+    color 1 1 1 1
+    intensity 1.5
+end
+
+entity "Cliff"
+  Transform
+    position -32 0 -32
+  Terrain
+    asset terrain/cliff.swterrain
+end
+
+entity "Main Camera"
+  Transform
+    position -24 6 0
+    rotation -5 -90 0
+  Camera
+    fov 60
+    near_plane 0.1
+    primary 1
+end

@@ -272,8 +272,9 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
                                       : "no decals in the scene: no decal pass or buffers";
         char detail[200] = "";
         const DecalStats& s = lastDecalStats;
-        const uint64_t bytes =
-            imageBytes(decalTargets.layers) + imageBytes(decalTargets.albedo) + imageBytes(decalTargets.material);
+        const uint64_t bytes = imageBytes(decalTargets.layers) + imageBytes(decalTargets.albedo) +
+                               imageBytes(decalTargets.material) + imageBytes(decalTargets.normal) +
+                               imageBytes(decalTargets.emissive);
         std::snprintf(
             detail, sizeof(detail),
             "budget %u; last frame %u submitted, %u visible, %u drawn, %u over budget; %.1f MiB",
@@ -282,6 +283,19 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
         settings.push_back(
             {"decals_quality", decalQualityName(decalQuality),
              decalQualityName(have ? decalQuality : DecalQuality::Off), why, detail});
+        // The polish pass: normal and emissive decals, in two more buffers.
+        const bool detailOn = lookSettings.decalDetail;
+        // On with nothing to draw counts as on: the buffers are made once a decal needs them.
+        const bool detailHave = decalDetailActive() || (detailOn && lastSubmittedDetail == 0);
+        std::string detailWhy;
+        if (detailOn && !detailHave)
+            detailWhy = !have ? "no decal pass this frame" : "pending: its images are made at the next frame";
+        std::snprintf(
+            detail, sizeof(detail), "%u decals with normal or emissive last frame; %.1f MiB", lastSubmittedDetail,
+            static_cast<double>(imageBytes(decalTargets.normal) + imageBytes(decalTargets.emissive)) /
+                (1024.0 * 1024.0));
+        settings.push_back(
+            {"decal_detail", detailOn ? "true" : "false", detailHave ? "true" : "false", detailWhy, detail});
     }
 
     // Clustered lighting (G11): whether last frame built lists, and what they came to.
@@ -394,6 +408,15 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
             detail, sizeof(detail), "last frame %u painted terrain draws sampling %u layers", st.terrainDraws,
             st.terrainLayers);
         settings.push_back({"terrain_quality", terrainQualityName(terrain), terrainQualityName(terrain), "", detail});
+        // The polish pass: triplanar slopes, on painted terrain at terrain_quality medium and up.
+        const bool triplanar = shadingTriplanar.load(std::memory_order_relaxed);
+        const bool triplanarHave = triplanar && terrain != TerrainQuality::Low;
+        std::snprintf(
+            detail, sizeof(detail), "last frame %u painted terrain draws with steep slopes projected from the side",
+            st.terrainTriplanarDraws);
+        settings.push_back(
+            {"triplanar", triplanar ? "true" : "false", triplanarHave ? "true" : "false",
+             triplanar && !triplanarHave ? "terrain_quality low keeps one projection" : "", detail});
         const WaterQuality water = shadingWater.load(std::memory_order_relaxed);
         std::snprintf(
             detail, sizeof(detail), "last frame %u water draws through the transmission pass, %u simplified",
@@ -494,6 +517,15 @@ std::vector<EffectiveSetting> VulkanRenderer::Impl::effectiveSettings() const {
         settings.push_back(
             {"fog_quality", fogQualityName(p.fogRequested), fogQualityName(p.fogQuality),
              p.fogQuality == p.fogRequested ? "" : p.fogReason, detail});
+        // The polish pass: local fog volumes, drawn in the froxel volume.
+        const bool volumesOn = lookSettings.fogVolumes;
+        const bool volumesHave = volumesOn && (p.fogVolumesSubmitted == 0 || p.fogVolumes > 0);
+        std::snprintf(
+            detail, sizeof(detail), "%u fog volumes given last frame, %u drawn (up to %u, nearest first)",
+            p.fogVolumesSubmitted, p.fogVolumes, kMaxFogVolumes);
+        settings.push_back(
+            {"fog_volumes", volumesOn ? "true" : "false", volumesHave ? "true" : "false",
+             volumesOn && !volumesHave ? p.fogVolumesReason : "", detail});
     }
 
     // Screen effects (V1-V4): what last frame drew, and why not when it didn't.
@@ -700,7 +732,9 @@ RendererMemoryReport VulkanRenderer::Impl::memoryReport() const {
     add(GpuMemoryCategory::Bloom, bloom.image.allocation);
     add(GpuMemoryCategory::AntiAliasing, aaTarget.image.allocation);
     add(GpuMemoryCategory::SurfaceBuffers, aoTargets.normal.allocation);
-    for (const vk::Image* image : {&decalTargets.layers, &decalTargets.albedo, &decalTargets.material})
+    for (const vk::Image* image :
+         {&decalTargets.layers, &decalTargets.albedo, &decalTargets.material, &decalTargets.normal,
+          &decalTargets.emissive})
         add(GpuMemoryCategory::SurfaceBuffers, image->allocation);
     for (const vk::Image& image : aoTargets.ao) add(GpuMemoryCategory::AmbientOcclusion, image.allocation);
     // G09, G10: motion vectors, the reactive mask and both histories.

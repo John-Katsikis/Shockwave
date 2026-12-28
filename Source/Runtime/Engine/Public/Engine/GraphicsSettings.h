@@ -109,6 +109,12 @@ struct GraphicsSettings {
     CloudQuality cloudQuality = CloudQuality::Medium;
     SoftShadows softShadows = SoftShadows::On;
     Parallax parallax = Parallax::High;
+    // The polish pass (Renderer/Look.h): normal and emissive decals, local fog volumes,
+    // triplanar terrain and distance-based texture streaming. Each off has no cost.
+    bool decalDetail = true;
+    bool fogVolumes = true;
+    bool triplanar = true;
+    bool textureStreaming = true;
     // Drawing (G12, docs/Drawing.md): copies of a mesh in one call, and skipping what the
     // depth prepass proves hidden. The same picture either way: only the cost differs.
     bool instancing = true;

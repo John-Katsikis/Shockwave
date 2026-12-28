@@ -28,6 +28,17 @@ decalDesc(const Decal& decal, const glm::mat4& worldMatrix, const MaterialAsset*
     desc.roughness = material ? material->draw.roughness : decal.roughness;
     desc.metallic = material ? material->draw.metallic : decal.metallic;
     desc.channels = (decal.albedo ? kDecalAlbedo : 0u) | (decal.roughnessMetallic ? kDecalRoughnessMetallic : 0u);
+    if (decal.normal && material && material->draw.normalTexture.id) {
+        desc.channels |= kDecalNormal;
+        desc.normalTexture = material->draw.normalTexture;
+        desc.normalScale = material->draw.normalScale * std::clamp(decal.normalStrength, 0.0f, 2.0f);
+    }
+    if (decal.emissive) {
+        const glm::vec3 color = material ? material->draw.emissive : decal.emissiveColor;
+        desc.emissive = glm::clamp(color * decal.emissiveStrength, glm::vec3(0.0f), glm::vec3(kMaxEmissive));
+        desc.emissiveTexture = material ? material->draw.emissiveTexture : TextureHandle{};
+        if (desc.emissive != glm::vec3(0.0f)) desc.channels |= kDecalEmissive;
+    }
     desc.receiverMask = static_cast<uint32_t>(decal.receiverMask) & kDecalLayerMask;
     desc.angleFadeDegrees = decal.angleFade;
     desc.sortOrder = decal.sortOrder;
@@ -54,12 +65,20 @@ std::string decalProblem(const Decal& decal, const Assets* assets) {
         return "opacity must be between 0 and 1";
     if (!std::isfinite(decal.angleFade) || decal.angleFade < 0.0f || decal.angleFade > 89.0f)
         return "angle_fade must be between 0 and 89 degrees";
-    if (!decal.albedo && !decal.roughnessMetallic) return "changes nothing: albedo and roughness_metallic are both off";
+    if (!decal.albedo && !decal.roughnessMetallic && !decal.normal && !decal.emissive)
+        return "changes nothing: albedo, roughness_metallic, normal and emissive are all off";
+    if (!std::isfinite(decal.normalStrength) || decal.normalStrength < 0.0f || decal.normalStrength > 2.0f)
+        return "normal_strength must be between 0 and 2";
+    if (!finite(decal.emissiveColor) || glm::any(glm::lessThan(decal.emissiveColor, glm::vec3(0.0f))) ||
+        !std::isfinite(decal.emissiveStrength) || decal.emissiveStrength < 0.0f)
+        return "emissive_color and emissive_strength must be 0 or more";
     if (decal.receiverMask < 0 || decal.receiverMask > 255) return "receiver_mask must be between 0 and 255";
     if (decal.material.valid() && assets) {
         const auto material = assets->material(decal.material);
         if (!material) return "its material isn't loaded";
         if (material->fallback) return "its material couldn't be resolved: " + material->error;
+        if (decal.normal && !material->draw.normalTexture.id)
+            return "normal is on but its material has no normal map, so it bends nothing";
     }
     return {};
 }

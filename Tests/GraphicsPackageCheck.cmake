@@ -7,6 +7,7 @@
 # into the package: no bake, compression or cache on a player's first launch. A material
 # graph (W4) draws from the shader the package ships, with glslangValidator switched off.
 # The test's own SDL_VIDEO_DRIVER (SHOCKWAVE_TEST_VIDEO_DRIVER), offscreen by default.
+include("${CMAKE_CURRENT_LIST_DIR}/PackageLayout.cmake")
 set(video "$ENV{SDL_VIDEO_DRIVER}")
 if(NOT video)
     set(video offscreen)
@@ -36,6 +37,7 @@ if(NOT out MATCHES "package ([^\n]+)")
     message(FATAL_ERROR "player --package didn't say where the package is:\n${out}")
 endif()
 set(package "${CMAKE_MATCH_1}")
+package_layout(PACKAGE "${package}")
 foreach(file Game/Content/Lighting/room-doorway-baked.swlighting Game/Content/Lighting/reflection-rooms.swreflection
         Game/Content/Lighting/room-doorway-baked/Lightmap_000.ktx2 Game/Content/postprocess/luts/warm.cube
         Game/Content/effects/lit-smoke.efkefc Game/Content/materials/shading/skin.swmaterial)
@@ -43,7 +45,7 @@ foreach(file Game/Content/Lighting/room-doorway-baked.swlighting Game/Content/Li
         message(FATAL_ERROR "The package is missing ${file}")
     endif()
 endforeach()
-file(GLOB shaders "${package}/Game/Saved/Cache/Shaders/*.spv")
+file(GLOB shaders "${PACKAGE_GAME}/Saved/Cache/Shaders/*.spv")
 if(NOT shaders)
     message(FATAL_ERROR "The package has no compiled material graph shaders in Game/Saved/Cache/Shaders")
 endif()
@@ -63,7 +65,7 @@ foreach(scene room-doorway-baked reflection-rooms material-layers postprocess-ch
         --screenshot "${TEMP}/images/${scene}-project.png")
     run("${scene} from the package" "${CMAKE_COMMAND}" -E env SDL_VIDEO_DRIVER=${video} SDL_AUDIO_DRIVER=dummy
         SHOCKWAVE_GLSLANG=none
-        "${package}/Binaries/Graphicsfixtures" --scene "${package}/Game/Scenes/${scene}.swscene" ${common}
+        "${PACKAGE_BIN}/Graphicsfixtures" --scene "${PACKAGE_GAME}/Scenes/${scene}.swscene" ${common}
         --user-dir "${TEMP}/user"
         --screenshot "${TEMP}/images/${scene}-package.png")
     execute_process(COMMAND "${PLAYER}" --image-diff "${TEMP}/images/${scene}-project.png"

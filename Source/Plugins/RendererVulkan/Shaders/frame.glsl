@@ -123,6 +123,8 @@ layout(buffer_reference, scalar) readonly buffer FrameBuffer {
     // M4: contact-hardening soft shadows (1 on); M5: parallax steps (0 off).
     uint softShadows;
     uint parallaxSteps;
-    uint lookPad0, lookPad1;
+    // The polish pass: bindless slots of the decal normal and emissive buffers; 0: none.
+    uint decalNormal;   // premultiplied world-space normal, coverage
+    uint decalEmissive;   // premultiplied linear HDR emissive, coverage
     LightData lights[];
 };

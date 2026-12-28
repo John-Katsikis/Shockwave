@@ -588,6 +588,42 @@ std::vector<GraphicsSettingInfo> makeInfo() {
              return false;
          }});
     info.push_back(
+        {"decal_detail", "Decal detail", "Quality",
+         "Decals that also bend the surface they land on with their normal map (dents, cracks, bullet holes) and "
+         "glow with their emissive map. False draws only their colour, roughness and metallic, without the two "
+         "extra decal buffers.",
+         "true, false", kBool, GraphicsApply::Uniform, true,
+         [](const S& s) { return std::string(s.decalDetail ? "true" : "false"); },
+         [](S& s, const std::string& v, std::string& error) {
+             return boolean(v, s.decalDetail, "decal_detail", error);
+         }});
+    info.push_back(
+        {"fog_volumes", "Fog volumes", "Quality",
+         "Local patches of fog and haze (FogVolume boxes and spheres): mist in a valley, smoke in a room, dust in a "
+         "beam of light. Needs volumetric fog. False leaves them out.",
+         "true, false", kBool, GraphicsApply::Uniform, true,
+         [](const S& s) { return std::string(s.fogVolumes ? "true" : "false"); },
+         [](S& s, const std::string& v, std::string& error) {
+             return boolean(v, s.fogVolumes, "fog_volumes", error);
+         }});
+    info.push_back(
+        {"triplanar", "Triplanar terrain", "Quality",
+         "Terrain textures projected from three sides on cliffs and steep slopes, so they don't stretch into "
+         "streaks. False maps them straight down everywhere, as before.",
+         "true, false", kBool, GraphicsApply::Uniform, true,
+         [](const S& s) { return std::string(s.triplanar ? "true" : "false"); },
+         [](S& s, const std::string& v, std::string& error) { return boolean(v, s.triplanar, "triplanar", error); }});
+    info.push_back(
+        {"texture_streaming", "Texture streaming", "Quality",
+         "Keeps only the smaller levels of textures that nothing near the camera uses, and loads the full ones "
+         "back as you approach, which saves graphics memory in big levels. False keeps every texture at "
+         "texture_quality's size.",
+         "true, false", kBool, GraphicsApply::Uniform, false,
+         [](const S& s) { return std::string(s.textureStreaming ? "true" : "false"); },
+         [](S& s, const std::string& v, std::string& error) {
+             return boolean(v, s.textureStreaming, "texture_streaming", error);
+         }});
+    info.push_back(
         {"contact_shadows", "Contact shadows", "Quality",
          "Small, sharp shadows where things touch the ground or each other, which shadow maps are too coarse to "
          "show, traced a short way towards the sun on the screen. Needs shadows on. Off skips it and frees its "
@@ -796,6 +832,9 @@ GraphicsSettings graphicsPreset(GraphicsPreset preset, GraphicsSettings base) {
         base.cloudQuality = CloudQuality::Low;
         base.softShadows = SoftShadows::Off;
         base.parallax = Parallax::Low;
+        base.decalDetail = false;
+        base.fogVolumes = false;
+        base.triplanar = false;
         base.motionBlur = 0;   // a personal choice
         break;
     case GraphicsPreset::Medium:
@@ -1111,6 +1150,10 @@ GraphicsSettings Graphics::running() const {
     s.cloudQuality = look.clouds;
     s.softShadows = look.softShadows;
     s.parallax = look.parallax;
+    s.decalDetail = look.decalDetail;
+    s.fogVolumes = look.fogVolumes;
+    s.triplanar = look.triplanar;
+    s.textureStreaming = look.textureStreaming;
     const ScreenEffectsSettings screen = r.screenEffectsSettings();
     s.contactShadows = screen.contactShadows;
     s.reflectionsQuality = screen.reflections;
@@ -1197,8 +1240,8 @@ void Graphics::push(const GraphicsSettings& s, const GraphicsSettings& previous)
         s.lensEffects != previous.lensEffects)
         r.setPostProcessSettings({s.colorGrading, s.autoExposure, s.fogQuality, s.depthOfField, s.lensEffects});
     {
-        const LookSettings look{s.globalIllumination, s.screenGi,    s.skyQuality,
-                                s.cloudQuality,       s.softShadows, s.parallax};
+        const LookSettings look{s.globalIllumination, s.screenGi,    s.skyQuality, s.cloudQuality, s.softShadows,
+                                s.parallax,           s.decalDetail, s.fogVolumes, s.triplanar,    s.textureStreaming};
         if (look != r.lookSettings()) r.setLookSettings(look);
     }
     if (s.contactShadows != previous.contactShadows || s.reflectionsQuality != previous.reflectionsQuality ||

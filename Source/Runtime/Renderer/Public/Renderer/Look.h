@@ -50,6 +50,14 @@ struct LookSettings {
     CloudQuality clouds = CloudQuality::Medium;
     SoftShadows softShadows = SoftShadows::On;
     Parallax parallax = Parallax::High;
+    // The polish pass (docs/ModernLook.md#polish): decals that also bend the surface's
+    // normal and glow (decal_detail), local fog volumes (fog_volumes), triplanar terrain on
+    // steep slopes (triplanar), and dropping the largest levels of textures only far-away
+    // things use (texture_streaming). Each off is exactly the frame without it.
+    bool decalDetail = true;
+    bool fogVolumes = true;
+    bool triplanar = true;
+    bool textureStreaming = true;
     bool operator==(const LookSettings&) const = default;
 };
 

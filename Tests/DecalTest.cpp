@@ -144,6 +144,34 @@ void testValidation() {
     decal = {};
     decal.receiverMask = 256;
     check(!decalProblem(decal, nullptr).empty(), "a receiver mask past 8 layers is a problem");
+    // The polish pass: normal and emissive decals.
+    decal = {};
+    decal.albedo = false;
+    decal.emissive = true;
+    check(decalProblem(decal, nullptr).empty(), "emissive alone is fine");
+    decal.emissiveColor = {-1.0f, 0.0f, 0.0f};
+    check(!decalProblem(decal, nullptr).empty(), "negative emissive is a problem");
+    decal = {};
+    decal.normalStrength = 3.0f;
+    check(!decalProblem(decal, nullptr).empty(), "normal_strength past 2 is a problem");
+    decal = {};
+    decal.emissive = true;
+    decal.emissiveColor = {2.0f, 1.0f, 0.0f};
+    decal.emissiveStrength = 3.0f;
+    decal.normal = true;   // no material, so no normal map: nothing to bend with
+    const DecalDesc glow = decalDesc(decal, glm::mat4(1.0f), nullptr, 0);
+    check(glow.channels == (kDecalAlbedo | kDecalEmissive), "emissive without a material; no normal without a map");
+    check(near(glow.emissive, {6.0f, 3.0f, 0.0f}), "emissive colour times strength");
+    MaterialAsset bumpy;
+    bumpy.draw.normalTexture = TextureHandle{9};
+    bumpy.draw.normalScale = 0.5f;
+    bumpy.draw.emissive = {0.0f, 1.0f, 0.0f};
+    bumpy.draw.emissiveTexture = TextureHandle{10};
+    decal.normalStrength = 2.0f;
+    const DecalDesc bent = decalDesc(decal, glm::mat4(1.0f), &bumpy, 0);
+    check(bent.channels == (kDecalAlbedo | kDecalNormal | kDecalEmissive), "the material's normal map bends");
+    check(bent.normalTexture.id == 9 && near(bent.normalScale, 1.0f), "normal map and scale times strength");
+    check(bent.emissiveTexture.id == 10 && near(bent.emissive, {0.0f, 3.0f, 0.0f}), "the material's emissive");
 }
 
 void testComponentTranslation() {

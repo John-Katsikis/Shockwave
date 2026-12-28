@@ -10,6 +10,8 @@
 #include <cmath>
 #include <atomic>
 #include <cstdio>
+#include <cstring>
+#include <limits>
 #include <deque>
 #include <functional>
 #include <iterator>
@@ -212,6 +214,7 @@ struct Renderer::State {
         TextureFormat format = TextureFormat::RGBA8;
         uint32_t width = 0, height = 0, levels = 1;   // the source's
         uint32_t resident = 0;   // the source level the GPU's level 0 is
+        uint32_t streamDrop = 0;   // texture_streaming's levels on top of the quality's (under residencyMutex)
         uint64_t residentBytes = 0;
         bool alive = true;
         // Under residencyMutex:
@@ -235,7 +238,76 @@ struct Renderer::State {
             (r.format == TextureFormat::RGBA16F && r.source->levels.size() == 1))
             return 0;
         const auto quality = static_cast<TextureQuality>(textureQuality.load(std::memory_order_relaxed));
-        return residentFirstMip(textureQualityFirstMip(quality), r.width, r.height, r.levels);
+        return residentFirstMip(textureQualityFirstMip(quality) + r.streamDrop, r.width, r.height, r.levels);
+    }
+
+    // ---- Distance-based texture streaming (the polish pass) ----
+    // Each draw notes, for every texture it uses, how near the camera its mesh's bounding
+    // sphere comes (float bits: positive floats order like their bits), from any thread; at
+    // the next frame's start each material texture's drop follows the nearest. A texture
+    // nothing drew keeps its drop. Fixed size, like meshGenerations.
+    static constexpr uint32_t kTrackedTextures = 1u << 16;
+    static constexpr uint32_t kNotSeen = 0x7F800000u;   // +infinity
+    std::unique_ptr<std::atomic<uint32_t>[]> textureNearest = [] {
+        auto a = std::make_unique<std::atomic<uint32_t>[]>(kTrackedTextures);
+        for (uint32_t i = 0; i < kTrackedTextures; ++i) a[i].store(kNotSeen, std::memory_order_relaxed);
+        return a;
+    }();
+    struct MeshSphere {
+        glm::vec3 centre{0.0f};
+        float radius = 0.0f;
+    };
+    std::unique_ptr<MeshSphere[]> meshSpheres = std::make_unique<MeshSphere[]>(kTrackedMeshes);
+    glm::vec3 cameraPosition{0.0f};
+    std::atomic<bool> streaming{true};
+    bool streamingWasOn = true;
+    void noteTexture(TextureHandle texture, float distance) {
+        if (!texture.id || texture.id >= kTrackedTextures) return;
+        uint32_t bits;
+        std::memcpy(&bits, &distance, sizeof(bits));
+        std::atomic<uint32_t>& slot = textureNearest[texture.id];
+        uint32_t seen = slot.load(std::memory_order_relaxed);
+        while (bits < seen && !slot.compare_exchange_weak(seen, bits, std::memory_order_relaxed)) {}
+    }
+    float meshDistance(MeshHandle mesh, const glm::mat4& transform) const {
+        if (mesh.id >= kTrackedMeshes) return 0.0f;   // unknown: as if near
+        const MeshSphere& s = meshSpheres[mesh.id];
+        const glm::vec3 centre = glm::vec3(transform * glm::vec4(s.centre, 1.0f));
+        const float scale = std::max(
+            {glm::length(glm::vec3(transform[0])), glm::length(glm::vec3(transform[1])),
+             glm::length(glm::vec3(transform[2]))});
+        const float d = glm::length(cameraPosition - centre) - s.radius * scale;
+        return std::isfinite(d) ? std::max(d, 0.0f) : 0.0f;
+    }
+    void noteDraw(TextureHandle base, const DrawMaterial& material, float distance) {
+        if (!streaming.load(std::memory_order_relaxed)) return;
+        noteTexture(base, distance);
+        for (const TextureHandle t :
+             {material.normalTexture, material.metallicRoughnessTexture, material.emissiveTexture,
+              material.occlusionTexture})
+            noteTexture(t, distance);
+    }
+    // Frame start: each material texture's drop follows the nearest draw last frame.
+    void updateStreaming() {
+        const bool on = streaming.load(std::memory_order_relaxed);
+        if (!on && !streamingWasOn) return;
+        std::lock_guard lock(residencyMutex);
+        for (auto& [id, r] : records) {
+            uint32_t drop = 0;
+            if (on) {
+                if (id >= kTrackedTextures) continue;
+                const uint32_t bits = textureNearest[id].exchange(kNotSeen, std::memory_order_relaxed);
+                if (bits == kNotSeen) continue;   // nothing drew it: keep what it has
+                float distance;
+                std::memcpy(&distance, &bits, sizeof(distance));
+                drop = textureStreamingStep(r->streamDrop, distance);
+            }
+            if (drop == r->streamDrop) continue;
+            r->streamDrop = drop;
+            r->failed = UINT32_MAX;
+            requeueLocked(id, *r);
+        }
+        streamingWasOn = on;
     }
     std::shared_ptr<TextureRecord> record(uint32_t id) const {
         std::lock_guard lock(residencyMutex);
@@ -469,6 +541,17 @@ MeshHandle Renderer::createMesh(std::span<const Vertex> vertices, std::span<cons
     } catch (...) {
         m->release(m->freeMeshes, id);
         throw;
+    }
+    if (id < State::kTrackedMeshes) {
+        // Its bounding sphere, for texture streaming's distances.
+        glm::vec3 lo(std::numeric_limits<float>::max()), hi(-std::numeric_limits<float>::max());
+        for (const Vertex& v : vertices) {
+            lo = glm::min(lo, v.position);
+            hi = glm::max(hi, v.position);
+        }
+        State::MeshSphere& sphere = m->meshSpheres[id];
+        sphere.centre = (lo + hi) * 0.5f;
+        sphere.radius = glm::length(hi - lo) * 0.5f;
     }
     if (m->swappable) {
         std::lock_guard lock(m->journalMutex);
@@ -829,6 +912,7 @@ TextureResidencyStats Renderer::textureResidency() const {
         if (r->usage != TextureUsage::Material) continue;
         ++stats.textures;
         stats.reduced += r->resident > 0;
+        stats.streamed += r->resident > 0 && r->streamDrop > 0;
         stats.pending +=
             r->queued || r->busy || (m->wantedFirstMip(*r) != r->resident && m->wantedFirstMip(*r) != r->failed);
         stats.residentBytes += r->residentBytes;
@@ -872,6 +956,7 @@ void Renderer::setCamera(const glm::mat4& view, const glm::mat4& projection, Ren
     m->view = view;
     m->projection = projection;
     m->viewId = id;
+    m->cameraPosition = glm::vec3(glm::inverse(view)[3]);
     m->backend->setView(id);
     m->backend->setCamera(view, projection);
 }
@@ -883,6 +968,7 @@ void Renderer::drawMesh(
     MeshHandle mesh, const glm::mat4& transform, TextureHandle texture, const glm::vec4& tint,
     const DrawMaterial& material, RenderInstanceKey key) {
     if (key.valid()) key.meshGeneration = m->meshGeneration(mesh);
+    m->noteDraw(texture, material, m->meshDistance(mesh, transform));
     if (material.indirect && !m->bakedLighting.load(std::memory_order_relaxed)) {
         DrawMaterial environment = material;
         environment.indirect = nullptr;
@@ -895,6 +981,7 @@ void Renderer::drawSkinnedMesh(
     MeshHandle mesh, const glm::mat4& transform, std::span<const glm::mat4> joints, TextureHandle texture,
     const glm::vec4& tint, const DrawMaterial& material, RenderInstanceKey key) {
     if (key.valid()) key.meshGeneration = m->meshGeneration(mesh);
+    m->noteDraw(texture, material, m->meshDistance(mesh, transform));
     if (material.indirect && !m->bakedLighting.load(std::memory_order_relaxed)) {
         DrawMaterial environment = material;
         environment.indirect = nullptr;
@@ -915,6 +1002,11 @@ void Renderer::drawMeshInstances(
     const DrawMaterial& material, RenderInstanceKey first, int lodLevel, std::span<const uint32_t> parts) {
     if (transforms.empty() || (!parts.empty() && parts.size() != transforms.size())) return;
     if (first.valid()) first.meshGeneration = m->meshGeneration(mesh);
+    if (m->streaming.load(std::memory_order_relaxed)) {
+        float nearest = std::numeric_limits<float>::infinity();
+        for (const glm::mat4& t : transforms) nearest = std::min(nearest, m->meshDistance(mesh, t));
+        m->noteDraw(texture, material, nearest);
+    }
     if (material.indirect && !m->bakedLighting.load(std::memory_order_relaxed)) {
         DrawMaterial environment = material;
         environment.indirect = nullptr;
@@ -1060,6 +1152,14 @@ std::vector<EffectiveSetting> Renderer::effectiveSettings() const {
                      " material textures reduced; " + mib(stats.residentBytes) + " MiB on the GPU (" +
                      mib(stats.fullBytes) + " MiB at ultra); " + mib(stats.retainedBytes) + " MiB CPU copies";
     settings.push_back(std::move(quality));
+    // The polish pass: levels dropped for distance, on top of the quality's.
+    EffectiveSetting streaming;
+    streaming.name = "texture_streaming";
+    streaming.requested = streaming.effective = lookSettings().textureStreaming ? "true" : "false";
+    streaming.detail = std::to_string(stats.streamed) + " of " + std::to_string(stats.textures) +
+                       " material textures smaller because only far-away things use them (full size within " +
+                       std::to_string(int(kStreamingStart)) + " m)";
+    settings.push_back(std::move(streaming));
     return settings;
 }
 RendererMemoryReport Renderer::memoryReport() const {
@@ -1099,6 +1199,13 @@ void Renderer::drawDecals(std::span<const DecalDesc> decals) {
     for (const DecalDesc& d : decals)
         if (validDecal(d)) valid.push_back(d);
     if (!valid.empty()) m->backend->drawDecals(valid);
+}
+void Renderer::drawFogVolumes(std::span<const FogVolumeDesc> volumes) {
+    thread_local std::vector<FogVolumeDesc> valid;
+    valid.clear();
+    for (const FogVolumeDesc& v : volumes)
+        if (validFogVolume(v)) valid.push_back(v);
+    if (!valid.empty()) m->backend->drawFogVolumes(valid);
 }
 void Renderer::setDecalQuality(DecalQuality quality) {
     m->decalQuality = quality;
@@ -1157,6 +1264,7 @@ ScreenEffectsSettings Renderer::screenEffectsSettings() const { return m->screen
 ScreenEffectsStats Renderer::screenEffectsStats() const { return m->backend->screenEffectsStats(); }
 void Renderer::setLookSettings(const LookSettings& settings) {
     m->lookSettings = settings;
+    m->streaming.store(settings.textureStreaming, std::memory_order_relaxed);
     m->backend->setLookSettings(settings);
 }
 LookSettings Renderer::lookSettings() const { return m->lookSettings; }
@@ -1197,6 +1305,7 @@ bool Renderer::beginFrame() {
         m->markLost("The GPU device was lost (injected for testing: --inject-device-lost)");
     }
     if (m->lost) return false;   // never submit through a failed device
+    m->updateStreaming();
     m->pumpResidency();
     try {
         if (m->warmPending) {

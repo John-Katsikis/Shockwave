@@ -1,9 +1,11 @@
 // Colour, exposure and fog contracts (A05, A06; docs/Graphics/04-ColorAndAtmosphere.md and
 // chapter 7): white balance, .cube LUTs, metering and adaptation, and the fog closed forms,
 // checked against hand-worked values. No GPU.
+#include <Engine/FogVolumes.h>
 #include <Renderer/PostProcess.h>
 
 #include <glm/gtc/epsilon.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/packing.hpp>
 
 #include <cmath>
@@ -311,6 +313,50 @@ void testFroxels() {
 }
 }   // namespace
 
+// Local fog volumes (the polish pass): the weight is 1 deep inside, fades over edgeFade of
+// the way to the surface and is 0 outside; a FogVolume's size and Transform place it.
+void testFogVolumes() {
+    FogVolumeDesc box;
+    box.localToWorld = glm::scale(glm::translate(glm::mat4(1.0f), glm::vec3(10.0f, 0.0f, 0.0f)), glm::vec3(4.0f));
+    box.edgeFade = 0.5f;
+    check(validFogVolume(box), "a plain box is valid");
+    check(near(fogVolumeWeight(box, glm::vec3(10.0f, 0.0f, 0.0f)), 1.0f), "full at the centre");
+    // 1 m from the centre of a 4 m box: halfway to the surface, the edge of the fade.
+    check(near(fogVolumeWeight(box, glm::vec3(11.0f, 0.0f, 0.0f)), 1.0f), "full where the fade begins");
+    check(near(fogVolumeWeight(box, glm::vec3(11.5f, 0.0f, 0.0f)), 0.5f), "half way through the fade");
+    check(fogVolumeWeight(box, glm::vec3(12.5f, 0.0f, 0.0f)) == 0.0f, "nothing outside");
+    check(near(fogVolumeWeight(box, glm::vec3(11.5f, 1.5f, 1.5f)), 0.5f), "a box's corner region fades too");
+    FogVolumeDesc sphere = box;
+    sphere.shape = FogVolumeShape::Sphere;
+    check(fogVolumeWeight(sphere, glm::vec3(11.5f, 1.5f, 1.5f)) == 0.0f, "the box's corner is outside its sphere");
+    sphere.edgeFade = 0.0f;
+    check(fogVolumeWeight(sphere, glm::vec3(11.9f, 0.0f, 0.0f)) == 1.0f, "edge_fade 0 is hard-edged");
+    FogVolumeDesc flat = box;
+    flat.localToWorld = glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, 0.0f, 1.0f));
+    check(!validFogVolume(flat), "a volume scaled to nothing is invalid");
+    FogVolumeDesc negative = box;
+    negative.density = -1.0f;
+    check(!validFogVolume(negative), "negative density is invalid");
+
+    FogVolume component;
+    component.size = glm::vec3(2.0f, 1.0f, 3.0f);
+    component.emissiveColor = glm::vec3(1.0f, 0.5f, 0.0f);
+    component.emissiveStrength = 2.0f;
+    const std::optional<FogVolumeDesc> desc =
+        fogVolumeDesc(component, glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 5.0f, 0.0f)));
+    check(desc.has_value() && fogVolumeProblem(component).empty(), "the default FogVolume draws");
+    if (desc) {
+        check(fogVolumeWeight(*desc, glm::vec3(0.0f, 5.0f, 1.4f)) > 0.0f, "size spans the box (z 3 m)");
+        check(fogVolumeWeight(*desc, glm::vec3(0.0f, 5.6f, 0.0f)) == 0.0f, "size spans the box (y 1 m)");
+        check(near(desc->emissive, glm::vec3(2.0f, 1.0f, 0.0f)), "emissive_strength multiplies the colour");
+    }
+    component.density = 0.0f;
+    check(!fogVolumeProblem(component).empty(), "density 0 is reported: it draws nothing");
+    component.density = 0.3f;
+    component.size.y = 0.0f;
+    check(!fogVolumeDesc(component, glm::mat4(1.0f)) && !fogVolumeProblem(component).empty(), "size 0 is rejected");
+}
+
 int main() {
     testWhiteBalance();
     testLuts();
@@ -319,6 +365,7 @@ int main() {
     testPhase();
     testComposition();
     testFroxels();
+    testFogVolumes();
     if (failures) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

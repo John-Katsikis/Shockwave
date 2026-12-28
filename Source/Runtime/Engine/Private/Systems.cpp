@@ -7,6 +7,7 @@
 #include <Engine/Decals.h>
 #include <Engine/LightFlash.h>
 #include <Engine/Foliage.h>
+#include <Engine/FogVolumes.h>
 #include <Engine/Hierarchy.h>
 #include <Engine/Pose.h>
 #include <Engine/Terrain.h>
@@ -18,6 +19,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace shockwave {
 
@@ -126,7 +128,8 @@ void renderWorld(
         world.each<const Transform, const GiVolume>([&](Entity e, const Transform&, const GiVolume& volume) {
             if (gi.enabled || !volume.enabled) return;
             const glm::mat4 m = worldMatrix(world, e);
-            const glm::vec3 scale{glm::length(glm::vec3(m[0])), glm::length(glm::vec3(m[1])), glm::length(glm::vec3(m[2]))};
+            const glm::vec3 scale{
+                glm::length(glm::vec3(m[0])), glm::length(glm::vec3(m[1])), glm::length(glm::vec3(m[2]))};
             gi.enabled = true;
             gi.center = glm::vec3(m[3]);
             gi.halfExtents = glm::max(volume.halfExtents * scale, glm::vec3(0.25f));
@@ -324,6 +327,7 @@ void renderWorld(
                 layered.corner = glm::vec2(placed[3].x, placed[3].z);
                 layered.spacing = asset->data->spacing;
                 layered.samples = asset->data->samples;
+                layered.triplanar = terrain.triplanar;
                 for (uint32_t i = 0; i < kTerrainLayerCount; ++i) {
                     const TerrainLayer& source = asset->data->layers[i];
                     TerrainLayerShading& l = layered.layer[i];
@@ -389,6 +393,26 @@ void renderWorld(
             decals.push_back(decalDesc(decal, model, material.get(), decalOrder(e, lifetime), fade));
         });
         renderer.drawDecals(decals);
+    }
+
+    // Local fog volumes (the polish pass): every enabled one, placed by the hierarchy. The
+    // renderer draws them when fog_volumes is on and the fog is volumetric.
+    if (world.count<FogVolume>() > 0) {
+        thread_local std::vector<FogVolumeDesc> volumes;
+        volumes.clear();
+        world.each<const Transform, const FogVolume>([&](Entity e, const Transform& t, const FogVolume& volume) {
+            if (!volume.enabled || (include && !include(world, e))) return;
+            glm::mat4 model = local(e, t);
+            if (hasParents) {
+                Entity parent = parentOf(world, e);
+                for (int depth = 0; parent.valid() && depth < kMaxHierarchyDepth; ++depth) {
+                    if (const Transform* pt = transforms->find(parent.index)) model = local(parent, *pt) * model;
+                    parent = parentOf(world, parent);
+                }
+            }
+            if (const std::optional<FogVolumeDesc> desc = fogVolumeDesc(volume, model)) volumes.push_back(*desc);
+        });
+        renderer.drawFogVolumes(volumes);
     }
 
     // Lights shine along their entity's forward axis (-Z), wherever the hierarchy puts it.

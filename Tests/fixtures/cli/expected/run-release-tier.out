@@ -1,4 +1,4 @@
-Config/ReleaseTier.swtier: fallback low; 1 mandatory, 38 optional
+Config/ReleaseTier.swtier: fallback low; 1 mandatory, 42 optional
 
 setting                use        minimum  fallback  low       medium    high      ultra    
 shadow_quality         mandatory  low      low       low       medium    high      ultra    
@@ -35,6 +35,10 @@ sky_quality            optional   -        low       low       high      high   
 cloud_quality          optional   -        low       low       low       medium    high     
 soft_shadows           optional   -        off       off       on        on        on       
 parallax               optional   -        low       low       low       high      high     
+decal_detail           optional   -        false     false     true      true      true     
+fog_volumes            optional   -        false     false     true      true      true     
+triplanar              optional   -        false     false     true      true      true     
+texture_streaming      optional   -        true      true      true      true      true     
 contact_shadows        optional   -        off       off       off       on        on       
 reflections_quality    optional   -        off       off       off       medium    high     
 texture_quality        optional   -        low       low       medium    high      ultra    

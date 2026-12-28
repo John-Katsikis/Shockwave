@@ -256,9 +256,10 @@ uint32_t reflectionProbeSize(ReflectionProbe::Resolution resolution);   // 64, 1
 // v down -Y. Blended surfaces never take decals. Draws when the player's decals_quality
 // setting allows, nearest first.
 struct Decal {
-    // A .swmaterial: its base colour texture and colour (alpha is coverage), and with
-    // roughness_metallic its roughness and metallic. Without one, texture, tint and the
-    // values below do it. Normal and emissive maps aren't decal channels and are ignored.
+    // A .swmaterial: its base colour texture and colour (alpha is coverage), with
+    // roughness_metallic its roughness and metallic, with normal its normal map and with
+    // emissive its emissive colour and map. Without one, texture, tint and the values below
+    // do it (normal then needs the material's map, so it does nothing).
     MaterialHandle material{};
     TextureHandle texture{};
     glm::vec3 size{1.0f, 1.0f, 0.2f};   // metres: width, height, projection depth
@@ -267,12 +268,37 @@ struct Decal {
     bool albedo = true;   // changes base colour
     bool roughnessMetallic = false;   // changes roughness and metallic, together
     float roughness = 0.5f, metallic = 0.0f;   // without a material
+    // The polish pass (decal_detail setting): dents and cracks from the material's normal
+    // map, and glow from its emissive colour and map (or the emissive below without one).
+    bool normal = false;
+    float normalStrength = 1.0f;   // 0 flat .. 2 twice as deep
+    bool emissive = false;
+    glm::vec3 emissiveColor{0.0f};   // linear HDR, without a material
+    float emissiveStrength = 1.0f;   // multiplies either
     int sortOrder = 0;   // higher draws over lower; ties go to the one made later
     int receiverMask = 0xFF;   // lands on surfaces whose DecalReceiver layers share a bit
     float angleFade = 60.0f;   // degrees turned away before it starts fading; gone side-on
     bool essential = false;   // a gameplay marker: kept first on low decal budgets
     bool enabled = true;
 };
+// A patch of local fog (the polish pass, fog_volumes setting; docs/Fog.md#fog-volumes):
+// mist over a pond, smoke in a doorway, a glowing haze round a reactor. A box or an
+// ellipsoid of size metres (before the Transform's scale, turned with it), thickest in the
+// middle and fading out over edge_fade of the way to its surface. It adds to the scene's own
+// fog, and works in scenes without any. Drawn with volumetric fog (fog_quality low and up),
+// within the fog's volumetric_distance of the camera.
+struct FogVolume {
+    enum class Shape : int { Box, Sphere };
+    Shape shape = Shape::Box;
+    glm::vec3 size{4.0f, 2.0f, 4.0f};   // metres: the box, or the sphere's diameters
+    float density = 0.3f;   // 1/m at its heart
+    glm::vec3 albedo{0.9f};   // 0..1: how much of the sun's and lamps' light it scatters
+    glm::vec3 emissiveColor{0.0f};   // linear: light it gives off itself
+    float emissiveStrength = 1.0f;   // multiplies emissive_color
+    float edgeFade = 0.3f;   // 0 hard-edged .. 1 fades all the way from the centre
+    bool enabled = true;
+};
+
 // Which decal layers a mesh or model is on (eight bits). Without one, layer 1; layers 0
 // takes no decals. A decal on a door can then land on the door alone.
 struct DecalReceiver {

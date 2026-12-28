@@ -12,6 +12,7 @@
 # finds them. After that only the renderer keeps the gate unverified. A broken package fails its check and
 # fails the gate. A folder that isn't a package, or a work folder the tool didn't make, is
 # refused and left alone.
+include("${CMAKE_CURRENT_LIST_DIR}/PackageLayout.cmake")
 foreach(var PLAYER PROJECT TEMP LIBRARY_SUFFIX)
     if(NOT DEFINED ${var})
         message(FATAL_ERROR "InstalledGameCheck.cmake needs -D${var}=...")
@@ -20,11 +21,13 @@ endforeach()
 if(EXISTS "${TEMP}" AND NOT CMAKE_HOST_WIN32)
     execute_process(COMMAND chmod -R u+w "${TEMP}")
 endif()
-# Windows packages have no archive yet (docs/Packaging.md#limits).
-if(CMAKE_HOST_WIN32)
-    set(ARCHIVES OFF)
+# Every package has its archive (docs/Packaging.md): a .zip on Windows and macOS, a .tar.gz
+# on Linux.
+set(ARCHIVES ON)
+if(CMAKE_HOST_WIN32 OR CMAKE_HOST_APPLE)
+    set(ARCHIVE_SUFFIX ".zip")
 else()
-    set(ARCHIVES ON)
+    set(ARCHIVE_SUFFIX ".tar.gz")
 endif()
 file(REMOVE_RECURSE "${TEMP}")
 set(G "${TEMP}/Spaced Ünïcode/Reactor Run")
@@ -67,7 +70,7 @@ endfunction()
 # ---- A release package; its marker names the program players start ----
 run(0 "${PLAYER}" --project "${G}" --package --release --no-build --output "${TEMP}/out")
 file(GLOB P "${TEMP}/out/ReactorRun-1.0.0-*")
-list(FILTER P EXCLUDE REGEX "(-symbols|\\.tar\\.gz)$")
+list(FILTER P EXCLUDE REGEX "(-symbols|\\.tar\\.gz|\\.zip)$")
 if(NOT IS_DIRECTORY "${P}")
     message(FATAL_ERROR "no release package in ${TEMP}/out")
 endif()
@@ -77,7 +80,8 @@ string(REPLACE "_" "-" platform_file "${platform}")
 file(READ "${G}/Config/Release.swrelease" contract)
 string(REPLACE "platform linux-x86_64" "platform ${platform}" contract "${contract}")
 file(WRITE "${G}/Config/Release.swrelease" "${contract}")
-file(STRINGS "${P}/Binaries/shockwave-package.txt" executable REGEX "^executable ")
+package_layout(P "${P}")
+file(STRINGS "${P_DATA}/shockwave-package.txt" executable REGEX "^executable ")
 if(NOT executable STREQUAL "executable \"ReactorRun\"")
     message(FATAL_ERROR "the package's marker doesn't name its program: ${executable}")
 endif()
@@ -122,7 +126,7 @@ if(NOT ok OR NOT steps EQUAL 9 OR NOT proved_travel MATCHES "^menu -> " OR NOT f
 endif()
 # The archive's hash is the archive's.
 if(ARCHIVES)
-    file(SHA256 "${P}.tar.gz" archive_file)
+    file(SHA256 "${P}${ARCHIVE_SUFFIX}" archive_file)
     if(NOT archive STREQUAL archive_file)
         message(FATAL_ERROR "archive_sha256 ${archive} isn't the archive's (${archive_file})")
     endif()
@@ -217,8 +221,9 @@ execute_process(COMMAND ${CMAKE_COMMAND} -E sleep 1)   # a newer record
 set(B "${TEMP}/broken/ReactorRun-1.0.0-broken")
 file(COPY "${P}/" DESTINATION "${B}")
 # Its game modules gone (a modular build) and a level's scene missing (every build).
-file(GLOB modules "${B}/Binaries/modules/*${LIBRARY_SUFFIX}")
-file(REMOVE ${modules} "${B}/Game/Scenes/ending.swscene")
+package_layout(B "${B}")
+file(GLOB modules "${B_BIN}/modules/*${LIBRARY_SUFFIX}")
+file(REMOVE ${modules} "${B_GAME}/Scenes/ending.swscene")
 run(1 "${PLAYER}" --verify-install "${B}" --flow-test "${FLOWS}/resume-quit.json" --renderer null
     --install-record "Broken machine" --project "${G}")
 expect_text("failed +check .*--check: exit code 1" "the broken package's check")

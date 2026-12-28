@@ -1,0 +1,3 @@
+shockwave_package 1
+# The icon players see: on the program, the app, the desktop menu and the window.
+icon "Content/icon.png"

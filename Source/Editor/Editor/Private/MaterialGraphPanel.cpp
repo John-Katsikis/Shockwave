@@ -27,8 +27,10 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cstring>
 #include <fstream>
 #include <future>
+#include <limits>
 #include <map>
 #include <set>
 #include <sstream>
@@ -95,6 +97,7 @@ struct MaterialGraphEditorState {
     std::string pendingOpen;
     std::string renaming, renameText;
     std::string focusNode;
+    std::vector<std::string> pendingSelection;   // pasted nodes to select once they're placed
 
     ~MaterialGraphEditorState() {
         if (job.valid()) job.wait();
@@ -356,6 +359,78 @@ static std::string addGraphNode(MaterialGraphEditorState& s, const std::string& 
     }
     changed(s);
     return node.id;
+}
+
+// ---- Copy and paste (the polish pass) --------------------------------------------------------
+// The clipboard holds ordinary .swmatgraph text: the copied nodes with their layout lines,
+// wires between them kept and wires from nodes left behind dropped. So a selection can be
+// pasted into another graph, or into a text editor and back.
+
+static std::string copyGraphNodes(const MaterialGraphEditorState& s, const std::vector<std::string>& ids) {
+    const std::set<std::string> chosen(ids.begin(), ids.end());
+    MaterialGraph part;
+    for (const auto& node : s.doc.nodes) {
+        if (!chosen.count(node.id)) continue;
+        MaterialGraphNode copy = node;
+        std::erase_if(copy.inputs, [&](const MaterialGraphLink& l) { return !l.literal && !chosen.count(l.node); });
+        part.nodes.push_back(std::move(copy));
+    }
+    return part.nodes.empty() ? std::string() : shockwave::writeMaterialGraph(part);
+}
+
+// Adds the nodes in a copied graph's text, with fresh names (and param names) where they'd
+// clash, their top-left corner at a canvas position. Their new names; none when the text
+// isn't a graph. One undo step.
+static std::vector<std::string> pasteGraphNodes(MaterialGraphEditorState& s, std::string_view text, ImVec2 at) {
+    MaterialGraph part;
+    std::string why;
+    if (text.find("swmatgraph") == std::string_view::npos || !shockwave::parseMaterialGraph(text, part, why) ||
+        part.nodes.empty())
+        return {};
+    remember(s);
+    // New names first, so wires between the pasted nodes follow them.
+    std::map<std::string, std::string> renamed;
+    std::set<std::string> taken, params;
+    for (const auto& node : s.doc.nodes) {
+        taken.insert(node.id);
+        if (node.type == "param") params.insert(node.text);
+    }
+    for (const auto& node : part.nodes) {
+        std::string name = node.id;
+        for (int n = 2; taken.count(name); ++n) name = node.id + std::to_string(n);
+        taken.insert(name);
+        renamed[node.id] = name;
+    }
+    glm::vec2 corner{std::numeric_limits<float>::max()};
+    for (const auto& node : part.nodes)
+        if (node.placed) corner = glm::min(corner, node.position);
+    if (corner.x == std::numeric_limits<float>::max()) corner = glm::vec2(0.0f);
+    std::vector<std::string> added;
+    float unplaced = 0.0f;
+    for (auto& node : part.nodes) {
+        node.id = renamed[node.id];
+        for (auto& link : node.inputs)
+            if (!link.literal) {
+                const auto it = renamed.find(link.node);
+                link.node = it != renamed.end() ? it->second : std::string();
+            }
+        std::erase_if(node.inputs, [](const MaterialGraphLink& l) { return !l.literal && l.node.empty(); });
+        if (node.type == "param") {
+            const std::string base = node.text;
+            for (int n = 2; params.count(node.text); ++n) node.text = base + std::to_string(n);
+            params.insert(node.text);
+        }
+        node.position =
+            node.placed ? node.position - corner + glm::vec2(at.x, at.y) : glm::vec2(at.x, at.y + (unplaced += 80.0f));
+        node.placed = true;
+        node.line = 0;
+        added.push_back(node.id);
+        s.doc.nodes.push_back(std::move(node));
+        s.ids.push_back(s.nextId++);
+    }
+    s.placeNodes = true;
+    changed(s);
+    return added;
 }
 
 // ---- Opening, saving, compiling -----------------------------------------------------------
@@ -968,6 +1043,56 @@ void Editor::drawMaterialGraphWindow() {
         ed::EndDelete();
     }
 
+    // Copy, cut, paste and duplicate (the polish pass), while the graph has the keyboard and
+    // no text field does. Pasted nodes land under the mouse, or beside the copied ones.
+    const bool graphKeys = focused && !ImGui::GetIO().WantTextInput && s.renaming.empty();
+    auto selectedNodes = [&] {
+        std::vector<ed::NodeId> picked(size_t(std::max(ed::GetSelectedObjectCount(), 0)));
+        picked.resize(size_t(ed::GetSelectedNodes(picked.data(), int(picked.size()))));
+        std::vector<std::string> names;
+        for (const ed::NodeId id : picked) {
+            const int index = nodeIndex(s, uint32_t(id.Get()));
+            if (index >= 0) names.push_back(s.doc.nodes[size_t(index)].id);
+        }
+        return names;
+    };
+    auto pasteAt = [&](const std::string& text, bool underMouse) {
+        ImVec2 at = ed::ScreenToCanvas(ImGui::GetMousePos());
+        if (!underMouse) {
+            MaterialGraph part;
+            std::string why;
+            glm::vec2 corner{0.0f};
+            if (shockwave::parseMaterialGraph(text, part, why) && !part.nodes.empty())
+                corner = part.nodes.front().position;
+            at = ImVec2(corner.x + 40.0f, corner.y + 40.0f);
+        }
+        const std::vector<std::string> added = pasteGraphNodes(s, text, at);
+        if (!added.empty()) {
+            ed::ClearSelection();
+            s.pendingSelection = added;
+        }
+    };
+    if (graphKeys && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_C)) {
+        if (const std::string text = copyGraphNodes(s, selectedNodes()); !text.empty())
+            ImGui::SetClipboardText(text.c_str());
+    }
+    if (graphKeys && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_X)) {
+        const std::vector<std::string> names = selectedNodes();
+        if (const std::string text = copyGraphNodes(s, names); !text.empty()) {
+            ImGui::SetClipboardText(text.c_str());
+            remember(s);
+            for (const std::string& name : names)
+                if (const int index = nodeIndex(s, name); index >= 0) removeNode(s, index);
+            changed(s);
+        }
+    }
+    if (graphKeys && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_V)) {
+        const char* clip = ImGui::GetClipboardText();
+        pasteAt(clip ? clip : "", ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows));
+    }
+    if (graphKeys && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_D))
+        if (const std::string text = copyGraphNodes(s, selectedNodes()); !text.empty()) pasteAt(text, false);
+
     // Menus.
     ed::Suspend();
     static ed::NodeId menuNode = 0;
@@ -988,6 +1113,14 @@ void Editor::drawMaterialGraphWindow() {
         }
         ImGui::SetNextItemWidth(280.0f * dpi);
         ImGui::InputTextWithHint("##search", "search nodes", &s.search);
+        if (const char* clip = ImGui::GetClipboardText(); clip && std::strstr(clip, "swmatgraph") && !s.dragFrom) {
+            if (ImGui::MenuItem("Paste nodes", "Ctrl+V")) {
+                const std::vector<std::string> added = pasteGraphNodes(s, clip, s.newNodeAt);
+                if (!added.empty()) s.pendingSelection = added;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::Separator();
+        }
         const std::string filter = lower(s.search);
         ImGui::BeginChild("nodes", ImVec2(280.0f * dpi, 320.0f * dpi));
         for (const auto& type : shockwave::materialGraphNodeTypes()) {
@@ -1011,6 +1144,20 @@ void Editor::drawMaterialGraphWindow() {
             if (ImGui::MenuItem("Rename...")) {
                 s.renaming = s.doc.nodes[size_t(index)].id;
                 s.renameText = s.renaming;
+            }
+            if (ImGui::MenuItem("Copy", "Ctrl+C")) {
+                // The selection when this node is in it, otherwise the node alone.
+                std::vector<std::string> names =
+                    ed::IsNodeSelected(menuNode) ? selectedNodes() : std::vector<std::string>{};
+                if (names.empty()) names = {s.doc.nodes[size_t(index)].id};
+                if (const std::string text = copyGraphNodes(s, names); !text.empty())
+                    ImGui::SetClipboardText(text.c_str());
+            }
+            if (ImGui::MenuItem("Duplicate", "Ctrl+D")) {
+                const std::string text = copyGraphNodes(s, {s.doc.nodes[size_t(index)].id});
+                const glm::vec2 from = s.doc.nodes[size_t(index)].position;
+                const std::vector<std::string> added = pasteGraphNodes(s, text, ImVec2(from.x + 40.0f, from.y + 40.0f));
+                if (!added.empty()) s.pendingSelection = added;
             }
             if (ImGui::MenuItem("Delete")) ed::DeleteNode(menuNode);
         }
@@ -1048,6 +1195,12 @@ void Editor::drawMaterialGraphWindow() {
     }
     ed::Resume();
 
+    if (!s.pendingSelection.empty() && !s.placeNodes) {
+        // Pasted nodes, once they're placed: selected, so they can be dragged as one.
+        for (const std::string& name : s.pendingSelection)
+            if (const int index = nodeIndex(s, name); index >= 0) ed::SelectNode(s.ids[size_t(index)], true);
+        s.pendingSelection.clear();
+    }
     if (!s.focusNode.empty()) {
         const int index = nodeIndex(s, s.focusNode);
         if (index >= 0) {
@@ -1080,8 +1233,9 @@ void Editor::drawMaterialGraphWindow() {
 // ---- --material-graph-test ------------------------------------------------------------------
 // The smoke test (Tests/MaterialGraphEditorCheck.cmake): with the window's own code, open the
 // graph, add a constant wired to roughness, wait for the background compile, add a broken node
-// and check its problem lands on it while the shader stays, undo that, save, read the file
-// back, and check the preview sphere draws with the graph. Prints one line and exits 1 on any
+// and check its problem lands on it while the shader stays, undo that, copy two wired nodes
+// and paste them (and undo), save, read the file back, and check the preview sphere draws
+// with the graph. Prints one line and exits 1 on any
 // problem.
 void Editor::runMaterialGraphTest() {
     static int frame = 0;
@@ -1133,6 +1287,34 @@ void Editor::runMaterialGraphTest() {
         resetEditor(*s);
         changed(*s);
         if (nodeIndex(*s, broken) >= 0 || !s->nodeErrors.empty()) fail("undo didn't take the broken node away");
+        // Copy and paste (the polish pass): the checker and the multiply it feeds come back
+        // as new nodes wired to each other, the wire from the node left behind dropped; one
+        // undo takes both away.
+        {
+            const std::string text = copyGraphNodes(*s, {"checker", "color"});
+            const size_t before = s->doc.nodes.size();
+            const std::vector<std::string> pasted = pasteGraphNodes(*s, text, ImVec2(0, 800));
+            const int copy = pasted.size() == 2 ? nodeIndex(*s, pasted[1]) : -1;
+            if (pasted.size() != 2 || s->doc.nodes.size() != before + 2 || copy < 0)
+                fail("pasting the checker and the multiply didn't add two nodes");
+            else {
+                const auto& inputs = s->doc.nodes[size_t(copy)].inputs;
+                const bool wired = std::any_of(inputs.begin(), inputs.end(), [&](const MaterialGraphLink& l) {
+                    return !l.literal && l.node == pasted[0];
+                });
+                const bool stray = std::any_of(inputs.begin(), inputs.end(), [&](const MaterialGraphLink& l) {
+                    return !l.literal && l.node != pasted[0];
+                });
+                if (!wired || stray) fail("the pasted multiply isn't wired to the pasted checker alone");
+            }
+            if (!pasteGraphNodes(*s, "not a graph", ImVec2(0, 0)).empty()) fail("pasting plain text added nodes");
+            s->redo.push_back(s->doc);   // Undo, as the button does
+            s->doc = s->undo.back();
+            s->undo.pop_back();
+            resetEditor(*s);
+            changed(*s);
+            if (s->doc.nodes.size() != before) fail("one undo didn't take both pasted nodes away");
+        }
         if (!saveMaterialGraph()) return fail("saving failed");
         std::ifstream in(m_project.assetFolder / s->path, std::ios::binary);
         std::ostringstream text;
@@ -1158,7 +1340,8 @@ void Editor::runMaterialGraphTest() {
     }
     for (const auto& p : problems) std::fprintf(stderr, "material graph editor: %s\n", p.c_str());
     std::printf(
-        "material graph editor: added %s, compiled in the background, problems on their node, saved, previewed; %s\n",
+        "material graph editor: added %s, compiled in the background, problems on their node, copied and pasted, "
+        "saved, previewed; %s\n",
         added.c_str(), problems.empty() ? "ok" : "FAILED");
     std::fflush(stdout);
     m_options.materialGraphTest = false;

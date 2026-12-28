@@ -3814,6 +3814,11 @@ Every field of the entity's Decal; found is false when it has none.
 - Out `roughness_metallic` Bool
 - Out `roughness` Float
 - Out `metallic` Float
+- Out `normal` Bool
+- Out `normal_strength` Float
+- Out `emissive` Bool
+- Out `emissive_color` Vec3
+- Out `emissive_strength` Float
 - Out `sort_order` Int
 - Out `receiver_mask` Int
 - Out `angle_fade` Float
@@ -3835,6 +3840,30 @@ The entity's Decal angle_fade.
 - Changes: presentation
 - In `target` Entity, default self
 - Out `angle_fade` Float
+
+### Component.Decal.Get.emissive
+
+The entity's Decal emissive.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `emissive` Bool
+
+### Component.Decal.Get.emissive_color
+
+The entity's Decal emissive_color.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `emissive_color` Vec3
+
+### Component.Decal.Get.emissive_strength
+
+The entity's Decal emissive_strength.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `emissive_strength` Float
 
 ### Component.Decal.Get.enabled
 
@@ -3859,6 +3888,22 @@ The entity's Decal metallic.
 - Changes: presentation
 - In `target` Entity, default self
 - Out `metallic` Float
+
+### Component.Decal.Get.normal
+
+The entity's Decal normal.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `normal` Bool
+
+### Component.Decal.Get.normal_strength
+
+The entity's Decal normal_strength.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `normal_strength` Float
 
 ### Component.Decal.Get.opacity
 
@@ -3957,6 +4002,11 @@ Sets the fields given (connected or written) of the entity's Decal; the rest sta
 - In `roughness_metallic` Bool
 - In `roughness` Float
 - In `metallic` Float
+- In `normal` Bool
+- In `normal_strength` Float
+- In `emissive` Bool
+- In `emissive_color` Vec3
+- In `emissive_strength` Float
 - In `sort_order` Int
 - In `receiver_mask` Int
 - In `angle_fade` Float
@@ -3982,6 +4032,36 @@ Sets the entity's Decal angle_fade.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `angle_fade` Float, required
+
+### Component.Decal.Set.emissive
+
+Sets the entity's Decal emissive.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `emissive` Bool, required
+
+### Component.Decal.Set.emissive_color
+
+Sets the entity's Decal emissive_color.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `emissive_color` Vec3, required
+
+### Component.Decal.Set.emissive_strength
+
+Sets the entity's Decal emissive_strength.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `emissive_strength` Float, required
 
 ### Component.Decal.Set.enabled
 
@@ -4012,6 +4092,26 @@ Sets the entity's Decal metallic.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `metallic` Float, required
+
+### Component.Decal.Set.normal
+
+Sets the entity's Decal normal.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `normal` Bool, required
+
+### Component.Decal.Set.normal_strength
+
+Sets the entity's Decal normal_strength.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `normal_strength` Float, required
 
 ### Component.Decal.Set.opacity
 
@@ -5370,6 +5470,209 @@ Sets the entity's Environment tonemapper.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `tonemapper` Int, options 0=ACES; 1=AgX; 2=Reinhard; 3=None; 4=Neutral, required
+
+### Component.FogVolume.Add
+
+Gives the entity a FogVolume with default values, if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.FogVolume.Get
+
+Every field of the entity's FogVolume; found is false when it has none.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `found` Bool
+- Out `shape` Int
+- Out `size` Vec3
+- Out `density` Float
+- Out `albedo` Vec3
+- Out `emissive_color` Vec3
+- Out `emissive_strength` Float
+- Out `edge_fade` Float
+- Out `enabled` Bool
+
+### Component.FogVolume.Get.albedo
+
+The entity's FogVolume albedo.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `albedo` Vec3
+
+### Component.FogVolume.Get.density
+
+The entity's FogVolume density.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `density` Float
+
+### Component.FogVolume.Get.edge_fade
+
+The entity's FogVolume edge_fade.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `edge_fade` Float
+
+### Component.FogVolume.Get.emissive_color
+
+The entity's FogVolume emissive_color.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `emissive_color` Vec3
+
+### Component.FogVolume.Get.emissive_strength
+
+The entity's FogVolume emissive_strength.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `emissive_strength` Float
+
+### Component.FogVolume.Get.enabled
+
+The entity's FogVolume enabled.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `enabled` Bool
+
+### Component.FogVolume.Get.shape
+
+The entity's FogVolume shape.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `shape` Int
+
+### Component.FogVolume.Get.size
+
+The entity's FogVolume size.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `size` Vec3
+
+### Component.FogVolume.Has
+
+The entity has a FogVolume.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `result` Bool
+
+### Component.FogVolume.Remove
+
+Takes the FogVolume off the entity.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+
+### Component.FogVolume.Set
+
+Sets the fields given (connected or written) of the entity's FogVolume; the rest stay as they are. Nothing happens if it has none.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `shape` Int, options 0=Box; 1=Sphere
+- In `size` Vec3
+- In `density` Float
+- In `albedo` Vec3
+- In `emissive_color` Vec3
+- In `emissive_strength` Float
+- In `edge_fade` Float
+- In `enabled` Bool
+
+### Component.FogVolume.Set.albedo
+
+Sets the entity's FogVolume albedo.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `albedo` Vec3, required
+
+### Component.FogVolume.Set.density
+
+Sets the entity's FogVolume density.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `density` Float, required
+
+### Component.FogVolume.Set.edge_fade
+
+Sets the entity's FogVolume edge_fade.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `edge_fade` Float, required
+
+### Component.FogVolume.Set.emissive_color
+
+Sets the entity's FogVolume emissive_color.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `emissive_color` Vec3, required
+
+### Component.FogVolume.Set.emissive_strength
+
+Sets the entity's FogVolume emissive_strength.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `emissive_strength` Float, required
+
+### Component.FogVolume.Set.enabled
+
+Sets the entity's FogVolume enabled.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `enabled` Bool, required
+
+### Component.FogVolume.Set.shape
+
+Sets the entity's FogVolume shape.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `shape` Int, options 0=Box; 1=Sphere, required
+
+### Component.FogVolume.Set.size
+
+Sets the entity's FogVolume size.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `size` Vec3, required
 
 ### Component.Foliage.Add
 
@@ -10658,6 +10961,7 @@ Every field of the entity's Terrain; found is false when it has none.
 - Out `asset` String
 - Out `visible` Bool
 - Out `cast_shadows` Bool
+- Out `triplanar` Bool
 
 ### Component.Terrain.Get.asset
 
@@ -10674,6 +10978,14 @@ The entity's Terrain cast_shadows.
 - Changes: presentation
 - In `target` Entity, default self
 - Out `cast_shadows` Bool
+
+### Component.Terrain.Get.triplanar
+
+The entity's Terrain triplanar.
+
+- Changes: presentation
+- In `target` Entity, default self
+- Out `triplanar` Bool
 
 ### Component.Terrain.Get.visible
 
@@ -10711,6 +11023,7 @@ Sets the fields given (connected or written) of the entity's Terrain; the rest s
 - In `asset` String
 - In `visible` Bool
 - In `cast_shadows` Bool
+- In `triplanar` Bool
 
 ### Component.Terrain.Set.asset
 
@@ -10731,6 +11044,16 @@ Sets the entity's Terrain cast_shadows.
 - Exec out: `then`
 - In `target` Entity, default self
 - In `cast_shadows` Bool, required
+
+### Component.Terrain.Set.triplanar
+
+Sets the entity's Terrain triplanar.
+
+- Changes: authority
+- Exec in: `exec`
+- Exec out: `then`
+- In `target` Entity, default self
+- In `triplanar` Bool, required
 
 ### Component.Terrain.Set.visible
 

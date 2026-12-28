@@ -40,6 +40,9 @@ inline constexpr uint32_t kMaxSubmittedDecals = 8192;
 // What a decal changes.
 inline constexpr uint32_t kDecalAlbedo = 1u;   // base colour
 inline constexpr uint32_t kDecalRoughnessMetallic = 2u;   // roughness and metallic, together
+// The polish pass (LookSettings::decalDetail; off ignores these two):
+inline constexpr uint32_t kDecalNormal = 4u;   // bends the surface's normal by normalTexture
+inline constexpr uint32_t kDecalEmissive = 8u;   // makes the surface glow: emissive times emissiveTexture
 // Receiver layers: a surface is on layer bits (DrawMaterial::decalLayers, 1 by default) and
 // a decal lands only where receiverMask shares a bit with them. Eight layers.
 inline constexpr uint32_t kDecalLayerMask = 0xFFu;
@@ -49,6 +52,15 @@ struct DecalDesc {
     TextureHandle texture;   // colour (sRGB textures decode to linear) and alpha; none: white
     glm::vec4 color{1.0f};   // linear rgb times the texture; a is the opacity, 0..1
     float roughness = 0.5f, metallic = 0.0f;   // with kDecalRoughnessMetallic
+    // With kDecalNormal: a tangent-space normal map (linear) in the decal's own frame,
+    // tangent along its +X and bitangent along +Y, and how strongly it bends the surface.
+    // The result replaces the surface's normal by the decal's coverage, like colour.
+    TextureHandle normalTexture;
+    float normalScale = 1.0f;
+    // With kDecalEmissive: linear HDR light the covered surface emits, times emissiveTexture
+    // (sRGB; none: white). Composed "over" like colour, then added to the surface's own.
+    TextureHandle emissiveTexture;
+    glm::vec3 emissive{0.0f};
     uint32_t channels = kDecalAlbedo;
     uint32_t receiverMask = kDecalLayerMask;
     // Surfaces turned further than this from facing the decal fade, reaching nothing at 90

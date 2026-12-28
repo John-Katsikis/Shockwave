@@ -1,6 +1,7 @@
 #include "SteamAudio.h"
 
 #include <Core/Log.h>
+#include <Core/Plugin.h>
 
 #include <SDL3/SDL.h>
 
@@ -72,6 +73,8 @@ SDL_SharedObject* openLibrary(std::string& tried) {
         return nullptr;
     }
     if (env && *env) candidates.push_back(env);
+    // Beside the program (in a Mac app that's Contents/MacOS, not SDL's base path).
+    candidates.push_back((executableDir() / file).string());
     if (const char* base = SDL_GetBasePath()) candidates.push_back(std::string(base) + file);
     candidates.push_back(file);   // the system's search path
     for (const auto& path : candidates) {

@@ -163,6 +163,13 @@ void PackageWindow::draw(const shockwave::Project& project) {
             m_edit.output = *m_browsed;
             m_browsed.reset();
         }
+        if (m_browsedIcon) {
+            // Kept relative to the project, so the settings work on every machine.
+            const std::filesystem::path picked = std::filesystem::path(*m_browsedIcon).lexically_normal();
+            const std::filesystem::path rel = picked.lexically_relative(project.root.lexically_normal());
+            m_edit.icon = !rel.empty() && *rel.begin() != ".." ? rel.generic_string() : picked.generic_string();
+            m_browsedIcon.reset();
+        }
     }
     ImGui::SetNextWindowSize(ImVec2(560, 620), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
@@ -218,8 +225,29 @@ void PackageWindow::drawSettings(const shockwave::Project& project) {
     gui::propertyLabel("Version");
     ImGui::InputText("##version", &m_edit.version);
     ImGui::SetItemTooltip("Part of the folder name, like 1.0.0 (version)");
-    gui::propertyLabel("Output folder");
+    gui::propertyLabel("Icon");
     const float browse = gui::buttonWidth("Browse...");
+    ImGui::SetNextItemWidth(
+        std::max(ImGui::GetContentRegionAvail().x - browse - ImGui::GetStyle().ItemSpacing.x, 60.0f));
+    ImGui::InputTextWithHint("##icon", "Content/icon.png", &m_edit.icon);
+    ImGui::SetItemTooltip("A square PNG in the project, 512x512 looks best (icon): the program's icon on Windows,\n"
+                          "the app's on macOS, the desktop menu's on Linux and the game window's");
+    ImGui::SameLine();
+    ImGui::PushID("icon");
+    if (gui::button("Browse...")) {
+        static const SDL_DialogFileFilter png[] = {{"PNG pictures", "png"}};
+        const std::string start = project.root.string();
+        SDL_ShowOpenFileDialog(
+            [](void* user, const char* const* files, int) {
+                if (!files || !files[0]) return;
+                auto* self = static_cast<PackageWindow*>(user);
+                std::lock_guard lock(self->m_browseMutex);
+                self->m_browsedIcon = std::string(files[0]);
+            },
+            this, SDL_GetKeyboardFocus(), png, 1, start.c_str(), false);
+    }
+    ImGui::PopID();
+    gui::propertyLabel("Output folder");
     ImGui::SetNextItemWidth(
         std::max(ImGui::GetContentRegionAvail().x - browse - ImGui::GetStyle().ItemSpacing.x, 60.0f));
     if (ImGui::InputTextWithHint("##output", "Saved/Packages", &m_outputText)) m_edit.output = m_outputText;
@@ -246,7 +274,8 @@ void PackageWindow::drawSettings(const shockwave::Project& project) {
     ImGui::SetItemTooltip("Build the player and game code before packaging, so the package is never stale (build)");
     gui::propertyLabel("Make archive");
     ImGui::Checkbox("##archive", &m_edit.archive);
-    ImGui::SetItemTooltip("Also make a .tar.gz of the folder, ready to upload or send (archive)");
+    ImGui::SetItemTooltip("Also make an archive of the folder, ready to upload or send (archive): .zip on Windows\n"
+                          "and macOS, .tar.gz on Linux");
     gui::propertyLabel("Strip symbols");
     ImGui::Checkbox("##strip", &m_edit.strip);
     ImGui::SetItemTooltip("Leave out symbol tables players don't need; makes the package much smaller (strip)");

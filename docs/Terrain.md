@@ -98,13 +98,22 @@ don't quite line up; the skirts fill those cracks, so the sky never shows throug
 Texture coordinates are the terrain-space position over `uv_metres`. Normals come from
 central differences of the heights; tangents point along +X.
 
+**Triplanar slopes** (the polish pass): on painted terrain, slopes steeper than about 20
+degrees also take their layers from the side (projected along X and along Z), blended by
+how much the ground faces each way, so cliffs show their texture instead of streaks
+stretched down from above. Colour, roughness and normal maps all follow (normals with the
+whiteout blend). Flat ground keeps the one top-down projection, exactly as before. The
+`triplanar` graphics setting switches it off for every terrain, `Terrain triplanar 0`
+for one; `terrain_quality low` always keeps one projection.
+
 The chunk meshes belong to the asset registry (`Assets::terrain`), are made when the asset
 loads and destroyed when it unloads. Sculpting rebuilds only the chunks a stroke touches,
 plus the one-point border their normals read.
 
 `player --graphics-report` has a `terrain` section: how many terrains, the chunks they
 submitted, how many draws used a simpler level, and for painted terrains the painted draws,
-the layers they sampled and `terrain_quality`. Its settings list has a `terrain_quality` row.
+the layers they sampled, how many drew triplanar slopes (`triplanar_draws`) and
+`terrain_quality`. Its settings list has `terrain_quality` and `triplanar` rows.
 
 ## Collision
 

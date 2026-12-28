@@ -135,7 +135,7 @@ glm::vec3 airTransmittance(float altitudeMetres, glm::vec3 towardLight, float de
 void VulkanRenderer::Impl::createSky() {
     VkDevice device = context->device();
     for (uint32_t i = 0; i < 4; ++i) skySlots[i] = bindlessSlots() - 38 - i;
-    static_assert(kInternalTextureSlots == 43, "the sky's four slots (38-41) sit below GI's");
+    static_assert(kInternalTextureSlots >= 43, "the sky's four slots (38-41) sit below GI's");
 
     VkDescriptorSetLayoutBinding binding{};
     binding.binding = 0;

@@ -70,6 +70,21 @@ uint32_t residentFirstMip(uint32_t wanted, uint32_t width, uint32_t height, uint
     return first;
 }
 
+uint32_t textureStreamingDrop(float distance) {
+    if (!(distance > kStreamingStart)) return 0;
+    if (!std::isfinite(distance)) return kStreamingMaxDrop;
+    const uint32_t doublings = uint32_t(std::floor(std::log2(distance / kStreamingStart))) + 1;
+    return std::min(doublings, kStreamingMaxDrop);
+}
+
+uint32_t textureStreamingStep(uint32_t current, float distance) {
+    if (std::isnan(distance)) return current;
+    const uint32_t nearer = textureStreamingDrop(distance);
+    if (nearer < current) return nearer;
+    const uint32_t further = textureStreamingDrop(distance / 1.15f);
+    return further > current ? further : current;
+}
+
 namespace {
 // sRGB to linear light and back, exactly as the GPU decodes (IEC 61966-2-1).
 const std::array<float, 256>& srgbToLinear() {

@@ -632,6 +632,9 @@ def material_files():
     (folder / 'stone-moss.swmaterial').write_text(
         header + 'parent "materials/stone.swmaterial"\nlayer_mask texture_r\nlayer_base_color 0.12 0.32 0.08 1\n'
         'layer_roughness 0.95\ntexture layer_mask "textures/ramp.png"\n')
+    # A decal that only bends the surface (the polish pass's normal decals): the ridges as cracks.
+    (folder / 'decal-cracks.swmaterial').write_text(
+        header + 'normal_scale 2\ntexture normal "textures/ridges-normal.png"\n')
     # Masked foliage with coverage-keeping mipmaps: the leaves stay as full far away.
     (folder / 'leaves.swmaterial').write_text(
         header + 'alpha_mode mask\nalpha_cutoff 0.5\ndouble_sided true\nroughness 0.8\n'

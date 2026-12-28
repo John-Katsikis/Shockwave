@@ -20,6 +20,7 @@ void registerTerrainComponents() {
             field("asset", &Terrain::asset),
             field("visible", &Terrain::visible),
             field("cast_shadows", &Terrain::castShadows),
+            field("triplanar", &Terrain::triplanar),
         },
         "Rendering");
 }
